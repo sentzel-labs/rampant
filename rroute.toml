@@ -1,0 +1,80 @@
+# scripts/route-check runs these on the worker only, and repeats a run whose
+# connection broke; see scripts/routed.py.
+[routes.check]
+argv = ["scripts/check-command", "check"]
+cwd = "root"
+prepare = ["python3", "-I", "scripts/prepare-check.py", "changed"]
+remote_env = { CHASM_PARITY_REQUIRE_WORKMUX = "1" }
+pull = ["target/check-logs/"]
+skip_pull_exit_codes = [78]
+excludes = ["history"]
+
+[routes.check-all]
+argv = ["scripts/check-command", "check-all"]
+cwd = "root"
+prepare = ["python3", "-I", "scripts/prepare-check.py", "bless"]
+remote_env = { CHASM_PARITY_REQUIRE_WORKMUX = "1" }
+pull = ["target/check-logs/"]
+skip_pull_exit_codes = [78]
+excludes = ["history"]
+
+[routes.app]
+argv = ["scripts/check-command", "app"]
+cwd = "root"
+prepare = ["python3", "-I", "scripts/prepare-check.py", "bless"]
+remote_env = { CHASM_PARITY_REQUIRE_WORKMUX = "1" }
+pull = ["target/check-logs/"]
+skip_pull_exit_codes = [78]
+excludes = ["history"]
+
+# scripts/merge-gate's checks of a branch that needs both `check` and `app`.
+[routes.gate]
+argv = ["scripts/check-command", "gate"]
+cwd = "root"
+prepare = ["python3", "-I", "scripts/prepare-check.py", "changed"]
+remote_env = { CHASM_PARITY_REQUIRE_WORKMUX = "1" }
+pull = ["target/check-logs/"]
+skip_pull_exit_codes = [78]
+excludes = ["history"]
+
+# And of one that changes only GPUI crates.
+[routes.gate-app]
+argv = ["scripts/check-command", "gate-app"]
+cwd = "root"
+prepare = ["python3", "-I", "scripts/prepare-check.py", "bless"]
+remote_env = { CHASM_PARITY_REQUIRE_WORKMUX = "1" }
+pull = ["target/check-logs/"]
+skip_pull_exit_codes = [78]
+excludes = ["history"]
+
+[routes.check-pkg]
+argv = ["scripts/check-command", "check-pkg"]
+cwd = "root"
+prepare = ["python3", "-I", "scripts/prepare-check.py", "bless"]
+remote_env = { CHASM_PARITY_REQUIRE_WORKMUX = "1" }
+excludes = ["history"]
+
+[routes.nextest]
+argv = ["bash", "-c", 'exec "$CHASM_CHECK_ROOT/scripts/nextest" "$@"', "chasm-nextest"]
+remote_argv = ["bash", "-c", 'exec "$CHASM_CHECK_ROOT/scripts/check-command" nextest "$@"', "chasm-nextest"]
+cwd = "caller"
+prepare = ["python3", "-I", "scripts/prepare-check.py", "nextest"]
+remote_env = { CHASM_PARITY_REQUIRE_WORKMUX = "1" }
+forward_env = ["RUST_LOG", "RUST_BACKTRACE"]
+forward_env_prefixes = ["NEXTEST_"]
+excludes = ["history"]
+
+# Clippy needs only the Rust toolchain, not the worker's pinned tools.
+[routes.clippy]
+argv = ["bash", "-c", 'exec "$CHASM_CHECK_ROOT/scripts/clippy" "$@"', "chasm-clippy"]
+cwd = "caller"
+prepare = ["python3", "-I", "scripts/prepare-check.py", "clippy"]
+forward_env = ["CARGO_TERM_COLOR", "RUSTFLAGS", "RUST_BACKTRACE"]
+excludes = ["history"]
+
+[routes.clippy-darwin]
+argv = ["bash", "-c", 'exec "$CHASM_CHECK_ROOT/scripts/clippy-darwin" "$@"', "chasm-clippy-darwin"]
+cwd = "caller"
+prepare = ["python3", "-I", "scripts/prepare-check.py", "clippy-darwin"]
+forward_env = ["CARGO_TERM_COLOR", "RUSTFLAGS", "RUST_BACKTRACE"]
+excludes = ["history"]

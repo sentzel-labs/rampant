@@ -1,0 +1,245 @@
+[[check]]
+name = "format-check"
+mode = "rustfmt"
+command = ["cargo", "fmt", "--all", "--", "--check"]
+
+[[check]]
+name = "no-gpui"
+command = ["scripts/check-no-gpui"]
+
+# Selections of packages share their dependencies' builds.
+[[check]]
+name = "shared-features"
+command = ["scripts/check-features", "--locked"]
+
+[[check]]
+name = "bundle-files"
+command = ["scripts/check-bundle", "--locked"]
+
+[[check]]
+name = "linux-install"
+command = ["python3", "-I", "scripts/test-linux-install"]
+
+[[check]]
+name = "text-roles"
+command = ["scripts/check-text-roles"]
+
+[[check]]
+name = "harness-dirs"
+command = ["scripts/check-harness-dirs"]
+
+# Skips itself when fd or fzf isn't installed.
+[[check]]
+name = "file-picker"
+command = ["scripts/test-chasm-file-picker"]
+
+[[check]]
+name = "install-sh"
+command = ["scripts/test-install-sh"]
+
+[[check]]
+name = "agent-visible-guard"
+command = ["scripts/test-agent-visible-guard"]
+
+[[check]]
+name = "bench"
+command = ["python3", "-I", "scripts/test-bench"]
+
+[[check]]
+name = "test-procs"
+command = ["scripts/test-test-procs"]
+
+# Without --workspace, clippy and tests cover the default members only, so
+# they never build gpui. `just check-app` lints and tests the packages in
+# scripts/lib/gpui-packages.
+[[check]]
+name = "clippy"
+mode = "cargo"
+command = ["scripts/clippy", "--message-format=json", "--all-targets", "--locked", "--", "-D", "warnings", "-D", "clippy::all"]
+
+# Lints for the macOS target on the Linux worker.
+[[check]]
+name = "clippy-darwin"
+mode = "cargo"
+command = ["scripts/clippy-darwin", "--message-format=json", "--all-targets", "--locked", "--", "-D", "warnings", "-D", "clippy::all"]
+
+# Type-checks for Windows on the Linux worker, tests included.
+[[check]]
+name = "check-windows"
+mode = "cargo"
+command = ["scripts/check-windows", "--message-format=json", "--locked"]
+
+# check-windows itself reuses a build script's earlier result, so it can pass
+# with a broken windows-cc.
+[[check]]
+name = "windows-cc"
+command = ["scripts/test-windows-cc"]
+
+[[check]]
+name = "prepare-check"
+command = ["scripts/test-prepare-check"]
+
+# demo-app's code, which Bun runs.
+[[check]]
+name = "demo-types"
+command = ["scripts/check-demo-types"]
+
+[[check]]
+name = "demo-code"
+command = ["scripts/test-demo-code"]
+
+# `just ui` and demo-app's commands, without a worker or a demo.
+[[check]]
+name = "ui-test"
+command = ["python3", "scripts/ui_test.py"]
+
+[[check]]
+name = "local-check-route"
+command = ["scripts/test-route-check"]
+
+# scripts/merge-gate against a fake SSH host and rroute.
+[[check]]
+name = "merge-gate"
+command = ["scripts/test-merge-gate"]
+
+# The release workflows' scripts against a stand-in gh. Only `ci` runs this
+# and release-checks: they are slow, and few changes concern them.
+[[check]]
+name = "release-publication"
+command = ["python3", "-I", "scripts/test-release-publication"]
+
+# scripts/release-checks against a stand-in gh and stand-in checks.
+[[check]]
+name = "release-checks"
+command = ["python3", "-I", "scripts/test-release-checks"]
+
+# scripts/flaky-tests on recorded nextest reports.
+[[check]]
+name = "flaky-tests"
+command = ["python3", "-I", "scripts/test-flaky-tests"]
+
+# Tests only the packages this checkout changes; see scripts/test-changed.
+[[check]]
+name = "test"
+mode = "nextest"
+command = ["scripts/test-changed"]
+
+# Every test of the default members. scripts/nextest builds the tests and
+# the binaries they spawn from other packages, then runs the tests in one of
+# the machine's few test slots, so parallel agents' gates queue rather than
+# load each other.
+[[check]]
+name = "test-all"
+mode = "nextest"
+command = ["scripts/nextest", "--target-dir", "target/test", "--all-targets", "--locked", "--no-fail-fast", "--status-level", "fail"]
+
+[[check]]
+name = "test-app"
+mode = "nextest"
+command = ["scripts/with-gpui-packages", "scripts/nextest", "--target-dir", "target/test-app", "--all-targets", "--locked", "--no-fail-fast", "--status-level", "fail"]
+
+[[check]]
+name = "clippy-app"
+mode = "cargo"
+command = ["scripts/with-gpui-packages", "scripts/clippy", "--message-format=json", "--all-targets", "--locked", "--", "-D", "warnings", "-D", "clippy::all"]
+
+[[check]]
+name = "clippy-darwin-app"
+mode = "cargo"
+command = ["scripts/with-gpui-packages", "scripts/clippy-darwin", "--message-format=json", "--all-targets", "--locked", "--", "-D", "warnings", "-D", "clippy::all"]
+
+# CI runs this in its "Public shell fixtures" jobs, so only the worker's
+# groups do, where the version is pinned.
+[[check]]
+name = "shellcheck"
+command = ["just", "shellcheck"]
+
+[[check]]
+name = "claude-cargo-guard"
+command = ["python3", "-I", "scripts/test-claude-cargo-guard"]
+
+# The cheap read-only checks every gate runs first.
+[[group]]
+name = "readonly"
+checks = [
+  "no-gpui",
+  "shared-features",
+  "text-roles",
+  "harness-dirs",
+  "bundle-files",
+  "linux-install",
+  "file-picker",
+  "install-sh",
+  "agent-visible-guard",
+  "claude-cargo-guard",
+  "bench",
+  "demo-types",
+  "demo-code",
+  "ui-test",
+  "test-procs",
+  "prepare-check",
+  "local-check-route",
+  "merge-gate",
+  "flaky-tests",
+  "cargo-machete",
+]
+
+# `just check` runs the read-only checks beside clippy and the tests. The
+# first check to fail stops the others (checkle 0.1.2 or later), so a gpui
+# dependency or an unused one fails in seconds and stops clippy and the
+# tests a few seconds into building, long before gpui would be built.
+# Formatting is left to the pre-commit hook.
+[[group]]
+name = "check"
+checks = ["readonly", "clippy", "test"]
+
+[[group]]
+name = "check-all"
+checks = ["readonly", "clippy", "test-all"]
+
+# Linux routes also lint for the macOS target and type-check for Windows.
+[[group]]
+name = "remote-check"
+checks = ["readonly", "shellcheck", "clippy", "clippy-darwin", "check-windows", "windows-cc", "test"]
+
+[[group]]
+name = "remote-check-all"
+checks = ["readonly", "shellcheck", "clippy", "clippy-darwin", "check-windows", "windows-cc", "test-all"]
+
+# GitHub Actions' Linux checks; the macOS and app jobs run the rest.
+[[group]]
+name = "ci"
+checks = ["format-check", "readonly", "release-publication", "release-checks", "clippy", "test-all"]
+
+[[group]]
+name = "fast-readonly"
+checks = ["format-check", "readonly"]
+
+[[group]]
+name = "app"
+checks = ["clippy-app", "test-app"]
+
+# The Linux app route also lints the AppKit code.
+[[group]]
+name = "remote-app"
+checks = ["clippy-app", "clippy-darwin-app", "test-app"]
+
+# scripts/merge-gate's groups. `gate` is `check` and `app` at once, so one
+# half's tests run while the other half builds. `gate-app` is for a branch
+# that changes only GPUI crates: no default member can depend on one (the
+# `no-gpui` check), so linting the default members again finds nothing.
+[[group]]
+name = "gate"
+checks = ["check", "app"]
+
+[[group]]
+name = "gate-app"
+checks = ["readonly", "app"]
+
+[[group]]
+name = "remote-gate"
+checks = ["remote-check", "remote-app"]
+
+[[group]]
+name = "remote-gate-app"
+checks = ["readonly", "shellcheck", "check-windows", "windows-cc", "remote-app"]

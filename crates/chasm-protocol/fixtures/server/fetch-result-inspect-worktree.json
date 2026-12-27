@@ -1,0 +1,102 @@
+{
+  "FetchResult": {
+    "req": 11,
+    "body": {
+      "Ok": {
+        "InspectWorktree": {
+          "inspection": {
+            "path": "/Users/me/code/chasm__worktrees/fix-sidebar",
+            "branch": "fix-sidebar",
+            "head": "2303b1b0c4d5e6f708192a3b4c5d6e7f80912a3b",
+            "changed": [
+              "src/sidebar.rs"
+            ],
+            "untracked": [
+              "notes.md",
+              "scratch/"
+            ],
+            "ignored": [
+              "node_modules/"
+            ],
+            "set_aside": [
+              "src/index.rs"
+            ],
+            "unpushed": [
+              {
+                "oid": "2303b1b0c4d5e6f708192a3b4c5d6e7f80912a3b",
+                "subject": "fix sidebar width"
+              }
+            ],
+            "unpushed_count": 1,
+            "upstream": {
+              "Tracking": {
+                "name": "origin/fix-sidebar",
+                "ahead": 1,
+                "behind": 0
+              }
+            },
+            "agents": [
+              {
+                "session": "01JEB6Q9X1Y2Z3A4B5C6D7E8FA",
+                "state": {
+                  "Working": {}
+                },
+                "tasks": [
+                  "npm run dev"
+                ]
+              },
+              {
+                "session": "01JEB6Q9X1Y2Z3A4B5C6D7E8FB",
+                "state": {
+                  "Waiting": {}
+                }
+              },
+              {
+                "session": "01JEB6Q9X1Y2Z3A4B5C6D7E8FC",
+                "state": {
+                  "Idle": {}
+                }
+              }
+            ],
+            "terminals": [
+              {
+                "terminal": "01JEB6Q9X1Y2Z3A4B5C6D7E8FD",
+                "running": [
+                  "cargo"
+                ]
+              },
+              {
+                "terminal": "01JEB6Q9X1Y2Z3A4B5C6D7E8FE"
+              }
+            ],
+            "processes": [
+              {
+                "pid": 4242,
+                "start_us": 1796731320000000,
+                "name": "node",
+                "cwd": "/Users/me/code/chasm__worktrees/fix-sidebar",
+                "children": 2
+              },
+              {
+                "pid": 5151,
+                "start_us": 1796731320500000,
+                "name": "chasmd",
+                "cwd": "/Users/me/code/chasm__worktrees/fix-sidebar/web",
+                "kept": true
+              }
+            ],
+            "processes_incomplete": true,
+            "token": "eyJoZWFkIjoiMjMwM2IxYjAifQ",
+            "holds": [
+              {
+                "SetAside": {
+                  "files": 1
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

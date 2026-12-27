@@ -1,0 +1,62 @@
+{
+  "Delta": {
+    "sub": 2,
+    "seq": 2,
+    "ops": [
+      {
+        "Upsert": {
+          "Live": {
+            "state": {
+              "run": {
+                "Ended": {
+                  "run": 2,
+                  "outcome": {
+                    "Exited": {
+                      "status": 0
+                    }
+                  },
+                  "at_ms": 1764850200000,
+                  "cut_turn": {
+                    "run": 2,
+                    "n": 4
+                  }
+                }
+              },
+              "last_turn": {
+                "run": 2,
+                "n": 4
+              },
+              "turn": {
+                "Idle": {}
+              },
+              "open_requests": [],
+              "tasks": [],
+              "last_worked_ms": 252000
+            },
+            "draft": {
+              "rev": 3,
+              "text": "next"
+            },
+            "queued": [],
+            "outbox": [],
+            "heartbeats": [
+              {
+                "id": "k3x9ab",
+                "name": "ci",
+                "prompt": "Check CI.",
+                "cadence": {
+                  "Every": {
+                    "every_ms": 600000
+                  }
+                },
+                "created_ms": 1764850000000,
+                "next_ms": 1764850600000,
+                "runs": 3
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

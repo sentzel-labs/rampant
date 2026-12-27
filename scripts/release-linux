@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Local builds on x86-64 and checks of them. See dev/linux-install.md.
+# CHASM_RELEASE=1 makes the build a release build (dev/releasing.md).
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+usage() {
+  echo "usage: scripts/release-linux build VERSION SEQUENCE | check OLD.tar.gz NEW.tar.gz | check-arm64 VERSION HEADLESS.tar.gz" >&2
+  exit 2
+}
+[[ $# == 3 ]] || usage
+case "$1 $(uname -sm)" in
+  'build Linux x86_64' | 'check Linux x86_64') ;;
+  # An x86-64 machine needs QEMU registered in binfmt_misc for this one.
+  'check-arm64 Linux '*) ;;
+  *) usage ;;
+esac
+out="$root/target/linux-release"
+mkdir -p "$out"
+image() {
+  podman build --target "$1" -t "localhost/chasm-linux-release-$1" "$root/scripts/linux-release" >&2
+}
+
+case $1 in
+  build)
+    cd "$root"
+    [[ $2 =~ ^[0-9][0-9a-zA-Z.+_-]*$ && $3 =~ ^[1-9][0-9]*$ ]] || usage
+    version=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+    rust=$(rustup which --toolchain "$version" rustc)
+    # For the arm64 server binaries, which the builder cross-compiles.
+    rustup target add --toolchain "$version" aarch64-unknown-linux-gnu >&2
+    # The builder has no cargo-about; every archive carries the notices.
+    licenses=$(scripts/third-party-licenses --required)
+    image builder
+    mkdir -p "$out/cargo"
+    # A fresh target also handles source archives with older mtimes.
+    podman run --rm -v "$PWD:/src:ro" -v "${rust%/bin/rustc}:/rust:ro" \
+      -v "$out/cargo:/cargo" -v /target -v "$out:/out" \
+      -v "$licenses:/notices/THIRD_PARTY_LICENSES:ro" \
+      -e CHASM_BUILD_ID="$2" -e CHASM_BUILD_SEQ="$3" -e CHASM_RELEASE="${CHASM_RELEASE:-0}" \
+      localhost/chasm-linux-release-builder bash scripts/linux-release/package
+    ;;
+  check)
+    fake=$(realpath -e "$3.fake-claude")
+    image runtime
+    mounts=()
+    for pair in "old:$2" "new:$3"; do
+      file=$(realpath -e "${pair#*:}")
+      (cd "$(dirname "$file")" && sha256sum -- "$(basename "$file")" | diff -u "$file.sha256" -)
+      mounts+=(-v "$file:/${pair%%:*}.tar.gz:ro")
+    done
+    # WebKit's bubblewrap sandbox mounts its own /proc, which the kernel
+    # refuses while Podman masks paths under the container's /proc.
+    checks=(--rm --network=none --security-opt 'unmask=/proc/*'
+      -v "$root/scripts/linux-release/check.py:/check.py:ro")
+    podman run "${checks[@]}" --timeout=180 "${mounts[@]}" \
+      -v "$fake:/fake-claude:ro" localhost/chasm-linux-release-runtime
+    image core
+    podman run "${checks[@]}" --timeout=120 "${mounts[@]:2}" localhost/chasm-linux-release-core
+    image browser
+    podman run "${checks[@]}" --timeout=120 "${mounts[@]:2}" localhost/chasm-linux-release-browser
+    ;;
+  check-arm64)
+    archive=$(realpath -e "$3")
+    (cd "$(dirname "$archive")" && sha256sum -- "$(basename "$archive")" | diff -u "$archive.sha256" -)
+    podman build -f "$root/scripts/linux-release/Containerfile.arm64" \
+      -t localhost/chasm-linux-release-arm64 "$root/scripts/linux-release" >&2
+    podman run --rm --network=none --timeout=300 \
+      -v "$root/scripts/linux-release/check-arm64.py:/check.py:ro" \
+      -v "$archive:/new.tar.gz:ro" localhost/chasm-linux-release-arm64 "$2"
+    ;;
+  *) usage ;;
+esac

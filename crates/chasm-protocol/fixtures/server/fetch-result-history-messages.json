@@ -1,0 +1,36 @@
+{
+  "FetchResult": {
+    "req": 22,
+    "body": {
+      "Ok": {
+        "HistoryMessages": {
+          "messages": [
+            {
+              "id": 115765637529600000,
+              "user": true,
+              "at_ms": 1766480000000,
+              "text": "Write the release notes"
+            },
+            {
+              "id": 115765637529600001,
+              "at_ms": 1766480000000,
+              "tool": {
+                "tool": "Edit",
+                "name": "Edit",
+                "input": {
+                  "file_path": "/code/chasm/CHANGELOG.md"
+                }
+              }
+            },
+            {
+              "id": 115765637529600002,
+              "at_ms": 1766480000000,
+              "text": "Here they are:\n\n- **Search** finds every harness's sessions."
+            }
+          ],
+          "earlier": true
+        }
+      }
+    }
+  }
+}

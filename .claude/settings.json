@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": ".claude/hooks/block-foreground-integration-tests.sh"
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/scripts/claude-cargo-guard.py\""
           }
         ]
       }

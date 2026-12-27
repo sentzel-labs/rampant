@@ -1,0 +1,11 @@
+{
+  "BrowserReply": {
+    "call": 7,
+    "result": {
+      "Ok": {
+        "text": "{\n  \"saved\": true\n}",
+        "log": "[log] saving"
+      }
+    }
+  }
+}

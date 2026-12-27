@@ -1,0 +1,292 @@
+#!/usr/bin/env bash
+# Tests scripts/merge-gate in a scratch repository with a small workspace,
+# against fake SSH discovery and a fake rroute that records the checks run.
+set -euo pipefail
+unset CHASM_TARGET_BRANCH CHASM_WORKTREE
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+work="$(cd "$work" && pwd -P)"
+repo=$work/repo bin=$work/bin log=$work/log
+mkdir -p "$repo/scripts/lib" "$bin"
+cp "$here"/{merge-gate,route-check,routed.py,prepare-check.py} "$repo/scripts/"
+cp "$here/lib/gpui-packages" "$repo/scripts/lib/"
+cp "$here/../rust-toolchain.toml" "$repo/"
+
+cat >"$bin/rroute" <<'FAKE'
+#!/usr/bin/env bash
+case "$*" in
+  'machine status')
+    printf 'status host=%s relay=%s\n' "${RROUTE_HOST-}" "${RROUTE_WAKE_RELAY-}" >>"$PROBE_LOG"
+    if [[ -n ${PROBE_ERROR-} ]]; then printf '%s\n' "$PROBE_ERROR" >&2; fi
+    exit "${PROBE_STATUS:-0}"
+    ;;
+  'machine wake')
+    printf 'wake host=%s relay=%s wait=%s\n' "${RROUTE_HOST-}" "${RROUTE_WAKE_RELAY-}" "${RROUTE_WAKE_WAIT-}" >>"$PROBE_LOG"
+    if [[ -n ${WAKE_ERROR-} ]]; then printf '%s\n' "$WAKE_ERROR" >&2; fi
+    exit "${WAKE_STATUS:-0}"
+    ;;
+  'run --no-wake check' | 'run --no-wake gate' | 'run --no-wake gate-app')
+    [[ ! ${CHASM_BLESS+x} ]] || exit 2
+    if [[ -n ${ROUTE_LOST-} && $3 == "$ROUTE_LOST" ]]; then
+      echo "rroute: cannot upload checkout: rsync failed: exit status: 23" >&2
+      exit 125
+    fi
+    case ${RROUTE-} in
+      1) echo "$3" >>"$LOG" ;;
+      0) echo "local-$3" >>"$LOG" ;;
+      *) exit 2 ;;
+    esac
+    [[ ${ROUTE_FAIL-} != "$3" ]]
+    ;;
+  *) exit 2 ;;
+esac
+FAKE
+cat >"$bin/ssh" <<'FAKE'
+#!/usr/bin/env bash
+if [[ $1 == -G ]]; then
+  echo "$2" >>"$PROBE_LOG"
+  if [[ ${BROKEN_ALIAS-} == "$2" ]]; then
+    echo "bad SSH configuration for $2" >&2
+    exit 255
+  fi
+  echo "hostname ${ALIAS_HOST:-$2}"
+else
+  echo "unexpected SSH connection: $*" >>"$PROBE_LOG"
+  exit 2
+fi
+FAKE
+chmod +x "$bin"/*
+unset RROUTE RROUTE_SIDE RROUTE_WAKE_RELAY CHASM_BLESS
+export PATH=$bin:$PATH LOG=$log PROBE_LOG=$work/probes RROUTE_HOST=fake
+export RROUTE_CLIENT_STATE=$work/client CHASM_ROUTE_TICK_S=0.05
+
+# app depends on protocol; daemon depends on protocol; lone depends on nothing.
+cd "$repo"
+git init -q -b main
+git config user.email t@example.com
+git config user.name t
+printf '[workspace]\nmembers = ["crates/*"]\nresolver = "2"\n' >Cargo.toml
+crate() {
+  mkdir -p "crates/$1/src"
+  {
+    printf '[package]\nname = "%s"\nversion = "0.0.0"\nedition = "2021"\n[dependencies]\n' "$1"
+    [[ -z ${2-} ]] || printf '%s = { path = "../%s" }\n' "$2" "$2"
+  } >"crates/$1/Cargo.toml"
+  : >"crates/$1/src/lib.rs"
+}
+crate chasm-protocol
+crate chasm-app chasm-protocol
+crate chasm-daemon chasm-protocol
+crate chasm-lone
+crate chasm-docs
+mkdir prototype docs dev assets .github
+echo x >prototype/a.js
+echo x >docs/a.md
+echo x >dev/a.md
+cargo generate-lockfile --offline -q
+git add -A
+git commit -qm base
+
+failures=0
+# gate NAME EXPECTED-STATUS EXPECTED-LOG [MESSAGE-PATTERN]: runs the gate and
+# compares its status, the checks it ran and what it said.
+gate() {
+  local name=$1 want=$2 want_log=$3 pattern=${4-} status=0 out
+  : >"$log"
+  : >"$PROBE_LOG"
+  out=$(WM_TARGET_BRANCH=main WM_WORKTREE_PATH="$repo" scripts/merge-gate 2>&1) || status=$?
+  if ((status != want)) || [[ $(paste -sd, - <"$log") != "$want_log" ]] ||
+    ! grep -q -- "$pattern" <<<"$out"; then
+    echo "FAIL: $name (status $status, ran '$(paste -sd, "$log")')" >&2
+    echo "$out" >&2
+    failures=$((failures + 1))
+  else
+    echo "ok: $name"
+  fi
+}
+probes() {
+  if [[ $(cat "$PROBE_LOG") != "$1" ]]; then
+    echo "FAIL: unexpected discovery or status calls" >&2
+    cat "$PROBE_LOG" >&2
+    failures=$((failures + 1))
+  fi
+}
+branch() {
+  git checkout -q main
+  git checkout -q -b "$1"
+}
+change() {
+  echo "$RANDOM" >>"$1"
+  git add -A
+  git commit -qm "change $1"
+}
+
+branch release
+change Cargo.toml
+git checkout -qb native
+change README.md
+CHASM_TARGET_BRANCH=release CHASM_WORKTREE="$repo" gate "native target wins" 0 "" "nothing to check"
+
+branch dev-docs
+change dev/a.md
+change README.md
+change prototype/a.js
+gate "dev docs, other Markdown and prototype only skips" 0 "" "nothing to check"
+probes ""
+
+branch docs
+change docs/a.md
+change docs/sidebar.yaml
+gate "docs/ is checked without the app" 0 "check" "no change can affect a GPUI crate"
+
+branch docs-and-app
+change docs/a.md
+change crates/chasm-app/src/lib.rs
+gate "docs/ with an app crate runs both" 0 "gate" "crates/chasm-app/src/lib.rs can affect the GPUI crates"
+
+branch crate-docs
+change crates/chasm-lone/NOTES.md
+gate "markdown inside crates is checked" 0 "check"
+
+branch app
+change crates/chasm-app/src/lib.rs
+gate "an app change skips the other crates' lints and tests" 0 "gate-app" "only GPUI crates change"
+
+branch daemon
+change crates/chasm-daemon/src/lib.rs
+gate "a crate that only shares a dependency with the app skips it" 0 "check"
+change crates/chasm-app/src/lib.rs
+gate "a daemon and an app change run both" 0 "gate"
+
+branch protocol
+change crates/chasm-protocol/src/lib.rs
+gate "a change to the app's dependency runs both" 0 "gate"
+
+branch lone
+change crates/chasm-lone/src/lib.rs
+RROUTE=0 gate "disabled routing preserves check selection" 0 "local-check"
+probes ""
+
+changed_key=$'@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\nOffending ED25519 key in known_hosts:151\nHost key verification failed.'
+PROBE_STATUS=125 PROBE_ERROR="$changed_key" gate "changed key skips the checks" 0 "" "^merge-gate: skipped the checks: fake has another SSH host key"
+probes "status host=fake relay="
+
+branch script
+change scripts/other
+change .github/workflow.yml
+gate "scripts and workflows are checked without the app" 0 "check"
+change scripts/with-gpui-packages
+gate "a script of the app's checks runs both" 0 "gate"
+
+branch shared
+change assets/icon
+CHASM_BLESS=1 gate "a change outside crates runs both without rewriting fixtures" 0 "gate"
+CHASM_BLESS='' RROUTE=0 gate "local checks cannot rewrite fixtures" 0 "local-gate"
+
+PROBE_STATUS=125 PROBE_ERROR="$changed_key" gate "changed key prints the SSH diagnostic" 0 "" "Offending ED25519 key"
+probes "status host=fake relay="
+RROUTE=0 ROUTE_FAIL=gate gate "a failing local check blocks the merge" 1 "local-gate" "logs are in target/check-logs"
+
+ROUTE_FAIL=gate gate "a failing check fails the gate" 1 "gate" "logs are in target/check-logs"
+
+branch stale
+git checkout -q main
+change dev/b.md
+git checkout -q stale
+change dev/a.md
+gate "an unrebased branch is refused" 1 "" "rebase"
+
+git rebase -q main
+echo dirty >>dev/a.md
+gate "uncommitted changes are refused" 1 "" "uncommitted"
+git checkout -q -- dev/a.md
+
+branch off
+change crates/chasm-daemon/src/lib.rs
+RROUTE=invalid gate "invalid routing blocks before probing" 1 "" "RROUTE must be"
+probes ""
+BROKEN_ALIAS=wake-relay PROBE_STATUS=1 gate "bad relay discovery blocks wake" 1 "" "bad SSH configuration"
+probes $'status host=fake relay=\nwake-relay'
+sent='rroute: sent wake-up to "fake"; waiting up to 60s'
+timeout="$sent"$'\nrroute: "fake" did not wake within 60s'
+wake_probes=$'status host=fake relay=\nwake-relay\nwake host=fake relay= wait=60'
+PROBE_STATUS=1 WAKE_ERROR="$sent" RROUTE_WAKE_WAIT=600 ALIAS_HOST=192.0.2.1 \
+  gate "wake once with discovered relay and run on Linux" 0 "check" "sent wake-up"
+probes $'status host=fake relay=\nwake-relay\nwake host=fake relay=wake-relay wait=60'
+PROBE_STATUS=1 WAKE_STATUS=125 WAKE_ERROR='rroute: "fake" is unreachable' RROUTE_WAKE_RELAY='' \
+  gate "no eligible wake target skips the checks" 0 "" "^merge-gate: skipped the checks: fake is unreachable"
+probes $'status host=fake relay=\nwake host=fake relay= wait=60'
+PROBE_STATUS=1 WAKE_STATUS=125 WAKE_ERROR="$timeout" \
+  gate "wake timeout skips the checks" 0 "" "skipped the checks: fake did not wake within 60s"
+probes "$wake_probes"
+PROBE_STATUS=1 WAKE_STATUS=125 WAKE_ERROR="$sent"$'\n'"$changed_key" \
+  gate "changed worker key during wake skips the checks" 0 "" "skipped the checks: fake has another SSH host key"
+probes "$wake_probes"
+PROBE_STATUS=1 ROUTE_FAIL=check gate "failed check after wake blocks without retry" 1 "check"
+probes "$wake_probes"
+for error in "Permission denied (publickey)" "Host key verification failed." \
+  'rroute: worker query failed: "fake" is unreachable' "rroute: could not send a wake-up to fake: $changed_key" \
+  "rroute: wake relay outcome unknown for fake: $changed_key" $'rroute: "bad"\n"fake" is unreachable'; do
+  PROBE_STATUS=1 WAKE_STATUS=125 WAKE_ERROR="$error" gate "wake error blocks the merge" 1 "" "rroute status 125"
+  probes "$wake_probes"
+done
+PROBE_STATUS=1 WAKE_STATUS=1 gate "unexpected wake status blocks the merge" 1 "" "rroute status 125"
+for error in "worker command not found" "Permission denied (publickey)" "Host key verification failed."; do
+  PROBE_STATUS=125 PROBE_ERROR="$error" gate "$error blocks the merge" 1 "" "$error"
+  probes "status host=fake relay="
+done
+PROBE_STATUS=2 gate "an unexpected probe status blocks the merge" 1 "" "rroute status 2"
+probes "status host=fake relay="
+
+# The app's Objective-C is checked on a Mac alone, before anything is routed.
+cat >"$bin/xcrun" <<'FAKE'
+#!/usr/bin/env bash
+! grep -q WARNS "${!#}"
+FAKE
+chmod +x "$bin/xcrun"
+previous=$(git branch --show-current)
+branch objective-c
+echo WARNS >crates/chasm-app/src/ViewTest.m
+change crates/chasm-app/src/View.m
+OSTYPE=darwin gate "clean Objective-C goes on to the checks" 0 "gate-app"
+echo WARNS >crates/chasm-app/src/View.m
+change crates/chasm-app/src/View.m
+OSTYPE=darwin gate "a warning in Objective-C blocks the merge" 1 "" "View.m has compiler warnings"
+OSTYPE=linux-gnu gate "Objective-C isn't checked off a Mac" 0 "gate-app"
+git checkout -q "$previous"
+
+without_rroute=$work/without-rroute
+mkdir "$without_rroute"
+for tool in bash git paste grep; do
+  ln -s "$(command -v "$tool")" "$without_rroute/"
+done
+PATH=$without_rroute gate "a missing rroute client blocks the merge" 1 "" "rroute status 127"
+probes ""
+
+ROUTE_LOST=check gate "a sync error blocks the merge" 1 "" "nothing ran on this machine"
+
+RROUTE_SIDE=local gate "an enclosing route cannot bypass the gate" 1 "" "outside a routed command"
+RROUTE=0 gate "RROUTE=0 skips discovery and runs locally" 0 "local-check"
+probes ""
+RROUTE_HOST='' gate "an explicitly empty host runs locally" 0 "local-check"
+probes ""
+mkdir -p "$RROUTE_CLIENT_STATE"
+: >"$RROUTE_CLIENT_STATE/disabled"
+gate "a disabled rroute runs locally" 0 "local-check" "rroute is disabled"
+probes ""
+ROUTE_FAIL=check gate "a failing check blocks the merge with rroute disabled" 1 "local-check"
+rm "$RROUTE_CLIENT_STATE/disabled"
+(
+  unset RROUTE_HOST
+  BROKEN_ALIAS=cachy-remote gate "bad host discovery blocks the merge" 1 "" "bad SSH configuration"
+  probes "cachy-remote"
+  ALIAS_HOST=192.0.2.1 gate "a ready worker needs no relay discovery" 0 "check"
+  probes $'cachy-remote\nstatus host=cachy-remote relay=\ncachy-remote'
+  gate "an unknown alias runs locally" 0 "local-check"
+  probes "cachy-remote"
+  exit "$failures"
+) || exit 1
+
+((failures == 0)) || exit 1

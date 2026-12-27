@@ -1,0 +1,11 @@
+{
+  "Fetch": {
+    "req": 12,
+    "what": {
+      "RemovedWorktrees": {
+        "project": "p-chasm",
+        "landed": true
+      }
+    }
+  }
+}

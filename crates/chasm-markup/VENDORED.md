@@ -1,0 +1,55 @@
+# Vendored code
+
+This crate was copied from draftmux and is maintained here. No shared
+repository links them, so draftmux fixes have to be ported by hand.
+`chasm-markup-view`, `chasm-ui` and `chasm-editor` were copied with it from the
+same commit.
+
+## Source
+
+- Repository: draftmux (`https://github.com/raine/draftmux`), MIT license, same
+  author
+- Commit: `092b3695ff4fd34ed75c57a6572876e3f20819a8`; the last commit to touch
+  `crates/markup` was `dbfb6fab3ad93f0155cd831a48c110ee82604076`
+- Crate: `crates/markup` (`markup`)
+
+## Files
+
+| Chasm | draftmux |
+| --- | --- |
+| `src/lib.rs`, `src/github.rs`, `src/highlight.rs` | the same paths |
+| `tests/github.rs`, `tests/common/mod.rs` | the same paths |
+| `tests/snapshots/github__*.snap` | the same paths |
+
+## Local changes
+
+- The package is `chasm-markup`. `[lib] name = "markup"` keeps the crate name
+  the source and tests use.
+- `lib.rs` declares only the copied modules and drops the
+  `replace_shortcodes` re-export. Its module doc and `Block::Code`'s `lang`
+  doc no longer describe Slack.
+- Source maps are removed: `source_map.rs` is not kept, and `github.rs`
+  drops `parse_file_mapped`, `toggle_task` and the mapping half of its walk,
+  so it builds only the block tree. Nothing in Chasm read the maps; they
+  served draftmux's review and editable checkboxes. `tests/github.rs` drops
+  the `toggle_task` tests and the `parse_file_mapped` check.
+- `tests/common/mod.rs` keeps the GitHub outline.
+- `indexmap`, `serde_yaml_ng`, `unicode-width` and the `pulldown-cmark`
+  dev-dependency are removed with the modules that used them.
+- `highlight.rs` returns `None` for code over `MAX_LEN` before its cache, so
+  such code isn't kept there; the cache is a module-level thread local.
+
+## Not copied
+
+- Slack: `slack.rs`, `slack/mrkdwn.rs`, `emoji.rs` and `shiki.rs` (Slack's
+  code languages).
+- Mail and clipboard export: `rich.rs`, `rich_text.rs`, `texty.rs`,
+  `plain.rs`.
+- Draft tooling: `format.rs` (the markdown formatter) and `frontmatter.rs`.
+- Tests of those modules and their fixtures and snapshots: `emoji.rs`,
+  `format.rs`, `format_matrix.rs`, `rich.rs`, `rich_text.rs`, `slack.rs`,
+  `fixtures/{format,mrkdwn,rich,slack}`.
+- The mixed-document snapshots in `tests/fixtures.rs` and their GitHub drafts.
+- `source_map.rs`, `review_sources.rs` and `maps/` under `tests/`. They test
+  source maps through a harness shared by every target, and walk draftmux's
+  review corpus (`crates/draftmux/fixtures/review`).

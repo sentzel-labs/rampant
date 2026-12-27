@@ -1,0 +1,54 @@
+[package]
+name = "chasm"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+# Lets CHASM_UPDATE_PUBKEY and CHASM_UPDATE_CODESIGN_REQUIREMENT replace the
+# updater's compiled-in trust roots, for end-to-end tests of a local feed.
+# Never part of a published release.
+update-test = ["chasm-update/update-test"]
+
+[dependencies]
+anyhow.workspace = true
+chrono = { workspace = true, features = ["clock"] }
+clap = { version = "4", features = ["derive"] }
+clap_complete = { version = "4", features = ["unstable-dynamic"] }
+chasm-build = { path = "../chasm-build" }
+chasm-catalog = { path = "../chasm-catalog" }
+chasm-client = { path = "../chasm-client" }
+chasm-config = { path = "../chasm-config" }
+chasm-core = { path = "../chasm-core" }
+chasm-device-build = { path = "../chasm-device-build" }
+chasm-docs = { path = "../chasm-docs" }
+chasm-doctor = { path = "../chasm-doctor" }
+chasm-model = { path = "../chasm-model" }
+chasm-protocol = { path = "../chasm-protocol" }
+chasm-run = { path = "../chasm-run" }
+chasm-shim-protocol = { path = "../chasm-shim-protocol" }
+chasm-update = { path = "../chasm-update" }
+chasm-worktree = { path = "../chasm-worktree" }
+image = { workspace = true, features = ["png"] }
+semver.workspace = true
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+sha2.workspace = true
+ulid = { workspace = true, features = ["std"] }
+unicode-width = "0.2"
+
+[build-dependencies]
+chasm-build = { path = "../chasm-build", features = ["windows-icon"] }
+
+[dev-dependencies]
+chasm-fake = { path = "../chasm-fake" }
+shlex.workspace = true
+tempfile.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[[test]]
+name = "bridge"
+harness = false

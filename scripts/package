@@ -1,0 +1,158 @@
+#!/usr/bin/env bash
+# Builds the release Chasm.app; see usage below.
+set -euo pipefail
+
+usage() {
+  cat <<'USAGE'
+Usage: scripts/package [--channel CHANNEL] [--out DIR] [--no-build]
+                       [--no-symbols]
+
+Builds chasm-app, chasmd, chasm-shim and the chasm CLI, and on macOS
+chasm-device-shim, in release mode and puts them, with their debug symbols
+(BINARY.dSYM, for file:line in panic backtraces), in a bundle that
+scripts/assemble-bundle signs (with the identity scripts/signing-identity
+creates, if there is one) and which replaces an existing bundle at the same
+path in one rename, so sessions started from it keep running. Prints the
+bundle's path. Nothing is
+installed, registered or opened.
+
+The bundle's Info.plist stores the channel as ChasmChannel; every binary in
+it runs on that channel. CHASM_CHANNEL overrides it for all but the app.
+
+  --channel CHANNEL  default stable: DIR/Chasm.app, bundle id fi.zendit.chasm.
+                     Any other: DIR/Chasm (CHANNEL).app, with the bundle id
+                     `scripts/bundle-id fi.zendit.chasm CHANNEL` prints, as
+                     scripts/dev-bundle names a channel's bundle.
+  --out DIR          default target/package
+  --no-build         use the binaries already in target/release
+  --no-symbols       leave the debug symbols out: a much smaller bundle
+                     whose panic backtraces name functions but not
+                     file:line
+
+CHASM_BUILD_SEQ orders builds, so that a newer chasm replaces an older chasmd
+and never the reverse; it defaults to the commit time of HEAD. CHASM_BUILD_ID
+overrides the build ID, which defaults to the workspace version and a hash
+of the sources. CHASM_RELEASE=1 makes a release build, which checks for
+updates on its own; it needs CHASM_BUILD_ID=X.Y.Z, which also becomes the
+bundle's CFBundleShortVersionString.
+
+The bundle carries LICENSE and THIRD_PARTY_LICENSES, which
+scripts/third-party-licenses generates with cargo-about. Without
+cargo-about a release build fails and any other build leaves the file out
+with a warning.
+USAGE
+}
+
+die() {
+  echo "package: $*" >&2
+  exit 1
+}
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+channel=stable
+out="$root/target/package"
+build=true
+symbols=true
+while (($#)); do
+  case "$1" in
+    --channel | --out)
+      (($# >= 2)) || { usage >&2; exit 2; }
+      if [[ "$1" == --channel ]]; then channel=$2; else out=$2; fi
+      shift
+      ;;
+    --no-build) build=false ;;
+    --no-symbols) symbols=false ;;
+    -h | --help) usage; exit 0 ;;
+    *) usage >&2; exit 2 ;;
+  esac
+  shift
+done
+# shellcheck source=scripts/release-bundle
+source "$root/scripts/release-bundle"
+release_bundle "$channel"
+
+# mbx links target into its cache, and its collection can remove the
+# directory behind the link, after which cargo fails with "failed to create
+# directory". `mbx clean` removes the dangling link, and the build then
+# starts from a fresh target.
+if [[ -L "$root/target" && ! -e "$root/target" ]]; then
+  link="$(readlink "$root/target")"
+  [[ "$link" == */mbx/targets/* ]] ||
+    die "$root/target links to $link, which does not exist; fix or remove the link"
+  echo "package: $root/target links to $link, which is gone (mbx's collection removes unused targets)" >&2
+  $build || die "nothing to package without a build; run again without --no-build"
+  command -v mbx >/dev/null || die "mbx is not installed; remove the link $root/target and run again"
+  echo "package: running mbx clean to start a fresh target" >&2
+  (cd "$root" && mbx clean) >&2 || die "mbx clean failed; remove the link $root/target and run again"
+  [[ ! -L "$root/target" || -e "$root/target" ]] ||
+    die "$root/target still links to a missing directory; remove it and run again"
+fi
+
+export CARGO_TARGET_DIR="$root/target"
+release="$CARGO_TARGET_DIR/release"
+# One value for both builds below, so every binary in the bundle agrees.
+CHASM_BUILD_SEQ="${CHASM_BUILD_SEQ:-$(git -C "$root" log -1 --format=%ct)}"
+export CHASM_BUILD_SEQ
+[[ "$CHASM_BUILD_SEQ" =~ ^[0-9]+$ ]] || die "invalid CHASM_BUILD_SEQ: $CHASM_BUILD_SEQ"
+
+# A release carries THIRD_PARTY_LICENSES; fail before the build without it.
+if [[ "${CHASM_RELEASE:-}" == 1 ]]; then
+  "$root/scripts/third-party-licenses" >/dev/null
+fi
+
+if $build; then
+  cargo_build() {
+    cargo build --release --locked --manifest-path "$root/Cargo.toml" "$@"
+  }
+  # Separate invocations keep gpui's features from unifying into chasmd.
+  packages=(-p chasm -p chasm-daemon -p chasm-shim)
+  [[ "$(uname -s)" != Darwin ]] || packages+=(-p chasm-device-shim)
+  cargo_build "${packages[@]}"
+  cargo_build -p chasm-app
+fi
+
+files=()
+while IFS= read -r file; do files+=("$file"); done < <("$root/scripts/bundle-files" "$release")
+
+# The workspace version every crate inherits.
+version="$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' "$root/Cargo.toml")"
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "no workspace version in Cargo.toml: $version"
+# A release build is its version.
+if [[ "${CHASM_RELEASE:-}" == 1 ]]; then
+  [[ "${CHASM_BUILD_ID:-}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
+    die "CHASM_RELEASE=1 needs CHASM_BUILD_ID=X.Y.Z, the release's version"
+  version=$CHASM_BUILD_ID
+fi
+
+# The two builds above read the checkout separately, so a checkout that
+# changes between them (a merge into it, say) yields binaries from
+# different sources that may speak different protocols. Each binary embeds
+# the hash of the sources it was built from; refuse a mix. A CHASM_BUILD_ID
+# from the environment replaces the hash, so there is nothing to compare.
+if [[ -z "${CHASM_BUILD_ID:-}" ]]; then
+  ids=""
+  for file in "${files[@]}"; do
+    [[ "$file" == "$release"/* ]] || continue
+    id_of="$(LC_ALL=C grep -aoE "${version//./\\.}\\+[0-9a-f]{16}" "$file" | sort -u)" || true
+    [[ -n "$id_of" && "$id_of" != *$'\n'* ]] || die "no single build ID in $file"
+    ids+="$(basename "$file") $id_of"$'\n'
+  done
+  if (($(cut -d' ' -f2 <<<"${ids%$'\n'}" | sort -u | wc -l) > 1)); then
+    die "the binaries were built from different sources (the checkout changed during the build); run again:
+${ids%$'\n'}"
+  fi
+fi
+
+assemble=()
+if $symbols; then
+  for file in "${files[@]}"; do
+    # Only the Cargo binaries have symbols.
+    [[ "$file" == "$release"/* && ! -d "$file.dSYM" ]] && die "no debug symbols: $file.dSYM"
+  done
+else
+  assemble+=(--no-symbols)
+fi
+
+"$root/scripts/assemble-bundle" --out "$out/$name.app" --id "$id" --name "$name" \
+  --channel "$channel" --version "$version" --build "$CHASM_BUILD_SEQ" ${assemble[@]+"${assemble[@]}"} \
+  "${files[@]}"

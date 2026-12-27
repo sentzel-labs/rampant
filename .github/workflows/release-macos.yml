@@ -1,0 +1,170 @@
+# Builds the macOS release; see dev/releasing.md.
+#
+# A v* tag starts one run of each platform's workflow, so one can be retried
+# while the others still run. A run that succeeds starts release.yml at the
+# tag, which publishes once every platform's run has succeeded. For a dry
+# run release.yml calls this workflow instead. Started by hand it builds
+# this platform alone and starts nothing.
+#
+# Jobs that compile code never see a secret. The secrets live in the
+# `release` environment, whose jobs run only prebuilt artifacts, system
+# tools and chasm-release.
+name: Release macOS
+
+on:
+  push:
+    tags: ['v*']
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    environment: release
+    outputs:
+      pinned: ${{ steps.pinned.outputs.pinned }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Check the version and changelog
+        id: version
+        run: scripts/release-version
+      - name: Look for a build made before the tag was pushed
+        id: pinned
+        run: scripts/macos-release-build pinned
+      # Those release.yml needs too, so a missing one shows before the
+      # builds. Only a publishing run uses CHASM_MANIFEST_KEY and
+      # RELEASE_TOKEN.
+      - name: Check the release environment's secrets
+        env:
+          PUBLISH: ${{ steps.version.outputs.publish }}
+          APPLE_DEVELOPER_ID_CERT_BASE64: ${{ secrets.APPLE_DEVELOPER_ID_CERT_BASE64 }}
+          APPLE_DEVELOPER_ID_CERT_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_CERT_PASSWORD }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          CHASM_MANIFEST_KEY: ${{ secrets.CHASM_MANIFEST_KEY }}
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          missing=0
+          names=(APPLE_DEVELOPER_ID_CERT_BASE64 APPLE_DEVELOPER_ID_CERT_PASSWORD
+            ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8)
+          [[ "$PUBLISH" != true ]] || names+=(CHASM_MANIFEST_KEY RELEASE_TOKEN)
+          for name in "${names[@]}"; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::$name is not set in the release environment"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+  # Fetches the signed release whose checksum the tag's message has, which
+  # scripts/macos-release-build prepare made and uploaded. Then nothing is
+  # left to sign. Without one it compiles here, on a macOS runner.
+  build:
+    needs: preflight
+    runs-on: ${{ needs.preflight.outputs.pinned && 'ubuntu-latest' || 'macos-15' }}
+    timeout-minutes: 90
+    env:
+      PINNED: ${{ needs.preflight.outputs.pinned }}
+      # One name per attempt for an unsigned build: an artifact of an
+      # earlier attempt stays, and a download by name can pick either.
+      ARTIFACT: macos-unsigned-${{ github.run_attempt }}
+    outputs:
+      artifact: ${{ steps.artifact.outputs.name }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Fetch the release the tag names
+        if: env.PINNED != ''
+        run: scripts/macos-release-build fetch "$PINNED" dist
+      - name: Install Rust
+        if: env.PINNED == ''
+        run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)"
+      # GPUI and the device shim compile shaders with Xcode's Metal compiler,
+      # a separate download since Xcode 26.
+      - name: Check the Metal toolchain
+        if: env.PINNED == ''
+        run: xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
+      # scripts/third-party-licenses generates THIRD_PARTY_LICENSES with it,
+      # and a release fails without it.
+      - name: Install cargo-about
+        if: env.PINNED == ''
+        run: cargo install cargo-about --locked --features cli --version 0.9.3
+      - name: Build Chasm.app
+        if: env.PINNED == ''
+        run: scripts/macos-release-build build dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.PINNED != '' && 'release-macos' || env.ARTIFACT }}
+          path: dist/
+          if-no-files-found: error
+      - name: Name the artifact for sign
+        id: artifact
+        run: echo "name=$ARTIFACT" >>"$GITHUB_OUTPUT"
+
+  # Signs what build compiled. It can't join build, which has no secrets.
+  sign:
+    needs: [preflight, build]
+    if: needs.preflight.outputs.pinned == ''
+    runs-on: macos-15
+    timeout-minutes: 90
+    environment: release
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+          path: unsigned
+      # --xattrs: bsdtar restores extended attributes only for root by
+      # default, and chasm-file-picker's signature is one.
+      - name: Unpack
+        run: |
+          mkdir "$RUNNER_TEMP/app"
+          /usr/bin/tar --xattrs -xzf unsigned/unsigned.tar.gz -C "$RUNNER_TEMP/app"
+      - name: Sign
+        env:
+          APPLE_DEVELOPER_ID_CERT_BASE64: ${{ secrets.APPLE_DEVELOPER_ID_CERT_BASE64 }}
+          APPLE_DEVELOPER_ID_CERT_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_CERT_PASSWORD }}
+        run: scripts/sign-macos-release "$RUNNER_TEMP/app/Chasm.app"
+      - name: Notarize and staple
+        timeout-minutes: 75
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: scripts/notarize-macos-release "$RUNNER_TEMP/app/Chasm.app"
+      - name: Pack and check as the updater does
+        run: scripts/macos-release-build pack unsigned "$RUNNER_TEMP/app/Chasm.app" dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-macos
+          path: dist/
+          if-no-files-found: error
+
+  # No checkout and no secrets: this job can start workflows. release.yml
+  # knows it by its name.
+  start-publication:
+    needs: [build, sign]
+    # sign is skipped when build fetched a signed release, and when it failed.
+    if: >-
+      !cancelled() && github.event_name == 'push' && needs.build.result == 'success' &&
+      (needs.sign.result == 'success' || needs.sign.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Start release.yml at the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/dispatches" \
+            -f ref="$GITHUB_REF"

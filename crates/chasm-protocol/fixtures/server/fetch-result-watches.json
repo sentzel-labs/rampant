@@ -1,0 +1,435 @@
+{
+  "FetchResult": {
+    "req": 60,
+    "body": {
+      "Ok": {
+        "Watches": {
+          "watches": [
+            {
+              "id": "w7k2pq",
+              "session": "01JEB6Q8Z3M4N5P6Q7R8S9T0VW",
+              "profile": "default",
+              "title": "Crash reports · cli",
+              "state": {
+                "Active": {}
+              },
+              "trigger": {
+                "New": {}
+              },
+              "lifetime": {
+                "Ongoing": {}
+              },
+              "every_ms": 900000,
+              "model": {
+                "harness": "Claude",
+                "model": "haiku"
+              },
+              "created_ms": 1764840000000,
+              "next_ms": 1764850900000,
+              "last_attempt_ms": 1764850000000,
+              "last_ok_ms": 1764850000000,
+              "attempts": 10,
+              "failures": 0,
+              "max_runs": 96,
+              "expires_ms": 1765444800000,
+              "findings": 2,
+              "baselined": true
+            },
+            {
+              "id": "wp0",
+              "session": "01JEB6Q8Z3M4N5P6Q7R8S9T0VW",
+              "profile": "default",
+              "title": "Crash reports · cli",
+              "state": {
+                "Paused": {
+                  "reason": {
+                    "User": {}
+                  },
+                  "since_ms": 1764850000000
+                }
+              },
+              "trigger": {
+                "FirstQualifying": {}
+              },
+              "lifetime": {
+                "Ongoing": {}
+              },
+              "every_ms": 900000,
+              "created_ms": 1764840000000,
+              "attempts": 5,
+              "failures": 0,
+              "findings": 0
+            },
+            {
+              "id": "wp1",
+              "session": "01JEB6Q8Z3M4N5P6Q7R8S9T0VW",
+              "profile": "default",
+              "title": "Crash reports · cli",
+              "state": {
+                "Paused": {
+                  "reason": {
+                    "Failures": {
+                      "count": 3,
+                      "last": "gh exited with status 1"
+                    }
+                  },
+                  "since_ms": 1764850000001
+                }
+              },
+              "trigger": {
+                "Crossing": {}
+              },
+              "lifetime": {
+                "Ongoing": {}
+              },
+              "every_ms": 900000,
+              "created_ms": 1764840000000,
+              "attempts": 5,
+              "failures": 3,
+              "findings": 0
+            },
+            {
+              "id": "wp2",
+              "session": "01JEB6Q8Z3M4N5P6Q7R8S9T0VW",
+              "profile": "default",
+              "title": "Crash reports · cli",
+              "state": {
+                "Paused": {
+                  "reason": {
+                    "Inconclusive": {
+                      "count": 3
+                    }
+                  },
+                  "since_ms": 1764850000002
+                }
+              },
+              "trigger": {
+                "Crossing": {}
+              },
+              "lifetime": {
+                "Ongoing": {}
+              },
+              "every_ms": 900000,
+              "created_ms": 1764840000000,
+              "attempts": 5,
+              "failures": 3,
+              "findings": 0
+            },
+            {
+              "id": "wp3",
+              "session": "01JEB6Q8Z3M4N5P6Q7R8S9T0VW",
+              "profile": "default",
+              "title": "Crash reports · cli",
+              "state": {
+                "Paused": {
+                  "reason": {
+                    "Blocked": {
+                      "detail": "gh asks to sign in"
+                    }
+                  },
+                  "since_ms": 1764850000003
+                }
+              },
+              "trigger": {
+                "Crossing": {}
+              },
+              "lifetime": {
+                "Ongoing": {}
+              },
+              "every_ms": 900000,
+              "created_ms": 1764840000000,
+              "attempts": 5,
+              "failures": 0,
+              "findings": 0
+            },
+            {
+              "id": "wp7",
+              "session": "01JEB6Q8Z3M4N5P6Q7R8S9T0VW",
+              "profile": "default",
+              "title": "Crash reports · cli",
+              "state": {
+                "Paused": {
+                  "reason": {
+                    "ModelUnavailable": {
+                      "detail": "haiku isn't available on this profile"
+                    }
+                  },
+                  "since_ms": 1764850000007
+                }
+              },
+              "trigger": {
+                "Crossing": {}
+              },
+              "lifetime": {
+                "Ongoing": {}
+              },
+              "every_ms": 900000,
+              "created_ms": 1764840000000,
+              "attempts": 5,
+              "failures": 0,
+              "findings": 0
+            },
+            {
+              "id": "wp8",
+              "session": "01JEB6Q8Z3M4N5P6Q7R8S9T0VW",
+              "profile": "default",
+              "title": "Crash reports · cli",
+              "state": {
+                "Paused": {
+                  "reason": {
+                    "User": {}
+                  },
+                  "since_ms": 1764850000008
+                }
+              },
+              "trigger": {
+                "Changed": {}
+              },
+              "lifetime": {
+                "Ongoing": {}
+              },
+              "every_ms": 900000,
+              "created_ms": 1764840000000,
+              "attempts": 5,
+              "failures": 0,
+              "findings": 0
+            },
+            {
+              "id": "wp9",
+              "session": "01JEB6Q8Z3M4N5P6Q7R8S9T0VW",
+              "profile": "default",
+              "title": "Crash reports · cli",
+              "state": {
+                "Paused": {
+                  "reason": {
+                    "Other": {
+                      "detail": "interrupted twice"
+                    }
+                  },
+                  "since_ms": 1764850000009
+                }
+              },
+              "trigger": {
+                "Crossing": {}
+              },
+              "lifetime": {
+                "Ongoing": {}
+              },
+              "every_ms": 900000,
+              "created_ms": 1764840000000,
+              "attempts": 5,
+              "failures": 0,
+              "findings": 0
+            },
+            {
+              "id": "we0",
+              "session": "01JEB6Q8Z3M4N5P6Q7R8S9T0VW",
+              "profile": "default",
+              "title": "Crash reports · cli",
+              "state": {
+                "Ended": {
+                  "reason": {
+                    "Stopped": {}
+                  },
+                  "at_ms": 1764850000000
+                }
+              },
+              "trigger": {
+                "New": {}
+              },
+              "lifetime": {
+                "Ongoing": {}
+              },
+              "every_ms": 900000,
+              "created_ms": 1764840000000,
+              "attempts": 4,
+              "failures": 0,
+              "findings": 0
+            },
+            {
+              "id": "we2",
+              "session": "01JEB6Q8Z3M4N5P6Q7R8S9T0VW",
+              "profile": "default",
+              "title": "Crash reports · cli",
+              "state": {
+                "Ended": {
+                  "reason": {
+                    "Matched": {
+                      "finding": 41
+                    }
+                  },
+                  "at_ms": 1764850000002
+                }
+              },
+              "trigger": {
+                "New": {}
+              },
+              "lifetime": {
+                "Ongoing": {}
+              },
+              "every_ms": 900000,
+              "created_ms": 1764840000000,
+              "attempts": 4,
+              "failures": 0,
+              "findings": 0
+            },
+            {
+              "id": "we3",
+              "session": "01JEB6Q8Z3M4N5P6Q7R8S9T0VW",
+              "profile": "default",
+              "title": "Crash reports · cli",
+              "state": {
+                "Ended": {
+                  "reason": {
+                    "Expired": {}
+                  },
+                  "at_ms": 1764850000003
+                }
+              },
+              "trigger": {
+                "New": {}
+              },
+              "lifetime": {
+                "Ongoing": {}
+              },
+              "every_ms": 900000,
+              "created_ms": 1764840000000,
+              "attempts": 4,
+              "failures": 0,
+              "findings": 0
+            },
+            {
+              "id": "we4",
+              "session": "01JEB6Q8Z3M4N5P6Q7R8S9T0VW",
+              "profile": "default",
+              "title": "Crash reports · cli",
+              "state": {
+                "Ended": {
+                  "reason": {
+                    "MaxRuns": {}
+                  },
+                  "at_ms": 1764850000004
+                }
+              },
+              "trigger": {
+                "New": {}
+              },
+              "lifetime": {
+                "Ongoing": {}
+              },
+              "every_ms": 900000,
+              "created_ms": 1764840000000,
+              "attempts": 4,
+              "failures": 0,
+              "findings": 0
+            },
+            {
+              "id": "we5",
+              "session": "01JEB6Q8Z3M4N5P6Q7R8S9T0VW",
+              "profile": "default",
+              "title": "Crash reports · cli",
+              "state": {
+                "Ended": {
+                  "reason": {
+                    "Archived": {}
+                  },
+                  "at_ms": 1764850000005
+                }
+              },
+              "trigger": {
+                "New": {}
+              },
+              "lifetime": {
+                "Ongoing": {}
+              },
+              "every_ms": 900000,
+              "created_ms": 1764840000000,
+              "attempts": 4,
+              "failures": 0,
+              "findings": 0
+            },
+            {
+              "id": "we6",
+              "session": "01JEB6Q8Z3M4N5P6Q7R8S9T0VW",
+              "profile": "default",
+              "title": "Crash reports · cli",
+              "state": {
+                "Ended": {
+                  "reason": {
+                    "Replaced": {
+                      "by": "w9z3rt"
+                    }
+                  },
+                  "at_ms": 1764850000006
+                }
+              },
+              "trigger": {
+                "New": {}
+              },
+              "lifetime": {
+                "Ongoing": {}
+              },
+              "every_ms": 900000,
+              "created_ms": 1764840000000,
+              "attempts": 4,
+              "failures": 0,
+              "findings": 0
+            },
+            {
+              "id": "we7",
+              "session": "01JEB6Q8Z3M4N5P6Q7R8S9T0VW",
+              "profile": "default",
+              "title": "Crash reports · cli",
+              "state": {
+                "Ended": {
+                  "reason": {
+                    "Other": {
+                      "detail": "its session was deleted"
+                    }
+                  },
+                  "at_ms": 1764850000007
+                }
+              },
+              "trigger": {
+                "New": {}
+              },
+              "lifetime": {
+                "Ongoing": {}
+              },
+              "every_ms": 900000,
+              "created_ms": 1764840000000,
+              "attempts": 4,
+              "failures": 0,
+              "findings": 0
+            },
+            {
+              "id": "we5g",
+              "session": "01JEB6Q8Z3M4N5P6Q7R8S9T0VW",
+              "profile": "default",
+              "title": "Crash reports · cli",
+              "state": {
+                "Ended": {
+                  "reason": {
+                    "FolderGone": {}
+                  },
+                  "at_ms": 1764850000005
+                }
+              },
+              "trigger": {
+                "New": {}
+              },
+              "lifetime": {
+                "Ongoing": {}
+              },
+              "every_ms": 900000,
+              "created_ms": 1764840000000,
+              "attempts": 4,
+              "failures": 0,
+              "findings": 0
+            }
+          ]
+        }
+      }
+    }
+  }
+}

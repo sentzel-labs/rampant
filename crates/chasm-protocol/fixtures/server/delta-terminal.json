@@ -1,0 +1,100 @@
+{
+  "Delta": {
+    "sub": 1,
+    "seq": 4,
+    "ops": [
+      {
+        "Upsert": {
+          "Terminal": {
+            "id": "01JEB6T0000000000000000002",
+            "worktree": {
+              "project": "p-chasm",
+              "path": "/Users/me/code/chasm__worktrees/with space"
+            },
+            "kind": "Popup",
+            "run": 1,
+            "lifecycle": {
+              "Running": {}
+            },
+            "cwd": "/Users/me/code/chasm__worktrees/with space",
+            "foreground": "zsh",
+            "created_ms": 1764850000000,
+            "last_activity_ms": 1764850200000,
+            "bell_seq": 1
+          }
+        }
+      },
+      {
+        "Upsert": {
+          "Terminal": {
+            "id": "01JEB6T0000000000000000004",
+            "worktree": {
+              "project": "p-chasm",
+              "path": "/Users/me/code/chasm__worktrees/with space"
+            },
+            "kind": "CommandPopup",
+            "run": 1,
+            "lifecycle": {
+              "Exited": { "status": 0 }
+            },
+            "cwd": "/Users/me/code/chasm__worktrees/with space",
+            "created_ms": 1764850000000,
+            "last_activity_ms": 1764850200000,
+            "bell_seq": 0
+          }
+        }
+      },
+      {
+        "Upsert": {
+          "Terminal": {
+            "id": "01JEB6T0000000000000000005",
+            "worktree": {
+              "project": "",
+              "path": "/Users/me"
+            },
+            "kind": "GlobalPopup",
+            "profile": "work",
+            "run": 2,
+            "lifecycle": {
+              "Running": {}
+            },
+            "cwd": "/Users/me",
+            "created_ms": 1764850000000,
+            "last_activity_ms": 1764850200000,
+            "bell_seq": 0
+          }
+        }
+      },
+      {
+        "Upsert": {
+          "Terminal": {
+            "id": "01JEB6T0000000000000000006",
+            "worktree": {
+              "project": "p-chasm",
+              "path": "/Users/me/code/chasm__worktrees/with space"
+            },
+            "kind": "Shell",
+            "run": 1,
+            "lifecycle": {
+              "Waiting": {}
+            },
+            "created_ms": 1764850000000,
+            "last_activity_ms": 1764850200000,
+            "bell_seq": 0,
+            "command": {
+              "command": "pnpm dev",
+              "name": "Dev server"
+            }
+          }
+        }
+      },
+      {
+        "Remove": {
+          "Terminal": {
+            "id": "01JEB6T0000000000000000003"
+          }
+        }
+      }
+    ]
+  }
+}

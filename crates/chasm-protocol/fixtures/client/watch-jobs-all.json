@@ -1,0 +1,6 @@
+{
+  "WatchJobs": {
+    "all": true,
+    "ports": true
+  }
+}

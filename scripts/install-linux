@@ -1,0 +1,989 @@
+#!/usr/bin/python3 -I
+"""Install or upgrade chasm from the extracted Linux distribution."""
+
+import argparse
+import ctypes
+import errno
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import pwd
+import re
+import shlex
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+from urllib.parse import quote
+
+# How long a chasmd that was just started may take to answer, and the pause
+# between two checks. The app waits as long (SERVICE_START_TIMEOUT in
+# chasm-app's servers module).
+START_TIMEOUT = 20
+START_POLL = 0.5
+# What an install that fails says of itself, rather than with a traceback.
+FAILURES = (OSError, ValueError, subprocess.SubprocessError)
+
+# chasm-app runs the WebKitGTK page helper beside it, and no other.
+HELPER = "chasm-webkit"
+PROGRAMS = ("chasm", "chasm-app", "chasmd", "chasm-shim", "chasm-file-picker", HELPER)
+HEADLESS_PROGRAMS = ("chasm", "chasmd", "chasm-shim")
+# Stable's desktop identity. Other channels add their name, as
+# Channel::desktop_id in chasm-core does for the app's Wayland app ID, X11
+# WM_CLASS and notifications.
+APP_ID = "fi.zendit.chasm"
+# License notices, installed beside the programs. An install from a
+# checkout goes without THIRD_PARTY_LICENSES when cargo-about is missing.
+NOTICES = ("LICENSE", "THIRD_PARTY_LICENSES")
+# The app icon at each hicolor size scripts/render-icon writes.
+ICONS = {f"chasm-{size}.png": f"{size}x{size}" for size in (32, 48, 64, 128, 256, 512)}
+# Trees installed before the PNG-only icon also hold chasm.svg, linked as
+# the scalable hicolor icon and recorded third in .chasm-links. Upgrades
+# and uninstalls take them over and remove the file and its link.
+LEGACY_ICON = "chasm.svg"
+
+
+def url_scheme(channel):
+    """The scheme of the links the channel's app opens, as
+    scripts/url-scheme and the app map it."""
+    return "chasm" if channel == "stable" else "chasm-" + channel.replace("_", ".")
+
+
+def desktop(app, channel, identity):
+    name = "Chasm" if channel == "stable" else f"Chasm ({channel})"
+    exe = str(app / "chasm-app")
+    # Desktop string escapes are decoded before Exec quoting and field codes.
+    quoted = re.sub(r'["\\$`]', lambda m: "\\" + m[0], exe)
+    quoted = quoted.replace("\\", "\\\\").replace("%", "%%")
+    plain = exe.replace("\\", "\\\\")
+    # GIO checks argv[0] before expanding %%. Pass the path as an argument.
+    prefix = "/usr/bin/env -- " if "%" in exe else ""
+    return f"""[Desktop Entry]
+Type=Application
+Name={name}
+Comment=Your coding agents and terminals, side by side
+Exec={prefix}"{quoted}" %U
+TryExec={plain}
+Icon={identity}
+Terminal=false
+Categories=Development;
+StartupWMClass={identity}
+MimeType=x-scheme-handler/{url_scheme(channel)};
+"""
+
+
+def replace(new, app):
+    exchange = getattr(ctypes.CDLL(None, use_errno=True), "renameat2", None)
+    if exchange:
+        at_fdcwd, rename_exchange = -100, 2
+        if exchange(at_fdcwd, bytes(new), at_fdcwd, bytes(app), rename_exchange) == 0:
+            return new
+        error = ctypes.get_errno()
+        if error not in (errno.ENOSYS, errno.EINVAL, errno.EOPNOTSUPP):
+            raise OSError(error, os.strerror(error), app)
+
+    # Keep the backup outside the staging cleanup even if rollback fails.
+    old = Path(tempfile.mkdtemp(dir=app.parent, prefix=".chasm-save-"))
+    try:
+        app.rename(old)
+    except OSError:
+        old.rmdir()
+        raise
+    try:
+        new.rename(app)
+    except BaseException:
+        try:
+            old.rename(app)
+        except OSError as error:
+            raise OSError(f"restore {old} to {app} manually: {error}") from error
+        raise
+    return old
+
+
+def stage(sources, new, channel, links, entry):
+    for name in (*PROGRAMS, *(n for n in NOTICES if n in sources), *ICONS):
+        src = sources[name]
+        info = src.lstat()
+        if not stat.S_ISREG(info.st_mode) or not info.st_size:
+            raise ValueError(f"expected a nonempty regular file at {src}")
+        if name in PROGRAMS and not os.access(src, os.X_OK):
+            raise ValueError(f"not executable: {src}")
+        target = new / name
+        shutil.copyfile(src, target)
+        target.chmod(0o755 if name in PROGRAMS else 0o644)
+    for name in ICONS:
+        if not (new / name).read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):
+            raise ValueError(f"invalid {name}")
+    (new / ".chasm-channel").write_text(channel + "\n")
+    (new / ".chasm-links").write_text(links)
+    (new / "chasm.desktop").write_text(entry)
+
+    # Probe the staged copies on the destination filesystem, including
+    # their dynamic libraries. No display, session or real settings.
+    with tempfile.TemporaryDirectory() as home:
+        env = dict(HOME=home, PATH="/usr/bin:/bin", LC_ALL="C",
+                   CHASM_CHANNEL=f"install-check-{os.getpid()}")
+        subprocess.run(["bash", "-n", new / "chasm-file-picker"], env=env, check=True)
+        build = None
+        for name in PROGRAMS:
+            if name in ("chasm-file-picker", HELPER):
+                continue
+            try:
+                result = subprocess.check_output([new / name, "--version"], env=env,
+                                                 text=True, timeout=10).strip()
+            except subprocess.CalledProcessError as error:
+                raise ValueError(f"{name} --version failed ({error.returncode})") from None
+            binary, _, version = result.partition(" ")
+            if binary != name or not version or (build and build != version):
+                raise ValueError(f"unexpected build for {name}: {result!r}")
+            build = version
+        return check_helper(new, build, env)
+
+
+def check_helper(new, build, env):
+    """Checks that the staged helper is the one built with chasm-app, then
+    whether it can start. Returns the WebKitGTK or GTK library it can't
+    load, without which chasm works but pages don't show."""
+    helper = new / HELPER
+    found = subprocess.run([new / "chasm-app", "--print-webkit-helper-sha256"], env=env,
+                           capture_output=True, text=True, timeout=10)
+    expected = found.stdout.strip()
+    if found.returncode or not re.fullmatch("[0-9a-f]{64}", expected) or \
+            hashlib.sha256(helper.read_bytes()).hexdigest() != expected:
+        raise ValueError(f"{HELPER} is not the page helper built with this chasm-app; "
+                         "use a complete distribution")
+    result = subprocess.run([helper, "--version"], env=env, capture_output=True, text=True,
+                            timeout=10)
+    if result.returncode == 0:
+        if result.stdout != f"{HELPER} {build}\n":
+            raise ValueError(f"unexpected build for {HELPER}: {result.stdout.strip()!r}")
+        return None
+    # The dynamic loader's complaint, before the helper's own code runs.
+    missing = re.fullmatch(re.escape(str(helper)) + ": error while loading shared libraries: "
+                           r"([^\s/:]+): cannot open shared object file: "
+                           r"No such file or directory\n", result.stderr)
+    if result.returncode == 127 and not result.stdout and missing:
+        return missing[1]
+    why = (result.stderr.strip().splitlines() or [""])[-1]
+    raise ValueError(f"{HELPER} --version failed ({result.returncode}): {why}")
+
+
+FILES = {*PROGRAMS, *NOTICES, *ICONS, ".chasm-channel", ".chasm-links", "chasm.desktop",
+         LEGACY_ICON}
+HEADLESS_FILES = {*HEADLESS_PROGRAMS, *NOTICES, ".chasm-channel", ".chasm-links",
+                  ".chasm-headless"}
+
+
+def systemd_unit_name(channel):
+    return "chasmd.service" if channel == "stable" else f"chasmd-{channel}.service"
+
+
+def systemd_unit_path(channel):
+    config = Path(os.environ.get("XDG_CONFIG_HOME", ""))
+    if not config.is_absolute():
+        config = Path.home() / ".config"
+    return (config / "systemd/user").resolve() / systemd_unit_name(channel)
+
+
+def systemd_escape(value):
+    return value.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%")
+
+
+def systemd_unit(app, channel):
+    exe = systemd_escape(str(app / "chasmd"))
+    app_dir = systemd_escape(str(app))
+    return f"""[Unit]
+Description=Chasm daemon ({channel})
+
+[Service]
+Type=simple
+WorkingDirectory=%h
+ExecStart="{exe}"
+Environment=CHASM_CHANNEL={channel}
+Environment="PATH={app_dir}:%h/.local/bin:%h/.cargo/bin:/usr/local/bin:/usr/bin:/bin"
+KillMode=process
+Restart=on-failure
+RestartPreventExitStatus=3
+RestartSec=2
+
+[Install]
+WantedBy=default.target
+"""
+
+
+def stage_headless(sources, new, channel, manifest):
+    for name in (*HEADLESS_PROGRAMS, *(n for n in NOTICES if n in sources)):
+        src = sources[name]
+        info = src.lstat()
+        if not stat.S_ISREG(info.st_mode) or not info.st_size:
+            raise ValueError(f"expected a nonempty regular file at {src}")
+        if name in HEADLESS_PROGRAMS and not os.access(src, os.X_OK):
+            raise ValueError(f"not executable: {src}")
+        target = new / name
+        shutil.copyfile(src, target)
+        target.chmod(0o755 if name in HEADLESS_PROGRAMS else 0o644)
+    (new / ".chasm-channel").write_text(channel + "\n")
+    (new / ".chasm-links").write_text(manifest)
+    (new / ".chasm-headless").write_text("1\n")
+
+    with tempfile.TemporaryDirectory() as home:
+        env = dict(HOME=home, PATH="/usr/bin:/bin", LC_ALL="C",
+                   CHASM_CHANNEL=f"install-check-{os.getpid()}")
+        build = None
+        for name in HEADLESS_PROGRAMS:
+            try:
+                result = subprocess.check_output([new / name, "--version"], env=env,
+                                                 text=True, timeout=10).strip()
+            except subprocess.CalledProcessError as error:
+                raise ValueError(f"{name} --version failed ({error.returncode})") from None
+            binary, _, version = result.partition(" ")
+            if binary != name or not version or (build and build != version):
+                raise ValueError(f"unexpected build for {name}: {result!r}")
+            build = version
+
+
+def check_owned(app, channel, manifests, allowed=FILES, headless=False):
+    if (app.is_symlink() or not app.is_dir()
+            or any(p.name not in allowed or not stat.S_ISREG(p.lstat().st_mode)
+                   for p in app.iterdir())
+            or not (app / ".chasm-channel").is_file()
+            or (app / ".chasm-channel").read_bytes() != (channel + "\n").encode()
+            or not (app / ".chasm-links").is_file()
+            or ((app / ".chasm-headless").is_file() != headless)):
+        raise ValueError(f"refusing to change an unrelated or modified installation: {app}")
+    valid = (manifests,) if isinstance(manifests, str) else manifests
+    if (app / ".chasm-links").read_text() not in valid:
+        hint = "XDG_CONFIG_HOME" if headless else "XDG_DATA_HOME"
+        raise ValueError(f"use the original --bin-dir and {hint} for {app}")
+
+
+def discard(tree, allowed=FILES):
+    # Never recursively delete a displaced tree. Unexpected additions stay.
+    for name in allowed:
+        (tree / name).unlink(missing_ok=True)
+    tree.rmdir()
+
+
+def mkdir_safe(path):
+    """Creates path and missing ancestors without group/other write bits."""
+    path = Path(path)
+    missing = []
+    cur = path
+    while not cur.exists():
+        missing.append(cur)
+        if cur.parent == cur:
+            break
+        cur = cur.parent
+    path.mkdir(parents=True, exist_ok=True)
+    for created in missing:
+        try:
+            created.chmod(0o755)
+        except OSError:
+            pass
+
+
+def check_channel_data_dir_safe(channel, create_data_base=False):
+    """Checks that existing ancestors of the channel data dir aren't
+    group- or world-writable (matching chasm_core::channel::xdg::check_tree)."""
+    raw_env = os.environ.get("XDG_DATA_HOME", "")
+    if raw_env and Path(raw_env).is_absolute():
+        raw_data = Path(raw_env)
+    else:
+        raw_data = Path.home() / ".local/share"
+    raw_target = raw_data / "chasm" / channel
+    if ".." in raw_target.parts or any(ord(c) < 32 or ord(c) == 127 for c in str(raw_target)):
+        raise ValueError(f"unsafe channel path: {raw_target}")
+    data_dir = raw_target
+    # Resolve root-level symlinks such as /home -> /var/home before checking.
+    for ancestor in data_dir.parents:
+        if ancestor.parent == Path("/") and ancestor != Path("/"):
+            try:
+                meta = ancestor.lstat()
+            except OSError:
+                break
+            if stat.S_ISLNK(meta.st_mode) and meta.st_uid == 0:
+                data_dir = Path(os.path.realpath(ancestor)) / data_dir.relative_to(ancestor)
+            break
+    uid = os.getuid()
+    sticky = False
+    writable = []
+    prefix = Path("/")
+    for part in data_dir.parts[1:]:
+        prefix = prefix / part
+        try:
+            info = prefix.lstat()
+        except FileNotFoundError:
+            if writable or not sticky:
+                break
+            raise ValueError(f"unsafe channel path: {prefix}") from None
+        if stat.S_ISLNK(info.st_mode):
+            raise ValueError(f"unsafe channel path: {prefix} is a symbolic link")
+        if not stat.S_ISDIR(info.st_mode):
+            raise ValueError(f"unsafe channel path: {prefix} is not a folder")
+        if info.st_uid != uid and info.st_uid != 0:
+            raise ValueError(f"unsafe channel path: {prefix} belongs to another user")
+        mode = stat.S_IMODE(info.st_mode)
+        sticky = bool(mode & 0o022)
+        if sticky and not (mode & 0o1000):
+            writable.append((prefix, mode))
+    if writable:
+        # All at once, so that one repair is enough.
+        paths = ", ".join(f"{path} (mode {mode:#o})" for path, mode in writable)
+        fix = shlex.join(["chmod", "go-w", *(str(path) for path, _ in writable)])
+        raise ValueError(f"unsafe channel path: {paths}; fix with: {fix}")
+    if create_data_base:
+        mkdir_safe(raw_data)
+
+
+def write_atomic(path, text):
+    mkdir_safe(path.parent)
+    fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    tmp = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w") as handle:
+            handle.write(text)
+        tmp.chmod(0o644)
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+def run_systemctl(*args, check=True):
+    exe = shutil.which("systemctl")
+    if not exe:
+        return None
+    return subprocess.run([exe, "--user", *args], stdin=subprocess.DEVNULL,
+                          capture_output=True, text=True, timeout=60, check=check)
+
+
+# Where the control groups of systemd's units are, on cgroup v2 and v1.
+CGROUPS = (Path("/sys/fs/cgroup"), Path("/sys/fs/cgroup/systemd"))
+
+
+def group_processes(group):
+    """The processes in control group `group` and the groups below it."""
+    pids = set()
+    for listed in group.rglob("cgroup.procs"):
+        try:
+            pids.update(int(pid) for pid in listed.read_text().split())
+        except OSError:
+            pass
+    return pids
+
+
+def is_shim(pid):
+    try:
+        return Path(f"/proc/{pid}/comm").read_text().strip() == "chasm-shim"
+    except OSError:
+        return False
+
+
+def signal_all(pids, sig):
+    for pid in pids:
+        try:
+            os.kill(pid, sig)
+        except (ProcessLookupError, PermissionError):
+            pass
+
+
+def end_service(unit, grace=5):
+    """Stops service `unit` for good and ends the agents and terminals it
+    started, which outlive it and stay in its control group."""
+    shown = run_systemctl("show", unit, "--property=ControlGroup", "--value", check=False)
+    if shown is None:
+        raise ValueError("systemctl not found")
+    if shown.returncode != 0:
+        raise ValueError(f"systemctl --user show {unit} failed: {shown.stderr.strip()}")
+    name = shown.stdout.strip().lstrip("/")
+    if not name:
+        raise ValueError(f"{unit} isn't running")
+    # Never a group that holds more than the service.
+    if Path(name).name != unit:
+        raise ValueError(f"unexpected control group for {unit}: /{name}")
+    groups = [root / name for root in CGROUPS if (root / name).is_dir()]
+    if not groups:
+        raise ValueError(f"couldn't find the processes of {unit}")
+    stopped = run_systemctl("disable", "--now", unit, check=False)
+    if stopped.returncode != 0:
+        raise ValueError(f"systemctl --user disable --now {unit} failed: {stopped.stderr.strip()}")
+
+    def left():
+        return set().union(*(group_processes(group) for group in groups))
+
+    # A shim writes down how its agent ended, so it goes last.
+    signal_all({pid for pid in left() if not is_shim(pid)}, signal.SIGTERM)
+    deadline = time.monotonic() + grace
+    while left() and time.monotonic() < deadline:
+        time.sleep(0.1)
+    deadline = time.monotonic() + grace
+    while left() and time.monotonic() < deadline:
+        pids = left()
+        signal_all({pid for pid in pids if not is_shim(pid)} or pids, signal.SIGKILL)
+        time.sleep(0.1)
+    if left():
+        run_systemctl("enable", "--now", unit, check=False)
+        raise ValueError(f"couldn't stop the agents of {unit}")
+
+
+def daemon_status(app, channel):
+    """What the installed `chasm` finds of the channel's chasmd, as the app
+    asks it, or why it found nothing."""
+    try:
+        asked = subprocess.run([app / "chasm", "bridge", "--status", "--channel", channel],
+                               stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                               timeout=START_TIMEOUT)
+        status = json.loads(asked.stdout)
+        return status if isinstance(status, dict) else {}
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        return {"error": str(error)}
+
+
+def wait_for_daemon(app, channel, unit):
+    """Waits until the chasmd in `app`, which `unit` just started, answers.
+    Returns None, or why it doesn't once START_TIMEOUT has passed."""
+    try:
+        build = subprocess.check_output([app / "chasmd", "--version"], text=True,
+                                        timeout=10).strip().partition(" ")[2]
+    except (OSError, subprocess.SubprocessError) as error:
+        return str(error)
+    began = time.time()
+    deadline = time.monotonic() + START_TIMEOUT
+    ended = None
+    while True:
+        status = daemon_status(app, channel)
+        answers = status.get("daemon_state") == "running" and status.get("build_id") == build
+        late = time.monotonic() >= deadline
+        # One that still recovers its agents can yet fail, but may need long.
+        if answers and (late or status.get("phase") != "recovering"):
+            return None
+        state, how = service_state(unit)
+        ended = how or ended
+        # systemd starts a failed service no more.
+        if late or state == "failed":
+            why = [ended or status.get("error") or status.get("refusal")
+                   or "chasmd doesn't answer", *daemon_log(unit, began)]
+            return "\n".join(why)
+        time.sleep(START_POLL)
+
+
+def service_state(unit):
+    """systemd's state of `unit`, and how its chasmd last failed, if it did."""
+    try:
+        shown = run_systemctl("show", unit, "--property=ActiveState,Result,ExecMainCode,"
+                              "ExecMainStatus", check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None, None
+    said = dict(line.split("=", 1) for line in shown.stdout.splitlines() if "=" in line)
+    result, status = said.get("Result", "success"), said.get("ExecMainStatus")
+    how = None
+    if result != "success":
+        # ExecMainCode is 1 for an exit, and 2 or 3 for a signal.
+        how = {"1": f"chasmd exited with status {status}.",
+               "2": f"chasmd was ended by signal {status}.",
+               "3": f"chasmd was ended by signal {status}.",
+               }.get(said.get("ExecMainCode"), f"systemd couldn't start chasmd: {result}.")
+    return said.get("ActiveState"), how
+
+
+def daemon_log(unit, since):
+    """The last lines chasmd logged after `since`, where the user can read
+    the journal."""
+    journal = shutil.which("journalctl")
+    if not journal:
+        return []
+    try:
+        log = subprocess.run([journal, "--user", f"--user-unit={unit}", "--identifier=chasmd",
+                              f"--since=@{int(since)}", "--lines=20", "--output=cat",
+                              "--no-pager", "--quiet"],
+                             stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return [line for line in log.stdout.splitlines()
+            if not line.startswith("chasmd: startup:")][-3:]
+
+
+def schema_version(channel):
+    """The version of the channel's database, or None if it can't be read.
+    A chasmd refuses one that a later chasmd has converted."""
+    data = Path(os.environ.get("XDG_DATA_HOME", ""))
+    if not data.is_absolute():
+        data = Path.home() / ".local/share"
+    path = data / "chasm" / channel / "chasm.sqlite"
+    try:
+        # Debian's python3-minimal is without it.
+        import sqlite3
+        db = sqlite3.connect(f"file:{quote(str(path))}?mode=ro", uri=True, timeout=5)
+        try:
+            return db.execute("PRAGMA user_version").fetchone()[0]
+        finally:
+            db.close()
+    except Exception:
+        return None
+
+
+def check_linger():
+    exe = shutil.which("loginctl")
+    if not exe:
+        return
+    try:
+        user = os.environ.get("USER") or pwd.getpwuid(os.getuid()).pw_name
+        result = subprocess.run(
+            [exe, "show-user", user, "--property=Linger", "--value"],
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10,
+        )
+    except (OSError, KeyError, subprocess.SubprocessError):
+        return
+    if result.returncode == 0 and result.stdout.strip() == "no":
+        print(f"Warning: lingering is not enabled for {user}; agents will stop after logout. "
+              f"Enable it with: loginctl enable-linger {shlex.quote(user)}",
+              file=sys.stderr)
+
+
+def discard_kept(kept, channel, manifest):
+    if os.path.lexists(kept):
+        try:
+            check_owned(kept, channel, manifest, HEADLESS_FILES, headless=True)
+            discard(kept, HEADLESS_FILES)
+        except (OSError, ValueError) as error:
+            print(f"Kept {kept}: {error}", file=sys.stderr)
+
+
+def put_back(app, old, kept, channel, manifest, unit_path, old_unit, schema, why):
+    """Ends an update that failed, because of `why`, after it put the new
+    version in place: runs the one in `old` again, unless the new one has
+    converted the database, whose version was `schema`. Agents keep running,
+    as only chasmd is stopped. Returns what to tell the user: a sentence, and
+    then the details."""
+    unit = unit_path.name
+
+    def systemctl(*args):
+        try:
+            run_systemctl(*args, check=False)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+    def keep(tree):
+        """Keeps `tree` for the user, unless an earlier update kept one."""
+        if os.path.lexists(kept):
+            discard(tree, HEADLESS_FILES)
+        else:
+            tree.rename(kept)
+        return f"The other version is in {kept}."
+
+    def start():
+        # Failed starts count against systemd's limit.
+        systemctl("reset-failed", unit)
+        systemctl("start", unit)
+
+    systemctl("stop", unit)
+    now = schema_version(channel)
+    if now != schema and None not in (now, schema):
+        # The previous chasmd refuses this database, and nothing has it as
+        # it was.
+        start()
+        return ("the new version didn't start, but it already converted the database, which the "
+                "previous version can't read. So the previous version wasn't put back.\n"
+                f"{keep(old)}\nThe database went from version {schema} to {now}.\n{why}")
+    if old_unit is not None:
+        write_atomic(unit_path, old_unit)
+        systemctl("daemon-reload")
+    try:
+        new = replace(old, app)
+    except OSError as error:
+        return ("the new version didn't start, and the previous one couldn't be put back.\n"
+                f"It is in {old}: {error}\n{why}")
+    still = None
+    if shutil.which("systemctl"):
+        start()
+        still = wait_for_daemon(app, channel, unit)
+    if still is None:
+        discard(new, HEADLESS_FILES)
+        return f"the new version didn't start, so the previous one runs again.\n{why}"
+    return ("the new version didn't start. The previous one was put back, but doesn't start "
+            f"either.\n{keep(new)}\nNew version: {why}\nPrevious version: {still}")
+
+
+def is_active(unit):
+    try:
+        return run_systemctl("is-active", "--quiet", unit, check=False).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def install_headless(args):
+    channel = args.channel
+    if not re.fullmatch("[a-z0-9][a-z0-9_-]{0,47}", channel):
+        raise ValueError(f"invalid channel: {channel}")
+    name = "chasm" if channel == "stable" else f"chasm-{channel}"
+    app = args.dest.resolve() / name
+    command = args.bin_dir.resolve() / name
+    unit_path = systemd_unit_path(channel)
+    unit_name = systemd_unit_name(channel)
+    unit_text = systemd_unit(app, channel)
+    # The version an update that failed left unused. No channel has a dot.
+    kept = app.with_name(f"{name}.kept")
+    manifest = json.dumps([str(command), str(unit_path)])
+    for path in (app, command, unit_path):
+        if not path.is_absolute() or not str(path).isprintable() or ":" in str(path):
+            raise ValueError(f"unsupported installation path: {path!r}")
+        if any((parent / ".chasm-links").is_file() for parent in path.parents):
+            raise ValueError(f"cannot install inside another chasm installation: {path}")
+    if any(link == app or app in link.parents or link in app.parents for link in (command, unit_path)):
+        raise ValueError("installation and links overlap")
+    if not args.uninstall:
+        check_channel_data_dir_safe(channel, create_data_base=not args.check)
+        if not args.check:
+            mkdir_safe(app.parent)
+    lock = os.open(app.parent, os.O_DIRECTORY) if app.parent.exists() else None
+    try:
+        if lock is not None:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        if app.is_dir() and not app.is_symlink() and not any(app.iterdir()):
+            # What an uninstall leaves that couldn't remove the folder.
+            if not args.check:
+                app.rmdir()
+            existing = False
+        else:
+            existing = os.path.lexists(app)
+        if existing:
+            check_owned(app, channel, manifest, HEADLESS_FILES, headless=True)
+        link_missing = not os.path.lexists(command)
+        if not link_missing and (not command.is_symlink() or os.readlink(command) != str(app / "chasm")):
+            raise ValueError(f"refusing to change an unrelated file: {command}")
+        unit_existed = os.path.lexists(unit_path)
+        if unit_existed and (unit_path.is_symlink() or not unit_path.is_file()):
+            raise ValueError(f"refusing to change an unrelated file: {unit_path}")
+        if unit_existed and not existing:
+            raise ValueError(f"refusing to overwrite an existing service unit: {unit_path}")
+        if args.check:
+            return
+        if args.uninstall:
+            check_removable(app, app / "chasm", command, unit_path)
+        if args.uninstall and args.end_agents:
+            if not (existing and unit_existed):
+                raise ValueError(f"no headless installation at {app}")
+            end_service(unit_name)
+        if args.uninstall:
+            if unit_existed and existing:
+                try:
+                    run_systemctl("disable", "--now", unit_name, check=False)
+                except (OSError, subprocess.SubprocessError):
+                    pass
+                unit_path.unlink(missing_ok=True)
+                try:
+                    run_systemctl("daemon-reload", check=False)
+                except (OSError, subprocess.SubprocessError):
+                    pass
+            unlink(command, app / "chasm")
+            if existing:
+                discard(app, HEADLESS_FILES)
+                discard_kept(kept, channel, manifest)
+            print(f"Uninstalled {app}. Kept channel data and settings.")
+            return
+
+        source = Path(__file__).resolve().parent
+        if args.from_checkout:
+            root = source.parent
+            sources = {prog: root / "target/release" / prog for prog in HEADLESS_PROGRAMS}
+            notices = subprocess.check_output([source / "bundle-files", "--notice-files"],
+                                              text=True).splitlines()
+            sources.update((Path(p).name, Path(p)) for p in notices)
+        else:
+            sources = {prog: source / prog for prog in (*HEADLESS_PROGRAMS, *NOTICES)
+                       if prog in HEADLESS_PROGRAMS or (source / prog).exists()}
+        new = Path(tempfile.mkdtemp(dir=app.parent, prefix=".chasm-stage-"))
+        old = None
+        old_unit = unit_path.read_text() if unit_existed else None
+        unit_written = False
+        created_link = False
+        published = False
+        enabled_unit = False
+        schema = schema_version(channel)
+        try:
+            stage_headless(sources, new, channel, manifest)
+            if existing:
+                check_owned(app, channel, manifest, HEADLESS_FILES, headless=True)
+            else:
+                new.rename(app)
+                published = True
+            if link_missing:
+                mkdir_safe(command.parent)
+                command.symlink_to(app / "chasm")
+                created_link = True
+            if existing:
+                old = replace(new, app)
+            write_atomic(unit_path, unit_text)
+            unit_written = True
+            if shutil.which("systemctl"):
+                reload_res = run_systemctl("daemon-reload", check=False)
+                if reload_res.returncode != 0:
+                    raise ValueError(f"systemctl --user daemon-reload failed: {reload_res.stderr.strip()}")
+                if existing:
+                    # Failed starts count against systemd's limit.
+                    run_systemctl("reset-failed", unit_name, check=False)
+                    action_res = run_systemctl("restart", unit_name, check=False)
+                    if action_res.returncode != 0:
+                        raise ValueError(f"systemctl --user restart {unit_name} failed: {action_res.stderr.strip()}")
+                else:
+                    enabled_unit = True
+                    action_res = run_systemctl("enable", "--now", unit_name, check=False)
+                    if action_res.returncode != 0:
+                        raise ValueError(f"systemctl --user enable --now {unit_name} failed: {action_res.stderr.strip()}")
+                why = wait_for_daemon(app, channel, unit_name)
+                if why:
+                    raise ValueError(why if existing else f"chasmd didn't start.\n{why}")
+        except BaseException as failure:
+            if old is not None:
+                raise ValueError(put_back(app, old, kept, channel, manifest, unit_path, old_unit,
+                                          schema, str(failure))) from failure
+            if enabled_unit:
+                try:
+                    run_systemctl("disable", "--now", unit_name, check=False)
+                except (OSError, subprocess.SubprocessError):
+                    pass
+            if unit_written:
+                if old_unit is not None:
+                    write_atomic(unit_path, old_unit)
+                else:
+                    unit_path.unlink(missing_ok=True)
+                if shutil.which("systemctl"):
+                    try:
+                        run_systemctl("daemon-reload", check=False)
+                    except (OSError, subprocess.SubprocessError):
+                        pass
+            if created_link:
+                unlink(command, app / "chasm")
+            if published:
+                check_owned(app, channel, manifest, HEADLESS_FILES, headless=True)
+                discard(app, HEADLESS_FILES)
+            elif new.exists():
+                discard(new, HEADLESS_FILES)
+            if existing and isinstance(failure, FAILURES) and is_active(unit_name):
+                raise ValueError(f"{failure}\nThe previous version still runs.") from failure
+            raise
+        if existing and old is not None:
+            try:
+                check_owned(old, channel, manifest, HEADLESS_FILES, headless=True)
+                discard(old, HEADLESS_FILES)
+            except (OSError, ValueError) as error:
+                print(f"Kept previous tree at {old}: {error}", file=sys.stderr)
+        discard_kept(kept, channel, manifest)
+        check_linger()
+        print(f"Installed headless {app} ({unit_path}).")
+        found = shutil.which(name)
+        if not found or not command.samefile(found):
+            print(f"Put {command.parent} first on PATH to run {name}.")
+    finally:
+        if lock is not None:
+            os.close(lock)
+
+
+def check_removable(*paths):
+    """Refuses to start an uninstall that couldn't finish: once the service
+    and some files are gone, the rest is no installation to uninstall."""
+    for path in paths:
+        if os.path.lexists(path) and not os.access(path.parent, os.W_OK | os.X_OK):
+            raise ValueError(f"can't remove {path}: you can't write to {path.parent}")
+
+
+def unlink(link, target):
+    if link.is_symlink() and os.readlink(link) == str(target):
+        link.unlink()
+
+
+def refresh(data):
+    """Tells desktop caches about changed entries and icons. Best effort:
+    the files are in place either way, and most desktops notice them."""
+    hicolor = data / "icons/hicolor"
+    try:
+        os.utime(hicolor)
+    except OSError:
+        pass
+    # Only refresh caches that exist. A new one would go stale for every
+    # other program that changes these directories without refreshing it.
+    applications = data / "applications"
+    commands = {applications / "mimeinfo.cache": ["update-desktop-database", "-q", applications],
+                hicolor / "icon-theme.cache": ["gtk-update-icon-cache", "-q", "-t", "-f", hicolor]}
+    for cache, command in commands.items():
+        if cache.is_file() and shutil.which(command[0]):
+            try:
+                subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, timeout=30)
+            except (OSError, subprocess.SubprocessError):
+                pass
+
+
+def install(args):
+    channel = args.channel
+    if not re.fullmatch("[a-z0-9][a-z0-9_-]{0,47}", channel):
+        raise ValueError(f"invalid channel: {channel}")
+    name = "chasm" if channel == "stable" else f"chasm-{channel}"
+    identity = APP_ID if channel == "stable" else f"{APP_ID}.{channel}"
+    app = args.dest.resolve() / name
+    if "=" in str(app):
+        raise ValueError("desktop executable paths cannot contain '='")
+    data = Path(os.environ.get("XDG_DATA_HOME", ""))
+    if not data.is_absolute():
+        data = Path.home() / ".local/share"
+    command = args.bin_dir.resolve() / name
+    links = {
+        command: app / "chasm",
+        (data / "applications").resolve() / f"{identity}.desktop": app / "chasm.desktop",
+    }
+    # .chasm-links records only the links above, the ones the updater
+    # reads. The icons' links follow from the same data home.
+    manifest = json.dumps([str(link) for link in links])
+    legacy = (data / "icons/hicolor/scalable/apps").resolve() / f"{identity}.svg"
+    manifests = (manifest, json.dumps([*json.loads(manifest), str(legacy)]))
+    pngs = {(data / f"icons/hicolor/{size}/apps").resolve() / f"{identity}.png": app / name
+            for name, size in ICONS.items()}
+    links.update(pngs)
+    for path in (app, *links, legacy):
+        if not path.is_absolute() or not str(path).isprintable() or ":" in str(path):
+            raise ValueError(f"unsupported installation path: {path!r}")
+        if any((parent / ".chasm-links").is_file() for parent in path.parents):
+            raise ValueError(f"cannot install inside another chasm installation: {path}")
+    if any(link == app or app in link.parents or link in app.parents
+           for link in (*links, legacy)):
+        raise ValueError("installation and links overlap")
+    if not args.uninstall:
+        mkdir_safe(app.parent)
+    lock = os.open(app.parent, os.O_DIRECTORY) if app.parent.exists() else None
+    try:
+        if lock is not None:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        existing = os.path.lexists(app)
+        if existing:
+            check_owned(app, channel, manifests)
+        missing = []
+        for link, target in links.items():
+            if not os.path.lexists(link):
+                missing.append(link)
+            elif not link.is_symlink() or os.readlink(link) != str(target):
+                # Another icon file at one size is no reason to refuse
+                # every install and update; the other sizes still work.
+                if link not in pngs:
+                    raise ValueError(f"refusing to change an unrelated file: {link}")
+                print(f"Kept {link}, which isn't chasm's.", file=sys.stderr)
+        if args.uninstall:
+            for link, target in links.items():
+                unlink(link, target)
+            unlink(legacy, app / LEGACY_ICON)
+            if existing:
+                discard(app)
+            refresh(data)
+            print(f"Uninstalled {app}. Kept channel data and settings.")
+            return
+
+        source = Path(__file__).resolve().parent
+        if args.from_checkout:
+            root = source.parent
+            paths = subprocess.check_output([source / "bundle-files", root / "target/release"],
+                                            text=True).splitlines()
+            sources = {Path(p).name: Path(p) for p in paths}
+            sources.update((name, root / "assets/icon" / name) for name in ICONS)
+            notices = subprocess.check_output([source / "bundle-files", "--notice-files"],
+                                              text=True).splitlines()
+            sources.update((Path(p).name, Path(p)) for p in notices)
+            # The helper stays where build.rs made it; this build names it.
+            found = subprocess.run([sources["chasm-app"], "--print-webkit-helper"],
+                                   capture_output=True, text=True, timeout=10)
+            if found.returncode:
+                raise ValueError(f"no WebKit page helper for {sources['chasm-app']}: "
+                                 f"{found.stderr.strip()}; install WebKitGTK 4.1 and GTK 3's "
+                                 "development files and rebuild")
+            sources[HELPER] = Path(found.stdout.strip())
+        else:
+            sources = {name: source / name
+                       for name in (*PROGRAMS, *NOTICES, *ICONS)}
+        new = Path(tempfile.mkdtemp(dir=app.parent, prefix=".chasm-stage-"))
+        created = []
+        published = False
+        try:
+            unloadable = stage(sources, new, channel, manifest, desktop(app, channel, identity))
+            if existing:
+                check_owned(app, channel, manifests)
+            else:
+                new.rename(app)
+                published = True
+            for link in missing:
+                mkdir_safe(link.parent)
+                link.symlink_to(links[link])
+                created.append(link)
+            if existing:
+                old = replace(new, app)
+        except BaseException:
+            for link in created:
+                unlink(link, links[link])
+            if published:
+                check_owned(app, channel, manifests)
+                discard(app)
+            elif new.exists():
+                discard(new)
+            raise
+        if existing:
+            try:
+                check_owned(old, channel, manifests)
+                discard(old)
+            except (OSError, ValueError) as error:
+                print(f"Kept previous tree at {old}: {error}", file=sys.stderr)
+        # A scalable icon left behind would win icon lookups over the PNGs.
+        unlink(legacy, app / LEGACY_ICON)
+        refresh(data)
+        print(f"Installed {app}. A running Chasm restarts itself, or offers to in its status bar.")
+        if unloadable:
+            print(f"Browser pages won't show: {HELPER} can't load {unloadable}. Install "
+                  "WebKitGTK 4.1 2.52 or later and GTK 3's broadwayd (libwebkit2gtk-4.1-0 "
+                  "and libgtk-3-bin on Ubuntu), then check with "
+                  f"{shlex.quote(str(app / 'chasm-app'))} --check-browser. "
+                  "No reinstall is needed.",
+                  file=sys.stderr)
+        found = shutil.which(name)
+        if not found or not command.samefile(found):
+            print(f"Put {command.parent} first on PATH to run {name}.")
+    finally:
+        if lock is not None:
+            os.close(lock)
+
+
+def main():
+    os.umask(0o022)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--from-checkout", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--channel", default="stable")
+    parser.add_argument("--dest", type=Path, default=Path.home() / ".local/lib",
+                        help="application parent directory (default ~/.local/lib)")
+    parser.add_argument("--bin-dir", type=Path, default=Path.home() / ".local/bin",
+                        help="CLI link directory (default ~/.local/bin)")
+    parser.add_argument("--headless", action="store_true",
+                        help="install headless daemon binaries and systemd user unit")
+    parser.add_argument("--uninstall", action="store_true", help="keep data and settings")
+    # What the app asks of a server before it uploads anything.
+    parser.add_argument("--check", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--end-agents", action="store_true",
+                        help="with --headless --uninstall, also end the channel's agents and "
+                             "terminals, and fail if its service can't be stopped")
+    args = parser.parse_args()
+    if args.end_agents and not (args.headless and args.uninstall):
+        parser.error("--end-agents needs --headless --uninstall")
+    if args.check and (args.uninstall or not args.headless):
+        parser.error("--check needs --headless without --uninstall")
+    if sys.platform != "linux":
+        parser.error("this installer requires Linux")
+    try:
+        if args.headless:
+            install_headless(args)
+        else:
+            install(args)
+    except FAILURES as error:
+        sys.exit(f"install: {error}")
+
+
+if __name__ == "__main__":
+    main()

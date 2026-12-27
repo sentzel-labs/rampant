@@ -1,0 +1,34 @@
+[package]
+name = "chasm-shim"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# The shim outlives chasmd and the UI, so it stays small and synchronous: no
+# tokio, SQLite or GPUI.
+[dependencies]
+# Exact, so the vendored copy patched in at the workspace root always applies.
+alacritty_terminal = { version = "=0.26.0", default-features = false }
+compact_str.workspace = true
+chasm-build = { path = "../chasm-build" }
+chasm-core = { path = "../chasm-core" }
+chasm-run = { path = "../chasm-run" }
+chasm-shim-protocol = { path = "../chasm-shim-protocol" }
+memchr.workspace = true
+regex = "1"
+serde_json.workspace = true
+
+[build-dependencies]
+chasm-build = { path = "../chasm-build", features = ["windows-icon"] }
+
+[dev-dependencies]
+chasm-fake = { path = "../chasm-fake" }
+serde = { workspace = true, features = ["derive"] }
+tempfile.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_System_Threading", "Win32_System_Pipes", "Win32_System_Console", "Win32_Security"] }

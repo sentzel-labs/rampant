@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Runs `cargo nextest run "$@"` in one of the machine's test slots; see
+# scripts/nextest.py.
+#
+# On macOS this runs on the Linux worker; see lib/route-direct.sh.
+set -euo pipefail
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=scripts/lib/route-direct.sh
+source "$here/lib/route-direct.sh"
+route_direct nextest "$@"
+exec python3 -I "$here/nextest.py" "$@"

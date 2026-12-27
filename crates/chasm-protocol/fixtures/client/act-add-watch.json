@@ -1,0 +1,82 @@
+{
+  "Act": {
+    "action_id": "01JEB6Q9X1Y2Z3A4B5C6D7E8W1",
+    "action": {
+      "AddWatch": {
+        "session": "01JEB6Q8Z3M4N5P6Q7R8S9T0VW",
+        "proposal": {
+          "title": "Crash reports · cli",
+          "brief": "Only crashes on startup. Skip ones already discussed.",
+          "matches": "The issue reports a crash",
+          "trigger": {
+            "New": {}
+          },
+          "lifetime": {
+            "Ongoing": {}
+          },
+          "every_ms": 900000,
+          "sources": [
+            {
+              "source": "cli-issues",
+              "argv": [
+                "gh",
+                "issue",
+                "list",
+                "--repo",
+                "acme/cli",
+                "--json",
+                "number,title,url,body",
+                "--limit",
+                "30"
+              ],
+              "records": "",
+              "key": {
+                "Pointer": {
+                  "pointer": "/number"
+                }
+              },
+              "link": "/url",
+              "fields": [
+                "/title",
+                "/body"
+              ],
+              "coverage": "newest 30 issues"
+            }
+          ],
+          "model": {
+            "harness": "Claude",
+            "model": "haiku"
+          },
+          "ignore": [
+            {
+              "source": "cli-issues",
+              "id": "98765"
+            }
+          ],
+          "seeds": [
+            {
+              "key": {
+                "source": "cli-issues",
+                "id": "55555"
+              }
+            }
+          ],
+          "seeds_complete": true,
+          "max_runs": 96,
+          "expires_in_ms": 604800000,
+          "limits": {
+            "deadline_ms": 90000,
+            "output_bytes": 262144,
+            "input_bytes": 32768,
+            "reply_bytes": 16384
+          },
+          "caveats": [
+            "The newest 30 issues can miss a burst of reports."
+          ]
+        },
+        "replaces": "w1old",
+        "from": "01JEB6Q8Z3M4N5P6Q7R8S9T0VW"
+      }
+    }
+  }
+}

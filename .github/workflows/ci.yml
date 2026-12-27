@@ -1,0 +1,183 @@
+name: CI
+
+on:
+  pull_request:
+  # Branches only: a release tag adds just the version bump to a commit that
+  # passed here, and the release-*.yml workflows build and verify the tag.
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  # scripts/nextest runs here rather than on the Linux check machine.
+  RROUTE: '0'
+  # Retries timing-bound tests; see .config/nextest.toml.
+  NEXTEST_PROFILE: ci
+  CARGO_TERM_COLOR: always
+
+jobs:
+  checks:
+    name: Full checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install the toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Install prebuilt tools
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-deny@0.19.9,cargo-machete@0.10.1,cargo-nextest@0.9.59,just@1.42.4
+          fallback: none
+      # Runs demo-app, which the checks type-check and test.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - name: Install source-only tools
+        run: cargo install checkle --version '=0.1.2' --locked
+      - name: Check dependency advisories and licenses
+        run: checkle run cargo-deny
+      # Tests of a full disk mount a small one of their own, which needs the
+      # unprivileged user namespaces Ubuntu's AppArmor restricts.
+      - name: Let tests mount disks
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # Also after a new advisory, which would otherwise hide a failing test.
+      - name: Run full checks
+        if: ${{ !cancelled() }}
+        run: just check-ci
+      - name: Show flaky tests
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: python3 -I scripts/flaky-tests
+      - name: Show the failed checks' logs
+        if: failure()
+        run: |
+          for log in target/check-logs/*.log; do
+            if grep -qE '(FAIL|error(\[|:)|panicked)' "$log"; then
+              echo "::group::$log"
+              tail -n 300 "$log"
+              echo "::endgroup::"
+            fi
+          done
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: check-logs
+          path: target/check-logs/
+
+  windows:
+    name: Windows workspace
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install the toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check --workspace --all-targets --target x86_64-pc-windows-msvc
+
+  desktop:
+    name: Desktop app
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install the toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Install prebuilt tools
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-nextest@0.9.59
+          fallback: none
+      - name: Lint
+        run: scripts/with-gpui-packages scripts/clippy --all-targets --locked -- -D warnings -D clippy::all
+      # Each test step runs even when an earlier step failed, so one
+      # failure doesn't hide another.
+      - name: Test the app
+        if: ${{ !cancelled() }}
+        run: scripts/with-gpui-packages scripts/nextest --target-dir target/test --all-targets --locked --no-fail-fast --status-level fail
+      - name: Test the default members
+        if: ${{ !cancelled() }}
+        run: scripts/nextest --target-dir target/test --all-targets --locked --no-fail-fast --status-level fail
+      - name: Show flaky tests
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: python3 -I scripts/flaky-tests
+
+  desktop-linux:
+    name: Desktop app (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install GPUI build libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libfontconfig-dev libfreetype-dev libwayland-dev \
+            libx11-xcb-dev libxkbcommon-x11-dev libwebkit2gtk-4.1-dev libgtk-3-dev
+      # The browser engine's tests show real pages: chasm-webkit runs GTK 3's
+      # broadwayd, and WebKit's sandbox runs pages under bubblewrap, which
+      # needs the unprivileged user namespaces Ubuntu's AppArmor restricts.
+      - name: Install the browser pane's runtime
+        run: |
+          sudo apt-get install -y libgtk-3-bin bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          pkg-config --modversion webkit2gtk-4.1
+      - name: Install the toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Install prebuilt tools
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-nextest@0.9.59
+          fallback: none
+      - name: Lint
+        run: scripts/with-gpui-packages scripts/clippy --all-targets --locked -- -D warnings -D clippy::all
+      - name: Test
+        run: scripts/with-gpui-packages scripts/nextest --target-dir target/test --all-targets --locked --no-fail-fast --status-level fail
+      - name: Show flaky tests
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: python3 -I scripts/flaky-tests
+
+  shell-fixtures:
+    name: Public shell fixtures (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install shellcheck and just
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: shellcheck@0.11.0,just@1.42.4
+          fallback: none
+      - name: Install the file picker's tools (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fd-find fzf
+          mkdir -p "$HOME/.local/bin"
+          ln -s "$(command -v fdfind)" "$HOME/.local/bin/fd"
+          echo "$HOME/.local/bin" >>"$GITHUB_PATH"
+      - name: Install the file picker's tools (macOS)
+        if: runner.os == 'macOS'
+        run: brew install fd fzf
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - name: Check shell scripts
+        run: just shellcheck
+      - name: Run public script fixtures
+        run: |
+          scripts/test-chasm-file-picker
+          scripts/test-install-sh
+          python3 -I scripts/test-linux-install
+          scripts/test-demo-code

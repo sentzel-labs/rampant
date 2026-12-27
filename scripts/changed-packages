@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Usage: scripts/changed-packages [BASE]
+#
+# Prints the workspace packages this checkout changes relative to its
+# merge-base with BASE (default: main, or CHASM_CHECK_BASE), one per line;
+# on BASE itself, relative to its upstream.
+# Committed, staged, unstaged and untracked files all count. Prints `all`
+# instead when a change affects how every package builds or tests.
+# CHASM_CHANGED_PACKAGES, when set, is printed instead. The route's prepare
+# hook determines the packages where the Git history is.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+if [[ -n ${CHASM_CHANGED_PACKAGES+set} ]]; then
+  [[ -z $CHASM_CHANGED_PACKAGES ]] || printf '%s\n' "$CHASM_CHANGED_PACKAGES"
+  exit 0
+fi
+
+ref=${1:-${CHASM_CHECK_BASE:-main}}
+# On the base branch itself, the merge-base is HEAD and hides every commit:
+# its upstream is the base then, and without one every package counts.
+head=$(git symbolic-ref -q HEAD || true)
+if [[ -n $head && $head == "$(git rev-parse -q --symbolic-full-name "$ref")" ]]; then
+  if ! ref=$(git rev-parse -q --verify "$ref@{upstream}"); then
+    echo all
+    exit 0
+  fi
+fi
+base=$(git merge-base HEAD "$ref")
+
+{
+  git diff --name-only "$base"
+  git ls-files --others --exclude-standard
+} | while IFS= read -r path; do
+  case $path in
+    Cargo.toml | Cargo.lock | rust-toolchain.toml | .cargo/* | .config/* | \
+      crates/chasm-check-features/* | vendor/* | scripts/build-test-fixture | scripts/nextest | scripts/nextest.py)
+      echo all
+      ;;
+    crates/*/*)
+      package=${path#crates/}
+      package=${package%%/*}
+      if [[ -f crates/$package/Cargo.toml ]]; then
+        echo "$package"
+      fi
+      ;;
+    CHANGELOG.md)
+      # chasm-update embeds the changelog; chasm-docs and chasm print it.
+      printf '%s\n' chasm-update chasm-docs chasm
+      ;;
+    docs/*)
+      # chasm-docs compiles the docs in, and chasm prints them.
+      printf '%s\n' chasm-docs chasm
+      ;;
+  esac
+done | sort -u | {
+  packages=$(cat)
+  if grep -qx all <<<"$packages"; then
+    echo all
+  elif [[ -n $packages ]]; then
+    echo "$packages"
+  fi
+}

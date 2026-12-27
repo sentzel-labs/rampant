@@ -1,6 +1,0 @@
-.draggable {
-  app-region: drag;
-  // Match TopBar: don't let the bar render shorter than the native macOS
-  // traffic-light row at zoom < 1.
-  min-height: calc(var(--titlebar-height) / var(--app-zoom));
-}

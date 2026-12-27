@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# Prepares the release commit and tag; see usage below.
+set -euo pipefail
+
+usage() {
+  cat <<'USAGE'
+Usage: scripts/release X.Y.Z
+
+Prepares release X.Y.Z on a clean main, or on a clean detached checkout
+of the commit to release, without building or pushing anything:
+
+1. checks that X.Y.Z is newer than the latest vX.Y.Z tag and that
+   CHANGELOG.md's `## Unreleased` section has entries, and that CI has
+   passed on the checked-out commit (`scripts/release-checks status`). If
+   that isn't a pass, it shows why, changes nothing and exits with that
+   command's status: 1 fail, 75 wait, 2 can't tell;
+2. sets the workspace version in Cargo.toml (and Cargo.lock) to X.Y.Z;
+3. renames `## Unreleased` to `## vX.Y.Z (<today>)` and starts a new empty
+   `## Unreleased` above it;
+4. commits that as "release vX.Y.Z" and tags it vX.Y.Z.
+
+Then it prints the command that builds and signs the macOS app on this Mac, which is
+optional, and the push that publishes the release: the tag starts a run for
+each platform, and once all three have succeeded, publication follows
+by itself. It also prints the command that wakes an agent about those runs.
+See dev/releasing.md.
+USAGE
+}
+
+die() {
+  echo "release: $*" >&2
+  exit 1
+}
+
+case "${1:-}" in
+  -h | --help) usage; exit 0 ;;
+esac
+[[ $# -eq 1 ]] || { usage >&2; exit 2; }
+version=${1#v}
+[[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] ||
+  die "not a release version X.Y.Z: $1"
+tag="v$version"
+
+root="$(git rev-parse --show-toplevel)"
+cd "$root"
+# A detached checkout releases a fixed commit while other work keeps
+# landing on the local main.
+branch="$(git symbolic-ref --short -q HEAD)" || branch=
+[[ "$branch" == main || -z "$branch" ]] ||
+  die "not on main or a detached checkout"
+[[ -z "$(git status --porcelain)" ]] || die "the checkout has uncommitted changes"
+! git rev-parse -q --verify "refs/tags/$tag" >/dev/null || die "tag $tag exists"
+
+# Newer than every release tag.
+latest="$(git tag --list 'v[0-9]*' | sed 's/^v//' |
+  grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)" || true
+if [[ -n "$latest" ]]; then
+  newest="$(printf '%s\n%s\n' "$latest" "$version" | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)"
+  [[ "$newest" == "$version" && "$latest" != "$version" ]] ||
+    die "$version is not newer than the latest release v$latest"
+fi
+
+changelog=CHANGELOG.md
+[[ "$(sed -n 3p "$changelog")" == "## Unreleased" ]] ||
+  die "$changelog's first section isn't \`## Unreleased\` (line 3)"
+entries="$(awk 'NR > 3 && /^## / { exit } NR > 3 && /^- / { n++ } END { print n + 0 }' "$changelog")"
+((entries > 0)) || die "$changelog has nothing under \`## Unreleased\`"
+! grep -q "^## $tag " "$changelog" || die "$changelog already has a $tag section"
+
+# The release commit adds only the version bump to the commit CI ran on.
+commit="$(git rev-parse HEAD)"
+scripts/release-checks status "$commit" || {
+  status=$?
+  echo "release: CI hasn't passed on $commit; nothing was changed" >&2
+  exit "$status"
+}
+
+date="$(date +%Y-%m-%d)"
+awk -v heading="## $tag ($date)" '
+  NR == 3 { print "## Unreleased"; print ""; print heading; next }
+  { print }' "$changelog" >"$changelog.new"
+mv "$changelog.new" "$changelog"
+
+# The workspace version every crate inherits.
+awk -v version="$version" '
+  /^\[/ { section = $0 }
+  section == "[workspace.package]" && /^version = "/ { $0 = "version = \"" version "\""; done = 1 }
+  { print }
+  END { if (!done) exit 1 }' Cargo.toml >Cargo.toml.new ||
+  { rm -f Cargo.toml.new; git checkout -- "$changelog"; die "no [workspace.package] version in Cargo.toml"; }
+mv Cargo.toml.new Cargo.toml
+# Only the workspace's own entries change.
+cargo update --workspace --offline --quiet ||
+  { git checkout -- "$changelog" Cargo.toml Cargo.lock; die "cargo could not update Cargo.lock"; }
+
+git add "$changelog" Cargo.toml Cargo.lock
+git commit --quiet -m "release $tag"
+git tag -a "$tag" -m "chasm $version"
+git --no-pager show --stat --format='%h %s' HEAD
+echo
+echo "tagged $tag. To build and sign the macOS app on this Mac rather than on runners:"
+echo "  just release-macos-build $tag"
+echo "Then publish it with:"
+if [[ -n "$branch" ]]; then
+  echo "  git push --atomic origin main $tag"
+else
+  echo "  git push origin $tag"
+  echo "then, in the main checkout, merge it into main and push that:"
+  echo "  git merge -m \"release $tag\" $tag && git push origin main"
+fi
+echo "The tag starts the three platform runs; publication follows by itself."
+echo "To be woken when they fail or have all passed, once the tag is pushed:"
+echo "  chasm agent ci watch --tag $tag --success"

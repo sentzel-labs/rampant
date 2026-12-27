@@ -1,0 +1,684 @@
+#!/usr/bin/python3 -I
+"""Installer ownership and rollback tests. No running chasm required."""
+
+import ctypes
+import errno
+import hashlib
+import json
+import os
+from pathlib import Path
+import runpy
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+from unittest.mock import patch
+
+root = Path(__file__).resolve().parents[1]
+script = root / "scripts/install-linux"
+installer = runpy.run_path(str(script))
+names = subprocess.check_output([root / "scripts/bundle-files", "--names", "Linux"], text=True)
+assert set(names.splitlines()) | {installer["HELPER"]} == set(installer["PROGRAMS"])
+notices = subprocess.check_output([root / "scripts/bundle-files", "--notices"], text=True)
+assert notices.splitlines() == list(installer["NOTICES"])
+# One mapping from channel to link scheme, here and in scripts/url-scheme.
+for channel, scheme in [("stable", "chasm"), ("preview", "chasm-preview"),
+                        ("dev-a_b", "chasm-dev-a.b"), ("a-b", "chasm-a-b")]:
+    assert installer["url_scheme"](channel) == scheme
+    mapped = subprocess.check_output([root / "scripts/url-scheme", channel], text=True)
+    assert mapped == scheme + "\n", (channel, mapped)
+if sys.platform != "linux":
+    sys.exit(0)
+
+with tempfile.TemporaryDirectory() as tmp:
+    home = Path(tmp)
+    tree = home / "distribution"
+    tree.mkdir()
+    dest = home / "lib"
+    bin_dir = home / "bin"
+    data = home / "share"
+    app = dest / "chasm-canary"
+    command = bin_dir / app.name
+    svg = data / "icons/hicolor/scalable/apps/fi.zendit.chasm.canary.svg"
+    entry = data / "applications/fi.zendit.chasm.canary.desktop"
+    settings = home / ".config/chasm/config.yaml"
+    settings.parent.mkdir(parents=True)
+    settings.write_text("keep")
+    shutil.copy(script, tree / "install")
+    for name in installer["ICONS"]:
+        shutil.copy(root / "assets/icon" / name, tree)
+    pngs = {data / f"icons/hicolor/{size}/apps/fi.zendit.chasm.canary.png": name
+            for name, size in installer["ICONS"].items()}
+    for name in installer["NOTICES"]:
+        (tree / name).write_text(f"{name} notice\n")
+    for name in installer["PROGRAMS"]:
+        (tree / name).write_text(f"#!/bin/sh\necho {name} build\n")
+        (tree / name).chmod(0o755)
+    helper = tree / "chasm-webkit"
+
+    def build_helper(script, digest=None):
+        """Writes the helper and an app built with it, which knows its digest."""
+        helper.write_text(script)
+        digest = digest or hashlib.sha256(helper.read_bytes()).hexdigest()
+        (tree / "chasm-app").write_text(
+            f'#!/bin/sh\n[ "$1" = --print-webkit-helper-sha256 ] && echo {digest} && exit\n'
+            "echo chasm-app build\n")
+
+    working = "#!/bin/sh\necho chasm-webkit build\n"
+    build_helper(working)
+
+    def run(*args, channel="canary", ok=True, why=None):
+        result = subprocess.run(
+            [tree / "install", "--channel", channel, "--dest", dest, "--bin-dir", bin_dir, *args],
+            env=dict(HOME=tmp, PATH="/usr/bin:/bin", XDG_DATA_HOME=str(data)),
+            capture_output=True, text=True,
+        )
+        assert (result.returncode == 0) == ok, result
+        assert why in result.stderr if why else not (ok and result.stderr), result
+        assert settings.read_text() == "keep"
+        return result.stdout
+
+    def legacy(sizes=()):
+        """Gives the canary tree the shape installers before the PNG-only
+        icon left: the scalable SVG, its link recorded in .chasm-links, and
+        PNG icons only in `sizes`."""
+        (app / "chasm.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"/>\n')
+        svg.parent.mkdir(parents=True, exist_ok=True)
+        svg.symlink_to(app / "chasm.svg")
+        (app / ".chasm-links").write_text(json.dumps([str(command), str(entry), str(svg)]))
+        for png, name in pngs.items():
+            if name not in sizes:
+                png.unlink()
+                (app / name).unlink()
+
+    run(channel="../other", ok=False)
+    assert "PATH" in run()
+    run("--u", ok=False)
+    run("--dest", app, channel="nested", ok=False)
+    run("--bin-dir", app, channel="nested", ok=False)
+    assert command.resolve() == app / "chasm"
+    for png, name in pngs.items():
+        assert png.read_bytes() == (tree / name).read_bytes()
+    # The updater reads the recorded links and expects exactly these.
+    assert json.loads((app / ".chasm-links").read_text()) == [str(command), str(entry)]
+    assert not os.path.lexists(svg)
+    # A tree installed with the SVG icon and without the PNG icons loses
+    # the SVG and gains the PNGs on upgrade, and an existing icon cache
+    # learns of them.
+    legacy()
+    cache = data / "icons/hicolor/icon-theme.cache"
+    refresh = shutil.which("gtk-update-icon-cache", path="/usr/bin:/bin")
+    if refresh:
+        subprocess.run([refresh, "-q", "-t", "-f", cache.parent], check=True)
+        os.utime(cache, (0, 0))
+    run()
+    if refresh:
+        assert cache.stat().st_mtime > 0 and b"fi.zendit.chasm.canary" in cache.read_bytes()
+    assert not os.path.lexists(svg) and not (app / "chasm.svg").exists()
+    assert json.loads((app / ".chasm-links").read_text()) == [str(command), str(entry)]
+    # Another file in the SVG's place stays.
+    svg.write_text("unrelated")
+    run()
+    assert svg.read_text() == "unrelated"
+    svg.unlink()
+    for png, name in pngs.items():
+        assert png.resolve() == app / name
+    for name in installer["NOTICES"]:
+        assert (app / name).read_bytes() == (tree / name).read_bytes()
+    assert f'Exec="{app}/chasm-app" %U\n' in entry.read_text()
+    assert "MimeType=x-scheme-handler/chasm-canary;\n" in entry.read_text()
+    # The app's Wayland app ID and X11 WM_CLASS (Channel::desktop_id).
+    assert "StartupWMClass=fi.zendit.chasm.canary\n" in entry.read_text()
+    run(channel="other")
+    run()
+    before = app.stat().st_ino
+    daemon = tree / "chasmd"
+    original = daemon.read_bytes()
+    daemon.write_bytes(b"\x7fELF")
+    run(ok=False)
+    daemon.write_text("#!/bin/sh\necho chasmd other\n")
+    run(ok=False)
+    daemon.write_bytes(original)
+    (tree / "chasmd").chmod(0o644)
+    run(ok=False)
+    (tree / "chasmd").chmod(0o755)
+    (tree / "chasm-shim").unlink()
+    (tree / "chasm-shim").symlink_to("/bin/true")
+    run(ok=False)
+    assert app.stat().st_ino == before
+    (tree / "chasm-shim").unlink()
+    (tree / "chasm-shim").write_text("#!/bin/sh\necho chasm-shim build\n")
+    (tree / "chasm-shim").chmod(0o755)
+    # What the dynamic loader writes, in the C locale, when WebKitGTK is missing.
+    unloadable = ('#!/bin/sh\necho "$0: error while loading shared libraries: '
+                  'libwebkit2gtk-4.1.so.0: cannot open shared object file: '
+                  'No such file or directory" >&2\nexit 127\n')
+    # Another build's helper, or a damaged one, is refused before it runs.
+    ran = home / "helper-ran"
+    build_helper(working)
+    helper.write_text(f"#!/bin/sh\ntouch {ran}\n" + unloadable.partition("\n")[2])
+    run(ok=False, why="chasm-webkit is not the page helper built with this chasm-app")
+    assert not ran.exists()
+    build_helper(working, digest="not-a-digest")
+    run(ok=False, why="chasm-webkit is not the page helper built with this chasm-app")
+    build_helper("#!/bin/sh\necho chasm-webkit other\n")
+    run(ok=False, why="unexpected build for chasm-webkit")
+    # Failures other than a missing library are the helper's own.
+    build_helper("#!/bin/sh\necho 'chasm-webkit: symbol lookup error: undefined symbol' >&2\n"
+                 "exit 127\n")
+    run(ok=False, why="chasm-webkit --version failed (127): chasm-webkit: symbol lookup error")
+    build_helper(unloadable.replace("libwebkit2gtk-4.1.so.0: ", ""))
+    run(ok=False, why="chasm-webkit --version failed (127)")
+    build_helper(unloadable.replace("exit 127", "exit 1"))
+    run(ok=False, why="chasm-webkit --version failed (1)")
+    build_helper(unloadable.replace(">&2", ">&2; echo chasm-webkit build"))
+    run(ok=False, why="chasm-webkit --version failed (127)")
+    build_helper(working, digest="0" * 64)
+    (tree / "chasm-app").write_text('#!/bin/sh\n[ "$1" = --version ] && echo chasm-app build '
+                                   '&& exit\necho "no page helper" >&2\nexit 1\n')
+    run(ok=False, why="chasm-webkit is not the page helper built with this chasm-app")
+    build_helper(working)
+    assert app.stat().st_ino == before
+    for link in (command, entry):
+        target = os.readlink(link)
+        link.unlink()
+        link.symlink_to(home / "unrelated")
+        run(ok=False)
+        run("--uninstall", ok=False)
+        assert os.readlink(link) == str(home / "unrelated")
+        link.unlink()
+        link.symlink_to(target)
+    # The PNG icons only help some desktops: another file in their place
+    # stays, and installs go on.
+    for link in pngs:
+        target = os.readlink(link)
+        link.unlink()
+        link.write_text("unrelated")
+        run(why=f"Kept {link}")
+        assert link.read_text() == "unrelated"
+        link.unlink()
+        link.symlink_to(target)
+    before = app.stat().st_ino
+    extra = app / "unrelated"
+    daemon.write_text(f'#!/bin/sh\ntouch "{extra}"\necho chasmd build\n')
+    run(ok=False)
+    daemon.write_bytes(original)
+    run("--uninstall", ok=False)
+    assert extra.is_file()
+    extra.unlink()
+    assert app.stat().st_ino == before
+    (tree / "chasm-file-picker").write_text("#!/bin/sh\necho upgraded\n")
+    run()
+    assert app.stat().st_ino != before
+    assert subprocess.check_output([app / "chasm-file-picker"]) == b"upgraded\n"
+    # Without WebKitGTK, chasm installs and upgrades with its helper, and says
+    # how to get pages.
+    build_helper(unloadable)
+    before = app.stat().st_ino
+    why = ("Browser pages won't show: chasm-webkit can't load libwebkit2gtk-4.1.so.0. "
+           "Install WebKitGTK 4.1 2.52 or later")
+    run(why=why)
+    assert app.stat().st_ino != before
+    assert (app / "chasm-webkit").read_bytes() == helper.read_bytes()
+    run(channel="fresh", why=why)
+    run("--uninstall", channel="fresh")
+    build_helper(working)
+    # Uninstalling a tree installed with the SVG icon removes it and its link.
+    legacy(sizes=("chasm-128.png", "chasm-256.png"))
+    kept = next(p for p, name in pngs.items() if name == "chasm-128.png")
+    kept.unlink()
+    kept.write_text("unrelated")
+    run("--uninstall", why=f"Kept {kept}")
+    assert kept.read_text() == "unrelated"
+    kept.unlink()
+    assert not any(os.path.lexists(p) for p in (app, command, entry, svg, *pngs))
+    assert (bin_dir / "chasm-other").is_file()
+    shutil.rmtree(dest)
+    run("--uninstall", channel="other")
+    assert not (bin_dir / "chasm-other").is_symlink()
+    dest.mkdir()
+    app.mkdir()
+    run(ok=False)
+    run("--uninstall", ok=False)
+    assert app.is_dir()
+
+    # Simulate unsupported exchange and a failed second rename.
+    replace = installer["replace"]
+    new = dest / "new"
+    with patch.object(ctypes, "CDLL") as libc:
+        libc.return_value.renameat2.return_value = -1
+        with patch.object(ctypes, "get_errno", return_value=errno.EOPNOTSUPP):
+            try:
+                replace(new, app)
+            except FileNotFoundError:
+                assert app.is_dir()
+            else:
+                raise AssertionError("missing replacement accepted")
+            new.mkdir()
+            (new / "version").write_text("new")
+            replace(new, app)
+            assert (app / "version").read_text() == "new"
+        with patch.object(ctypes, "get_errno", return_value=errno.EACCES):
+            new.mkdir()
+            try:
+                replace(new, app)
+            except PermissionError:
+                assert new.exists() and (app / "version").is_file()
+            else:
+                raise AssertionError("unexpected exchange error ignored")
+
+    # Headless install, upgrade, failed-setup rollback, lingering warning, and uninstall.
+    htree = home / "headless-dist"
+    htree.mkdir()
+    hdest = home / "hlib"
+    hbin = home / "hbin"
+    hcfg = home / "hcfg"
+    hsys = home / "hsys"
+    hsys.mkdir()
+    hlog = home / "systemctl.log"
+    shutil.copy(script, htree / "install")
+    for name in installer["NOTICES"]:
+        (htree / name).write_text(f"{name} notice\n")
+    # Names the build of the chasmd that runs, which `chasm` then finds.
+    running = '"${XDG_CONFIG_HOME:-$HOME/.config}/running"'
+
+    def hbuild(build):
+        """Makes the distribution one of `build`."""
+        for name in installer["HEADLESS_PROGRAMS"]:
+            (htree / name).write_text(f"#!/bin/sh\necho {name} {build}\n")
+            (htree / name).chmod(0o755)
+        (htree / "chasm").write_text(f"""#!/bin/sh
+[ "$1" = bridge ] || {{ echo chasm {build}; exit; }}
+if [ -e {running} ]; then
+  echo '{{"daemon_state": "running", "phase": "ready", "build_id": "'$(cat {running})'"}}'
+else
+  echo '{{"daemon_state": "not_running", "error": "no live chasmd"}}'
+fi
+""")
+
+    hbuild("build1")
+    # Starts the chasmd its unit names, unless home/dies has its build. One
+    # that home/converts has raises the database's version first.
+    hdb = data / "chasm/srv/chasm.sqlite"
+    fake_systemctl = hsys / "systemctl"
+    fake_systemctl.write_text(f"""#!/bin/sh
+echo "$@" >> "{hlog}"
+[ -n "${{FAIL_SYSTEMCTL:-}}" ] && [ "$2" = "$FAIL_SYSTEMCTL" ] && echo "mock failure on $2" >&2 && exit 1
+for unit; do :; done
+case "$2" in
+  start|restart|enable)
+    exe=$(sed -n 's/^ExecStart="\\(.*\\)"$/\\1/p' "${{XDG_CONFIG_HOME:-$HOME/.config}}/systemd/user/$unit")
+    build=$("$exe" --version | cut -d' ' -f2)
+    rm -f {running}
+    if grep -qsx "$build" "{home}/converts"; then
+      python3 -c 'import sqlite3, sys; sqlite3.connect(sys.argv[1]).execute("PRAGMA user_version = 41")' "{hdb}"
+    fi
+    grep -qsx "$build" "{home}/dies" || echo "$build" > {running} ;;
+  stop|disable) rm -f {running} ;;
+  show)
+    case "$*" in *ActiveState*)
+      [ -e {running} ] || printf 'ActiveState=activating\\nResult=exit-code\\nExecMainCode=1\\nExecMainStatus=7\\n' ;;
+    esac ;;
+esac
+exit 0
+""")
+    fake_systemctl.chmod(0o755)
+    fake_loginctl = hsys / "loginctl"
+    fake_loginctl.write_text('#!/bin/sh\necho "${MOCK_LINGER:-yes}"\n')
+    fake_loginctl.chmod(0o755)
+
+    happ = hdest / "chasm-srv"
+    hcmd = hbin / "chasm-srv"
+    hunit = hcfg / "systemd/user/chasmd-srv.service"
+
+    def hrun(*args, channel="srv", ok=True, why=None, extra_env=None):
+        env = dict(HOME=tmp, PATH=f"{hsys}:/usr/bin:/bin",
+                   XDG_DATA_HOME=str(data), XDG_CONFIG_HOME=str(hcfg))
+        if extra_env:
+            env.update(extra_env)
+        result = subprocess.run(
+            [htree / "install", "--headless", "--channel", channel,
+             "--dest", hdest, "--bin-dir", hbin, *args],
+            env=env, capture_output=True, text=True,
+        )
+        assert (result.returncode == 0) == ok, result
+        if why:
+            assert why in result.stderr, result
+        return result.stdout
+
+    # Fresh install rollback when systemctl enable fails.
+    hrun(ok=False, why="mock failure on enable",
+         extra_env={"FAIL_SYSTEMCTL": "enable"})
+    assert not os.path.lexists(happ)
+    assert not os.path.lexists(hcmd)
+    assert not os.path.lexists(hunit)
+
+    # Mismatched binary version is refused without leaving anything behind.
+    (htree / "chasm-shim").write_text("#!/bin/sh\necho chasm-shim other\n")
+    hrun(ok=False, why="unexpected build for chasm-shim")
+    assert not os.path.lexists(happ)
+    (htree / "chasm-shim").write_text("#!/bin/sh\necho chasm-shim build1\n")
+    (htree / "chasm-shim").chmod(0o755)
+
+    # Successful fresh headless install (with lingering disabled warning).
+    hlog.write_text("")
+    hrun(why="loginctl enable-linger", extra_env={"MOCK_LINGER": "no"})
+    assert hcmd.resolve() == happ / "chasm"
+    assert (happ / ".chasm-headless").is_file()
+    unit_text = hunit.read_text()
+    assert f'ExecStart="{happ}/chasmd"' in unit_text
+    assert "KillMode=process" in unit_text
+    assert "Environment=CHASM_CHANNEL=srv" in unit_text
+    assert "--user daemon-reload" in hlog.read_text()
+    assert "--user enable --now chasmd-srv.service" in hlog.read_text()
+    assert not (happ / "chasm-app").exists()
+    assert not (happ / "chasm.desktop").exists()
+
+    # Refuses to overwrite a headless install with a desktop install.
+    bad_desktop = subprocess.run(
+        [tree / "install", "--channel", "srv", "--dest", hdest, "--bin-dir", hbin],
+        env=dict(HOME=tmp, PATH="/usr/bin:/bin", XDG_DATA_HOME=str(data), XDG_CONFIG_HOME=str(hcfg)),
+        capture_output=True, text=True,
+    )
+    assert bad_desktop.returncode != 0, bad_desktop
+
+    # Upgrade rollback when systemctl restart fails restores previous binaries & unit.
+    hbuild("build2")
+    hlog.write_text("")
+    hrun(ok=False, why="mock failure on restart",
+         extra_env={"FAIL_SYSTEMCTL": "restart"})
+    assert subprocess.check_output([happ / "chasm", "--version"]) == b"chasm build1\n"
+    assert hunit.read_text() == unit_text
+    assert "--user restart chasmd-srv.service" in hlog.read_text()
+
+    # Fallback rollback when renameat2 is unavailable discards displaced tree cleanly.
+    hinstaller = runpy.run_path(str(htree / "install"))
+    hargs = type("Args", (), {
+        "channel": "srv", "dest": hdest, "bin_dir": hbin,
+        "headless": True, "uninstall": False, "from_checkout": False, "end_agents": False,
+        "check": False,
+    })()
+    with patch.object(ctypes, "CDLL") as mock_libc, \
+         patch.object(ctypes, "get_errno", return_value=errno.EOPNOTSUPP), \
+         patch.dict(os.environ, {
+             "HOME": tmp, "PATH": f"{hsys}:/usr/bin:/bin",
+             "XDG_DATA_HOME": str(data), "XDG_CONFIG_HOME": str(hcfg),
+             "FAIL_SYSTEMCTL": "restart",
+         }):
+        mock_libc.return_value.renameat2.return_value = -1
+        try:
+            hinstaller["install_headless"](hargs)
+        except ValueError as err:
+            assert "mock failure on restart" in str(err), err
+        else:
+            raise AssertionError("expected restart failure")
+    assert subprocess.check_output([happ / "chasm", "--version"]) == b"chasm build1\n"
+    assert hunit.read_text() == unit_text
+    assert not list(hdest.glob(".chasm-save-*"))
+    assert not list(hdest.glob(".chasm-stage-*"))
+
+    # An update whose chasmd starts and then dies, though systemctl reports
+    # success, runs the previous version again and says why.
+    def hfails(timeout=1):
+        """The error of an install in this process, which gives a chasmd
+        `timeout` seconds to answer."""
+        install = hinstaller["install_headless"]
+        install.__globals__.update(START_TIMEOUT=timeout, START_POLL=0.05)
+        with patch.dict(os.environ, {
+                "HOME": tmp, "PATH": f"{hsys}:/usr/bin:/bin",
+                "XDG_DATA_HOME": str(data), "XDG_CONFIG_HOME": str(hcfg)}):
+            try:
+                install(hargs)
+            except ValueError as err:
+                return str(err)
+        raise AssertionError("the install didn't fail")
+
+    def hversion(at=happ):
+        return subprocess.check_output([at / "chasmd", "--version"], text=True).split()[1]
+
+    def hleft():
+        return [p.name for p in hdest.iterdir() if p.name.startswith(".chasm-")]
+
+    dies = home / "dies"
+    dies.write_text("build2\n")
+    hkept = hdest / "chasm-srv.kept"
+    error = hfails()
+    assert error == ("the new version didn't start, so the previous one runs again.\n"
+                     "chasmd exited with status 7."), error
+    assert hversion() == "build1" and (hcfg / "running").read_text() == "build1\n"
+    assert hunit.read_text() == unit_text
+    assert not hleft() and not hkept.exists()
+
+    # When it converted the database first, the previous version couldn't
+    # read it: both stay, and the database is left as it is.
+    hdb.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(hdb) as db:
+        db.execute("PRAGMA user_version = 40")
+    (home / "converts").write_text("build2\n")
+    error = hfails()
+    assert "already converted the database" in error, error
+    assert str(hkept) in error and "from version 40 to 41" in error, error
+    assert "status 7" in error, error
+    assert hversion() == "build2" and hversion(hkept) == "build1"
+    assert sqlite3.connect(hdb).execute("PRAGMA user_version").fetchone() == (41,)
+    assert not hleft()
+    # A retry that fails too keeps what the first one kept.
+    error = hfails()
+    assert "doesn't start either" in error, error
+    assert hversion() == "build2" and hversion(hkept) == "build1" and not hleft()
+    # One that works leaves nothing.
+    dies.unlink()
+    hrun()
+    assert hversion() == "build2" and not hkept.exists() and not hleft()
+    (home / "converts").unlink()
+
+    # A first install whose chasmd dies removes what it put there.
+    hrun("--uninstall")
+    dies.write_text("build2\n")
+    error = hfails()
+    assert error == "chasmd didn't start.\nchasmd exited with status 7.", error
+    assert not any(os.path.lexists(p) for p in (happ, hcmd, hunit)) and not hleft()
+    dies.unlink()
+    hbuild("build1")
+    hrun()
+    # Uninstalling also removes what a failed update kept.
+    shutil.copytree(happ, hkept)
+    hrun("--uninstall")
+    assert not hkept.exists() and not happ.exists()
+    hrun()
+    hbuild("build2")
+
+    # Successful headless upgrade swaps binaries and restarts the service.
+    hlog.write_text("")
+    hrun()
+    assert subprocess.check_output([happ / "chasm", "--version"]) == b"chasm build2\n"
+    assert "--user daemon-reload" in hlog.read_text()
+    assert "--user restart chasmd-srv.service" in hlog.read_text()
+
+    # --end-agents removes nothing when the service can't be stopped, and
+    # only ever its own channel's install.
+    for failing, why in (("show", "mock failure on show"), ("", "isn't running")):
+        hrun("--uninstall", "--end-agents", ok=False, why=why,
+             extra_env={"FAIL_SYSTEMCTL": failing})
+        assert (happ / "chasmd").is_file() and hcmd.is_symlink() and hunit.is_file()
+    hrun("--uninstall", "--end-agents", channel="other", ok=False,
+         why="no headless installation")
+    assert (happ / "chasmd").is_file()
+
+    # It ends what the service left in its control group, even what
+    # ignores SIGTERM, and nothing else.
+    groups = home / "cgroup"
+    group = groups / "app.slice/chasmd-srv.service"
+    (group / "below").mkdir(parents=True)
+    agent = subprocess.Popen(["sleep", "300"])
+    stubborn = subprocess.Popen(["bash", "-c", "trap '' TERM; echo ready; while :; do sleep 0.1; done"],
+                                stdout=subprocess.PIPE)
+    stubborn.stdout.readline()
+    bystander = subprocess.Popen(["sleep", "300"])
+    ending = runpy.run_path(str(htree / "install"))["end_service"]
+    scope = ending.__globals__
+
+    calls = []
+    failing = None
+    shown = "/app.slice/chasmd-srv.service\n"
+
+    def mock_systemctl(*args, check=True):
+        calls.append(args)
+        out = shown if args[0] == "show" else ""
+        return subprocess.CompletedProcess(args, int(args[0] == failing), out, "")
+
+    def mock_processes(at):
+        assert at == group, at
+        return {p.pid for p in (agent, stubborn) if p.poll() is None}
+
+    scope.update(run_systemctl=mock_systemctl, CGROUPS=(groups,), group_processes=mock_processes)
+    try:
+        ending("chasmd-srv.service", grace=1)
+        assert agent.returncode == -15 and stubborn.returncode == -9
+        assert bystander.poll() is None
+
+        def refuses(unit, why):
+            calls.clear()
+            try:
+                ending(unit, grace=0.2)
+            except ValueError as err:
+                assert why in str(err), err
+            else:
+                raise AssertionError(f"ending {unit} didn't fail: {why}")
+
+        refuses("chasmd-other.service", "unexpected control group")
+        assert [c[0] for c in calls] == ["show"], calls
+        failing = "disable"
+        refuses("chasmd-srv.service", "disable --now chasmd-srv.service failed")
+        assert bystander.poll() is None
+        failing = None
+        # What can't be ended leaves the service running.
+        scope["group_processes"] = lambda _: {bystander.pid}
+        scope["signal_all"] = lambda pids, sig: None
+        refuses("chasmd-srv.service", "couldn't stop the agents")
+        assert calls[-1] == ("enable", "--now", "chasmd-srv.service"), calls
+        shown = "\n"
+        refuses("chasmd-srv.service", "isn't running")
+        assert [c[0] for c in calls] == ["show"], calls
+    finally:
+        for process in (agent, stubborn, bystander):
+            process.kill()
+            process.wait()
+
+    # An uninstall that couldn't remove everything changes nothing.
+    if os.geteuid() != 0:
+        for blocked in (happ.parent, happ, hcmd.parent, hunit.parent):
+            mode = blocked.stat().st_mode
+            blocked.chmod(0o555)
+            hlog.write_text("")
+            try:
+                hrun("--uninstall", ok=False, why=f"you can't write to {blocked}")
+            finally:
+                blocked.chmod(mode)
+            assert "disable" not in hlog.read_text()
+            assert (happ / "chasmd").is_file() and hcmd.is_symlink() and hunit.is_file()
+
+    # Uninstall cleans up unit, symlink, and binaries while keeping config.
+    hlog.write_text("")
+    hrun("--uninstall")
+    assert not any(os.path.lexists(p) for p in (happ, hcmd, hunit))
+    assert "--user disable --now chasmd-srv.service" in hlog.read_text()
+    assert settings.read_text() == "keep"
+
+    # An empty folder that an uninstall left is no obstacle to either.
+    happ.mkdir()
+    hrun("--uninstall")
+    assert not os.path.lexists(happ)
+    happ.mkdir()
+    hrun()
+    assert (happ / "chasmd").is_file()
+    hrun("--uninstall")
+
+    # Fresh HOME under umask 0002 (Ubuntu 24.04 UPG default): ~/.local and
+    # newly created ancestors must be 0755, never group-writable 0775.
+    with tempfile.TemporaryDirectory() as fresh:
+        fresh_home = Path(fresh)
+        fresh_env = dict(HOME=fresh, PATH=f"{hsys}:/usr/bin:/bin")
+        res = subprocess.run(
+            [htree / "install", "--headless", "--channel", "srv"],
+            env=fresh_env,
+            preexec_fn=lambda: os.umask(0o002),
+            capture_output=True,
+            text=True,
+        )
+        assert res.returncode == 0, res
+        for rel in (
+            ".local",
+            ".local/lib",
+            ".local/bin",
+            ".local/share",
+            ".config",
+            ".config/systemd",
+            ".config/systemd/user",
+        ):
+            p = fresh_home / rel
+            assert p.is_dir(), f"missing {p}"
+            mode = p.stat().st_mode & 0o777
+            assert mode == 0o755, f"expected 0755 for {p}, got {mode:#o}"
+
+        # Reject an already group-writable ~/.local before reporting success.
+        (fresh_home / ".local").chmod(0o775)
+        bad = subprocess.run(
+            [htree / "install", "--headless", "--channel", "srv2"],
+            env=fresh_env,
+            preexec_fn=lambda: os.umask(0o002),
+            capture_output=True,
+            text=True,
+        )
+        assert bad.returncode != 0, bad
+        assert "unsafe channel path" in bad.stderr, bad.stderr
+
+        # --check says the same, and makes no folders.
+        check = [htree / "install", "--headless", "--channel", "srv4", "--check"]
+        checked = subprocess.run(check, env=fresh_env, capture_output=True, text=True)
+        assert (checked.returncode, checked.stderr) == (bad.returncode, bad.stderr), checked
+        (fresh_home / ".local").chmod(0o755)
+        before = sorted(fresh_home.rglob("*"))
+        checked = subprocess.run(check, env=fresh_env, capture_output=True, text=True)
+        assert (checked.returncode, checked.stderr) == (0, ""), checked
+        assert sorted(fresh_home.rglob("*")) == before
+
+        # It refuses an installation that isn't its own, as an install does,
+        # and leaves it as it was.
+        foreign = [htree / "install", "--headless", "--channel", "srv"]
+        marker = fresh_home / ".local/lib/chasm-srv/.chasm-headless"
+        kept = marker.read_bytes()
+        marker.unlink()
+        before = sorted(fresh_home.rglob("*"))
+        said = []
+        for args in (["--check"], []):
+            res = subprocess.run([*foreign, *args], env=fresh_env, capture_output=True, text=True)
+            assert res.returncode == 1, res
+            assert "refusing to change" in res.stderr, res.stderr
+            said.append(res.stderr)
+        assert said[0] == said[1], said
+        assert sorted(fresh_home.rglob("*")) == before
+        marker.write_bytes(kept)
+
+        # All writable folders are told at once.
+        for rel in (".local", ".local/share"):
+            (fresh_home / rel).chmod(0o775)
+        res = subprocess.run(check, env=fresh_env, capture_output=True, text=True)
+        assert f"chmod go-w {fresh}/.local {fresh}/.local/share" in res.stderr, res.stderr
+        for rel in (".local", ".local/share"):
+            (fresh_home / rel).chmod(0o755)
+
+        # Reject XDG_DATA_HOME containing '..' before normalization.
+        (fresh_home / ".local").chmod(0o755)
+        parent_env = dict(fresh_env, XDG_DATA_HOME=f"{fresh}/a/../b")
+        bad_parent = subprocess.run(
+            [htree / "install", "--headless", "--channel", "srv3"],
+            env=parent_env,
+            capture_output=True,
+            text=True,
+        )
+        assert bad_parent.returncode != 0, bad_parent
+        assert "unsafe channel path" in bad_parent.stderr, bad_parent.stderr
+
+print("Linux install, upgrade, ownership and rollback checks passed")

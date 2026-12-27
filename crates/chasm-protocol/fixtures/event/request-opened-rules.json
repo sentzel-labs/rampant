@@ -1,0 +1,30 @@
+{
+  "RequestOpened": {
+    "id": {
+      "run": 1,
+      "provider": "perm-2"
+    },
+    "req": {
+      "Approval": {
+        "tool": "Bash",
+        "input": {
+          "command": "cargo test"
+        },
+        "item": "tool:toolu_02",
+        "always": {
+          "Rules": {
+            "rules": [
+              {
+                "tool": "Bash",
+                "content": "cargo test"
+              },
+              {
+                "tool": "WebSearch"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

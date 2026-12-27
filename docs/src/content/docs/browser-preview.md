@@ -1,0 +1,51 @@
+---
+title: Browser preview
+description: Open local web pages beside a chat, mark up what should change, and view pages running on a server.
+---
+
+When you're building a web app, open the built-in browser preview beside your chat to view pages served from `localhost`. It includes standard navigation controls (address bar, back/forward, reload) without leaving your workspace.
+
+## Open a page
+
+Clicking a link to a local page in a chat opens it beside that chat. `Shift`-click it to use your system browser instead, or right-click it to choose or to copy the link. Links to other sites always open in the system browser, as do local pages where Chasm's browser isn't available, such as on Windows.
+
+Your agent can open pages beside your chat too, and use the same page to check its work: read it, click through it, wait for something to appear or go away, and take screenshots, also while you are in another chat. It can take them at a phone, tablet or desktop size, and in light or dark. That never changes a page you are looking at, and a page the agent changed is back at the pane's size and in its usual theme when you open its chat.
+
+## Size and appearance
+
+Drag the divider to share the space between the chat and the page. For more room, click the maximise button beside close (or run **Maximise the local page** from the command palette): the page fills the main area while the sidebar stays. The same button puts it back beside the chat at the share it had. Selecting a chat, tab or worktree also brings the chat back, as does opening the changes panel or sending notes. To give it a key, bind `maximise-browser` in your [configuration](/configuration/).
+
+Pages see light or dark as your system is set, whatever Chasm's theme. The button beside **Annotate** switches every preview between **Auto**, **Light** and **Dark**.
+
+## Sign-ins and site data
+
+Pages in one project share their cookies and site data, across all its chats and worktrees, and keep them when you close the page or restart Chasm. Sign in to your app once and every chat in the project is signed in, including an agent checking its work. Other projects don't see any of it. Cookies don't depend on the port, so two worktrees serving on different `localhost` ports share a sign-in, and signing out in one can sign out the other.
+
+To start over, run **Clear browser data** from the command palette. It deletes the cookies and site data of the selected project only and reloads its open pages. Closing a project in Chasm keeps its data for when you open it again, so clear it first if you don't want that.
+
+The data stays on your computer, unencrypted, in files only your user account can read. On macOS, it's in `~/Library/WebKit`. On Linux, it's in `~/.local/share/chasm`, beside Chasm's other data. Before macOS 14, pages of a project share a sign-in only until you quit Chasm.
+
+## Annotate a page
+
+To give visual feedback on what's rendered, click **Annotate** (or run **Annotate the local page** from the command palette). Chasm freezes the current frame so you can drag to select any region of the page and write a note about what should change.
+
+- Send a single note immediately, or keep multiple notes in the tray at the bottom of the pane and send them all together as one prompt.
+- Each note automatically attaches a cropped screenshot of the selected region along with its page layout context, so the agent sees exactly what you're pointing at.
+
+## Pages on a server
+
+In the browser preview beside a chat on a [server](/servers/), `localhost` refers to that server. For example, if your agent starts a dev server on port 3000, enter `localhost:3000` in the address bar or pick it from the preview's start page. The start page lists web servers running in the chat's worktree.
+
+The address bar shows the page's address on the server and the server's name. You can follow links, open new windows and annotate the page as you would locally.
+
+Chasm forwards the page's port and the other ports in use by programs in the worktree. If your frontend runs on port 3000 and its API on 8000, the page can reach both. Chasm also forwards ports that open later and ports you navigate to in the preview.
+
+If a page tries to reach a port Chasm hasn't forwarded, such as an API running in Docker, the preview offers to forward it. Click **Forward 8000** for a service on port 8000.
+
+The preview can reach forwarded ports on the server and load resources from other sites. It can't reach services running on your computer's `localhost`.
+
+If a port is already in use on your computer, Chasm loads the page through another port and shows **via :5174** in the address bar, for example. Calls the page makes to the original port number are blocked. To use that number, free the port on your computer, right-click the server's heading in the sidebar and stop forwarding that port. Then reopen the page.
+
+If the connection drops, the preview shows that it's reconnecting and reloads the page when the server is back.
+
+While Chasm is connected, agents on the server can open and control the preview with `chasm browser`. Their screenshots are saved on the server.

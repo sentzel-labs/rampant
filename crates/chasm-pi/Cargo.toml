@@ -1,0 +1,15 @@
+[package]
+name = "chasm-pi"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# Pi's `pi --mode rpc` as chasm-model events: its commands, its tools and the
+# command line.
+[dependencies]
+chasm-model = { path = "../chasm-model" }
+serde_json.workspace = true
+
+[dev-dependencies]
+chasm-fake = { path = "../chasm-fake" }

@@ -1,0 +1,77 @@
+[package]
+name = "chasm-daemon"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# chasmd is synchronous like the shim: a thread per shim connection and one
+# SQLite connection behind a mutex. Sessions number in the tens.
+[dependencies]
+chasm-acp = { path = "../chasm-acp" }
+chasm-opencode = { path = "../chasm-opencode" }
+chasm-agy = { path = "../chasm-agy" }
+chasm-pi = { path = "../chasm-pi" }
+chasm-codex = { path = "../chasm-codex" }
+chasm-build = { path = "../chasm-build" }
+chasm-catalog = { path = "../chasm-catalog" }
+chasm-claude = { path = "../chasm-claude" }
+chasm-config = { path = "../chasm-config" }
+chasm-core = { path = "../chasm-core" }
+chasm-device-probe = { path = "../chasm-device-probe" }
+chasm-device-protocol = { path = "../chasm-device-protocol" }
+chasm-history = { path = "../chasm-history" }
+chasm-model = { path = "../chasm-model" }
+chasm-protocol = { path = "../chasm-protocol" }
+chasm-run = { path = "../chasm-run" }
+chasm-shim-protocol = { path = "../chasm-shim-protocol" }
+chasm-url-router = { path = "../chasm-url-router" }
+chasm-worktree = { path = "../chasm-worktree" }
+base64 = "0.22"
+chrono = { workspace = true, features = ["clock"] }
+memchr.workspace = true
+notify = "8.2"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rusqlite = { workspace = true, features = ["bundled", "fallible_uint"] }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true, features = ["raw_value"] }
+serde_yaml_ng.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+unicode-segmentation.workspace = true
+url.workspace = true
+toml.workspace = true
+ureq = { version = "3", default-features = false, features = ["gzip", "rustls-no-provider", "rustls-webpki-roots"] }
+ulid = { workspace = true, features = ["std"] }
+zstd = "0.13"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-foundation = { workspace = true, features = [
+    "std",
+    "NSError",
+    "NSFileManager",
+    "NSPathUtilities",
+    "NSString",
+    "NSURL",
+] }
+
+[[bin]]
+name = "chasmd"
+path = "src/bin/chasmd.rs"
+test = false
+
+[build-dependencies]
+chasm-build = { path = "../chasm-build", features = ["windows-icon"] }
+
+[dev-dependencies]
+chasm-client = { path = "../chasm-client" }
+chasm-fake = { path = "../chasm-fake" }
+emojis.workspace = true
+proptest.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+rustix = { workspace = true, features = ["fs"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_System_Console"] }
