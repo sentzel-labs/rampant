@@ -90,7 +90,7 @@ impl Fake {
         assert_eq!(actions, ["default", "Open"]);
         assert_eq!(hints.len(), 2);
         assert_eq!(<&str>::try_from(&hints["desktop-entry"]).unwrap(), icon);
-        assert!(["fi.zendit.rampant.a", "fi.zendit.rampant.b"].contains(&icon));
+        assert!(["com.sentzel.rampant.a", "com.sentzel.rampant.b"].contains(&icon));
         assert!(bool::try_from(&hints["suppress-sound"]).unwrap());
         self.posts
             .try_send((prior, header.sender().unwrap().to_string()))
@@ -172,9 +172,9 @@ fn opting_out_during_capabilities_cancels_the_post() {
 
 #[test]
 fn the_desktop_entry_is_the_posting_channels() {
-    assert_eq!(desktop_entry("rampant:v1:stable:s"), "fi.zendit.rampant");
-    assert_eq!(desktop_entry("rampant:v1:dev-x:s"), "fi.zendit.rampant.dev-x");
-    assert_eq!(desktop_entry("other"), "fi.zendit.rampant");
+    assert_eq!(desktop_entry("rampant:v1:stable:s"), "com.sentzel.rampant");
+    assert_eq!(desktop_entry("rampant:v1:dev-x:s"), "com.sentzel.rampant.dev-x");
+    assert_eq!(desktop_entry("other"), "com.sentzel.rampant");
 }
 
 #[test]

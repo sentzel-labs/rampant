@@ -13,9 +13,9 @@ identity scripts/signing-identity creates, if there is one), registers it with L
 
   app             rampant-app with rampantd, rampant-shim, rampant and
                   rampant-device-shim beside it, where it finds them: "Rampant (<channel>).app", bundle id
-                  fi.zendit.rampant.<id>
+                  com.sentzel.rampant.<id>
   notify-example  the rampant-ui notify_mac example: "rampant notify
-                  (<channel>).app", bundle id fi.zendit.rampant.notify.<id>
+                  (<channel>).app", bundle id com.sentzel.rampant.notify.<id>
 
 <channel> is the checkout's dev channel, which the binaries resolve on
 their own and the bundle's Info.plist names too, so a notification click
@@ -70,14 +70,14 @@ channel="$(env -u RAMPANT_CHANNEL "$debug/rampant" ctl channel | sed -n 's/^chan
 case "$kind" in
   app)
     name="Rampant ($channel)"
-    id="$("$root/scripts/bundle-id" fi.zendit.rampant "$channel")"
+    id="$("$root/scripts/bundle-id" com.sentzel.rampant "$channel")"
     executable=rampant-app
     files=()
     while IFS= read -r file; do files+=("$file"); done < <("$root/scripts/bundle-files" "$debug")
     ;;
   notify-example)
     name="rampant notify ($channel)"
-    id="$("$root/scripts/bundle-id" fi.zendit.rampant.notify "$channel")"
+    id="$("$root/scripts/bundle-id" com.sentzel.rampant.notify "$channel")"
     executable=notify_mac
     files=("$debug/examples/notify_mac")
     ;;

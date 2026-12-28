@@ -23,7 +23,7 @@ pub const RELEASE_PUBLIC_KEY: Option<&str> =
 /// The code signing requirement a release bundle must satisfy: rampant's
 /// Developer ID. Compiled in rather than read from the running bundle, so
 /// a self-signed source build can still check a release.
-pub const RELEASE_CODESIGN_REQUIREMENT: &str = "anchor apple generic and identifier \"fi.zendit.rampant\" \
+pub const RELEASE_CODESIGN_REQUIREMENT: &str = "anchor apple generic and identifier \"com.sentzel.rampant\" \
      and certificate leaf[subject.OU] = \"YG824X87Y2\"";
 
 /// With the `update-test` feature, replaces [`RELEASE_PUBLIC_KEY`].

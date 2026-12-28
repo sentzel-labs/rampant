@@ -413,12 +413,12 @@ mod tests {
     fn plist_names_the_channel_and_escapes_paths() {
         let paths = ChannelPaths::new(Channel::parse("pkg-1").unwrap(), Path::new("/Users/u"), 501);
         let agent = Agent::new(&paths, Path::new("/Users/u"));
-        assert_eq!(agent.label, "fi.zendit.rampant.rampantd.pkg-1");
+        assert_eq!(agent.label, "com.sentzel.rampant.rampantd.pkg-1");
         assert_eq!(
             agent.plist,
-            Path::new("/Users/u/Library/LaunchAgents/fi.zendit.rampant.rampantd.pkg-1.plist")
+            Path::new("/Users/u/Library/LaunchAgents/com.sentzel.rampant.rampantd.pkg-1.plist")
         );
-        assert_eq!(agent.target(), "gui/501/fi.zendit.rampant.rampantd.pkg-1");
+        assert_eq!(agent.target(), "gui/501/com.sentzel.rampant.rampantd.pkg-1");
         let xdg = if cfg!(windows) {
             "C:/Users/u/.xdg"
         } else {

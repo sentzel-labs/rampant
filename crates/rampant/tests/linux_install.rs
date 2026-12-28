@@ -103,7 +103,7 @@ fn installed_daemon_finds_new_companions_after_exchange() {
     );
     assert!(data.starts_with(home));
     let entry = home.join(format!(
-        ".local/share/applications/fi.zendit.rampant.{}.desktop",
+        ".local/share/applications/com.sentzel.rampant.{}.desktop",
         fixture.channel
     ));
     if Path::new("/usr/bin/desktop-file-validate").exists() {

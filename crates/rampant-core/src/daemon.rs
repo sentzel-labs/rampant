@@ -134,7 +134,7 @@ pub fn lock_free(paths: &ChannelPaths) -> io::Result<bool> {
 /// The launchd label of the channel's LaunchAgent, which `rampant ctl
 /// launch-agent install` registers.
 pub fn launch_agent_label(paths: &ChannelPaths) -> String {
-    format!("fi.zendit.rampant.rampantd.{}", paths.channel)
+    format!("com.sentzel.rampant.rampantd.{}", paths.channel)
 }
 
 /// There is no launchd elsewhere than macOS, so no LaunchAgent job to

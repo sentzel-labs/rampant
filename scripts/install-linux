@@ -36,7 +36,7 @@ HEADLESS_PROGRAMS = ("rampant", "rampantd", "rampant-shim")
 # Stable's desktop identity. Other channels add their name, as
 # Channel::desktop_id in rampant-core does for the app's Wayland app ID, X11
 # WM_CLASS and notifications.
-APP_ID = "fi.zendit.rampant"
+APP_ID = "com.sentzel.rampant"
 # License notices, installed beside the programs. An install from a
 # checkout goes without THIRD_PARTY_LICENSES when cargo-about is missing.
 NOTICES = ("LICENSE", "THIRD_PARTY_LICENSES")

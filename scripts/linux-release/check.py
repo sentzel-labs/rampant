@@ -57,10 +57,10 @@ data = home / "data"
 channel = "release-test"
 app = home / "lib" / f"rampant-{channel}"
 cli = home / "bin" / app.name
-entry = data / f"applications/fi.zendit.rampant.{channel}.desktop"
+entry = data / f"applications/com.sentzel.rampant.{channel}.desktop"
 # The scalable icon of releases before the PNG-only icon.
-svg = data / f"icons/hicolor/scalable/apps/fi.zendit.rampant.{channel}.svg"
-pngs = {data / f"icons/hicolor/{size}x{size}/apps/fi.zendit.rampant.{channel}.png": f"rampant-{size}.png"
+svg = data / f"icons/hicolor/scalable/apps/com.sentzel.rampant.{channel}.svg"
+pngs = {data / f"icons/hicolor/{size}x{size}/apps/com.sentzel.rampant.{channel}.png": f"rampant-{size}.png"
         for size in (32, 48, 64, 128, 256, 512)}
 options = ["--channel", channel, "--dest", app.parent, "--bin-dir", cli.parent]
 
@@ -197,12 +197,12 @@ def check(directory, env=None):
 def launch(build):
     # Only one app runs on the private X server at a time.
     exe = app / "rampant-app"
-    assert "fi.zendit.rampant" not in run("xwininfo", "-root", "-tree")
+    assert "com.sentzel.rampant" not in run("xwininfo", "-root", "-tree")
     process = subprocess.Popen([exe], stdin=subprocess.DEVNULL)
 
     def opened():
         assert process.poll() is None, process.returncode
-        return "fi.zendit.rampant" in run("xwininfo", "-root", "-tree")
+        return "com.sentzel.rampant" in run("xwininfo", "-root", "-tree")
 
     eventually(opened)
     time.sleep(2)

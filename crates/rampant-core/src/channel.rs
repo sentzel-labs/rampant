@@ -148,7 +148,7 @@ impl Channel {
 }
 
 /// Stable's desktop identity; see [`Channel::desktop_id`].
-pub const APP_ID: &str = "fi.zendit.rampant";
+pub const APP_ID: &str = "com.sentzel.rampant";
 
 impl fmt::Display for Channel {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -741,8 +741,8 @@ mod tests {
 
     #[test]
     fn desktop_id_names_only_other_channels() {
-        assert_eq!(channel("stable").desktop_id(), "fi.zendit.rampant");
-        assert_eq!(channel("dev-x_1").desktop_id(), "fi.zendit.rampant.dev-x_1");
+        assert_eq!(channel("stable").desktop_id(), "com.sentzel.rampant");
+        assert_eq!(channel("dev-x_1").desktop_id(), "com.sentzel.rampant.dev-x_1");
     }
 
     #[test]

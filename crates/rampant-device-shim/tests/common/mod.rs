@@ -20,7 +20,7 @@ use rampant_shim_protocol::write_msg;
 use serde::Serialize;
 
 pub const TIMEOUT: Duration = Duration::from_secs(20);
-pub const FRAMES: &str = "fi.zendit.rampant.frames.5ec2e7";
+pub const FRAMES: &str = "com.sentzel.rampant.frames.5ec2e7";
 /// The middle of the element `go`.
 pub const GO: (f32, f32) = (50.0, 120.0);
 const DEVICE: &str = "fake-1";

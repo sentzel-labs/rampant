@@ -436,8 +436,8 @@ don't: run them by hand after changing the release scripts or workflows.
 Release bundles are signed with "Developer ID Application: Zendit Oy
 (YG824X87Y2)", the hardened runtime and a secure timestamp. Every
 executable in `Contents/MacOS` gets its own identifier,
-`fi.zendit.rampant.NAME`, as `scripts/assemble-bundle` gives it, and the
-bundle gets `fi.zendit.rampant`. The script `rampant-file-picker` keeps its
+`com.sentzel.rampant.NAME`, as `scripts/assemble-bundle` gives it, and the
+bundle gets `com.sentzel.rampant`. The script `rampant-file-picker` keeps its
 signature in extended attributes.
 
 The executables have no entitlements. The browser pane's WKWebView runs
@@ -555,7 +555,7 @@ and `--test-key`, and point the build at it:
 ```sh
 RAMPANT_UPDATE_FEED=http://127.0.0.1:8000  # or file:///path; plain http only on loopback
 RAMPANT_UPDATE_PUBKEY=<public key line>
-RAMPANT_UPDATE_CODESIGN_REQUIREMENT='identifier "fi.zendit.rampant"'  # macOS, for locally signed bundles
+RAMPANT_UPDATE_CODESIGN_REQUIREMENT='identifier "com.sentzel.rampant"'  # macOS, for locally signed bundles
 ```
 
 `RAMPANT_UPDATE_FEED` works in every build, since the signature still applies.

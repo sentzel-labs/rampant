@@ -7,9 +7,9 @@ release_bundle() {
   [[ "$channel" =~ ^[a-z0-9][a-z0-9_-]{0,47}$ ]] || die "invalid channel: $channel"
   if [[ "$channel" == stable ]]; then
     name=Rampant
-    id=fi.zendit.rampant
+    id=com.sentzel.rampant
   else
     name="Rampant ($channel)"
-    id="$("$root/scripts/bundle-id" fi.zendit.rampant "$channel")"
+    id="$("$root/scripts/bundle-id" com.sentzel.rampant "$channel")"
   fi
 }

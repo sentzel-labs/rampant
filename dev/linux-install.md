@@ -83,8 +83,8 @@ says why it can't.
 | --- | --- |
 | `~/.local/lib/rampant/` | App, daemon, shim, CLI, page helper, file picker, desktop resources and license notices (`LICENSE`, `THIRD_PARTY_LICENSES`) |
 | `~/.local/bin/rampant` | Link to the CLI |
-| `$XDG_DATA_HOME/applications/fi.zendit.rampant.desktop` | Launcher pointing at the installed app by absolute path |
-| `$XDG_DATA_HOME/icons/hicolor/{32x32,48x48,64x64,128x128,256x256,512x512}/apps/fi.zendit.rampant.png` | App icon |
+| `$XDG_DATA_HOME/applications/com.sentzel.rampant.desktop` | Launcher pointing at the installed app by absolute path |
+| `$XDG_DATA_HOME/icons/hicolor/{32x32,48x48,64x64,128x128,256x256,512x512}/apps/com.sentzel.rampant.png` | App icon |
 
 An unset or relative `XDG_DATA_HOME` defaults to `~/.local/share`.
 Installing, upgrading and removing also refresh an existing desktop entry
@@ -94,7 +94,7 @@ same options and data home for installation, upgrades and removal.
 The installer refuses to replace another file at any of these paths except
 the icons, where it keeps the file, says so and goes on. Upgrading or
 removing an installation made before the icon was PNG-only also removes its
-`icons/hicolor/scalable/apps/fi.zendit.rampant.svg` link.
+`icons/hicolor/scalable/apps/com.sentzel.rampant.svg` link.
 Keep the application directory separate from other installs. Paths must
 be printable without colons, and the app path cannot contain `=`.
 
@@ -105,9 +105,9 @@ be printable without colons, and the app path cannot contain `=`.
 This installs `~/apps/rampant-preview/`, `~/bin/rampant-preview` and a separate
 **Rampant (preview)** launcher. The app and CLI read the channel from the
 installation. `RAMPANT_CHANNEL` overrides it for the CLI and rampantd. Each channel has its own
-desktop identity, `fi.zendit.rampant.preview` here: the name of its desktop
+desktop identity, `com.sentzel.rampant.preview` here: the name of its desktop
 entry and icons, its Wayland app ID and X11 window class, and the
-`desktop-entry` of its notifications. Stable's is `fi.zendit.rampant`.
+`desktop-entry` of its notifications. Stable's is `com.sentzel.rampant`.
 
 ## Daemon and sessions
 

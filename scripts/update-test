@@ -315,7 +315,7 @@ package() {
     # timestamp; its verify step refuses update-test builds.
     for file in "$dir/Rampant.app/Contents/MacOS"/*; do
       [[ "$(basename "$file")" == rampant-app ]] && continue
-      codesign --force --options runtime --timestamp=none --prefix fi.zendit.rampant. \
+      codesign --force --options runtime --timestamp=none --prefix com.sentzel.rampant. \
         --sign "$hash" "$file"
     done
     codesign --force --options runtime --timestamp=none --sign "$hash" "$dir/Rampant.app"
@@ -353,7 +353,7 @@ step "publishing $version_b to a local feed"
 verify=("$debug/rampant-release" verify-archive --version "$version_b" --build-seq "$seq_b")
 if ! $linux; then
   verify+=(--codesign-requirement
-    "identifier \"fi.zendit.rampant\" and certificate leaf = H\"$(identity_hash)\"")
+    "identifier \"com.sentzel.rampant\" and certificate leaf = H\"$(identity_hash)\"")
 fi
 "${verify[@]}" "$archive_b"
 key="$work/key"
@@ -414,7 +414,7 @@ pass() {
     bins="$install_dir"
   else
     iso+=(LANG=en_US.UTF-8
-      RAMPANT_UPDATE_CODESIGN_REQUIREMENT="identifier \"fi.zendit.rampant\" and certificate leaf = H\"$(identity_hash)\"")
+      RAMPANT_UPDATE_CODESIGN_REQUIREMENT="identifier \"com.sentzel.rampant\" and certificate leaf = H\"$(identity_hash)\"")
     install_dir="$dir/apps/Rampant.app"
     bins="$install_dir/Contents/MacOS"
   fi

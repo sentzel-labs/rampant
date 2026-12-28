@@ -19,9 +19,9 @@ installed, registered or opened.
 The bundle's Info.plist stores the channel as RampantChannel; every binary in
 it runs on that channel. RAMPANT_CHANNEL overrides it for all but the app.
 
-  --channel CHANNEL  default stable: DIR/Rampant.app, bundle id fi.zendit.rampant.
+  --channel CHANNEL  default stable: DIR/Rampant.app, bundle id com.sentzel.rampant.
                      Any other: DIR/Rampant (CHANNEL).app, with the bundle id
-                     `scripts/bundle-id fi.zendit.rampant CHANNEL` prints, as
+                     `scripts/bundle-id com.sentzel.rampant CHANNEL` prints, as
                      scripts/dev-bundle names a channel's bundle.
   --out DIR          default target/package
   --no-build         use the binaries already in target/release

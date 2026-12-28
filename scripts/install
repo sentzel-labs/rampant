@@ -116,7 +116,7 @@ bundle="$dest/$name.app"
 cli="$bundle/Contents/MacOS/rampant"
 link="$bin_dir/$link_name"
 # What `rampant ctl launch-agent` names the channel's job.
-label="fi.zendit.rampant.rampantd.$channel"
+label="com.sentzel.rampant.rampantd.$channel"
 plist="$HOME/Library/LaunchAgents/$label.plist"
 
 # The installed rampant on the channel its Info.plist names, with rampantd and

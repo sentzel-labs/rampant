@@ -109,7 +109,7 @@ pub fn start(device: &Arc<Inner>) -> Result<(), BackendError> {
     let (events, happened) = mpsc::channel();
     // Nobody can guess it.
     let token = new_run_token().map_err(|e| BackendError::Failed(e.to_string()))?;
-    let service = format!("fi.zendit.rampant.frames.{token}");
+    let service = format!("com.sentzel.rampant.frames.{token}");
     let config = CaptureConfig {
         udid: device.sim.udid().to_owned(),
         device_set: device.set.clone(),

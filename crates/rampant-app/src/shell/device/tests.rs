@@ -74,7 +74,7 @@ impl Shim {
             },
             // Nothing offers it: the tests bring their own picture.
             frames: Some(FrameService {
-                name: "fi.zendit.rampant.test.no-frames".into(),
+                name: "com.sentzel.rampant.test.no-frames".into(),
                 version: 1,
             }),
             ..change

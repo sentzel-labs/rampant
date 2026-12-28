@@ -14,7 +14,7 @@ Usage: scripts/sign-macos-release [--identity NAME] APP
 Signs APP, a Rampant.app from scripts/package, for release: every executable
 in Contents/MacOS, then the bundle, with the hardened runtime and a secure
 timestamp and without entitlements. The helpers get the identifiers
-fi.zendit.rampant.NAME, as scripts/assemble-bundle gives them. Then it checks
+com.sentzel.rampant.NAME, as scripts/assemble-bundle gives them. Then it checks
 the result with scripts/verify-macos-release.
 
 By default it signs with "Developer ID Application: Zendit Oy (YG824X87Y2)",
@@ -42,7 +42,7 @@ die() {
 }
 
 release_identity="Developer ID Application: Zendit Oy (YG824X87Y2)"
-bundle_id=fi.zendit.rampant
+bundle_id=com.sentzel.rampant
 local_identity=""
 check=false
 app=""

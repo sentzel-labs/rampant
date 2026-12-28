@@ -30,7 +30,7 @@ use crate::state::StateDir;
 use crate::verify::{self, Trust};
 
 /// The stable channel's bundle identifier, the only one a release has.
-pub const BUNDLE_ID: &str = "fi.zendit.rampant";
+pub const BUNDLE_ID: &str = "com.sentzel.rampant";
 /// The bundle directory in a release archive.
 pub const ARCHIVE_ROOT: &str = "Rampant.app";
 const STAGING_PREFIX: &str = ".rampant-update-";
@@ -370,7 +370,7 @@ mod tests {
         let preview = bundle(
             &dir,
             "Rampant (preview).app",
-            "fi.zendit.rampant.preview",
+            "com.sentzel.rampant.preview",
             Some("preview"),
         );
         assert!(matches!(

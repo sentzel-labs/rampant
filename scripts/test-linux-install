@@ -40,15 +40,15 @@ with tempfile.TemporaryDirectory() as tmp:
     data = home / "share"
     app = dest / "rampant-canary"
     command = bin_dir / app.name
-    svg = data / "icons/hicolor/scalable/apps/fi.zendit.rampant.canary.svg"
-    entry = data / "applications/fi.zendit.rampant.canary.desktop"
+    svg = data / "icons/hicolor/scalable/apps/com.sentzel.rampant.canary.svg"
+    entry = data / "applications/com.sentzel.rampant.canary.desktop"
     settings = home / ".config/rampant/config.yaml"
     settings.parent.mkdir(parents=True)
     settings.write_text("keep")
     shutil.copy(script, tree / "install")
     for name in installer["ICONS"]:
         shutil.copy(root / "assets/icon" / name, tree)
-    pngs = {data / f"icons/hicolor/{size}/apps/fi.zendit.rampant.canary.png": name
+    pngs = {data / f"icons/hicolor/{size}/apps/com.sentzel.rampant.canary.png": name
             for name, size in installer["ICONS"].items()}
     for name in installer["NOTICES"]:
         (tree / name).write_text(f"{name} notice\n")
@@ -114,7 +114,7 @@ with tempfile.TemporaryDirectory() as tmp:
         os.utime(cache, (0, 0))
     run()
     if refresh:
-        assert cache.stat().st_mtime > 0 and b"fi.zendit.rampant.canary" in cache.read_bytes()
+        assert cache.stat().st_mtime > 0 and b"com.sentzel.rampant.canary" in cache.read_bytes()
     assert not os.path.lexists(svg) and not (app / "rampant.svg").exists()
     assert json.loads((app / ".rampant-links").read_text()) == [str(command), str(entry)]
     # Another file in the SVG's place stays.
@@ -129,7 +129,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert f'Exec="{app}/rampant-app" %U\n' in entry.read_text()
     assert "MimeType=x-scheme-handler/rampant-canary;\n" in entry.read_text()
     # The app's Wayland app ID and X11 WM_CLASS (Channel::desktop_id).
-    assert "StartupWMClass=fi.zendit.rampant.canary\n" in entry.read_text()
+    assert "StartupWMClass=com.sentzel.rampant.canary\n" in entry.read_text()
     run(channel="other")
     run()
     before = app.stat().st_ino

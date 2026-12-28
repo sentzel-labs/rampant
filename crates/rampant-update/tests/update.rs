@@ -248,7 +248,7 @@ impl TestFeed {
             feed: Feed::parse(&self.server.base()).unwrap(),
             trust: Trust {
                 public_key: Some(self.key.pk.to_base64()),
-                codesign_requirement: "identifier \"fi.zendit.rampant\"".into(),
+                codesign_requirement: "identifier \"com.sentzel.rampant\"".into(),
             },
             state: StateDir::new(data),
             current: Build::parse(version, build_seq).unwrap(),
@@ -677,7 +677,7 @@ mod macos {
                 r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>fi.zendit.rampant</string>
+<key>CFBundleIdentifier</key><string>com.sentzel.rampant</string>
 <key>CFBundleExecutable</key><string>rampant-app</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>{version}</string>

@@ -16,13 +16,13 @@ leaves it:
 - its files are exactly those scripts/package puts there (Info.plist, the
   executables scripts/bundle-files names, the icon) and the signature, all
   directories and regular files;
-- Info.plist names fi.zendit.rampant on the stable channel, and its version is
+- Info.plist names com.sentzel.rampant on the stable channel, and its version is
   what every binary's --version prints;
 - each binary is arm64 and doesn't honour the update-test feature's trust
   overrides (RAMPANT_UPDATE_PUBKEY), which release builds never enable;
 - every executable is signed with the hardened runtime, a secure timestamp,
-  no entitlements and its own identifier (fi.zendit.rampant for the bundle,
-  fi.zendit.rampant.NAME for the others) by rampant's Developer ID (team
+  no entitlements and its own identifier (com.sentzel.rampant for the bundle,
+  com.sentzel.rampant.NAME for the others) by rampant's Developer ID (team
   YG824X87Y2), and the bundle satisfies the requirement the updater checks
   a staged update against (rampant_update::verify::RELEASE_CODESIGN_REQUIREMENT).
 
@@ -60,7 +60,7 @@ if $notarized && $any_identity; then
   die "--notarized needs the Developer ID checks; drop --any-identity"
 fi
 
-bundle_id=fi.zendit.rampant
+bundle_id=com.sentzel.rampant
 team=YG824X87Y2
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 names=()

@@ -304,7 +304,7 @@ mod tests {
         let preview = tree(
             d,
             "preview",
-            &links(d, "rampant-preview", "fi.zendit.rampant.preview"),
+            &links(d, "rampant-preview", "com.sentzel.rampant.preview"),
         );
         assert!(target(&preview.join("rampant")).is_ok());
         let legacy = d.join("legacy");
@@ -345,7 +345,7 @@ mod tests {
             ("not json", "nope".to_owned()),
             (
                 "relative",
-                "[\"bin/rampant\", \"a/applications/fi.zendit.rampant.desktop\", \"x\"]".into(),
+                "[\"bin/rampant\", \"a/applications/com.sentzel.rampant.desktop\", \"x\"]".into(),
             ),
         ] {
             let sub = d.join(what.replace(' ', "-"));
@@ -363,7 +363,7 @@ mod tests {
         fs::write(misnamed.join(".rampant-channel"), "preview\n").unwrap();
         fs::write(
             misnamed.join(".rampant-links"),
-            links(d, "rampant-preview", "fi.zendit.rampant.preview"),
+            links(d, "rampant-preview", "com.sentzel.rampant.preview"),
         )
         .unwrap();
         assert!(matches!(
