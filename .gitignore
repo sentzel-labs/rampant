@@ -6,3 +6,4 @@
 /vendor/*/Cargo.lock
 __pycache__/
 /scripts/demo/node_modules/
+/result
