@@ -316,7 +316,7 @@ mod tests {
         ] {
             let link = Link::Open(PathBuf::from(path));
             let text = link.format("rampant").unwrap();
-            assert!(!text[8..].contains(['/', ' ', '+', '#', '&']), "{text}");
+            assert!(!text["rampant://".len()..].contains(['/', ' ', '+', '#', '&']), "{text}");
             assert_eq!(Link::parse("rampant", &text), Ok(link), "{text}");
         }
         assert_eq!(

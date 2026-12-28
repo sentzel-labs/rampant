@@ -587,8 +587,8 @@ mod tests {
                 // repositories in it.
                 ("far", Some("p3"), false, Some((Harness::Claude, 99))),
                 ("aven", None, true, Some((Harness::Claude, 5))),
-                ("rampant", Some("p1"), true, Some((Harness::Codex, 30))),
                 ("checkle", None, true, None),
+                ("rampant", Some("p1"), true, Some((Harness::Codex, 30))),
             ]
         );
     }

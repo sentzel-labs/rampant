@@ -747,7 +747,7 @@ mod tests {
         // rampantd builds must agree on an intent's req_id across restarts.
         assert_eq!(
             format!("{:032x}", req_id("dispatch:p1")),
-            "821ec1fd554fa356d02ecda8a22069a9"
+            "a27be8895e444e155d88694670854ddb"
         );
         assert_ne!(req_id("dispatch:p1"), req_id("dispatch:p2"));
     }

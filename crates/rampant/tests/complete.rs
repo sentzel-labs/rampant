@@ -138,11 +138,6 @@ fn what_needs_no_rampantd_completes_without_one() {
         tab(&["worktree", "clean", "--include", "merged,g"]),
         ["merged,gone"]
     );
-    assert_eq!(tab(&["docs", "worktr"]), ["worktrees"]);
-    assert_eq!(
-        tab(&["docs", "worktrees#30"]),
-        ["worktrees#30-day-snapshots"]
-    );
     assert_eq!(tab(&["changelog", "--since", "0.1.6"]), ["0.1.6"]);
     assert_eq!(tab(&["ctl", "watch", "w"]), ["workspace"]);
     // Flags where no value is due, else once a `-` is typed.

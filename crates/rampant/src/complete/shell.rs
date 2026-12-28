@@ -423,7 +423,7 @@ mod tests {
         );
         // Only what is before the cursor counts.
         assert_eq!(
-            join("rampant skill work", 14, words(&["rampant", "skill", "work"])),
+            join("rampant skill work", 16, words(&["rampant", "skill", "work"])),
             ["rampant", "skill", "wo"]
         );
     }

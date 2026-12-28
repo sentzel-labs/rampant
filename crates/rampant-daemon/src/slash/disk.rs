@@ -963,14 +963,14 @@ mod tests {
         let plugin = |name: &str| Plugin { name: name.into() };
         let mut want = vec![
             ("agents".into(), s("~/.agents"), User),
-            ("rampant".into(), s("the guide"), User),
             ("forced".into(), s("f"), plugin("forced")),
             ("global".into(), s("config"), User),
             ("mine".into(), s("the project's"), Project),
             ("on-skill".into(), s("on"), plugin("on")),
+            ("rampant".into(), s("the guide"), User),
         ];
         if cfg!(unix) {
-            want.insert(4, ("linked".into(), None, User));
+            want.insert(3, ("linked".into(), None, User));
         }
         assert_eq!(agy_listed(&paths), want);
         assert!(

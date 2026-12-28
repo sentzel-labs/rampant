@@ -1080,10 +1080,10 @@ mod tests {
             keys,
             [
                 "ANTHROPIC_API_KEY",
-                "RAMPANT_RUN_ID",
                 "HOME",
                 "LC_ALL",
                 "PATH",
+                "RAMPANT_RUN_ID",
                 "WORKMUX_DISABLE_SET_WINDOW_STATUS"
             ]
         );

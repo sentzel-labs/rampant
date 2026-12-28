@@ -973,7 +973,7 @@ mod tests {
                 .filter(|n| ["proj", "mine", "rampant", "rampant-coordinator"].contains(&n.as_str()))
                 .collect()
         };
-        let want = ["rampant", "rampant-coordinator", "mine", "proj"];
+        let want = ["mine", "proj", "rampant", "rampant-coordinator"];
         let probe = Agy.command_probe(&env, &plugins, &cwd).unwrap();
         assert_eq!(probe.args, ["models"]);
         assert_eq!(skills(&(probe.fallback)()), want);

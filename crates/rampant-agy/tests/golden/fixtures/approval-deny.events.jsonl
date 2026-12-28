@@ -14,10 +14,10 @@
 {"at":"out:11800","event":{"Context":{"tokens":9800,"window":1048576}}}
 {"at":"out:11975","event":{"ItemStarted":{"id":"tool:1:call_48039859052589937","kind":{"ToolCall":{"name":"Bash","tool":"Bash"}},"scope":{"Main":{}}}}}
 {"at":"out:11975","event":{"ItemCompleted":{"item":{"at_ms":11975,"body":{"ToolCall":{"input":{"WaitMsBeforeAsync":5000,"command":"echo denied-rampant","toolSummary":"Echo test string"},"name":"Bash","tool":"Bash"}},"id":"tool:1:call_48039859052589937","scope":{"Main":{}},"status":"Complete","turn":{"n":1,"run":1}}}}}
-{"at":"out:12934","event":{"RequestOpened":{"id":{"provider":"1","run":1},"req":{"Approval":{"input":{"WaitMsBeforeAsync":5000,"command":"echo denied-rampant","toolSummary":"Echo test string"},"item":"tool:1:call_48039859052589937","options":{"allow":"allow","reject":"deny"},"tool":"Bash"}}}}}
+{"at":"out:12946","event":{"RequestOpened":{"id":{"provider":"1","run":1},"req":{"Approval":{"input":{"WaitMsBeforeAsync":5000,"command":"echo denied-rampant","toolSummary":"Echo test string"},"item":"tool:1:call_48039859052589937","options":{"allow":"allow","reject":"deny"},"tool":"Bash"}}}}}
 {"at":"in:4","event":{"RequestResolved":{"how":{"Denied":{}},"id":{"provider":"1","run":1}}}}
-{"at":"out:13554","event":{"WorkObserved":{}}}
-{"at":"out:14039","event":{"ItemResult":{"id":"tool:1:call_48039859052589937","result":{"outcome":"Error","preview":"permission check failed for unsandboxed \"echo denied-rampant\": user denied permission to run command:\necho denied-rampant\nDo not attempt to circumvent this denial by rephrasing the command, using alternative tools/scripts (e.g. python, sh, curl), or accessing the same target resource. Proceed without performing this action."}}}}
-{"at":"out:15251","event":{"Usage":{"usage":{"cache_creation_tokens":0,"cache_read_tokens":0,"context_window":1048576,"input_tokens":9706,"output_tokens":94}}}}
-{"at":"out:15251","event":{"TurnEnded":{"outcome":{"Completed":{}},"turn":{"n":1,"run":1}}}}
+{"at":"out:13572","event":{"WorkObserved":{}}}
+{"at":"out:14063","event":{"ItemResult":{"id":"tool:1:call_48039859052589937","result":{"outcome":"Error","preview":"permission check failed for unsandboxed \"echo denied-rampant\": user denied permission to run command:\necho denied-rampant\nDo not attempt to circumvent this denial by rephrasing the command, using alternative tools/scripts (e.g. python, sh, curl), or accessing the same target resource. Proceed without performing this action."}}}}
+{"at":"out:15289","event":{"Usage":{"usage":{"cache_creation_tokens":0,"cache_read_tokens":0,"context_window":1048576,"input_tokens":9706,"output_tokens":94}}}}
+{"at":"out:15289","event":{"TurnEnded":{"outcome":{"Completed":{}},"turn":{"n":1,"run":1}}}}
 {"at":"end","event":{"RunEnded":{"outcome":{"Exited":{"status":0}}}}}

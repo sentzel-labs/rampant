@@ -277,7 +277,7 @@ mod tests {
         let mut env = inherited();
         strip_rampant_vars(&mut env, &work);
         let kept: Vec<_> = env.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
-        assert_eq!(kept, [("RAMPANT_PROFILE", "work"), ("PATH", "/bin")]);
+        assert_eq!(kept, [("PATH", "/bin"), ("RAMPANT_PROFILE", "work")]);
         let mut env = inherited();
         strip_rampant_vars(&mut env, &profile::Profile::implicit());
         assert_eq!(env.keys().collect::<Vec<_>>(), ["PATH"]);
