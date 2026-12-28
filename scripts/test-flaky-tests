@@ -23,9 +23,9 @@ spec = importlib.util.spec_from_file_location("nextest", SCRIPTS / "nextest.py")
 nextest = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(nextest)
 
-SECOND = "chasm-worktree::zz_flaky passes_on_the_second_try passed on try 2"
-THIRD = "chasm-worktree::zz_flaky nested::passes_on_the_third_try passed on try 3"
-ODD = ('chasm-worktree::zz_odd odd::100% *bold*, <b>a|b</b> & "[x](y)" `é` '
+SECOND = "rampant-worktree::zz_flaky passes_on_the_second_try passed on try 2"
+THIRD = "rampant-worktree::zz_flaky nested::passes_on_the_third_try passed on try 3"
+ODD = ('rampant-worktree::zz_odd odd::100% *bold*, <b>a|b</b> & "[x](y)" `é` '
        "::warning::_z_ passed on try 2")
 
 

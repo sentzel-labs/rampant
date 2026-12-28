@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Notarizes a signed release Chasm.app and staples the ticket; see usage below.
+# Notarizes a signed release Rampant.app and staples the ticket; see usage below.
 set -euo pipefail
 
 # Only system tools may handle the App Store Connect API key.
@@ -24,10 +24,10 @@ afterwards:
   ASC_ISSUER_ID  its issuer ID
   ASC_KEY_P8     the private key, the contents of AuthKey_<ID>.p8
 
-On a Mac with none of them set it uses the keychain profile "chasm-notary",
+On a Mac with none of them set it uses the keychain profile "rampant-notary",
 which this makes once, from the API key's file:
 
-  xcrun notarytool store-credentials chasm-notary \
+  xcrun notarytool store-credentials rampant-notary \
     --key AuthKey_<ID>.p8 --key-id <ID> --issuer <ISSUER_ID>
 
   --check  only check that Apple accepts the credentials
@@ -43,14 +43,14 @@ case "${1:-}" in
   -h | --help) usage; exit 0 ;;
 esac
 [[ $# -eq 1 ]] || { usage >&2; exit 2; }
-profile=chasm-notary
+profile=rampant-notary
 app=$1
 if [[ "$app" != --check ]]; then
   [[ -d "$app" && ! -L "$app" && "$app" == *.app ]] || die "not an app bundle: $app"
 fi
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-work="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/chasm-notarization.XXXXXX")"
+work="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/rampant-notarization.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 key="$work/key.p8"
 if [[ "${GITHUB_ACTIONS:-}" != true && -z "${ASC_KEY_ID:-}${ASC_ISSUER_ID:-}${ASC_KEY_P8:-}" ]]; then
@@ -69,7 +69,7 @@ if [[ "$app" == --check ]]; then
   exit 0
 fi
 
-# ditto keeps the extended attributes chasm-file-picker's signature lives in.
+# ditto keeps the extended attributes rampant-file-picker's signature lives in.
 submission="$work/$(basename "$app" .app).zip"
 ditto -c -k --sequesterRsrc --keepParent "$app" "$submission"
 

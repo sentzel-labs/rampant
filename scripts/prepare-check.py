@@ -1,4 +1,4 @@
-"""Prepare chasm checks on the client and launch them on this machine.
+"""Prepare rampant checks on the client and launch them on this machine.
 
 usage: prepare-check.py MODE [ARG...]         rroute's prepare hook
        prepare-check.py --local ROUTE [-- ARG...]   run the route's check here
@@ -13,7 +13,7 @@ import sys
 
 
 # Routes that keep the caller's directory, so they find their script through
-# CHASM_CHECK_ROOT.
+# RAMPANT_CHECK_ROOT.
 DIRECT = ("nextest", "clippy", "clippy-darwin")
 
 
@@ -22,8 +22,8 @@ def local_only(mode, args):
         options = args[: args.index("--")] if "--" in args else args
         if "--fix" in options:
             return "clippy --fix edits this checkout"
-    elif "CHASM_BLESS" in os.environ:
-        return "CHASM_BLESS writes fixtures in this checkout"
+    elif "RAMPANT_BLESS" in os.environ:
+        return "RAMPANT_BLESS writes fixtures in this checkout"
     return None
 
 
@@ -35,9 +35,9 @@ def prepare(mode, root, args=()):
         packages = subprocess.check_output(
             ["scripts/changed-packages"], cwd=root, stdin=subprocess.DEVNULL, text=True
         )
-        result["env"] = {"CHASM_CHANGED_PACKAGES": packages.rstrip("\n")}
+        result["env"] = {"RAMPANT_CHANGED_PACKAGES": packages.rstrip("\n")}
     elif mode in DIRECT:
-        result["env"] = {"CHASM_CHECK_ROOT": root}
+        result["env"] = {"RAMPANT_CHECK_ROOT": root}
     return result
 
 

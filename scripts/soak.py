@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Soaks chasm on a throwaway channel and checks its invariants; see usage.
+"""Soaks rampant on a throwaway channel and checks its invariants; see usage.
 
 Everything runs from binaries copied into a private work directory,
-/private/tmp/chasm-soak.XXXXXX, so the soak's processes are exactly those
+/private/tmp/rampant-soak.XXXXXX, so the soak's processes are exactly those
 whose executable lies there. Only those are ever signalled: each PID is
 checked again, by its executable path, right before its signal, and a
 selection of more than MAX_SELECTION processes is refused.
@@ -30,12 +30,12 @@ import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-WORK_RE = re.compile(r"^/private/tmp/chasm-soak\.[A-Za-z0-9]{6}$")
+WORK_RE = re.compile(r"^/private/tmp/rampant-soak\.[A-Za-z0-9]{6}$")
 # The most processes one selection may signal.
 MAX_SELECTION = 50
 # Binaries staged into the work directory, by the role they play.
-ROLES = ("chasmd", "chasm-shim", "fake-claude", "fake-codex", "chasm-app", "soak-flood")
-# Rejections chasmd doesn't store as the receipt, so the same action may be
+ROLES = ("rampantd", "rampant-shim", "fake-claude", "fake-codex", "rampant-app", "soak-flood")
+# Rejections rampantd doesn't store as the receipt, so the same action may be
 # sent again.
 RETRYABLE = {"NotReady", "StopPending", "Internal"}
 
@@ -46,32 +46,32 @@ scripts/soak run [--duration 2h] [--sessions 32] [--worktrees 4]
 scripts/soak report DIR
 scripts/soak dry-run-cleanup DIR
 
-run: builds chasm, chasmd, chasm-shim, fake-claude and (unless --no-app)
-chasm-app, copies them into a new /private/tmp/chasm-soak.XXXXXX and soaks a
+run: builds rampant, rampantd, rampant-shim, fake-claude and (unless --no-app)
+rampant-app, copies them into a new /private/tmp/rampant-soak.XXXXXX and soaks a
 throwaway channel soak-xxxxxx: SESSIONS fake-claude agents across
 WORKTREES linked worktrees, TERMINALS flooded terminals, and workers that
 send prompts (approvals, questions, long, streaming and working turns),
 edit drafts, queue, edit, remove and steer prompts, interrupt, snooze,
-wake, archive and restore. Chaos windows kill -9 chasmd and shims and restart
-chasmd and chasm-app; steady windows keep them alive to measure memory and
+wake, archive and restore. Chaos windows kill -9 rampantd and shims and restart
+rampantd and rampant-app; steady windows keep them alive to measure memory and
 file descriptors. Checkpoints quiesce the agents and check: drafts match
 what the soak wrote, every action's receipt is the result it got, every
 sent prompt is in the transcript once, session and terminal ids stay
-listed, runs are attached, and runs that survived a chasmd kill reattached
+listed, runs are attached, and runs that survived a rampantd kill reattached
 with the same child. Anomalies go to anomalies.jsonl and the report.
 
 --real N runs N real claude agents instead of fake-claude (small tasks in
-throwaway repos; costs money), with chasmd and app restarts but no shim
+throwaway repos; costs money), with rampantd and app restarts but no shim
 kills. Real claude processes are never signalled.
 
---retain and --prune-every shorten chasmd's retention window and the
+--retain and --prune-every shorten rampantd's retention window and the
 interval of its pass (retention.keep and retention.prune_every in the
 soak's own config file) so pruning runs within the soak; the checks then expect receipts and prompt
 rows older than the window to be gone.
 
 --integration adds a lane that drives, one at a time and alongside the
 workers and chaos: a worktree created with a post_create hook, removed
-with local changes and restored from its snapshot; `chasm agent send
+with local changes and restored from its snapshot; `rampant agent send
 --wait` between two agents of its own; a project opened, given a shell
 and an agent, then closed (its agent archived, its shell closed) and
 opened again; config.yaml edits, a broken one among them, that a live
@@ -83,7 +83,7 @@ file the rewinds touch is checked against a manifest, and checkpoints
 check that each prompt reached its agent once, that the handoff carrier
 went with the first prompt alone, and that no checkpoint ref outlives
 its row. Codex, Pi and Antigravity get empty homes of their own. Its
-chaos also uses `chasm ctl restart`, and some of its kills land on
+chaos also uses `rampant ctl restart`, and some of its kills land on
 purpose while a hook runs, a send waits, a turn is held, files are
 being rewound or a handed over prompt goes out. With --retain,
 checkpoints also check that pruning runs and refuses pruned action IDs
@@ -224,10 +224,10 @@ class Soak:
         self.real = opts.real
         # Shims never killed on purpose: the long-lived cohort for memory.
         self.killed_runs = set()
-        # Serializes chasmd kills and restarts and app restarts between the
+        # Serializes rampantd kills and restarts and app restarts between the
         # chaos loop and the integration lane.
         self.chaos_lock = threading.Lock()
-        # Bumped as each chasmd kill or restart begins.
+        # Bumped as each rampantd kill or restart begins.
         self.chaos_gen = 0
         self.lane = None  # the integration lane's state, with --integration
         self.prune_cutoff = 0
@@ -247,7 +247,7 @@ class Soak:
         fields.update(t=round(now(), 3), kind=kind, window=self.window,
                       elapsed_min=round((now() - self.start) / 60, 1))
         if self.stop.is_set():
-            # Cleanup stops chasmd under whatever is still in flight.
+            # Cleanup stops rampantd under whatever is still in flight.
             self.journal("after_stop", what=kind, fields=fields)
             return
         with self.lock:
@@ -258,18 +258,18 @@ class Soak:
         elapsed = (now() - self.start) / 60
         print(f"[{elapsed:7.1f}m {self.window}] {msg}", flush=True)
 
-    # -- running chasm
+    # -- running rampant
 
-    def chasm(self, *args, timeout=60):
+    def rampant(self, *args, timeout=60):
         try:
-            out = subprocess.run([str(self.bin / "chasm"), *args], env=self.env,
+            out = subprocess.run([str(self.bin / "rampant"), *args], env=self.env,
                                  capture_output=True, text=True, timeout=timeout)
         except subprocess.TimeoutExpired:
             return None, "timeout"
         return out, out.stderr
 
     def ctl(self, *args, timeout=60):
-        out, _ = self.chasm("ctl", *args, timeout=timeout)
+        out, _ = self.rampant("ctl", *args, timeout=timeout)
         if out is None or out.returncode != 0:
             return None
         return out.stdout
@@ -279,7 +279,7 @@ class Soak:
 
     def act(self, *args, deadline=240):
         """Sends an action with an ID of the soak's, retrying the same ID
-        until chasmd decides it. Returns (action_id, result) or (id, None)."""
+        until rampantd decides it. Returns (action_id, result) or (id, None)."""
         action_id = ulid()
         self.journal("act", id=action_id, args=list(args))
         self.count("act")
@@ -288,7 +288,7 @@ class Soak:
         failed_attempts = 0
         while True:
             attempts += 1
-            out, err = self.chasm("ctl", "act", "--action-id", action_id, *args, timeout=60)
+            out, err = self.rampant("ctl", "act", "--action-id", action_id, *args, timeout=60)
             result = None
             if out is not None:
                 for line in out.stdout.splitlines():
@@ -329,7 +329,7 @@ class Soak:
 
     def watch_snapshot(self, topic, timeout=20):
         """The body of the first snapshot of `topic`, or None."""
-        proc = subprocess.Popen([str(self.bin / "chasm"), "ctl", "watch", topic],
+        proc = subprocess.Popen([str(self.bin / "rampant"), "ctl", "watch", topic],
                                 env=self.env, stdout=subprocess.PIPE,
                                 stderr=subprocess.DEVNULL)
         end = now() + timeout
@@ -390,8 +390,8 @@ class Soak:
 
     @contextlib.contextmanager
     def db(self):
-        """A read-only connection to chasmd's database, closed after."""
-        con = sqlite3.connect(f"file:{self.data_dir}/chasm.sqlite?mode=ro", uri=True,
+        """A read-only connection to rampantd's database, closed after."""
+        con = sqlite3.connect(f"file:{self.data_dir}/rampant.sqlite?mode=ro", uri=True,
                               timeout=30)
         try:
             con.execute("PRAGMA busy_timeout = 30000")
@@ -437,9 +437,9 @@ class Soak:
         opts = self.opts
         self.bin.mkdir()
         target = ROOT / "target" / "debug"
-        names = ["chasm", "chasmd", "chasm-shim", "fake-claude", "fake-codex"]
+        names = ["rampant", "rampantd", "rampant-shim", "fake-claude", "fake-codex"]
         if opts.app:
-            names.append("chasm-app")
+            names.append("rampant-app")
         for name in names:
             shutil.copy2(target / name, self.bin / name)
         subprocess.run(["cc", "-O2", "-o", str(self.bin / "soak-flood"),
@@ -455,9 +455,9 @@ class Soak:
         if opts.prune_every is not None:
             config.append(f"  prune_every: {opts.prune_every}s")
         (self.work / "config.yaml").write_text("\n".join(config) + "\n")
-        self.env.update(CHASM_CHANNEL=self.channel, CHASM_CONFIG=str(self.work / "config.yaml"))
-        for var in ("CHASMD_BIN", "CHASM_SHIM_BIN", "CHASM_CLI_BIN", "CHASM_DEV_CONTROL",
-                    "CHASM_SESSION", "CHASM_WORKTREE"):
+        self.env.update(RAMPANT_CHANNEL=self.channel, RAMPANT_CONFIG=str(self.work / "config.yaml"))
+        for var in ("RAMPANTD_BIN", "RAMPANT_SHIM_BIN", "RAMPANT_CLI_BIN", "RAMPANT_DEV_CONTROL",
+                    "RAMPANT_SESSION", "RAMPANT_WORKTREE"):
             self.env.pop(var, None)
         # Worktree hooks come from the soak's repositories only, never the
         # user's global workmux config.
@@ -468,7 +468,7 @@ class Soak:
         # The history index reads every harness's sessions: give each an
         # empty home of the soak's, so it never reads the user's.
         for var, name in (("CODEX_HOME", "codex-home"), ("PI_CODING_AGENT_DIR", "pi-home"),
-                          ("CHASM_AGY_STORE", "agy-home")):
+                          ("RAMPANT_AGY_STORE", "agy-home")):
             (self.work / name).mkdir()
             self.env[var] = str(self.work / name)
         if not self.real:
@@ -479,14 +479,14 @@ class Soak:
             codex.write_text(
                 f"#!/bin/sh\nFAKE_CODEX_DIR='{fake_codex}' exec '{self.bin}/fake-codex' \"$@\"\n")
             codex.chmod(0o755)
-            self.env["CHASM_CODEX_BIN"] = str(codex)
+            self.env["RAMPANT_CODEX_BIN"] = str(codex)
             claude = self.bin / "claude"
             claude.write_text(
                 f"#!/bin/sh\nFAKE_CLAUDE_DIR='{fake}' exec '{self.bin}/fake-claude' \"$@\"\n")
             claude.chmod(0o755)
-            self.env.update(CHASM_CLAUDE_BIN=str(claude), CLAUDE_CONFIG_DIR=str(fake))
+            self.env.update(RAMPANT_CLAUDE_BIN=str(claude), CLAUDE_CONFIG_DIR=str(fake))
         else:
-            self.env.pop("CHASM_CLAUDE_BIN", None)
+            self.env.pop("RAMPANT_CLAUDE_BIN", None)
             # Small tasks on a small model keep the cost down.
             self.env.setdefault("ANTHROPIC_MODEL", "claude-haiku-5-5")
         lines = self.fields(self.ctl("channel"))
@@ -507,8 +507,8 @@ class Soak:
              "opts": {k: v for k, v in vars(opts).items() if k != "func"}}))
         st = self.fields(self.ctl("start", timeout=120))
         if "pid" not in st:
-            die("chasmd did not start")
-        self.log(f"chasmd {st['pid']} on channel {self.channel}, work {self.work}")
+            die("rampantd did not start")
+        self.log(f"rampantd {st['pid']} on channel {self.channel}, work {self.work}")
 
         # Repositories: worktrees spread over two projects.
         worktrees = []
@@ -551,7 +551,7 @@ class Soak:
             # Two terminals flood steadily; others burst harder, less often.
             burst, pause = (400, 100) if i % 2 == 0 else (4000, 1500)
             cmd = f"exec '{self.bin}/soak-flood' t{i} '{beat}' {burst} {pause}"
-            out, err = self.chasm("terminal", "create", "--worktree", cwd, "--command", cmd)
+            out, err = self.rampant("terminal", "create", "--worktree", cwd, "--command", cmd)
             f = self.fields(out.stdout if out else "")
             if "terminal" not in f:
                 die(f"terminal create failed: {err}")
@@ -570,11 +570,11 @@ class Soak:
             self.app_launches += 1
             log = self.work / f"app-{self.app_launches}.log"
             with open(log, "w") as f:
-                self.app = (subprocess.Popen([str(self.bin / "chasm-app")], env=self.env,
+                self.app = (subprocess.Popen([str(self.bin / "rampant-app")], env=self.env,
                                              stdout=f, stderr=subprocess.STDOUT,
                                              stdin=subprocess.DEVNULL), log)
         self.journal("app_start", pid=self.app[0].pid, log=str(log))
-        if not self.wait_log(log, f"chasm-app: ready on channel {self.channel}", 0, 90):
+        if not self.wait_log(log, f"rampant-app: ready on channel {self.channel}", 0, 90):
             self.anomaly("app_not_ready", log=str(log), tail=tail(log))
         else:
             self.log(f"app {self.app[0].pid} ready")
@@ -588,11 +588,11 @@ class Soak:
             return
         proc, log = self.app
         if proc.poll() is None:
-            self.send_signal(proc.pid, sig, "chasm-app")
+            self.send_signal(proc.pid, sig, "rampant-app")
             try:
                 proc.wait(15)
             except subprocess.TimeoutExpired:
-                self.send_signal(proc.pid, signal.SIGKILL, "chasm-app")
+                self.send_signal(proc.pid, signal.SIGKILL, "rampant-app")
                 proc.wait(5)
         else:
             self.anomaly("app_exited", code=proc.returncode, log=str(log), tail=tail(log))
@@ -685,11 +685,11 @@ class Soak:
         if "Ended" in run and not quiesce and rng.random() < 0.3:
             # Otherwise the next prompt resumes it.
             self.count("resume")
-            out, err = self.chasm("ctl", "resume", s.id, timeout=60)
+            out, err = self.rampant("ctl", "resume", s.id, timeout=60)
             ok = out is not None and out.returncode == 0
             self.journal("resume", session=s.id, ok=ok,
                          out=(out.stdout if out else "")[-300:], err=(err or "")[-300:])
-            # The run moved on, or another resume or chasmd's recovery
+            # The run moved on, or another resume or rampantd's recovery
             # after a restart has it: refusals the caller retries.
             benign = ("archived", "moved on", "has not ended", "being resumed already",
                       "recovery is running")
@@ -876,16 +876,16 @@ class Soak:
 
     # -- chaos
 
-    def kill_chasmd(self, still=None):
-        """kill -9 chasmd, if `still()` (checked under the chaos lock)
+    def kill_rampantd(self, still=None):
+        """kill -9 rampantd, if `still()` (checked under the chaos lock)
         allows; whether it was signalled."""
         with self.chaos_lock:
             if still is not None and not still():
                 return False
             self.chaos_gen += 1
-            return self._kill_chasmd()
+            return self._kill_rampantd()
 
-    def _kill_chasmd(self):
+    def _kill_rampantd(self):
         st = self.status()
         if not st:
             self.anomaly("status_unavailable_before_kill")
@@ -893,39 +893,39 @@ class Soak:
         pid = int(st["pid"])
         attached = {k: v for k, v in st["runs"].items() if v.get("state") == "attached"}
         offset = self.app_offset()
-        self.log(f"kill -9 chasmd {pid} ({len(attached)} attached runs)")
-        # Actions in flight as chasmd dies: their results are lost with the
+        self.log(f"kill -9 rampantd {pid} ({len(attached)} attached runs)")
+        # Actions in flight as rampantd dies: their results are lost with the
         # connection, and the same IDs sent again must be decided once.
         burst = self.burst(self.rng.randint(3, 8))
         time.sleep(self.rng.uniform(0, 0.05))
-        if not self.send_signal(pid, signal.SIGKILL, "chasmd"):
-            self.anomaly("chasmd_not_signalled", pid=pid)
+        if not self.send_signal(pid, signal.SIGKILL, "rampantd"):
+            self.anomaly("rampantd_not_signalled", pid=pid)
             return False
-        self.count("chasmd_kill9")
+        self.count("rampantd_kill9")
         time.sleep(self.rng.uniform(0.2, 4))
         self.restart_check(attached, offset, "kill9", st.get("epoch"))
         for t in burst:
             t.join(300)
         return True
 
-    def restart_chasmd(self):
+    def restart_rampantd(self):
         with self.chaos_lock:
             self.chaos_gen += 1
-            self._restart_chasmd()
+            self._restart_rampantd()
 
-    def _restart_chasmd(self):
+    def _restart_rampantd(self):
         st = self.status()
         attached = {k: v for k, v in (st or {}).get("runs", {}).items()
                     if v.get("state") == "attached"}
         offset = self.app_offset()
-        self.log("chasmd stop/start")
+        self.log("rampantd stop/start")
         if self.ctl("stop", timeout=60) is None:
-            self.anomaly("chasmd_stop_failed")
-        self.count("chasmd_restart")
+            self.anomaly("rampantd_stop_failed")
+        self.count("rampantd_restart")
         self.restart_check(attached, offset, "stop", (st or {}).get("epoch"))
 
     def ctl_restart(self):
-        """`chasm ctl restart`, which must leave a recovered chasmd behind
+        """`rampant ctl restart`, which must leave a recovered rampantd behind
         by itself: nothing here starts one."""
         with self.chaos_lock:
             self.chaos_gen += 1
@@ -935,16 +935,16 @@ class Soak:
                 return
             attached = {k: v for k, v in st["runs"].items() if v.get("state") == "attached"}
             offset = self.app_offset()
-            self.log(f"chasm ctl restart (chasmd {st['pid']})")
-            out, err = self.chasm("ctl", "restart", timeout=120)
-            self.count("chasmd_ctl_restart")
+            self.log(f"rampant ctl restart (rampantd {st['pid']})")
+            out, err = self.rampant("ctl", "restart", timeout=120)
+            self.count("rampantd_ctl_restart")
             if out is None or out.returncode != 0:
                 self.anomaly("ctl_restart_failed", code=out.returncode if out else None,
                              err=(err or "")[-400:])
-                # Bring chasmd back for the rest of the soak.
+                # Bring rampantd back for the rest of the soak.
                 self.restart_check(attached, offset, "ctl_restart_failed", st.get("epoch"))
                 return
-            # It prints the new chasmd's status once recovered, as `start`
+            # It prints the new rampantd's status once recovered, as `start`
             # judges it: ready, or its scheduler on with a run blocked.
             after = self.fields(out.stdout)
             if after.get("pid") == st.get("pid"):
@@ -955,14 +955,14 @@ class Soak:
 
     def restart_check(self, attached, app_offset, how, epoch=None, start=True):
         t0 = now()
-        # The app may start chasmd itself; ctl start does if it hasn't.
+        # The app may start rampantd itself; ctl start does if it hasn't.
         out = self.ctl("start", timeout=120) if start else None
         st = self.wait_ready(120)
         if not st:
-            self.anomaly("chasmd_not_ready", how=how, start_out=out)
+            self.anomaly("rampantd_not_ready", how=how, start_out=out)
             return
-        self.count("chasmd_ready")
-        self.journal("chasmd_ready", how=how, pid=st["pid"], epoch=st.get("epoch"),
+        self.count("rampantd_ready")
+        self.journal("rampantd_ready", how=how, pid=st["pid"], epoch=st.get("epoch"),
                      secs=round(now() - t0, 2))
         if epoch is not None and int(st.get("epoch", 0)) <= int(epoch):
             self.anomaly("epoch_not_advanced", how=how, before=epoch, after=st.get("epoch"))
@@ -996,8 +996,8 @@ class Soak:
         else:
             self.journal("reattached", how=how, runs=len(attached))
         if self.app:
-            if not self.wait_log(self.app[1], "chasm-app: ready on channel", app_offset, 60):
-                self.anomaly("app_not_ready_after_chasmd", how=how, tail=tail(self.app[1]))
+            if not self.wait_log(self.app[1], "rampant-app: ready on channel", app_offset, 60):
+                self.anomaly("app_not_ready_after_rampantd", how=how, tail=tail(self.app[1]))
 
     def burst(self, n):
         """Starts draft edits on up to `n` idle sessions in threads of
@@ -1027,9 +1027,9 @@ class Soak:
         if not st:
             return
         try:
-            pids = self.ours("chasm-shim")
+            pids = self.ours("rampant-shim")
         except (RuntimeError, OSError) as e:
-            self.anomaly("selection_refused", role="chasm-shim", error=str(e))
+            self.anomaly("selection_refused", role="rampant-shim", error=str(e))
             return
         candidates = []
         for pid in pids:
@@ -1050,7 +1050,7 @@ class Soak:
         self.log(f"kill -9 shim {pid} of {key[0][-6:]}/{key[1]}")
         with self.lock:
             self.killed_runs.add(key)
-        if not self.send_signal(pid, signal.SIGKILL, "chasm-shim"):
+        if not self.send_signal(pid, signal.SIGKILL, "rampant-shim"):
             with self.lock:
                 self.killed_runs.discard(key)
         else:
@@ -1088,7 +1088,7 @@ class Soak:
             # Few events in a real run, so each kind comes round in turn.
             if steady:
                 return
-            events = [self.kill_chasmd, self.restart_app, self.restart_chasmd]
+            events = [self.kill_rampantd, self.restart_app, self.restart_rampantd]
             events[self.counts.get("real_chaos", 0) % len(events)]()
             self.count("real_chaos")
             return
@@ -1097,12 +1097,12 @@ class Soak:
                 self.kill_shim()
             return
         if roll < 0.35:
-            self.kill_chasmd()
+            self.kill_rampantd()
         elif roll < 0.5:
             if self.opts.integration and self.rng.random() < 0.5:
                 self.ctl_restart()
             else:
-                self.restart_chasmd()
+                self.restart_rampantd()
         elif roll < 0.8:
             self.kill_shim()
         else:
@@ -1113,7 +1113,7 @@ class Soak:
             return
         sig = signal.SIGKILL if self.rng.random() < 0.5 else signal.SIGTERM
         self.log(f"restart app ({signal.Signals(sig).name})")
-        # Not under a chasmd restart's check of the app's log.
+        # Not under a rampantd restart's check of the app's log.
         with self.chaos_lock, self.app_lock:
             self.app_stop(sig)
             self.count("app_restart")
@@ -1137,14 +1137,14 @@ class Soak:
                 if m is None:
                     continue
                 key = ""
-                if role == "chasm-shim":
+                if role == "rampant-shim":
                     a = args_of(pid)
                     mm = re.search(r"/sessions/([0-9A-Z]{26})/runs/(\d+)$", a)
                     if mm:
                         kind = "t" if mm.group(1) in self.terminals else "s"
                         key = f"{kind}:{mm.group(1)}/{mm.group(2)}"
                 rows.append(f"{t},{self.window},{role},{pid},{key},{m[0]},{m[1]},{fds}")
-        for name in ("chasm.sqlite", "chasm.sqlite-wal", "history.sqlite-wal", "cache.sqlite-wal"):
+        for name in ("rampant.sqlite", "rampant.sqlite-wal", "history.sqlite-wal", "cache.sqlite-wal"):
             try:
                 size = (Path(self.data_dir) / name).stat().st_size
             except FileNotFoundError:
@@ -1205,7 +1205,7 @@ class Soak:
                     if waiting:
                         # Its resume was blocked or failed: try it by hand.
                         pending.append(s.id)
-                        out, err = self.chasm("ctl", "resume", s.id, timeout=60)
+                        out, err = self.rampant("ctl", "resume", s.id, timeout=60)
                         self.journal("quiesce_resume", session=s.id,
                                      ok=bool(out and out.returncode == 0),
                                      err=(err or "")[-300:])
@@ -1247,7 +1247,7 @@ class Soak:
             self.drive.set()
 
     def retained(self, aid, margin=0):
-        """Whether chasmd surely still keeps what action `aid` left behind,
+        """Whether rampantd surely still keeps what action `aid` left behind,
         its receipt and prompt row, `margin` seconds from now (a negative
         margin is in the past): always, unless the soak shortened the
         window with --retain."""
@@ -1269,14 +1269,14 @@ class Soak:
                     started[e["id"]] = e["t"]
                 elif e["kind"] == "unresolved":
                     unresolved.add(e["id"])
-                elif e["kind"] == "signal" and e["role"] == "chasmd" and e["sig"] == 9:
+                elif e["kind"] == "signal" and e["role"] == "rampantd" and e["sig"] == 9:
                     kills.append(e["t"])
         problems = 0
         with self.db() as con:
             rows = con.execute("SELECT action_id, result, created_at FROM receipts").fetchall()
         stored = {aid: result for aid, result, _ in rows}
         created = {aid: at / 1000 for aid, _, at in rows}
-        # Actions in flight across a chasmd kill -9, and of those the ones
+        # Actions in flight across a rampantd kill -9, and of those the ones
         # committed before it: their answer was lost with the connection,
         # and the client's resend got the stored receipt.
         straddled = [aid for aid in answered
@@ -1336,7 +1336,7 @@ class Soak:
         sample = self.rng.sample(sorted(decided), min(n, len(decided)))
         before = self.db_state()
         for aid in sample:
-            out, err = self.chasm("ctl", "act", "--action-id", aid, *args[aid], timeout=60)
+            out, err = self.rampant("ctl", "act", "--action-id", aid, *args[aid], timeout=60)
             got = None
             for line in (out.stdout if out else "").splitlines():
                 if line.startswith("{"):
@@ -1383,7 +1383,7 @@ class Soak:
                 self.anomaly("draft_lost", session=s.id, model=s.draft, stored=got)
                 problems += 1
                 s.draft = tuple(got)
-        # What chasmd publishes matches what it stores, for a sample.
+        # What rampantd publishes matches what it stores, for a sample.
         for s in random.sample(list(self.sessions.values()), min(4, len(self.sessions))):
             body = self.watch_snapshot(f"live:{s.id}")
             if not body:
@@ -1484,7 +1484,7 @@ class Soak:
         return problems
 
     def adopt_pending(self, s, prompts):
-        """A send whose result the soak never got counts as sent if chasmd
+        """A send whose result the soak never got counts as sent if rampantd
         stored its prompt."""
         for aid, text in list(s.pending.items()):
             if aid in prompts:
@@ -1589,7 +1589,7 @@ class Soak:
 
     def check_db(self):
         problems = 0
-        for name in ("chasm.sqlite", "history.sqlite", "cache.sqlite"):
+        for name in ("rampant.sqlite", "history.sqlite", "cache.sqlite"):
             path = Path(self.data_dir) / name
             if not path.exists():
                 continue
@@ -1606,7 +1606,7 @@ class Soak:
     # -- pruning
 
     def check_pruning(self):
-        """With a short --retain, chasmd's own passes advance the receipt
+        """With a short --retain, rampantd's own passes advance the receipt
         cutoff, delete old receipts, and refuse a pruned action ID as
         Expired without carrying it out."""
         if self.opts.retain is None:
@@ -1657,7 +1657,7 @@ class Soak:
             return problems
         before = self.db_state()
         for aid in self.rng.sample(old, min(3, len(old))):
-            out, err = self.chasm("ctl", "act", "--action-id", aid, *args[aid], timeout=60)
+            out, err = self.rampant("ctl", "act", "--action-id", aid, *args[aid], timeout=60)
             got = None
             for line in (out.stdout if out else "").splitlines():
                 if line.startswith("{"):
@@ -1688,9 +1688,9 @@ class Soak:
         subprocess.run(["git", "init", "-q", "-b", "main", str(wt)], check=True)
         (wt / "README.md").write_text("# repo-wt\n")
         # The first hook says the hooks started, so the lane can kill
-        # chasmd while the second runs; both are safe to run again after an
+        # rampantd while the second runs; both are safe to run again after an
         # interruption.
-        (wt / ".chasm.yaml").write_text(
+        (wt / ".rampant.yaml").write_text(
             "worktree:\n  hooks:\n    post_create:\n"
             "      - 'pwd > .soak-hook-started'\n"
             "      - 'sleep 2; pwd > .soak-post-create'\n")
@@ -1775,14 +1775,14 @@ class Soak:
             self.stop.wait(rng.uniform(5, 20))
 
     def targeted(self, rng):
-        """Whether the lane kills chasmd itself during its next operation:
+        """Whether the lane kills rampantd itself during its next operation:
         sometimes, in a chaos window."""
         return self.window.startswith("chaos") and rng.random() < 0.5
 
     def targeted_kill(self, what, still):
-        """Kills chasmd if `still()` holds once the chaos lock is taken;
-        counts it only if chasmd was signalled."""
-        if self.kill_chasmd(still=still):
+        """Kills rampantd if `still()` holds once the chaos lock is taken;
+        counts it only if rampantd was signalled."""
+        if self.kill_rampantd(still=still):
             self.count("lane_targeted_kill")
             self.journal("lane_targeted_kill", at=what)
         else:
@@ -1799,7 +1799,7 @@ class Soak:
         return out.stdout.strip() if out.returncode == 0 else None
 
     def index_rows(self, tries=3):
-        """The Index's rows, trying again while chasmd restarts; None if it
+        """The Index's rows, trying again while rampantd restarts; None if it
         never answered."""
         for i in range(tries):
             body = self.watch_snapshot("index")
@@ -1811,7 +1811,7 @@ class Soak:
 
     def worktree_op(self, *args, op=None):
         """Runs a create or restore, then runs it again from the step it
-        stopped at while chasmd interrupted it; (action id, result)."""
+        stopped at while rampantd interrupted it; (action id, result)."""
         aid, res = self.lane_act(*args)
         # The run a retry acts on: the operation's own, then each retry's.
         attempt = aid
@@ -1957,7 +1957,7 @@ class Soak:
         repo = repo or self.lane["repo_wt"]
         res = None
         for attempt in range(3):
-            out, err = self.chasm("ctl", "worktree", "inspect", path, timeout=90)
+            out, err = self.rampant("ctl", "worktree", "inspect", path, timeout=90)
             try:
                 token = json.loads(out.stdout)["InspectWorktree"]["inspection"]["token"]
             except (AttributeError, ValueError, KeyError, TypeError):
@@ -1988,7 +1988,7 @@ class Soak:
             stage = res["Rejected"]["reason"]["WorktreeFailed"].get("stage") \
                 if reason == "WorktreeFailed" else None
             if stage == "Interrupted" and not Path(path).exists():
-                # Gone before chasmd died: its snapshot is the newest.
+                # Gone before rampantd died: its snapshot is the newest.
                 self.count("wt_remove_interrupted_after")
                 return self.newest_snapshot(path, repo)
             if reason == "WorktreeChanged" or stage == "Interrupted":
@@ -2012,7 +2012,7 @@ class Soak:
         return None
 
     def lane_message(self, rng):
-        """`chasm agent send --wait` from one lane agent to the other, as
+        """`rampant agent send --wait` from one lane agent to the other, as
         the sender: the wait ends with the turn of that prompt, which is
         in the receiver's transcript once and names its sender."""
         a, b = self.lane["pair"]
@@ -2023,10 +2023,10 @@ class Soak:
         if targeted or rng.random() < 0.5:
             # A turn ahead, so the message queues and the wait follows it.
             self.act("send", b, "stream 200 20")
-        env = dict(self.env, CHASM_SESSION=a)
+        env = dict(self.env, RAMPANT_SESSION=a)
         self.log(f"lane: agent send {a[-6:]} -> {b[-6:]}{' (kill)' if targeted else ''}")
         t0 = now()
-        proc = subprocess.Popen([str(self.bin / "chasm"), "agent", "send", b, f"done {nonce}",
+        proc = subprocess.Popen([str(self.bin / "rampant"), "agent", "send", b, f"done {nonce}",
                                  "--wait", "--timeout", "120s", "--json"], env=env,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         if targeted:
@@ -2231,7 +2231,7 @@ class Soak:
                 self.log("lane: config.yaml broken, then fixed")
                 ok, cfg = self.watch_config(lambda: write(good + "retention: [unclosed\n"),
                                             lambda c: bool(c.get("diagnostics")))
-                # A chasmd started on a broken file has only the defaults.
+                # A rampantd started on a broken file has only the defaults.
                 if gen == self.chaos_gen:
                     if not ok:
                         self.anomaly("config_broken_not_reported", config=cfg)
@@ -2249,7 +2249,7 @@ class Soak:
                 write(text)
         lane["editor"] = editor
         if not ok and gen != self.chaos_gen:
-            # chasmd restarted under the subscription: a new one must see it.
+            # rampantd restarted under the subscription: a new one must see it.
             self.wait_ready(120)
             body = self.watch_snapshot("workspace")
             cfg = ((body or {}).get("Workspace") or {}).get("config") or {}
@@ -2262,7 +2262,7 @@ class Soak:
         """Subscribes to `workspace`, takes its first snapshot, calls
         `change`, and reads snapshots on the same subscription until one's
         config satisfies `want`. (ok, last config seen, {} if none)."""
-        proc = subprocess.Popen([str(self.bin / "chasm"), "ctl", "watch", "workspace"],
+        proc = subprocess.Popen([str(self.bin / "rampant"), "ctl", "watch", "workspace"],
                                 env=self.env, stdout=subprocess.PIPE,
                                 stderr=subprocess.DEVNULL)
         sel = selectors.DefaultSelector()
@@ -2307,7 +2307,7 @@ class Soak:
     def lane_rewind(self, rng):
         """One worktree's life with a session that rewinds: a turn, local
         edits, a held turn whose changes are fetched while it runs (and
-        chasmd or the app restarts under it), another turn and edits; a
+        rampantd or the app restarts under it), another turn and edits; a
         fork at the first reply; a rewind without files and its undo, a
         rewind with files (sometimes undone and made again) while another
         session sends there; a turn that makes the rewind permanent and a
@@ -2449,20 +2449,20 @@ class Soak:
         return False
 
     def fetch(self, req, tries=3):
-        """`chasm ctl fetch`, trying again while chasmd restarts: the body,
+        """`rampant ctl fetch`, trying again while rampantd restarts: the body,
         or {"error": …}."""
         last = None
         for i in range(tries):
-            # The CLI waits up to a minute for chasmd's welcome, then for
+            # The CLI waits up to a minute for rampantd's welcome, then for
             # the answer.
-            out, err = self.chasm("ctl", "fetch", json.dumps(req), timeout=150)
+            out, err = self.rampant("ctl", "fetch", json.dumps(req), timeout=150)
             line = (out.stdout.strip().splitlines() or [""])[-1] if out else ""
             try:
                 last = json.loads(line)
             except ValueError:
                 last = {"error": {"cli": (err or "")[-300:]}}
             else:
-                # The client answers its fetches so when chasmd goes away.
+                # The client answers its fetches so when rampantd goes away.
                 internal = (last.get("error") or {}).get("Internal") or {}
                 if internal.get("message") != "disconnected":
                     return last
@@ -2645,7 +2645,7 @@ class Soak:
 
     def changes_during_turn(self, rng, p, sid, b_aid, status):
         """Fetches the worktree's changes while turn B runs; in a chaos
-        window, also across a chasmd kill or an app restart."""
+        window, also across a rampantd kill or an app restart."""
         def check(label):
             got, body = self.changes(p, {"Uncommitted": {}}, turns_of=sid)
             paths = {f["path"]: f["status"] for f in (got or {}).get("files", [])}
@@ -2696,7 +2696,7 @@ class Soak:
     def rewind_files(self, rng, sid, bystander, b_item, p, b0, c1, cyc):
         """Rewinds to B with its files: they must be B0's once the step is
         done, and a send from the bystander meanwhile either waits out the
-        fence or is refused. In a chaos window chasmd is killed while the
+        fence or is refused. In a chaos window rampantd is killed while the
         files go back. The rewind's action ID, or None (reported)."""
         killer, done = None, threading.Event()
         if self.targeted(rng):
@@ -2739,7 +2739,7 @@ class Soak:
             # Its turn started after the files went back: the checkpoint
             # taken before it holds B0's files.
             status = self.checkpoint_row(bystander, f_aid)
-            ref = f"refs/chasm/checkpoints/{bystander}/{f_aid}"
+            ref = f"refs/rampant/checkpoints/{bystander}/{f_aid}"
             seen = self.git("-C", str(p), "show", f"{ref}:tracked.txt")
             want = f"tracked b0 {cyc['nonce']}"
             self.journal("rw_fence_send", action=f_aid, checkpoint=status, tracked=seen)
@@ -2778,7 +2778,7 @@ class Soak:
         self.count("rw_fork")
 
     def timeline(self, sid, tries=3):
-        """`chasm ctl timeline`, trying again while chasmd restarts."""
+        """`rampant ctl timeline`, trying again while rampantd restarts."""
         for i in range(tries):
             text = self.ctl("timeline", sid, timeout=120)
             if text is not None:
@@ -2793,7 +2793,7 @@ class Soak:
                 .fetchone()[0]
 
     def retention_pass(self):
-        """Waits for one of chasmd's own retention passes to start after now
+        """Waits for one of rampantd's own retention passes to start after now
         and finish, as the receipt cutoff it advances shows; without
         --retain, which leaves the passes unchecked, runs one with `ctl
         prune`. Whether one ran."""
@@ -2845,7 +2845,7 @@ class Soak:
         """Hands the session over to Codex and sends two prompts: the
         first must carry the conversation and the second not, each reaching
         the agent once (checked with every other delivery); in a chaos
-        window chasmd is killed while the first is on its way or its turn
+        window rampantd is killed while the first is on its way or its turn
         runs. Whether both turns ended."""
         aid, res = self.act("hand-over", sid, "codex")
         to = created_session(res)
@@ -2904,19 +2904,19 @@ class Soak:
                 r = json.loads(path.read_text())
             except (OSError, ValueError):
                 continue
-            out.append((int(path.name.split("-")[1]), r["env"].get("CHASM_SESSION"), r["args"]))
+            out.append((int(path.name.split("-")[1]), r["env"].get("RAMPANT_SESSION"), r["args"]))
         return out
 
     def checkpoint_refs(self, repo):
         """[(session, name under it)] of the checkpoint refs in `repo`, or
         None if git failed."""
         text = self.git("-C", str(repo), "for-each-ref", "--format=%(refname)",
-                        "refs/chasm/checkpoints/")
+                        "refs/rampant/checkpoints/")
         if text is None:
             return None
         out = []
         for ref in text.splitlines():
-            parts = ref[len("refs/chasm/checkpoints/"):].split("/", 1)
+            parts = ref[len("refs/rampant/checkpoints/"):].split("/", 1)
             if len(parts) == 2:
                 out.append(tuple(parts))
         return out
@@ -3048,7 +3048,7 @@ class Soak:
             return common[path]
         orphans, elsewhere, kept = [], [], []
         total = 0
-        log = Path(self.data_dir) / "chasmd.log"
+        log = Path(self.data_dir) / "rampantd.log"
         log_text = log.read_text(errors="replace") if log.exists() else ""
         for repo in repos:
             refs = self.checkpoint_refs(repo)
@@ -3059,7 +3059,7 @@ class Soak:
             here = common_dir(str(repo))
             for sid, name in refs:
                 total += 1
-                full = f"refs/chasm/checkpoints/{sid}/{name}"
+                full = f"refs/rampant/checkpoints/{sid}/{name}"
                 if (sid, name) in ready:
                     top = ready[(sid, name)]
                     if top and Path(top).exists() and common_dir(top) != here:
@@ -3190,7 +3190,7 @@ class Soak:
         self.stop.set()
 
     def cleanup(self):
-        """Stops chasmd, the app and every process of the soak's."""
+        """Stops rampantd, the app and every process of the soak's."""
         self.stop.set()
         self.drive.clear()
         # Nothing acts on the channel while it is taken down.
@@ -3234,9 +3234,9 @@ class Session:
         self.removed = set()  # sends taken off the queue or moved to the draft
         # Sends whose run died before the agent got them.
         self.undelivered = set()
-        # Sends with no result (chasmd never answered): text by action id.
+        # Sends with no result (rampantd never answered): text by action id.
         self.pending = {}
-        # The draft after an action with no result is whatever chasmd has.
+        # The draft after an action with no result is whatever rampantd has.
         self.draft_unknown = False
         self.archived = False
         self.archived_at = 0
@@ -3274,7 +3274,7 @@ def pid_alive(pid):
     return True
 
 
-CODEX_FIXTURE = ROOT / "crates" / "chasm-codex" / "fixtures" / "session.ndjson"
+CODEX_FIXTURE = ROOT / "crates" / "rampant-codex" / "fixtures" / "session.ndjson"
 # The recorded thread, and the IDs of turns and items, renamed per script.
 CODEX_THREAD = "01a24df0-4e49-7532-a01e-c4730af5d480"
 CODEX_IDS = re.compile(r"01a24df0-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
@@ -3297,7 +3297,7 @@ def codex_scripts(dir, n):
                if msgs[i]["msg"].get("method") == "turn/completed")
     head = "\n".join(lines[:starts[0]]) + "\n"
     turn = "\n".join(lines[first:end + 1]) + "\n"
-    # The first turn stays open a while, for chasmd to die during it.
+    # The first turn stays open a while, for rampantd to die during it.
     held = "\n".join(lines[first:end] + [json.dumps({"do": "sleep", "ms": 1500}),
                                          lines[end]]) + "\n"
 
@@ -3400,12 +3400,12 @@ def report(work):
         if e["kind"] == "signal":
             sig[(e["role"], e["sig"])] = sig.get((e["role"], e["sig"]), 0) + 1
     print(f"- signals: {', '.join(f'{r} sig{s} x{n}' for (r, s), n in sorted(sig.items()))}")
-    print(f"- chasmd restarts ready: {kinds.get('chasmd_ready', 0)}, reattach checks passed: "
+    print(f"- rampantd restarts ready: {kinds.get('rampantd_ready', 0)}, reattach checks passed: "
           f"{kinds.get('reattached', 0)}, app launches: {kinds.get('app_start', 0)}")
     straddled = [e for e in events if e["kind"] == "straddled"]
     if straddled:
         e = straddled[-1]
-        print(f"- actions in flight across a chasmd kill -9: {e['n']}, committed before "
+        print(f"- actions in flight across a rampantd kill -9: {e['n']}, committed before "
               f"the kill (answered by the client's resend from the receipt): "
               f"{e['committed_before_kill']}")
     cps = [e for e in events if e["kind"] == "checkpoint"]
@@ -3425,13 +3425,13 @@ def report(work):
     print("| min | event |")
     print("|---|---|")
     for e in events:
-        if e["kind"] in ("checkpoint", "chasmd_ready", "app_start", "lane_targeted_kill"):
+        if e["kind"] in ("checkpoint", "rampantd_ready", "app_start", "lane_targeted_kill"):
             what = {
                 "checkpoint": lambda e: f"checkpoint {e['label']}: {e['problems']} problems",
-                "chasmd_ready": lambda e: f"chasmd ready after {e['how']} in {e['secs']}s "
+                "rampantd_ready": lambda e: f"rampantd ready after {e['how']} in {e['secs']}s "
                                          f"(epoch {e['epoch']})",
                 "app_start": lambda e: f"app start {e['pid']}",
-                "lane_targeted_kill": lambda e: f"lane kills chasmd at {e['at']}",
+                "lane_targeted_kill": lambda e: f"lane kills rampantd at {e['at']}",
             }[e["kind"]](e)
             print(f"| {(e['t'] - start) / 60:.1f} | {what} |")
     print("\n## Anomalies\n")
@@ -3461,7 +3461,7 @@ def metrics(path, start):
     # max footprint, total and max fds.
     print("Per 10 minutes, as of each period's last sample (RSS and footprint "
           "in MiB):\n")
-    print("| min | window | chasmd rss/foot/fds | app rss/foot/fds | shims n, rss sum/max, "
+    print("| min | window | rampantd rss/foot/fds | app rss/foot/fds | shims n, rss sum/max, "
           "fds max | fake-claude n, rss sum | db / wal KiB |")
     print("|---|---|---|---|---|---|---|")
     buckets = {}
@@ -3480,15 +3480,15 @@ def metrics(path, start):
             return "/".join([f"{sum(r[5] for r in p) / 1024:.0f}",
                              f"{sum(r[6] for r in p) / 1024:.0f}",
                              str(sum(r[7] for r in p))])
-        shims = [r for r in snap if r[2] == "chasm-shim"]
+        shims = [r for r in snap if r[2] == "rampant-shim"]
         fakes = [r for r in snap if r[2] == "fake-claude"]
         files = {r[4]: r[5] for r in snap if r[2] == "file"}
-        print(f"| {b * 10} | {snap[0][1]} | {one('chasmd')} | {one('chasm-app')} | "
+        print(f"| {b * 10} | {snap[0][1]} | {one('rampantd')} | {one('rampant-app')} | "
               f"{len(shims)}, {sum(r[5] for r in shims) / 1024:.0f}/"
               f"{max((r[5] for r in shims), default=0) / 1024:.1f}, "
               f"{max((r[7] for r in shims), default=0)} | "
               f"{len(fakes)}, {sum(r[5] for r in fakes) / 1024:.0f} | "
-              f"{files.get('chasm.sqlite', 0)} / {files.get('chasm.sqlite-wal', 0)} |")
+              f"{files.get('rampant.sqlite', 0)} / {files.get('rampant.sqlite-wal', 0)} |")
     # Long-lived processes: first and last 15 minutes of their life.
     print("\nLong-lived processes (alive 30+ min), median of first and last 15 min:\n")
     print("| role | key | pid | minutes | rss MiB first → last | footprint MiB "
@@ -3508,7 +3508,7 @@ def metrics(path, start):
 
         def med(rs, i):
             return statistics.median(r[i] for r in rs)
-        if role == "chasm-shim" and len(life) > 12 and not rs[0][4].startswith("t:") \
+        if role == "rampant-shim" and len(life) > 12 and not rs[0][4].startswith("t:") \
                 and pid % 4:
             continue  # a sample of the agent shims; every terminal shim
         print(f"| {role} | {rs[0][4][-12:]} | {pid} | {span / 60:.0f} | "
@@ -3534,7 +3534,7 @@ def main():
     if cmd == "dry-run-cleanup":
         work = Path(sys.argv[2]).resolve()
         if not WORK_RE.match(str(work)):
-            die(f"not a /private/tmp/chasm-soak.XXXXXX directory: {work}")
+            die(f"not a /private/tmp/rampant-soak.XXXXXX directory: {work}")
         for role in ROLES:
             target = str(work / "bin" / role)
             pids = [p for p in all_pids() if p > 1 and pidpath(p) == target]
@@ -3557,7 +3557,7 @@ def main():
     p.add_argument("--seed", type=int, default=random.randrange(1 << 30))
     p.add_argument("--keep", action="store_true")
     p.add_argument("--no-build", dest="build", action="store_false")
-    # chasmd's retention window and pass interval, shortened to see it work.
+    # rampantd's retention window and pass interval, shortened to see it work.
     p.add_argument("--retain", type=int, metavar="SECS")
     p.add_argument("--prune-every", type=int, metavar="SECS")
     p.add_argument("--integration", action="store_true")
@@ -3574,14 +3574,14 @@ def main():
     if opts.sessions + opts.terminals + (8 if opts.integration else 0) > MAX_SELECTION - 5:
         die(f"--sessions plus --terminals must be at most {MAX_SELECTION - 5}")
     if opts.build:
-        pkgs = ["-p", "chasm", "-p", "chasm-daemon", "-p", "chasm-shim", "-p", "chasm-fake"]
+        pkgs = ["-p", "rampant", "-p", "rampant-daemon", "-p", "rampant-shim", "-p", "rampant-fake"]
         subprocess.run(["cargo", "build", "--manifest-path",
                         str(ROOT / "Cargo.toml"), *pkgs], check=True)
         if opts.app:
             subprocess.run(["cargo", "build", "--manifest-path",
-                            str(ROOT / "Cargo.toml"), "-p", "chasm-app"], check=True)
+                            str(ROOT / "Cargo.toml"), "-p", "rampant-app"], check=True)
     os.umask(0o077)
-    work = Path(subprocess.run(["mktemp", "-d", "/tmp/chasm-soak.XXXXXX"], check=True,
+    work = Path(subprocess.run(["mktemp", "-d", "/tmp/rampant-soak.XXXXXX"], check=True,
                                capture_output=True, text=True).stdout.strip()).resolve()
     if not WORK_RE.match(str(work)):
         die(f"unexpected work directory {work}")

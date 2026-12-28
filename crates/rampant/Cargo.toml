@@ -1,0 +1,53 @@
+[package]
+name = "rampant"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+# Lets RAMPANT_UPDATE_PUBKEY and RAMPANT_UPDATE_CODESIGN_REQUIREMENT replace the
+# updater's compiled-in trust roots, for end-to-end tests of a local feed.
+# Never part of a published release.
+update-test = ["rampant-update/update-test"]
+
+[dependencies]
+anyhow.workspace = true
+chrono = { workspace = true, features = ["clock"] }
+clap = { version = "4", features = ["derive"] }
+clap_complete = { version = "4", features = ["unstable-dynamic"] }
+rampant-build = { path = "../rampant-build" }
+rampant-catalog = { path = "../rampant-catalog" }
+rampant-client = { path = "../rampant-client" }
+rampant-config = { path = "../rampant-config" }
+rampant-core = { path = "../rampant-core" }
+rampant-device-build = { path = "../rampant-device-build" }
+rampant-doctor = { path = "../rampant-doctor" }
+rampant-model = { path = "../rampant-model" }
+rampant-protocol = { path = "../rampant-protocol" }
+rampant-run = { path = "../rampant-run" }
+rampant-shim-protocol = { path = "../rampant-shim-protocol" }
+rampant-update = { path = "../rampant-update" }
+rampant-worktree = { path = "../rampant-worktree" }
+image = { workspace = true, features = ["png"] }
+semver.workspace = true
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+sha2.workspace = true
+ulid = { workspace = true, features = ["std"] }
+unicode-width = "0.2"
+
+[build-dependencies]
+rampant-build = { path = "../rampant-build", features = ["windows-icon"] }
+
+[dev-dependencies]
+rampant-fake = { path = "../rampant-fake" }
+shlex.workspace = true
+tempfile.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[[test]]
+name = "bridge"
+harness = false

@@ -1,0 +1,29 @@
+[package]
+name = "rampant-client"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# The app's side of the rampantd socket, without GPUI: synchronous threads and
+# std channels, like rampantd.
+[dependencies]
+rampant-build = { path = "../rampant-build" }
+rampant-core = { path = "../rampant-core" }
+rampant-model = { path = "../rampant-model" }
+rampant-protocol = { path = "../rampant-protocol" }
+rampant-run = { path = "../rampant-run" }
+rampant-shim-protocol = { path = "../rampant-shim-protocol" }
+crc32fast = "1"
+flate2 = "1"
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+sha2.workspace = true
+ulid = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+rampant-fake = { path = "../rampant-fake" }
+tempfile.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true

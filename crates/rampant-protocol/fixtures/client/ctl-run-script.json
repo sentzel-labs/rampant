@@ -1,0 +1,26 @@
+{
+  "Ctl": {
+    "req": 34,
+    "request": {
+      "RunScript": {
+        "name": "dev",
+        "expected": {
+          "title": "Dev server",
+          "command": "rampant-dev"
+        },
+        "worktree": {
+          "project": "p-rampant",
+          "path": "/Users/me/code/rampant"
+        },
+        "window": "01JEB6Q9X1Y2Z3A4B5C6D7E8F7",
+        "pane": "01JEB6Q9X1Y2Z3A4B5C6D7E8F8",
+        "binding": {
+          "Terminal": {
+            "terminal": "01JEB6Q9X1Y2Z3A4B5C6D7E8F6"
+          }
+        },
+        "profile": "work"
+      }
+    }
+  }
+}

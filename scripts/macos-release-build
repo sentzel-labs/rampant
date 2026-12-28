@@ -23,8 +23,8 @@ scripts/sign-macos-release and scripts/notarize-macos-release.
 The other commands are what release-macos.yml runs:
 
   build DIR         build the checkout and put into the new directory DIR
-                    what the signing job needs: unsigned.tar.gz (Chasm.app,
-                    signed ad hoc), the debug symbols and chasm-release
+                    what the signing job needs: unsigned.tar.gz (Rampant.app,
+                    signed ad hoc), the debug symbols and rampant-release
   pack BUILD APP DIR
                     put into the new directory DIR what a release has for
                     macOS: APP, signed and notarized, and the debug symbols
@@ -72,7 +72,7 @@ build() {
   read_version
 
   # Settings of the calling shell that would change the binaries.
-  unset "${!CHASM_@}" RUSTFLAGS CARGO_ENCODED_RUSTFLAGS CARGO_BUILD_TARGET MACOSX_DEPLOYMENT_TARGET \
+  unset "${!RAMPANT_@}" RUSTFLAGS CARGO_ENCODED_RUSTFLAGS CARGO_BUILD_TARGET MACOSX_DEPLOYMENT_TARGET \
     RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER
   # The toolchain's own cargo, not a wrapper such as mbx, which would take
   # compiled crates from a cache every checkout on the Mac writes to.
@@ -81,9 +81,9 @@ build() {
   # binaries for it. Signed ad hoc here, for real afterwards.
   local app
   app="$(mktemp -d)"
-  CHASM_RELEASE=1 CHASM_BUILD_ID="$version" CHASM_BUILD_SEQ="$build_seq" CHASM_SIGNING_IDENTITY=- \
+  RAMPANT_RELEASE=1 RAMPANT_BUILD_ID="$version" RAMPANT_BUILD_SEQ="$build_seq" RAMPANT_SIGNING_IDENTITY=- \
     scripts/package --no-symbols --out "$app"
-  COPYFILE_DISABLE=1 /usr/bin/tar -czf "$out/unsigned.tar.gz" -C "$app" Chasm.app
+  COPYFILE_DISABLE=1 /usr/bin/tar -czf "$out/unsigned.tar.gz" -C "$app" Rampant.app
   rm -r "$app"
 
   while IFS= read -r name; do
@@ -91,7 +91,7 @@ build() {
   done < <(scripts/bundle-files --names)
   ((${#dsyms[@]})) || die "the build has no debug symbols"
   # target/release/NAME.dSYM links to deps/; -h packs what it points at.
-  dsym="$out/chasm-$version-macos-aarch64-dsym.tar.gz"
+  dsym="$out/rampant-$version-macos-aarch64-dsym.tar.gz"
   COPYFILE_DISABLE=1 /usr/bin/tar -czhf "$dsym" -C target/release "${dsyms[@]}"
   for name in "${dsyms[@]}"; do
     /usr/bin/tar -tzf "$dsym" | grep "^$name/Contents/Resources/DWARF/." >/dev/null ||
@@ -99,8 +99,8 @@ build() {
   done
 
   # For `pack`, which compiles nothing. A tool, so not a release build.
-  cargo build --release --locked -p chasm-release
-  cp target/release/chasm-release "$out/"
+  cargo build --release --locked -p rampant-release
+  cp target/release/rampant-release "$out/"
   ls -l "$out"
 }
 
@@ -108,34 +108,34 @@ pack() {
   local from=$1 app=$2 out=$3 version build_seq archive dsym check
   read_version
   mkdir "$out"
-  # bsdtar keeps chasm-file-picker's signature, which lives in extended
+  # bsdtar keeps rampant-file-picker's signature, which lives in extended
   # attributes, as PAX records; see dev/releasing.md.
-  archive="$out/chasm-$version-macos-aarch64.tar.gz"
-  COPYFILE_DISABLE=1 /usr/bin/tar -czf "$archive" -C "$(dirname "$app")" Chasm.app
-  dsym="chasm-$version-macos-aarch64-dsym.tar.gz"
+  archive="$out/rampant-$version-macos-aarch64.tar.gz"
+  COPYFILE_DISABLE=1 /usr/bin/tar -czf "$archive" -C "$(dirname "$app")" Rampant.app
+  dsym="rampant-$version-macos-aarch64-dsym.tar.gz"
   cp "$from/$dsym" "$out/"
   (cd "$out" && for file in *.tar.gz; do shasum -a 256 "$file" >"$file.sha256"; done)
 
-  # What a download and the updater get: only Chasm.app's directories and
+  # What a download and the updater get: only Rampant.app's directories and
   # regular files, signed, notarized and stapled.
   python3 -I -c '
 import sys, tarfile
 for m in tarfile.open(sys.argv[1]):
-    if not (m.isdir() or m.isreg()) or not (m.name == "Chasm.app" or m.name.startswith("Chasm.app/")):
+    if not (m.isdir() or m.isreg()) or not (m.name == "Rampant.app" or m.name.startswith("Rampant.app/")):
         sys.exit(f"unexpected archive entry: {m.name}")
 ' "$archive"
   check="$(mktemp -d)"
   # --xattrs: bsdtar restores extended attributes only for root by default.
   /usr/bin/tar --xattrs -xzf "$archive" -C "$check"
-  diff -r "$app" "$check/Chasm.app"
-  scripts/verify-macos-release --notarized "$check/Chasm.app"
+  diff -r "$app" "$check/Rampant.app"
+  scripts/verify-macos-release --notarized "$check/Rampant.app"
   rm -r "$check"
   # What the updater checks before it installs the archive, with its own
   # extractor and checks: the stable bundle of this version and build,
   # signed to the release requirement, every binary printing the version.
   # A workflow artifact loses the executable bit.
-  chmod +x "$from/chasm-release"
-  "$from/chasm-release" verify-archive "$archive" --version "$version" --build-seq "$build_seq"
+  chmod +x "$from/rampant-release"
+  "$from/rampant-release" verify-archive "$archive" --version "$version" --build-seq "$build_seq"
   ls -l "$out"
 }
 
@@ -174,9 +174,9 @@ prepare() {
   mkdir "$work/app"
   # --xattrs: see pack.
   /usr/bin/tar --xattrs -xzf "$work/build/unsigned.tar.gz" -C "$work/app"
-  scripts/sign-macos-release "$work/app/Chasm.app"
-  scripts/notarize-macos-release "$work/app/Chasm.app"
-  pack "$work/build" "$work/app/Chasm.app" "$work/release"
+  scripts/sign-macos-release "$work/app/Rampant.app"
+  scripts/notarize-macos-release "$work/app/Rampant.app"
+  pack "$work/build" "$work/app/Rampant.app" "$work/release"
   check_checkout
   if ! $upload; then
     echo "built and signed $tag in $work/release"
@@ -186,14 +186,14 @@ prepare() {
   COPYFILE_DISABLE=1 /usr/bin/tar -cf "$work/build.tar" -C "$work/release" .
   sum="$(shasum -a 256 "$work/build.tar" | cut -d' ' -f1)"
   # Named by its checksum, so no upload replaces a build a tag refers to.
-  asset="$work/chasm-macos-build-$sum.tar"
+  asset="$work/rampant-macos-build-$sum.tar"
   mv "$work/build.tar" "$asset"
   gh release view "$store" >/dev/null 2>&1 ||
     gh release create "$store" --prerelease --latest=false --title "macOS builds" \
       --notes "Builds that release-macos.yml releases. Not for installing: use the latest release."
   gh release upload "$store" "$asset" --clobber
   check_unpushed
-  git tag -f -a "$tag" -m "chasm $version" -m "$trailer: $sum" "$head"
+  git tag -f -a "$tag" -m "rampant $version" -m "$trailer: $sum" "$head"
   rm -r "$work"
   echo "$tag now names the build $sum; push it to release"
 }
@@ -217,7 +217,7 @@ fetch() {
   [[ "$sum" =~ ^[0-9a-f]{64}$ ]] || die "not a SHA-256: $sum"
   mkdir "$out"
   work="$(mktemp -d)"
-  asset="chasm-macos-build-$sum.tar"
+  asset="rampant-macos-build-$sum.tar"
   curl --fail --silent --show-error --location --retry 5 --retry-all-errors -o "$work/$asset" \
     "${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY:?}/releases/download/$store/$asset"
   [[ "$(shasum -a 256 "$work/$asset" | cut -d' ' -f1)" == "$sum" ]] ||

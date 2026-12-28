@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { build } from "./build";
-import { CHASM_BINS, OWNER_FILE, reap, STAGE_MARK, teardown } from "./cleanup";
+import { RAMPANT_BINS, OWNER_FILE, reap, STAGE_MARK, teardown } from "./cleanup";
 import { chdir, demoApp, env, linux, root, self, uid } from "./env";
 import { dataRoot, home, isDirectory, isEmpty, isFile, isolation, linuxFixtureCommand, load, physical } from "./fixture";
 import type { Options } from "./options";
@@ -43,8 +43,8 @@ async function stage(fixture: string, channel: string, { headless, binaries }: O
   const dir = `${fixture}/bin`;
   mkdirSync(dir, { recursive: true });
   if (!linux) writeFileSync(`${dir}/${STAGE_MARK}`, `${channel}\n`);
-  for (const name of [...CHASM_BINS, "chasm"]) {
-    if (linux && headless && name === "chasm-app") continue;
+  for (const name of [...RAMPANT_BINS, "rampant"]) {
+    if (linux && headless && name === "rampant-app") continue;
     const [from, copy] = [`${built}/${name}`, `${dir}/.${name}.new`];
     if (!isExecutable(from)) {
       if (linux) die(`missing ${from}`);
@@ -58,12 +58,12 @@ async function stage(fixture: string, channel: string, { headless, binaries }: O
   // it. A build without WebKitGTK has none, so none from an earlier build
   // stays.
   if (linux && !headless) {
-    const helper = await capture([`${dir}/chasm-app`, "--print-webkit-helper"], { stderr: "null" });
+    const helper = await capture([`${dir}/rampant-app`, "--print-webkit-helper"], { stderr: "null" });
     if (helper.status === 0) {
-      await must(["cp", "--reflink=auto", helper.out, `${dir}/.chasm-webkit.new`]);
-      await must(["mv", "-f", `${dir}/.chasm-webkit.new`, `${dir}/chasm-webkit`]);
+      await must(["cp", "--reflink=auto", helper.out, `${dir}/.rampant-webkit.new`]);
+      await must(["mv", "-f", `${dir}/.rampant-webkit.new`, `${dir}/rampant-webkit`]);
     } else {
-      await must(["rm", "-f", `${dir}/chasm-webkit`]);
+      await must(["rm", "-f", `${dir}/rampant-webkit`]);
     }
   }
 }
@@ -92,8 +92,8 @@ function hostFonts(fixture: string): void {
  * directory only this user can reach. */
 function routedLog(state: string): string {
   const base = dirname(state);
-  if (!/^\/tmp\/chasm-routed-[0-9a-f]{16}$/.test(base) || basename(state) !== "fixture") {
-    die("--detach needs --state /tmp/chasm-routed-ID/fixture");
+  if (!/^\/tmp\/rampant-routed-[0-9a-f]{16}$/.test(base) || basename(state) !== "fixture") {
+    die("--detach needs --state /tmp/rampant-routed-ID/fixture");
   }
   const mask = process.umask(0o077);
   mkdirSync(base, { recursive: true });
@@ -109,7 +109,7 @@ function routedLog(state: string): string {
 function temporaryLog(): { log: string; fd: number } {
   for (const dir of [env.TMPDIR, env.TEMP, env.TMP, "/tmp", "/var/tmp", "/usr/tmp", "."]) {
     if (!dir) continue;
-    const log = join(dir, `chasm-demo-up-${randomBytes(6).toString("hex")}`);
+    const log = join(dir, `rampant-demo-up-${randomBytes(6).toString("hex")}`);
     try {
       return { log, fd: openSync(log, "wx", 0o600) };
     } catch {
@@ -143,7 +143,7 @@ async function detach({ detach, control, given, state }: Options): Promise<never
         status = passedOn(ended) || (control ? 1 : 0);
         break;
       }
-      if (control && readFileSync(log).includes("chasm-app: ready")) break;
+      if (control && readFileSync(log).includes("rampant-app: ready")) break;
       if (Date.now() > deadline) {
         say("the demo didn't start within 180s");
         status = 1;
@@ -169,11 +169,11 @@ async function detach({ detach, control, given, state }: Options): Promise<never
 async function claim(fixture: string, { scenario, state, binaries }: Options): Promise<void> {
   const channel = await channelOf(fixture);
   // Checked before exporting it, so the cleanup leaves the other alone.
-  const status = await run([`${binaries || `${root}/target/debug`}/chasm`, "ctl", "status"], {
-    env: { ...env, CHASM_CHANNEL: channel }, stdout: "null", stderr: "null",
+  const status = await run([`${binaries || `${root}/target/debug`}/rampant`, "ctl", "status"], {
+    env: { ...env, RAMPANT_CHANNEL: channel }, stdout: "null", stderr: "null",
   });
   if (status === 0) die(`channel ${channel} is in use`);
-  env.CHASM_CHANNEL = channel;
+  env.RAMPANT_CHANNEL = channel;
   // Its paths show in the app; the home's would name the user.
   if (scenario !== "lab" && `${fixture}/`.startsWith(`${home()}/`)) {
     die(`--state ${state}: the ${scenario} scenario needs a directory outside ${home()}, e.g. under /tmp`);
@@ -196,7 +196,7 @@ export async function up(options: Options): Promise<void> {
   if (options.detach && env.RROUTE_SIDE !== "remote") die("--detach is a routed up's own");
   if (options.binaries) {
     options.binaries = physical(options.binaries);
-    if (!isExecutable(`${options.binaries}/chasmd`)) die(`no chasmd in ${options.binaries}`);
+    if (!isExecutable(`${options.binaries}/rampantd`)) die(`no rampantd in ${options.binaries}`);
   } else {
     // Whatever demos of gone worktrees left behind.
     await reap({ dryRun: false, leaving: "" }, fixture);
@@ -205,7 +205,7 @@ export async function up(options: Options): Promise<void> {
   if (options.build) {
     // Controlled, with offscreen shots (`shot`); otherwise as `just dev-app`
     // builds it.
-    await build(headless ? undefined : ["-p", "chasm-app", ...(control ? ["--features", "demo-capture"] : [])]);
+    await build(headless ? undefined : ["-p", "rampant-app", ...(control ? ["--features", "demo-capture"] : [])]);
   }
   if (options.detach || (!options.foreground && control && state)) await detach(options);
 
@@ -215,7 +215,7 @@ export async function up(options: Options): Promise<void> {
     mkdirSync(state, { recursive: true });
     fixture = physical(state);
   } else {
-    fixture = physical(await output(["mktemp", "-d", `${env.TMPDIR || "/tmp"}/chasm-demo.XXXXXX`]));
+    fixture = physical(await output(["mktemp", "-d", `${env.TMPDIR || "/tmp"}/rampant-demo.XXXXXX`]));
     onExit(linux
       ? async () => void (await run(["rmdir", fixture], { stderr: "null" }))
       : async () => void (await teardown(fixture, false)));
@@ -224,7 +224,7 @@ export async function up(options: Options): Promise<void> {
   const ready = `${fixture}/demo.env`;
   if (linux) {
     holdLock(fixture);
-    env.CHASM_CHANNEL = await output(
+    env.RAMPANT_CHANNEL = await output(
       linuxFixtureCommand("prepare", fixture, String(headless && state !== ""), String(process.pid)),
     );
     onExit(async () => {
@@ -241,7 +241,7 @@ export async function up(options: Options): Promise<void> {
   } else {
     die(`${fixture} is neither empty nor a finished demo fixture`);
   }
-  await stage(fixture, env.CHASM_CHANNEL!, options);
+  await stage(fixture, env.RAMPANT_CHANNEL!, options);
   mkdirSync(`${fixture}/home`, { recursive: true });
   mkdirSync(`${fixture}/tmp`, { recursive: true });
   if (linux) hostFonts(fixture);

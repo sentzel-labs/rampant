@@ -324,7 +324,7 @@
             "conclusion": "success"
           },
           {
-            "name": "Build Chasm.app",
+            "name": "Build Rampant.app",
             "status": "completed",
             "conclusion": "success"
           },
@@ -696,7 +696,7 @@
             "conclusion": "success"
           },
           {
-            "name": "Build chasm-release",
+            "name": "Build rampant-release",
             "status": "completed",
             "conclusion": "success"
           },

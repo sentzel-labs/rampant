@@ -35,7 +35,7 @@ def live(name):
     result = {}
     for proc in Path("/proc").glob("[0-9]*"):
         try:
-            if f"CHASM_CHANNEL={name}".encode() in (proc / "environ").read_bytes().split(b"\0"):
+            if f"RAMPANT_CHANNEL={name}".encode() in (proc / "environ").read_bytes().split(b"\0"):
                 result[int(proc.name)] = Path(os.readlink(proc / "exe")).name
         except (FileNotFoundError, ProcessLookupError, PermissionError):
             continue
@@ -164,9 +164,9 @@ def partial_failure(tmp):
 
 def foreign_process(tmp, state, name):
     # A matching executable basename and channel do not prove ownership.
-    binary = tmp / "chasmd"
+    binary = tmp / "rampantd"
     shutil.copy("/bin/cat", binary)
-    with subprocess.Popen([binary], stdin=subprocess.PIPE, env={"CHASM_CHANNEL": name}) as cat:
+    with subprocess.Popen([binary], stdin=subprocess.PIPE, env={"RAMPANT_CHANNEL": name}) as cat:
         demo("down", "--state", state, fail=True)
         assert cat.poll() is None and (state / "demo.env").exists()
 
@@ -177,7 +177,7 @@ def orphaned_child(state, name):
     proof = owner.read_bytes()
     with subprocess.Popen(["/bin/bash", "-c", "cat <&0 >/dev/null & echo $!"],
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                          env={"CHASM_CHANNEL": name}) as launcher:
+                          env={"RAMPANT_CHANNEL": name}) as launcher:
         assert launcher.wait(timeout=5) == 0
         pid = int(launcher.stdout.readline())
         assert demo_linux.proc_stat(pid)[1] != launcher.pid
@@ -200,7 +200,7 @@ def scenarios(tmp):
             ready = (state / "demo.env").read_text()
             assert f"channel={channel(state)}\nscenario={name}\n" in ready, ready
             before = live(channel(state))
-            assert {"chasmd", "chasm-shim"} | agents <= set(before.values()), before
+            assert {"rampantd", "rampant-shim"} | agents <= set(before.values()), before
             if name == "lab":
                 demo("trigger", "--state", state, "done")
             else:
@@ -217,7 +217,7 @@ def scenarios(tmp):
 def routed():
     # A routed fixture's base directory goes with it, and so does a routed
     # fixture whose checkout's mirror is gone.
-    base = Path("/tmp") / f"chasm-routed-{secrets.token_hex(8)}"
+    base = Path("/tmp") / f"rampant-routed-{secrets.token_hex(8)}"
     state = base / "fixture"
     try:
         base.mkdir(mode=0o700)
@@ -268,13 +268,13 @@ def lifecycle(tmp):
         manifest = state / "demo.env"
         ready = manifest.read_text()
         assert f"channel={name}\nscenario=showcase\n" in ready
-        assert (state / "home/.local/share/chasm" / name).is_dir()
+        assert (state / "home/.local/share/rampant" / name).is_dir()
         assert (state / "bin/.channel").read_text().strip() == name
-        assert not (state / "bin/chasm-app").exists()
+        assert not (state / "bin/rampant-app").exists()
         assert not (state / "fake/claude/play").exists()
         assert state.stat().st_mode & 0o777 == runtime.stat().st_mode & 0o777 == 0o700
         before = live(name)
-        assert {"chasmd", "chasm-shim", "fake-claude", "zsh"} <= set(before.values()), before
+        assert {"rampantd", "rampant-shim", "fake-claude", "zsh"} <= set(before.values()), before
         assert "scan: clean" in demo("scan", "--state", state)
         leak = state / "home/.local/bin/leak"
         leak.write_text(str(Path.home()))
@@ -339,10 +339,10 @@ def lifecycle(tmp):
 if __name__ == "__main__":
     if sys.platform != "linux" or not __debug__:
         sys.exit("test-demo-lifecycle needs Linux and enabled assertions")
-    for var in ("CHASM_CHANNEL", "CHASM_SESSION", "DISPLAY", "WAYLAND_DISPLAY", "CHASM_DEMO_VISIBLE"):
+    for var in ("RAMPANT_CHANNEL", "RAMPANT_SESSION", "DISPLAY", "WAYLAND_DISPLAY", "RAMPANT_DEMO_VISIBLE"):
         os.environ.pop(var, None)
     os.umask(0o077)
-    directory = Path(tempfile.mkdtemp(dir="/tmp", prefix="chasm-lifecycle."))
+    directory = Path(tempfile.mkdtemp(dir="/tmp", prefix="rampant-lifecycle."))
     try:
         interruptions(directory)
         lifecycle(directory)

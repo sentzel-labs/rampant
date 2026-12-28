@@ -8,7 +8,7 @@
 #
 # Jobs that compile code never see a secret. The secrets live in the
 # `release` environment, whose jobs run only prebuilt artifacts, system
-# tools and chasm-release.
+# tools and rampant-release.
 name: Release macOS
 
 on:
@@ -37,7 +37,7 @@ jobs:
         id: pinned
         run: scripts/macos-release-build pinned
       # Those release.yml needs too, so a missing one shows before the
-      # builds. Only a publishing run uses CHASM_MANIFEST_KEY and
+      # builds. Only a publishing run uses RAMPANT_MANIFEST_KEY and
       # RELEASE_TOKEN.
       - name: Check the release environment's secrets
         env:
@@ -47,13 +47,13 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-          CHASM_MANIFEST_KEY: ${{ secrets.CHASM_MANIFEST_KEY }}
+          RAMPANT_MANIFEST_KEY: ${{ secrets.RAMPANT_MANIFEST_KEY }}
           RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
         run: |
           missing=0
           names=(APPLE_DEVELOPER_ID_CERT_BASE64 APPLE_DEVELOPER_ID_CERT_PASSWORD
             ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8)
-          [[ "$PUBLISH" != true ]] || names+=(CHASM_MANIFEST_KEY RELEASE_TOKEN)
+          [[ "$PUBLISH" != true ]] || names+=(RAMPANT_MANIFEST_KEY RELEASE_TOKEN)
           for name in "${names[@]}"; do
             if [[ -z "${!name}" ]]; then
               echo "::error::$name is not set in the release environment"
@@ -96,7 +96,7 @@ jobs:
       - name: Install cargo-about
         if: env.PINNED == ''
         run: cargo install cargo-about --locked --features cli --version 0.9.3
-      - name: Build Chasm.app
+      - name: Build Rampant.app
         if: env.PINNED == ''
         run: scripts/macos-release-build build dist
       - uses: actions/upload-artifact@v7
@@ -124,7 +124,7 @@ jobs:
           name: ${{ needs.build.outputs.artifact }}
           path: unsigned
       # --xattrs: bsdtar restores extended attributes only for root by
-      # default, and chasm-file-picker's signature is one.
+      # default, and rampant-file-picker's signature is one.
       - name: Unpack
         run: |
           mkdir "$RUNNER_TEMP/app"
@@ -133,16 +133,16 @@ jobs:
         env:
           APPLE_DEVELOPER_ID_CERT_BASE64: ${{ secrets.APPLE_DEVELOPER_ID_CERT_BASE64 }}
           APPLE_DEVELOPER_ID_CERT_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_CERT_PASSWORD }}
-        run: scripts/sign-macos-release "$RUNNER_TEMP/app/Chasm.app"
+        run: scripts/sign-macos-release "$RUNNER_TEMP/app/Rampant.app"
       - name: Notarize and staple
         timeout-minutes: 75
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-        run: scripts/notarize-macos-release "$RUNNER_TEMP/app/Chasm.app"
+        run: scripts/notarize-macos-release "$RUNNER_TEMP/app/Rampant.app"
       - name: Pack and check as the updater does
-        run: scripts/macos-release-build pack unsigned "$RUNNER_TEMP/app/Chasm.app" dist
+        run: scripts/macos-release-build pack unsigned "$RUNNER_TEMP/app/Rampant.app" dist
       - uses: actions/upload-artifact@v7
         with:
           name: release-macos

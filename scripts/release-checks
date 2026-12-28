@@ -92,7 +92,7 @@ CHECKS = {
     "Public shell fixtures (macos-latest)": {
         "where": MAC, "env": MAC_ENV,
         "commands": [["just", "shellcheck"],
-                     ["scripts/test-chasm-file-picker"],
+                     ["scripts/test-rampant-file-picker"],
                      ["scripts/test-install-sh"],
                      ["python3", "-I", "scripts/test-linux-install"]],
         # Without these the file picker's test skips itself and passes.
@@ -497,9 +497,9 @@ def head_moves(checkout):
 
 
 def check_env(check):
-    """The caller's environment without its Chasm session, Git and nextest
+    """The caller's environment without its Rampant session, Git and nextest
     settings, which CI lacks."""
-    dropped = re.compile(r"(CHASM|GIT|NEXTEST)_(?!TEST_SLOT)")
+    dropped = re.compile(r"(RAMPANT|GIT|NEXTEST)_(?!TEST_SLOT)")
     env = {k: v for k, v in os.environ.items() if not dropped.match(k)}
     return env | check["env"]
 

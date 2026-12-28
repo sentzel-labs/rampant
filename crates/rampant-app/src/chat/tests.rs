@@ -1,0 +1,1100 @@
+use std::cell::{Cell, RefCell};
+use std::time::Instant;
+
+use gpui::{
+    EntityId, EntityInputHandler, FocusHandle, StyleRefinement, TestAppContext, VisualTestContext,
+};
+
+use super::*;
+use crate::actions::draft::SAVE_DELAY;
+
+thread_local! {
+    /// How many times each chat rendered on this thread.
+    pub static RENDERS: RefCell<HashMap<EntityId, usize>> = RefCell::default();
+}
+
+/// How many times `chat` rendered.
+pub fn renders(chat: &Entity<ChatView>) -> usize {
+    RENDERS.with_borrow(|r| r.get(&chat.entity_id()).copied().unwrap_or(0))
+}
+
+/// Two chats side by side under a host holding focus, as a split
+/// would mount them.
+pub(super) struct Host {
+    pub(super) focus: FocusHandle,
+    pub(super) left: Entity<ChatView>,
+    right: Entity<ChatView>,
+}
+
+impl Render for Host {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .track_focus(&self.focus)
+            .size_full()
+            .flex()
+            .child(self.left.clone())
+            .child(self.right.clone())
+    }
+}
+
+pub(super) fn session(n: u8) -> SessionId {
+    format!("{:026}", n).parse().unwrap()
+}
+
+pub(super) fn mount(cx: &mut TestAppContext) -> (Entity<Host>, &mut VisualTestContext) {
+    cx.update(|cx| {
+        rampant_editor::init(cx);
+        composer::init(cx);
+        find::init(cx);
+        viewer::init(cx);
+        markup::init(cx);
+        output_view::init(cx);
+        rewind::init(cx);
+        minimap::init(cx);
+        SyncHub::init_offline(cx);
+        Actions::init(cx);
+    });
+    cx.add_window_view(|window, cx| {
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        let left = cx.new(|cx| ChatView::new(session(1), Mode::Active, window, cx));
+        let right = cx.new(|cx| ChatView::new(session(2), Mode::ReadOnly, window, cx));
+        assert!(focus.is_focused(window), "a new chat took focus");
+        Host { focus, left, right }
+    })
+}
+
+/// Three chats side by side as cached views under a host that isn't,
+/// in its own spin scope, with the spinners' layer over them, as the
+/// shell shows a split.
+struct Split {
+    chats: Vec<Entity<ChatView>>,
+    layer: Entity<crate::icons::Spinners>,
+}
+
+impl Render for Split {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let chats = div()
+            .size_full()
+            .flex()
+            .children(self.chats.iter().map(|chat| {
+                div()
+                    .flex_1()
+                    .h_full()
+                    .flex()
+                    .flex_col()
+                    .child(chat.clone().cached(StyleRefinement::default().size_full()))
+            }));
+        div()
+            .size_full()
+            .relative()
+            .child(spin_scope(cx.entity_id(), chats))
+            .child(self.layer.clone())
+    }
+}
+
+pub(super) fn mount_split(
+    cx: &mut TestAppContext,
+) -> (Vec<Entity<ChatView>>, &mut VisualTestContext) {
+    let (_, chats, cx) = mount_split_host(cx);
+    (chats, cx)
+}
+
+fn mount_split_host(
+    cx: &mut TestAppContext,
+) -> (Entity<Split>, Vec<Entity<ChatView>>, &mut VisualTestContext) {
+    cx.update(|cx| {
+        rampant_editor::init(cx);
+        composer::init(cx);
+        find::init(cx);
+        viewer::init(cx);
+        markup::init(cx);
+        output_view::init(cx);
+        rewind::init(cx);
+        minimap::init(cx);
+        SyncHub::init_offline(cx);
+        Actions::init(cx);
+    });
+    let (split, cx) = cx.add_window_view(|window, cx| {
+        let chats: Vec<_> = (1..=3)
+            .map(|n| {
+                let mode = if n == 1 { Mode::Active } else { Mode::ReadOnly };
+                cx.new(|cx| ChatView::new(session(n), mode, window, cx))
+            })
+            .collect();
+        let scopes = std::iter::once(cx.entity_id())
+            .chain(chats.iter().map(Entity::entity_id))
+            .collect();
+        let layer = cx.new(|_| crate::icons::Spinners::new(scopes));
+        Split { chats, layer }
+    });
+    cx.run_until_parked();
+    let chats = split.read_with(cx, |split, _| split.chats.clone());
+    (split, chats, cx)
+}
+
+/// Scrolls the transcript to its top and asks for the frame that shows it,
+/// as scrolling a list alone doesn't.
+fn scroll_to_top(chat: &Entity<ChatView>, cx: &mut VisualTestContext) {
+    chat.update(cx, |chat, cx| {
+        chat.list.scroll_by(px(-10000.));
+        cx.notify();
+    });
+}
+
+/// Each chat's renders so far.
+fn all_renders(chats: &[Entity<ChatView>]) -> Vec<usize> {
+    chats.iter().map(renders).collect()
+}
+
+/// rampantd's events serving `Live` of each `session(n)`: its snapshot at
+/// `seq` 0, a delta after.
+pub(super) fn serve_live(
+    cx: &mut VisualTestContext,
+    lives: Vec<(u8, rampant_protocol::LiveSnapshot)>,
+    seq: u64,
+) {
+    serve_live_on(cx, lives, seq, 0)
+}
+
+/// [`serve_live`] on connection `n` from 0: its snapshots, at `seq` 0,
+/// come on subscriptions of their own, as after a reconnect.
+pub(super) fn serve_live_on(
+    cx: &mut VisualTestContext,
+    lives: Vec<(u8, rampant_protocol::LiveSnapshot)>,
+    seq: u64,
+    n: u32,
+) {
+    let hub = cx.update(|_, cx| SyncHub::global(cx));
+    serve_live_to(&hub, cx, lives, seq, n)
+}
+
+/// [`serve_live_on`], from the rampantd of `hub`.
+fn serve_live_to(
+    hub: &Entity<SyncHub>,
+    cx: &mut VisualTestContext,
+    lives: Vec<(u8, rampant_protocol::LiveSnapshot)>,
+    seq: u64,
+    n: u32,
+) {
+    use rampant_client::{ConnState, Event};
+    let base = n * 1000;
+    use rampant_protocol::{DaemonPhase, Op, Row, ServerMsg, SubId, TopicSnapshot};
+    let mut events = Vec::new();
+    if seq == 0 {
+        events.extend([
+            Event::State(ConnState::Connecting),
+            Event::State(ConnState::Negotiating),
+            Event::Welcome {
+                instance: "01JEB6Q8Z3M4N5P6Q7R8S9T0VW".parse().unwrap(),
+                build_id: "b".into(),
+                build_seq: 1,
+                projection_epoch: 1,
+                phase: DaemonPhase::Ready {},
+                store_id: String::new(),
+            },
+            Event::State(ConnState::Synchronizing),
+        ]);
+        // The chats' facts come from the Index.
+        let handle = hub.read_with(cx, |hub, _| hub.handle(&Topic::Index {}).unwrap());
+        events.push(Event::Resubscribed {
+            handle,
+            sub: SubId(base + 99),
+        });
+        events.push(Event::Topic {
+            handle,
+            msg: ServerMsg::Snapshot {
+                sub: SubId(base + 99),
+                seq: 0,
+                body: TopicSnapshot::Index { rows: Vec::new() },
+            },
+        });
+        // And the modes new sessions start in from the Workspace.
+        let handle = hub.read_with(cx, |hub, _| hub.handle(&Topic::Workspace {}).unwrap());
+        events.push(Event::Resubscribed {
+            handle,
+            sub: SubId(base + 98),
+        });
+        events.push(Event::Topic {
+            handle,
+            msg: ServerMsg::Snapshot {
+                sub: SubId(base + 98),
+                seq: 0,
+                body: TopicSnapshot::Workspace {
+                    sidebar_projects: Vec::new(),
+                    profile: None,
+                    ui_state: None,
+                    display: None,
+                    config: None,
+                    rows: Vec::new(),
+                },
+            },
+        });
+    }
+    for (n, live) in lives {
+        let session = session(n);
+        let handle = hub.read_with(cx, |hub, _| hub.handle(&Topic::Live { session }).unwrap());
+        let sub = SubId(base + 100 + u32::from(n));
+        let msg = if seq == 0 {
+            events.push(Event::Resubscribed { handle, sub });
+            ServerMsg::Snapshot {
+                sub,
+                seq,
+                body: TopicSnapshot::Live {
+                    live: Box::new(live),
+                },
+            }
+        } else {
+            ServerMsg::Delta {
+                sub,
+                seq,
+                ops: vec![Op::Upsert(Box::new(Row::Live(Box::new(live))))],
+            }
+        };
+        events.push(Event::Topic { handle, msg });
+    }
+    if seq == 0 {
+        events.push(Event::State(ConnState::Ready));
+    }
+    hub.update(cx, |hub, cx| hub.apply_events(events, cx));
+    cx.run_until_parked();
+}
+
+pub(crate) fn live(rev: u64, text: &str) -> rampant_protocol::LiveSnapshot {
+    rampant_protocol::LiveSnapshot {
+        state: rampant_model::LiveState::default(),
+        usage: None,
+        draft: rampant_protocol::Draft {
+            attachments: Vec::new(),
+            rev: rampant_protocol::DraftRev(rev),
+            text: text.into(),
+        },
+        queued: Vec::new(),
+        edit: None,
+        stash: Vec::new(),
+        outbox: Vec::new(),
+        resume_blocked: None,
+        heartbeats: Vec::new(),
+        ci_notices: Vec::new(),
+        watches: Vec::new(),
+        findings: Vec::new(),
+        findings_older: false,
+        speed: Default::default(),
+        secret: None,
+        mcp: Vec::new(),
+        catalog: None,
+    }
+}
+
+/// rampantd's snapshot of the main scope of `session(n)` holding `rows`,
+/// once `serve_live` connected.
+pub(super) fn serve_timeline(
+    cx: &mut VisualTestContext,
+    n: u8,
+    rows: Vec<rampant_protocol::TimelineRow>,
+) {
+    serve_scope(cx, n, ScopeId::Main {}, u32::from(n) + 200, rows)
+}
+
+pub(super) fn serve_scope(
+    cx: &mut VisualTestContext,
+    n: u8,
+    scope: ScopeId,
+    sub: u32,
+    rows: Vec<rampant_protocol::TimelineRow>,
+) {
+    let hub = cx.update(|_, cx| SyncHub::global(cx));
+    serve_scope_to(&hub, cx, n, scope, sub, rows)
+}
+
+/// [`serve_scope`], from the rampantd of `hub`.
+fn serve_scope_to(
+    hub: &Entity<SyncHub>,
+    cx: &mut VisualTestContext,
+    n: u8,
+    scope: ScopeId,
+    sub: u32,
+    rows: Vec<rampant_protocol::TimelineRow>,
+) {
+    use rampant_client::Event;
+    use rampant_protocol::{ServerMsg, SubId, TopicSnapshot};
+    let handle = hub.read_with(cx, |hub, _| {
+        hub.handle(&timeline(session(n), scope)).unwrap()
+    });
+    let sub = SubId(sub);
+    let len = rows.len() as u64;
+    let events = vec![
+        Event::Resubscribed { handle, sub },
+        Event::Topic {
+            handle,
+            msg: ServerMsg::Snapshot {
+                sub,
+                seq: 0,
+                body: TopicSnapshot::Timeline {
+                    rows,
+                    len,
+                    older: None,
+                },
+            },
+        },
+    ];
+    hub.update(cx, |hub, cx| hub.apply_events(events, cx));
+    cx.run_until_parked();
+}
+
+pub(super) fn reply(
+    pos: u64,
+    text: &str,
+    status: rampant_model::ItemStatus,
+) -> rampant_protocol::TimelineRow {
+    use rampant_model::{Item, ItemBody};
+    use rampant_protocol::ItemRev;
+    rampant_protocol::TimelineRow {
+        pos: rampant_protocol::TimelinePos(pos),
+        rev: ItemRev { epoch: 1, n: 1 },
+        item: Item {
+            id: ItemId::user(&format!("i{pos}")),
+            scope: ScopeId::Main {},
+            parent: None,
+            turn: None,
+            status,
+            at_ms: 0,
+            body: ItemBody::AssistantText {
+                text: text.into(),
+                resume_at: None,
+            },
+        },
+        text_total: None,
+    }
+}
+
+/// A chat says that the disk is full while it is.
+#[gpui::test]
+fn a_full_disk_shows_over_the_chat(cx: &mut TestAppContext) {
+    let (host, cx) = mount(cx);
+    let chat = host.read_with(cx, |host, _| host.left.clone());
+    serve_live(cx, vec![(1, live(1, "")), (2, live(1, ""))], 0);
+    for full in [true, false] {
+        chat.update(cx, |chat, cx| {
+            let mut facts = facts(rampant_model::Harness::Claude, String::new());
+            facts.disk_full = full;
+            chat.facts = Some(facts);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(cx.debug_bounds("disk-full").is_some(), full);
+    }
+}
+
+#[gpui::test]
+fn opencode_session_fork_does_not_need_a_forkable_reply(cx: &mut TestAppContext) {
+    let (host, cx) = mount(cx);
+    let chat = host.read_with(cx, |host, _| host.left.clone());
+    let mut idle = live(1, "");
+    serve_live(cx, vec![(1, idle.clone()), (2, live(1, ""))], 0);
+    serve_timeline(cx, 2, vec![]);
+    chat.update(cx, |chat, _| {
+        chat.facts = Some(facts(rampant_model::Harness::OpenCode, String::new()));
+    });
+    serve_timeline(
+        cx,
+        1,
+        vec![
+            reply(1, "First reply", rampant_model::ItemStatus::Complete),
+            reply(2, "Second reply", rampant_model::ItemStatus::Complete),
+        ],
+    );
+    let point = |cx: &mut VisualTestContext| chat.read_with(cx, |chat, cx| chat.fork_point(cx));
+    assert_eq!(point(cx), Err("The agent hasn't opened a session yet."));
+
+    idle.state.provider_session = Some("ses_source".into());
+    let mut busy = idle.clone();
+    busy.state.turn = running_live().state.turn;
+    serve_live(cx, vec![(1, busy)], 1);
+    assert_eq!(point(cx), Err("Available when the agent is idle."));
+
+    serve_live(cx, vec![(1, idle)], 2);
+    assert_eq!(point(cx), Ok(None));
+
+    chat.update(cx, |chat, _| {
+        chat.facts = Some(facts(rampant_model::Harness::Claude, String::new()));
+    });
+    assert_eq!(
+        point(cx),
+        Err("No reply of this session can be forked from.")
+    );
+}
+
+pub(super) fn upsert(row: rampant_protocol::TimelineRow) -> rampant_protocol::Op {
+    rampant_protocol::Op::Upsert(Box::new(rampant_protocol::Row::Item(row)))
+}
+
+pub(super) fn timeline_delta(cx: &mut VisualTestContext, seq: u64, op: rampant_protocol::Op) {
+    scope_delta(cx, 1, ScopeId::Main {}, 201, seq, op)
+}
+
+pub(super) fn scope_delta(
+    cx: &mut VisualTestContext,
+    n: u8,
+    scope: ScopeId,
+    sub: u32,
+    seq: u64,
+    op: rampant_protocol::Op,
+) {
+    let hub = cx.update(|_, cx| SyncHub::global(cx));
+    let handle = hub.read_with(cx, |hub, _| {
+        hub.handle(&timeline(session(n), scope)).unwrap()
+    });
+    let delta = rampant_client::Event::Topic {
+        handle,
+        msg: rampant_protocol::ServerMsg::Delta {
+            sub: rampant_protocol::SubId(sub),
+            seq,
+            ops: vec![op],
+        },
+    };
+    hub.update(cx, |hub, cx| hub.apply_events(vec![delta], cx));
+    cx.run_until_parked();
+}
+
+/// `session(1)`'s `Live` with an open question request for each of
+/// `questions`, given as its options' count and whether several may
+/// be chosen.
+pub(crate) fn asking(questions: &[(usize, bool)]) -> rampant_protocol::LiveSnapshot {
+    let questions = questions
+        .iter()
+        .enumerate()
+        .map(|(qi, &(n, multi_select))| rampant_model::Question {
+            id: None,
+            question: format!("q{qi}"),
+            header: None,
+            options: (0..n)
+                .map(|oi| rampant_model::QuestionOption {
+                    label: format!("o{oi}"),
+                    description: None,
+                })
+                .collect(),
+            multi_select,
+        })
+        .collect();
+    let state = rampant_model::LiveState {
+        open_requests: vec![rampant_model::OpenRequest {
+            id: ask_id(),
+            req: rampant_model::Request::Question { questions },
+            opened_ms: 0,
+        }],
+        ..rampant_model::LiveState::default()
+    };
+    rampant_protocol::LiveSnapshot {
+        state,
+        ..live(1, "")
+    }
+}
+
+pub(super) fn ask_id() -> RequestId {
+    RequestId {
+        run: rampant_model::RunSeq(1),
+        provider: "ask-1".into(),
+    }
+}
+
+/// The first chat, active, with its composer focused, showing `live`.
+pub(crate) fn asked(
+    cx: &mut TestAppContext,
+    live: rampant_protocol::LiveSnapshot,
+) -> (Entity<ChatView>, &mut VisualTestContext) {
+    let (chats, cx) = mount_split(cx);
+    serve_live(
+        cx,
+        vec![(1, live), (2, self::live(1, "")), (3, self::live(1, ""))],
+        0,
+    );
+    // Every view current, actions can go.
+    for n in 1..=3 {
+        serve_timeline(cx, n, Vec::new());
+    }
+    let chat = chats[0].clone();
+    cx.update(|window, cx| {
+        let focus = chat.read(cx).editor.read(cx).focus_handle(cx);
+        window.focus(&focus, cx);
+    });
+    cx.run_until_parked();
+    (chat, cx)
+}
+
+pub(crate) fn approval(provider: &str, command: &str) -> rampant_model::OpenRequest {
+    rampant_model::OpenRequest {
+        id: RequestId {
+            provider: provider.into(),
+            ..ask_id()
+        },
+        req: rampant_model::Request::Approval {
+            tool: "Bash".into(),
+            input: serde_json::json!({"command": command}),
+            item: None,
+            always: Some(rampant_model::AlwaysOffer::Rules {
+                rules: vec![rampant_model::PermissionRule {
+                    tool: "Bash".into(),
+                    content: Some("echo:*".into()),
+                }],
+            }),
+            options: None,
+            subagent: None,
+            flagged: None,
+        },
+        opened_ms: 0,
+    }
+}
+
+fn answering(cx: &mut VisualTestContext) -> bool {
+    cx.update(|_, cx| {
+        Actions::global(cx)
+            .read(cx)
+            .request_busy(session(1), &ask_id())
+    })
+}
+
+pub(super) fn picks(chat: &Entity<ChatView>, cx: &mut VisualTestContext) -> dock::Picks {
+    chat.read_with(cx, |chat, _| {
+        chat.picks.get(&ask_id()).cloned().unwrap_or_default()
+    })
+}
+
+/// `session(1)`'s `Live` with commands `compact` and `commit`, and
+/// the agent `Explore`.
+fn commanding() -> rampant_protocol::LiveSnapshot {
+    use rampant_model::{AgentCommand, CommandKind};
+    let command = |kind, name: &str| AgentCommand {
+        kind,
+        name: name.into(),
+        description: Some(format!("{name}'s description")),
+        argument_hint: None,
+        source: None,
+    };
+    let state = rampant_model::LiveState {
+        commands: vec![
+            command(CommandKind::Command, "compact"),
+            command(CommandKind::Command, "commit"),
+            command(CommandKind::Agent, "Explore"),
+        ],
+        ..rampant_model::LiveState::default()
+    };
+    rampant_protocol::LiveSnapshot {
+        state,
+        ..live(1, "")
+    }
+}
+
+pub(super) fn text(chat: &Entity<ChatView>, cx: &mut VisualTestContext) -> String {
+    chat.read_with(cx, |chat, cx| chat.editor.read(cx).text().to_owned())
+}
+
+fn menu(chat: &Entity<ChatView>, cx: &mut VisualTestContext) -> Vec<String> {
+    chat.read_with(cx, |chat, _| {
+        let menu = &chat.completing;
+        if !menu.showing() {
+            return Vec::new();
+        }
+        menu.entries
+            .iter()
+            .enumerate()
+            .map(|(ix, e)| {
+                let name = match &e.choice {
+                    completion::Choice::Command(c) if c.kind == rampant_model::CommandKind::Agent => {
+                        c.name.clone()
+                    }
+                    completion::Choice::Command(c) => format!("/{}", c.name),
+                    completion::Choice::File(p) => p.clone(),
+                    completion::Choice::Reference(l) => l.reference.name.clone(),
+                };
+                if menu.chosen() == Some(ix) {
+                    format!("[{name}]")
+                } else {
+                    name
+                }
+            })
+            .collect()
+    })
+}
+
+pub(super) fn sent(cx: &mut VisualTestContext) -> usize {
+    cx.update(|_, cx| Actions::global(cx).read(cx).prompts.all(session(1)).count())
+}
+
+/// Whether the menu's Enter sends rather than chooses.
+fn enter_sends(chat: &Entity<ChatView>, cx: &mut VisualTestContext) -> bool {
+    chat.read_with(cx, |chat, cx| chat.typed_in_full(cx))
+}
+
+/// An attachment store in a temporary home, for pasted texts.
+pub(super) fn store(
+    cx: &mut VisualTestContext,
+) -> (tempfile::TempDir, rampant_core::channel::ChannelPaths) {
+    let home = tempfile::tempdir().unwrap();
+    let channel = rampant_core::channel::Channel::parse("dev-attach").unwrap();
+    let paths = rampant_core::channel::ChannelPaths::new(channel, home.path(), 501);
+    cx.update(|_, cx| attachments::init(paths.clone(), cx));
+    (home, paths)
+}
+
+pub(super) fn chips(
+    chat: &Entity<ChatView>,
+    cx: &mut VisualTestContext,
+) -> Vec<rampant_model::Attachment> {
+    chat.read_with(cx, |chat, cx| chat.draft_attachments(cx))
+}
+
+fn picked(chat: &Entity<ChatView>, cx: &mut VisualTestContext) -> Option<usize> {
+    chat.read_with(cx, |chat, cx| chat.picked(cx))
+}
+
+/// Two pasted texts attached to the draft, `one` then `two`.
+fn two_chips(
+    chat: &Entity<ChatView>,
+    cx: &mut VisualTestContext,
+) -> (tempfile::TempDir, [rampant_model::Attachment; 2]) {
+    let (home, paths) = store(cx);
+    let made = ["one", "two"]
+        .map(|t| attachments::import(&paths, attachments::Pending::Text(t.into())).unwrap());
+    chat.update(cx, |chat, cx| {
+        let session = chat.session;
+        chat.actions
+            .update(cx, |a, cx| a.set_attachments(session, made.to_vec(), cx));
+    });
+    (home, made)
+}
+
+/// `session(1)`'s `Live` with rampantd's list of commands, `commands`
+/// of `commanding`, and `pending` if a fresh one is on its way.
+fn cataloged(pending: bool, commands: bool) -> rampant_protocol::LiveSnapshot {
+    let commands = if commands {
+        commanding().state.commands
+    } else {
+        Vec::new()
+    };
+    rampant_protocol::LiveSnapshot {
+        catalog: Some(rampant_protocol::CommandCatalog {
+            commands,
+            models: Vec::new(),
+            pending,
+        }),
+        ..live(1, "")
+    }
+}
+
+/// The rows after a send of `id`: its row's index, and that the status
+/// row ends them and nothing shows in the dock.
+fn sent_frame(
+    chat: &Entity<ChatView>,
+    id: rampant_model::ActionId,
+    cx: &mut VisualTestContext,
+) -> usize {
+    cx.run_until_parked();
+    let bubble = cx.debug_bounds("prompt-bubble").unwrap();
+    chat.update_in(cx, |chat, window, cx| {
+        let origin = bubble
+            .origin
+            .scale(window.scale_factor())
+            .map(|p| p.round());
+        let fill = window
+            .painted_quads()
+            .into_iter()
+            .find(|q| q.bounds.origin == origin)
+            .expect("painted prompt bubble")
+            .background
+            .as_solid();
+        assert_eq!(
+            fill,
+            Some(style::panel2().into()),
+            "prompt changed brightness"
+        );
+        let key = RowKey::Item(ScopeId::Main {}, ItemId::for_action(id));
+        let rows: Vec<&RowKey> = chat.rows.iter().map(|r| &r.key).collect();
+        assert_eq!(rows.last(), Some(&&RowKey::Status), "{rows:?}");
+        assert!(chat.dock(window, cx).is_none(), "the dock showed");
+        chat.rows
+            .iter()
+            .position(|r| r.key == key)
+            .unwrap_or_else(|| panic!("the prompt's row is missing: {rows:?}"))
+    })
+}
+
+/// An idle session whose last turn ended as `outcome`, and its
+/// transcript: the turn's prompt, then an error notice of `notice_turn`.
+fn errored(
+    outcome: rampant_model::TurnOutcome,
+    notice_turn: Option<rampant_model::TurnId>,
+) -> (
+    rampant_protocol::LiveSnapshot,
+    Vec<rampant_protocol::TimelineRow>,
+) {
+    let turn = rampant_model::TurnId {
+        run: rampant_model::RunSeq(1),
+        n: 1,
+    };
+    let mut l = live(1, "");
+    l.state.last_turn = Some(turn);
+    l.state.last_turn_end = Some(rampant_model::TurnEnd {
+        turn,
+        outcome,
+        since_ms: 0,
+        at_ms: 1000,
+    });
+    let mut prompt = reply(0, "", ItemStatus::Complete);
+    prompt.item.turn = Some(turn);
+    prompt.item.body = ItemBody::UserMessage {
+        text: "fix the lexer".into(),
+        attachments: Vec::new(),
+        action: None,
+        source: None,
+        steers: None,
+    };
+    let mut error = reply(1, "", ItemStatus::Complete);
+    error.item.turn = notice_turn;
+    error.item.body = ItemBody::Notice {
+        notice: rampant_model::Notice::Error {
+            message: "API Error: 529 overloaded".into(),
+        },
+    };
+    (l, vec![prompt, error])
+}
+
+/// `session(1)`'s chat, focused, with `live` and `rows`.
+fn transcript(
+    cx: &mut TestAppContext,
+    live: rampant_protocol::LiveSnapshot,
+    rows: Vec<rampant_protocol::TimelineRow>,
+) -> (Entity<ChatView>, &mut VisualTestContext) {
+    let (chats, cx) = mount_split(cx);
+    serve_live(
+        cx,
+        vec![(1, live), (2, self::live(1, "")), (3, self::live(1, ""))],
+        0,
+    );
+    serve_timeline(cx, 1, rows);
+    for n in 2..=3 {
+        serve_timeline(cx, n, Vec::new());
+    }
+    let chat = chats[0].clone();
+    cx.update(|window, cx| {
+        let focus = chat.read(cx).editor.read(cx).focus_handle(cx);
+        window.focus(&focus, cx);
+    });
+    find::tests::frames(cx);
+    (chat, cx)
+}
+
+fn sends(cx: &mut VisualTestContext) -> Vec<String> {
+    cx.update(|_, cx| {
+        (SyncHub::global(cx).read(cx).acted().iter())
+            .filter_map(|(_, a)| match a {
+                rampant_protocol::Action::Send { text, .. } => Some(text.clone()),
+                _ => None,
+            })
+            .collect()
+    })
+}
+
+/// Answers the composer's ask for earlier prompts with `prompts`.
+fn list_prompts(chat: &Entity<ChatView>, prompts: &[&str], cx: &mut VisualTestContext) {
+    chat.update(cx, |chat, cx| {
+        let (req, ..) = chat.recall.asked.clone().expect("prompts asked for");
+        let body = Ok(rampant_protocol::FetchBody::PromptHistory {
+            prompts: prompts.iter().map(|p| (*p).to_owned()).collect(),
+        });
+        chat.recall_listed(&crate::sync::Fetched { req, body }, cx);
+    });
+    cx.run_until_parked();
+}
+
+fn asked_prompts(chat: &Entity<ChatView>, cx: &mut VisualTestContext) -> bool {
+    chat.read_with(cx, |chat, _| chat.recall.asked.is_some())
+}
+
+fn caret(chat: &Entity<ChatView>, cx: &mut VisualTestContext) -> usize {
+    chat.read_with(cx, |chat, cx| chat.editor.read(cx).selected_range().start)
+}
+
+pub(crate) fn running_live() -> rampant_protocol::LiveSnapshot {
+    let mut l = live(1, "");
+    l.state.turn = rampant_model::TurnState::Running {
+        turn: rampant_model::TurnId {
+            run: rampant_model::RunSeq(1),
+            n: 1,
+        },
+        cause: rampant_model::TurnCause::Prompt {
+            action: None,
+            message: None,
+        },
+        since_ms: 0,
+        work: rampant_model::WorkClock::start(0),
+    };
+    l
+}
+
+fn interrupting(cx: &mut VisualTestContext) -> bool {
+    cx.update(|_, cx| {
+        Actions::global(cx)
+            .read(cx)
+            .is_busy(&crate::actions::Busy::Interrupt(session(1)))
+    })
+}
+
+fn emphasized(chat: &Entity<ChatView>, cx: &mut VisualTestContext) -> Vec<(usize, usize)> {
+    chat.read_with(cx, |c, cx| {
+        (c.editor.read(cx).emphasis().iter())
+            .map(|(r, _)| (r.start, r.end))
+            .collect()
+    })
+}
+
+/// `chat` working in a new directory holding `files`, kept while the
+/// returned guard lives.
+fn in_files(
+    chat: &Entity<ChatView>,
+    files: &[&str],
+    cx: &mut VisualTestContext,
+) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    for f in files {
+        let path = dir.path().join(f);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "x").unwrap();
+    }
+    let cwd = dir.path().to_str().unwrap().to_owned();
+    chat.update(cx, |chat, _| {
+        chat.facts = Some(facts(rampant_model::Harness::Claude, cwd));
+    });
+    dir
+}
+
+fn editor_chips(chat: &Entity<ChatView>, cx: &mut VisualTestContext) -> Vec<rampant_editor::Chip> {
+    chat.read_with(cx, |chat, cx| chat.editor.read(cx).chips().to_vec())
+}
+
+fn caret_range(chat: &Entity<ChatView>, cx: &mut VisualTestContext) -> std::ops::Range<usize> {
+    chat.read_with(cx, |chat, cx| chat.editor.read(cx).selected_range())
+}
+
+/// `chat` as a session of `harness`, working in `cwd`.
+pub(super) fn facts(harness: rampant_model::Harness, cwd: String) -> Facts {
+    Facts {
+        harness,
+        approvals: rampant_model::ApprovalMode::default(),
+        run_approvals: None,
+        model: None,
+        mode: None,
+        effort: None,
+        defaults: Default::default(),
+        blank: false,
+        unprompted: false,
+        limit: None,
+        side_chat_of: None,
+        harnesses: Vec::new(),
+        other_account: None,
+        last_harness: None,
+        project: None,
+        project_name: None,
+        worktree: None,
+        place: None,
+        cwd,
+        worktrees: Vec::new(),
+        env_hint_hidden: false,
+        setup: None,
+        disk_full: false,
+    }
+}
+
+/// The follow-up draft as `Actions` holds it.
+fn follow_up(cx: &mut VisualTestContext) -> String {
+    cx.update(|_, cx| {
+        (Actions::global(cx).read(cx).draft(session(1)))
+            .map(|d| d.text().to_owned())
+            .unwrap_or_default()
+    })
+}
+
+/// `session(1)` asking a form, its follow-up draft `draft`.
+fn asking_form(draft: &str) -> rampant_protocol::LiveSnapshot {
+    let mut live = asking(&[(2, false), (2, true)]);
+    live.draft.text = draft.into();
+    live
+}
+
+/// A Codex session with `draft` as its follow-up, the caret after its
+/// fourth byte, then asking a form, whose first question the user has the
+/// composer answer.
+fn form_over<'a>(
+    cx: &'a mut TestAppContext,
+    draft: &str,
+) -> (Entity<ChatView>, &'a mut VisualTestContext) {
+    let (chat, cx) = asked(cx, live(1, draft));
+    chat.update(cx, |chat, cx| {
+        chat.facts = Some(facts(rampant_model::Harness::Codex, String::new()));
+        chat.editor.update(cx, |e, cx| e.select_range(4..4, cx));
+    });
+    serve_live(cx, vec![(1, asking_form(draft))], 1);
+    chat.update_in(cx, |chat, window, cx| {
+        chat.write_own(&ask_id(), 0, window, cx)
+    });
+    cx.run_until_parked();
+    (chat, cx)
+}
+
+fn own(chat: &Entity<ChatView>, qi: usize, cx: &mut VisualTestContext) -> String {
+    chat.read_with(cx, |chat, _| {
+        (chat.forms.get(&ask_id()))
+            .and_then(|f| f.own.get(qi))
+            .map(|o| o.text.clone())
+            .unwrap_or_default()
+    })
+}
+
+/// Time enough to read a request on screen, and for rampantd to save what was
+/// typed before.
+fn read_request(cx: &mut VisualTestContext) {
+    find::tests::frames(cx);
+    cx.executor().advance_clock(SETTLE);
+    find::tests::frames(cx);
+    save_draft(cx);
+}
+
+/// Has rampantd save `session(1)`'s draft. The app sends it when the delay
+/// after the last key is over on the real clock, and what is sent while a
+/// save is on its way waits for rampantd's answer.
+fn save_draft(cx: &mut VisualTestContext) {
+    let unsaved = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            let actions = Actions::global(cx).read(cx);
+            actions.draft(session(1)).is_some_and(|d| !d.settled())
+        })
+    };
+    while unsaved(cx) {
+        cx.update(|_, cx| Actions::global(cx).update(cx, |a, cx| a.flush(session(1), cx)));
+        let hub = cx.update(|_, cx| SyncHub::global(cx));
+        hub.update(cx, |hub, cx| {
+            let (action_id, action) = hub.acted().last().cloned().expect("a save");
+            let rampant_protocol::Action::SetDraft { base_rev, .. } = action else {
+                panic!("not a save: {action:?}");
+            };
+            let result = rampant_protocol::ActResult::Done {
+                created: None,
+                draft_rev: Some(rampant_protocol::DraftRev(base_rev.0 + 1)),
+            };
+            hub.apply_events(vec![rampant_client::Event::Ack { action_id, result }], cx);
+        });
+        find::tests::frames(cx);
+    }
+}
+
+/// `session(1)` showing `live`, run by `harness`, and once the user had
+/// time to read what it asks, `draft` written.
+fn asked_of<'a>(
+    cx: &'a mut TestAppContext,
+    harness: rampant_model::Harness,
+    mut live: rampant_protocol::LiveSnapshot,
+    draft: &str,
+) -> (Entity<ChatView>, &'a mut VisualTestContext) {
+    live.draft.text.clear();
+    let (chat, cx) = asked(cx, live);
+    chat.update(cx, |chat, cx| {
+        chat.facts = Some(facts(harness, String::new()));
+        cx.notify();
+    });
+    read_request(cx);
+    write_draft(draft, cx);
+    (chat, cx)
+}
+
+/// Writes `draft` as `session(1)`'s follow-up, in one go as a paste does.
+fn write_draft(draft: &str, cx: &mut VisualTestContext) {
+    cx.update(|_, cx| Actions::global(cx).update(cx, |a, cx| a.edited(session(1), draft, cx)));
+    cx.run_until_parked();
+}
+
+fn acted(cx: &mut VisualTestContext) -> Vec<rampant_protocol::Action> {
+    cx.update(|_, cx| {
+        let hub = SyncHub::global(cx);
+        (hub.read(cx).acted().iter())
+            .map(|(_, action)| action.clone())
+            .collect()
+    })
+}
+
+/// The follow-up sent while a card question is open answers it in the
+/// user's own words, as its "Something else" row would, instead of
+/// going to an agent that waits on the answer.
+fn follow_up_answers(cx: &mut TestAppContext, harness: rampant_model::Harness) {
+    let live = if harness == rampant_model::Harness::Pi {
+        // Pi's text dialog has no options.
+        asking(&[(0, false)])
+    } else {
+        asking(&[(2, false)])
+    };
+    let (chat, cx) = asked_of(cx, harness, live, "Yes, add it");
+    cx.simulate_keystrokes("enter");
+    let answers: Vec<_> = (acted(cx).into_iter())
+        .filter_map(|action| match action {
+            rampant_protocol::Action::Answer { answers, .. } => Some(answers),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(answers.len(), 1);
+    assert!(answers[0][0].labels.is_empty());
+    assert_eq!(answers[0][0].text.as_deref(), Some("Yes, add it"));
+    assert_eq!(sent(cx), 0);
+    assert_eq!(follow_up(cx), "");
+    assert_eq!(text(&chat, cx), "");
+}
+
+/// A follow-up sent while an approval is open denies it: Claude takes
+/// the text as the denial's feedback, the others get it as a prompt
+/// after the denial.
+fn follow_up_denies(cx: &mut TestAppContext, harness: rampant_model::Harness) {
+    let mut live = live(1, "");
+    live.state.open_requests = vec![approval("perm-1", "rm -rf build")];
+    let (_chat, cx) = asked_of(cx, harness, live, "use cargo clean");
+    cx.simulate_keystrokes("enter");
+    let denials: Vec<_> = (acted(cx).into_iter())
+        .filter_map(|action| match action {
+            rampant_protocol::Action::Deny { message, .. } => Some(message),
+            _ => None,
+        })
+        .collect();
+    if harness == rampant_model::Harness::Claude {
+        assert_eq!(denials, [Some("use cargo clean".to_owned())]);
+        assert_eq!(sent(cx), 0);
+    } else {
+        assert_eq!(denials, [None]);
+        assert_eq!(sent(cx), 1);
+    }
+    assert_eq!(follow_up(cx), "");
+}
+
+/// Longer than a key's pick shows before it answers.
+pub(super) const KEY_PICK_TIME: std::time::Duration = std::time::Duration::from_millis(250);
+
+mod attaching;
+mod dock_keys;
+mod drafting;
+mod findings;
+mod forms;
+mod hashing;
+mod history;
+mod lifecycle;
+mod media;
+mod mentioning;
+mod on_send;
+mod projection;
+mod queued_edit;
+mod redraws;
+mod referring;
+mod remote_files;
+mod replies;
+mod sending;
+mod server_files;
+mod slash;
+mod stopping;
+mod theming;
+mod tool_cards;
+mod watches;

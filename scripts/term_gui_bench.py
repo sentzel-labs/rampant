@@ -1,12 +1,12 @@
-"""Measures chasm-app's terminal panes in the window; see --help.
+"""Measures rampant-app's terminal panes in the window; see --help.
 
     scripts/term-gui-bench run OUT [--no-build] [--bin DIR] [--quick]
 
-Runs chasm-app (perf profile, `dev-control`) on a disposable channel with one
+Runs rampant-app (perf profile, `dev-control`) on a disposable channel with one
 git repository and terminals running a load script it commands through
-files, with `CHASM_TERMINAL_TRACE=1` (the terminal element's timing lines)
+files, with `RAMPANT_TERMINAL_TRACE=1` (the terminal element's timing lines)
 and `ZED_MEASUREMENTS=1` (GPUI's frame durations). The window floats in the
-screen's corner without the keyboard, and `CHASM_DEV_UNTHROTTLED=1` lets it
+screen's corner without the keyboard, and `RAMPANT_DEV_UNTHROTTLED=1` lets it
 draw at the display's rate as an active window would. Writes OUT/gui.json
 and prints a summary.
 
@@ -58,7 +58,7 @@ ROOT = bench.ROOT
 SIZE = (1000, 700)
 # The middle of the pane right of the sidebar, in window points.
 PANE = (620, 380)
-TRACE = re.compile(r"^chasm-term: (\w+) t=(\d+) view=(\S+) (.*)$")
+TRACE = re.compile(r"^rampant-term: (\w+) t=(\d+) view=(\S+) (.*)$")
 
 LOAD = r'''
 import os, sys, time, tty, termios
@@ -140,7 +140,7 @@ while True:
 '''
 
 
-# chasmd's shell: commands run through sh, a new shell is a load script.
+# rampantd's shell: commands run through sh, a new shell is a load script.
 SHELL = '''#!/bin/sh
 if [ "$1" = "-c" ]; then exec /bin/sh -c "$2"; fi
 exec {cmd} auto {scripts}
@@ -152,7 +152,7 @@ def log(msg: str) -> None:
 
 
 class Trace:
-    """The app's `chasm-term:` lines, parsed."""
+    """The app's `rampant-term:` lines, parsed."""
 
     def __init__(self, app: App):
         self.app = app
@@ -205,31 +205,31 @@ class Bench:
         shell.chmod(0o755)
         config = self.state / "config.yaml"
         config.write_text(f"terminal:\n  shell: '{shell}'\n")
-        self.env.env.update(CHASM_CONFIG=str(config))
+        self.env.env.update(RAMPANT_CONFIG=str(config))
         (self.state / "load.py").write_text(LOAD)
-        self.env.chasm("ctl", "start")
-        out = self.env.chasm("ctl", "project", "add", str(repo))
+        self.env.rampant("ctl", "start")
+        out = self.env.rampant("ctl", "project", "add", str(repo))
         self.worktree = dict(l.split("=", 1) for l in out.splitlines())["worktree"]
         self.terms = [self.terminal(f"t{k}") for k in range(4)]
 
     def terminal(self, name: str) -> dict:
         cmd = f"exec {self.load_cmd} {name} {ROOT / 'scripts'}"
-        info = json.loads(self.env.chasm("terminal", "create", "--command", cmd, "--name", name,
+        info = json.loads(self.env.rampant("terminal", "create", "--command", cmd, "--name", name,
                                         "--worktree", self.worktree, "--json"))
         info["name"] = name
         return info
 
     def start_app(self) -> None:
-        self.env.env.update(CHASM_TERMINAL_TRACE="1", CHASM_DEV_UNTHROTTLED="1")
+        self.env.env.update(RAMPANT_TERMINAL_TRACE="1", RAMPANT_DEV_UNTHROTTLED="1")
         self.app = App(self.env, self.out / "app.log")
         self.trace = Trace(self.app)
-        self.app.wait_line(r"^chasm-app: ready on channel", timeout=60)
+        self.app.wait_line(r"^rampant-app: ready on channel", timeout=60)
         info = self.app.control(f"front {SIZE[0]}x{SIZE[1]} passthrough corner")
         self.results["window"] = dict(f.split("=", 1) for f in info.split())
 
     def show(self, term: dict) -> None:
-        self.env.chasm("ctl", "layout", "select", self.worktree, "--window", term["window"])
-        self.env.chasm("ctl", "layout", "select", self.worktree)
+        self.env.rampant("ctl", "layout", "select", self.worktree, "--window", term["window"])
+        self.env.rampant("ctl", "layout", "select", self.worktree)
 
     def view_of(self, term: dict, timeout: float = 10) -> str:
         """The view ID of `term`'s pane: the one painting after it's shown
@@ -278,7 +278,7 @@ class Bench:
         wall = time.monotonic() - t0
         after = proc_stats(list(pids.values()))
         app.control(f"mark {label}-end")
-        app.wait_line(rf"^chasm-app: mark {label}-end$", index, timeout=10)
+        app.wait_line(rf"^rampant-app: mark {label}-end$", index, timeout=10)
         frames = app.frames(label)
         recs = self.trace.since(index)
         paints = [r for r in recs if r["event"] == "paint"]
@@ -483,7 +483,7 @@ class Bench:
         first = self.terms[2]
         panes = [first]
         for k, down in enumerate((False, True, True)):
-            self.env.chasm("ctl", "layout", "split", "--window", first["window"],
+            self.env.rampant("ctl", "layout", "split", "--window", first["window"],
                           "--pane", first["pane"], "--new-shell",
                           *(["--down"] if down else []), self.worktree)
             name = f"s{k}"
@@ -554,7 +554,7 @@ class Bench:
         return checks
 
     def teardown(self) -> None:
-        """Stops the app, chasmd and the shims, and deletes the channel's
+        """Stops the app, rampantd and the shims, and deletes the channel's
         directories and the state."""
         if self.app:
             self.app.quit()
@@ -563,9 +563,9 @@ class Bench:
         except SystemExit:
             data_dir = runtime_dir = None
         shims = list(self.shims().values())
-        self.env.chasm("ctl", "stop", check=False, timeout=60)
+        self.env.rampant("ctl", "stop", check=False, timeout=60)
         for pid in shims:
-            if bench.pid_alive(pid, "chasm-shim"):
+            if bench.pid_alive(pid, "rampant-shim"):
                 os.kill(pid, 15)
         time.sleep(0.3)
         for d in (data_dir, runtime_dir, self.state):

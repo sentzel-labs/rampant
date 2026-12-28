@@ -1,4 +1,4 @@
-// Runs chasm-app against fixture projects with fake agents; see usage.txt.
+// Runs rampant-app against fixture projects with fake agents; see usage.txt.
 // scripts/demo-app starts it as `main.ts CHECKOUT STARTED ARG...` (see env.ts).
 import { rmSync, writeFileSync } from "node:fs";
 import { reap, teardown } from "./cleanup";
@@ -25,14 +25,14 @@ async function main(): Promise<void> {
   // and an inherited channel is never the demo's.
   if (given[0] !== "__inner") {
     env.CARGO_TARGET_DIR = `${root}/target`;
-    delete env.CHASM_CHANNEL;
-    delete env.CHASM_SESSION;
+    delete env.RAMPANT_CHANNEL;
+    delete env.RAMPANT_SESSION;
   } else {
     // Only for Bun (see startup.ts).
     delete env.BUN_RUNTIME_TRANSPILER_CACHE_PATH;
   }
   // Only --control lets the app be driven.
-  delete env.CHASM_DEV_CONTROL;
+  delete env.RAMPANT_DEV_CONTROL;
   const options = parse(given);
   // --visible shows the window on the user's screen.
   if (options.visible) await must([`${root}/scripts/agent-visible-guard`, "front --visible"]);

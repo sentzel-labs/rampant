@@ -2,7 +2,7 @@
 # Tests scripts/merge-gate in a scratch repository with a small workspace,
 # against fake SSH discovery and a fake rroute that records the checks run.
 set -euo pipefail
-unset CHASM_TARGET_BRANCH CHASM_WORKTREE
+unset RAMPANT_TARGET_BRANCH RAMPANT_WORKTREE
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 work="$(mktemp -d)"
@@ -28,7 +28,7 @@ case "$*" in
     exit "${WAKE_STATUS:-0}"
     ;;
   'run --no-wake check' | 'run --no-wake gate' | 'run --no-wake gate-app')
-    [[ ! ${CHASM_BLESS+x} ]] || exit 2
+    [[ ! ${RAMPANT_BLESS+x} ]] || exit 2
     if [[ -n ${ROUTE_LOST-} && $3 == "$ROUTE_LOST" ]]; then
       echo "rroute: cannot upload checkout: rsync failed: exit status: 23" >&2
       exit 125
@@ -58,9 +58,9 @@ else
 fi
 FAKE
 chmod +x "$bin"/*
-unset RROUTE RROUTE_SIDE RROUTE_WAKE_RELAY CHASM_BLESS
+unset RROUTE RROUTE_SIDE RROUTE_WAKE_RELAY RAMPANT_BLESS
 export PATH=$bin:$PATH LOG=$log PROBE_LOG=$work/probes RROUTE_HOST=fake
-export RROUTE_CLIENT_STATE=$work/client CHASM_ROUTE_TICK_S=0.05
+export RROUTE_CLIENT_STATE=$work/client RAMPANT_ROUTE_TICK_S=0.05
 
 # app depends on protocol; daemon depends on protocol; lone depends on nothing.
 cd "$repo"
@@ -76,10 +76,10 @@ crate() {
   } >"crates/$1/Cargo.toml"
   : >"crates/$1/src/lib.rs"
 }
-crate chasm-protocol
-crate chasm-app chasm-protocol
-crate chasm-daemon chasm-protocol
-crate chasm-lone
+crate rampant-protocol
+crate rampant-app rampant-protocol
+crate rampant-daemon rampant-protocol
+crate rampant-lone
 mkdir dev assets .github
 echo x >dev/a.md
 cargo generate-lockfile --offline -q
@@ -124,7 +124,7 @@ branch release
 change Cargo.toml
 git checkout -qb native
 change README.md
-CHASM_TARGET_BRANCH=release CHASM_WORKTREE="$repo" gate "native target wins" 0 "" "nothing to check"
+RAMPANT_TARGET_BRANCH=release RAMPANT_WORKTREE="$repo" gate "native target wins" 0 "" "nothing to check"
 
 branch dev-docs
 change dev/a.md
@@ -133,25 +133,25 @@ gate "dev docs and other Markdown only skips" 0 "" "nothing to check"
 probes ""
 
 branch crate-docs
-change crates/chasm-lone/NOTES.md
+change crates/rampant-lone/NOTES.md
 gate "markdown inside crates is checked" 0 "check"
 
 branch app
-change crates/chasm-app/src/lib.rs
+change crates/rampant-app/src/lib.rs
 gate "an app change skips the other crates' lints and tests" 0 "gate-app" "only GPUI crates change"
 
 branch daemon
-change crates/chasm-daemon/src/lib.rs
+change crates/rampant-daemon/src/lib.rs
 gate "a crate that only shares a dependency with the app skips it" 0 "check"
-change crates/chasm-app/src/lib.rs
+change crates/rampant-app/src/lib.rs
 gate "a daemon and an app change run both" 0 "gate"
 
 branch protocol
-change crates/chasm-protocol/src/lib.rs
+change crates/rampant-protocol/src/lib.rs
 gate "a change to the app's dependency runs both" 0 "gate"
 
 branch lone
-change crates/chasm-lone/src/lib.rs
+change crates/rampant-lone/src/lib.rs
 RROUTE=0 gate "disabled routing preserves check selection" 0 "local-check"
 probes ""
 
@@ -168,8 +168,8 @@ gate "a script of the app's checks runs both" 0 "gate"
 
 branch shared
 change assets/icon
-CHASM_BLESS=1 gate "a change outside crates runs both without rewriting fixtures" 0 "gate"
-CHASM_BLESS='' RROUTE=0 gate "local checks cannot rewrite fixtures" 0 "local-gate"
+RAMPANT_BLESS=1 gate "a change outside crates runs both without rewriting fixtures" 0 "gate"
+RAMPANT_BLESS='' RROUTE=0 gate "local checks cannot rewrite fixtures" 0 "local-gate"
 
 PROBE_STATUS=125 PROBE_ERROR="$changed_key" gate "changed key prints the SSH diagnostic" 0 "" "Offending ED25519 key"
 probes "status host=fake relay="
@@ -190,7 +190,7 @@ gate "uncommitted changes are refused" 1 "" "uncommitted"
 git checkout -q -- dev/a.md
 
 branch off
-change crates/chasm-daemon/src/lib.rs
+change crates/rampant-daemon/src/lib.rs
 RROUTE=invalid gate "invalid routing blocks before probing" 1 "" "RROUTE must be"
 probes ""
 BROKEN_ALIAS=wake-relay PROBE_STATUS=1 gate "bad relay discovery blocks wake" 1 "" "bad SSH configuration"
@@ -234,11 +234,11 @@ FAKE
 chmod +x "$bin/xcrun"
 previous=$(git branch --show-current)
 branch objective-c
-echo WARNS >crates/chasm-app/src/ViewTest.m
-change crates/chasm-app/src/View.m
+echo WARNS >crates/rampant-app/src/ViewTest.m
+change crates/rampant-app/src/View.m
 OSTYPE=darwin gate "clean Objective-C goes on to the checks" 0 "gate-app"
-echo WARNS >crates/chasm-app/src/View.m
-change crates/chasm-app/src/View.m
+echo WARNS >crates/rampant-app/src/View.m
+change crates/rampant-app/src/View.m
 OSTYPE=darwin gate "a warning in Objective-C blocks the merge" 1 "" "View.m has compiler warnings"
 OSTYPE=linux-gnu gate "Objective-C isn't checked off a Mac" 0 "gate-app"
 git checkout -q "$previous"

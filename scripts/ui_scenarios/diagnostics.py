@@ -29,7 +29,7 @@ def run(ui):
         click("diagnostics-close")
 
     with ui.step("diagnose a broken setting from its banner"):
-        config = ui.state / "home/.config/chasm/config.yaml"
+        config = ui.state / "home/.config/rampant/config.yaml"
         original = config.read_bytes()
         try:
             config.write_bytes(original + b"private_fixture_key: [\n")
@@ -48,7 +48,7 @@ def run(ui):
         ui.demo("keys", "escape")
 
     with ui.step("open with doctor and check an unreachable endpoint"):
-        endpoint = RUNTIME / channel(ui.state) / "chasmd.sock"
+        endpoint = RUNTIME / channel(ui.state) / "rampantd.sock"
         saved = endpoint.with_suffix(".saved")
         ui.check(endpoint.is_socket() and not saved.exists(), "expected the demo socket")
         endpoint.rename(saved)

@@ -1,9 +1,9 @@
 # cargo-about configuration for THIRD_PARTY_LICENSES; scripts/third-party-licenses
-# runs it. The targets are the platforms chasm ships binaries for.
+# runs it. The targets are the platforms rampant ships binaries for.
 targets = ["aarch64-apple-darwin", "x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"]
 ignore-build-dependencies = true
 ignore-dev-dependencies = true
-# The workspace's own crates (publish = false) are chasm, under LICENSE.
+# The workspace's own crates (publish = false) are rampant, under LICENSE.
 private = { ignore = true }
 # In order of preference where a crate offers a choice.
 accepted = [

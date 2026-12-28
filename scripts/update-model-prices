@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Write the model prices chasm ships from https://models.dev/api.json, or
+# Write the model prices rampant ships from https://models.dev/api.json, or
 # from a copy of it given as an argument.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-out=crates/chasm-daemon/src/usage/prices.json
+out=crates/rampant-daemon/src/usage/prices.json
 new=$(mktemp)
 trap 'rm -f "$new"' EXIT
 

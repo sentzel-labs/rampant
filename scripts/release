@@ -95,7 +95,7 @@ cargo update --workspace --offline --quiet ||
 
 git add "$changelog" Cargo.toml Cargo.lock
 git commit --quiet -m "release $tag"
-git tag -a "$tag" -m "chasm $version"
+git tag -a "$tag" -m "rampant $version"
 git --no-pager show --stat --format='%h %s' HEAD
 echo
 echo "tagged $tag. To build and sign the macOS app on this Mac rather than on runners:"
@@ -110,4 +110,4 @@ else
 fi
 echo "The tag starts the three platform runs; publication follows by itself."
 echo "To be woken when they fail or have all passed, once the tag is pushed:"
-echo "  chasm agent ci watch --tag $tag --success"
+echo "  rampant agent ci watch --tag $tag --success"

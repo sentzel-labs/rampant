@@ -1,0 +1,17 @@
+{
+  "Act": {
+    "action_id": "01JEB6Q9X1Y2Z3A4B5C6D7E8FA",
+    "action": {
+      "RunPopup": {
+        "worktree": {
+          "project": "p-rampant",
+          "path": "/Users/me/code/rampant__worktrees/with space"
+        },
+        "command": "rampant-file-picker --zoxide",
+        "cwd": "/Users/me/code/rampant__worktrees/with space",
+        "env": [["RAMPANT_POPUP_TARGET", "terminal"]],
+        "size": [122, 29]
+      }
+    }
+  }
+}

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests that scripts/demo-app and scripts/agent-visible-guard refuse to show
-# a window to a coding agent unless CHASM_DEMO_VISIBLE=1, without ever
+# a window to a coding agent unless RAMPANT_DEMO_VISIBLE=1, without ever
 # opening one: every refusal is checked, and the opt-in only on the guard,
 # which opens nothing.
 set -euo pipefail
@@ -17,7 +17,7 @@ expect() {
   while [[ $1 != -- ]]; do env+=("$1"); shift; done
   shift
   out=$(env -i PATH="$PATH" HOME="$HOME" ${env[@]+"${env[@]}"} "$@" 2>&1) || status=$?
-  if [[ $want == refused && $status == 1 && $out == *CHASM_DEMO_VISIBLE=1* ]] ||
+  if [[ $want == refused && $status == 1 && $out == *RAMPANT_DEMO_VISIBLE=1* ]] ||
     [[ $want == allowed && $status == 0 ]]; then
     return 0
   fi
@@ -27,8 +27,8 @@ expect() {
 
 for agent in CLAUDECODE=1 AI_AGENT=x CODEX_THREAD_ID=x CODEX_CI=1 PI_CODING_AGENT=true; do
   expect refused "$agent" -- "$guard" test
-  expect refused "$agent" CHASM_DEMO_VISIBLE=0 -- "$guard" test
-  expect allowed "$agent" CHASM_DEMO_VISIBLE=1 -- "$guard" test
+  expect refused "$agent" RAMPANT_DEMO_VISIBLE=0 -- "$guard" test
+  expect allowed "$agent" RAMPANT_DEMO_VISIBLE=1 -- "$guard" test
 done
 expect allowed -- "$guard" test
 

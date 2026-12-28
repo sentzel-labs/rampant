@@ -40,7 +40,7 @@ the published crate's. Not copied: `tests/`, `examples/`, `CHANGELOG.md`,
   after it. Upstream bounds it only without `std`.
 - `Cargo.toml` drops the `[[example]]` target, whose source isn't copied.
 
-Each modified file carries a "Modified for chasm" comment, which the
+Each modified file carries a "Modified for rampant" comment, which the
 Apache-2.0 license of `ansi.rs` requires; a file changed later gets one too.
 
 Files here are committed without the pre-commit hook (`--no-verify`) so

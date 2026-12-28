@@ -22,7 +22,7 @@ const calls = () => (existsSync(`${dir}/calls`) ? readFileSync(`${dir}/calls`, "
 beforeEach(() => {
   dir = realpathSync(mkdtempSync(join(tmpdir(), "demo-cleanup.")));
   fixture = `${dir}/fixture`;
-  set = `${fixture}/home/Library/Developer/Chasm/${CHANNEL}/Devices`;
+  set = `${fixture}/home/Library/Developer/Rampant/${CHANNEL}/Devices`;
   mkdirSync(`${dir}/bin`);
   mkdirSync(fixture);
   env.PATH = `${dir}/bin:${path}`;
@@ -66,9 +66,9 @@ test("simulators that can't be deleted keep the demo's files", async () => {
   expect(await removeDevices(CHANNEL, fixture, false)).toBe(false);
 });
 
-/** Makes a repository `dir`/chasm with a worktree beside it, `theirs`. */
+/** Makes a repository `dir`/rampant with a worktree beside it, `theirs`. */
 async function repository(): Promise<string> {
-  const main = `${dir}/code/chasm`;
+  const main = `${dir}/code/rampant`;
   const git = (...args: string[]) =>
     Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", ...args], {
       env: { PATH: path, HOME: dir }, stdout: "ignore",
@@ -85,7 +85,7 @@ const none: Look = { processes: [], commands: [] };
 function running(channel: string, exe: string): Look {
   return {
     processes: [{ pid: "4000000", parent: "1", exe }],
-    commands: [`4000000 ${exe} CHASM_CHANNEL=${channel} HOME=/none`],
+    commands: [`4000000 ${exe} RAMPANT_CHANNEL=${channel} HOME=/none`],
   };
 }
 
@@ -98,7 +98,7 @@ test("every checkout knows of the others", async () => {
   for (const from of [main, `${main}__worktrees/theirs`]) {
     const names = await knownCheckouts(from, "");
     expect(names).toContain("theirs");
-    expect(names).toContain("chasm");
+    expect(names).toContain("rampant");
     expect(names).toContain("clone");
     expect(await why("dev-theirs", names as string[])).toBeUndefined();
   }
@@ -137,7 +137,7 @@ test("a channel is left over once its checkout is gone", async () => {
   expect(await why("dev-theirs", ["theirs"])).toBeUndefined();
 });
 
-// As chasm_core::channel::dev_channel names them.
+// As rampant_core::channel::dev_channel names them.
 test("a checkout whose name is no channel's keeps its channel", async () => {
   expect(devChannel("feature-v2")).toBe("dev-feature-v2");
   expect(devChannel("feature.v2")).toMatch(/^dev-feature-v2-[0-9a-f]{8}$/);
@@ -150,20 +150,20 @@ test("a checkout whose name is no channel's keeps its channel", async () => {
 
 test("a channel in use is never left over", async () => {
   mkdirSync(`${dir}/target/debug`, { recursive: true });
-  for (const name of ["chasmd", "chasm-app"]) {
+  for (const name of ["rampantd", "rampant-app"]) {
     expect(await why("dev-gone", [], running("dev-gone", `${dir}/target/debug/${name}`))).toBeUndefined();
   }
-  // Started as target/debug/chasm-app, which says nothing of where it is.
-  expect(await why("dev-gone", [], running("dev-gone", "target/debug/chasm-app"))).toBeUndefined();
+  // Started as target/debug/rampant-app, which says nothing of where it is.
+  expect(await why("dev-gone", [], running("dev-gone", "target/debug/rampant-app"))).toBeUndefined();
   // Another channel's process, and one whose directory is gone.
-  expect(await why("dev-gone", [], running("dev-gone-too", `${dir}/target/debug/chasmd`))).toBeDefined();
-  expect(await why("dev-gone", [], running("dev-gone", `${dir}/removed/debug/chasmd`))).toBeDefined();
+  expect(await why("dev-gone", [], running("dev-gone-too", `${dir}/target/debug/rampantd`))).toBeDefined();
+  expect(await why("dev-gone", [], running("dev-gone", `${dir}/removed/debug/rampantd`))).toBeDefined();
 });
 
 test("a checkout about to be removed takes its channel along", async () => {
-  const leaving = `${dir}/chasm__worktrees/mine`;
+  const leaving = `${dir}/rampant__worktrees/mine`;
   mkdirSync(`${leaving}/target/debug`, { recursive: true });
-  const look = running("dev-mine", `${leaving}/target/debug/chasmd`);
+  const look = running("dev-mine", `${leaving}/target/debug/rampantd`);
   expect(await why("dev-mine", ["theirs"], look, leaving)).toContain("is leaving");
-  expect(await why("dev-theirs", ["theirs"], running("dev-theirs", `${dir}/x/chasmd`), leaving)).toBeUndefined();
+  expect(await why("dev-theirs", ["theirs"], running("dev-theirs", `${dir}/x/rampantd`), leaving)).toBeUndefined();
 });

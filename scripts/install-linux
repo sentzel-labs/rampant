@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Install or upgrade chasm from the extracted Linux distribution."""
+"""Install or upgrade rampant from the extracted Linux distribution."""
 
 import argparse
 import ctypes
@@ -21,42 +21,42 @@ import tempfile
 import time
 from urllib.parse import quote
 
-# How long a chasmd that was just started may take to answer, and the pause
+# How long a rampantd that was just started may take to answer, and the pause
 # between two checks. The app waits as long (SERVICE_START_TIMEOUT in
-# chasm-app's servers module).
+# rampant-app's servers module).
 START_TIMEOUT = 20
 START_POLL = 0.5
 # What an install that fails says of itself, rather than with a traceback.
 FAILURES = (OSError, ValueError, subprocess.SubprocessError)
 
-# chasm-app runs the WebKitGTK page helper beside it, and no other.
-HELPER = "chasm-webkit"
-PROGRAMS = ("chasm", "chasm-app", "chasmd", "chasm-shim", "chasm-file-picker", HELPER)
-HEADLESS_PROGRAMS = ("chasm", "chasmd", "chasm-shim")
+# rampant-app runs the WebKitGTK page helper beside it, and no other.
+HELPER = "rampant-webkit"
+PROGRAMS = ("rampant", "rampant-app", "rampantd", "rampant-shim", "rampant-file-picker", HELPER)
+HEADLESS_PROGRAMS = ("rampant", "rampantd", "rampant-shim")
 # Stable's desktop identity. Other channels add their name, as
-# Channel::desktop_id in chasm-core does for the app's Wayland app ID, X11
+# Channel::desktop_id in rampant-core does for the app's Wayland app ID, X11
 # WM_CLASS and notifications.
-APP_ID = "fi.zendit.chasm"
+APP_ID = "fi.zendit.rampant"
 # License notices, installed beside the programs. An install from a
 # checkout goes without THIRD_PARTY_LICENSES when cargo-about is missing.
 NOTICES = ("LICENSE", "THIRD_PARTY_LICENSES")
 # The app icon at each hicolor size scripts/render-icon writes.
-ICONS = {f"chasm-{size}.png": f"{size}x{size}" for size in (32, 48, 64, 128, 256, 512)}
-# Trees installed before the PNG-only icon also hold chasm.svg, linked as
-# the scalable hicolor icon and recorded third in .chasm-links. Upgrades
+ICONS = {f"rampant-{size}.png": f"{size}x{size}" for size in (32, 48, 64, 128, 256, 512)}
+# Trees installed before the PNG-only icon also hold rampant.svg, linked as
+# the scalable hicolor icon and recorded third in .rampant-links. Upgrades
 # and uninstalls take them over and remove the file and its link.
-LEGACY_ICON = "chasm.svg"
+LEGACY_ICON = "rampant.svg"
 
 
 def url_scheme(channel):
     """The scheme of the links the channel's app opens, as
     scripts/url-scheme and the app map it."""
-    return "chasm" if channel == "stable" else "chasm-" + channel.replace("_", ".")
+    return "rampant" if channel == "stable" else "rampant-" + channel.replace("_", ".")
 
 
 def desktop(app, channel, identity):
-    name = "Chasm" if channel == "stable" else f"Chasm ({channel})"
-    exe = str(app / "chasm-app")
+    name = "Rampant" if channel == "stable" else f"Rampant ({channel})"
+    exe = str(app / "rampant-app")
     # Desktop string escapes are decoded before Exec quoting and field codes.
     quoted = re.sub(r'["\\$`]', lambda m: "\\" + m[0], exe)
     quoted = quoted.replace("\\", "\\\\").replace("%", "%%")
@@ -88,7 +88,7 @@ def replace(new, app):
             raise OSError(error, os.strerror(error), app)
 
     # Keep the backup outside the staging cleanup even if rollback fails.
-    old = Path(tempfile.mkdtemp(dir=app.parent, prefix=".chasm-save-"))
+    old = Path(tempfile.mkdtemp(dir=app.parent, prefix=".rampant-save-"))
     try:
         app.rename(old)
     except OSError:
@@ -119,19 +119,19 @@ def stage(sources, new, channel, links, entry):
     for name in ICONS:
         if not (new / name).read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):
             raise ValueError(f"invalid {name}")
-    (new / ".chasm-channel").write_text(channel + "\n")
-    (new / ".chasm-links").write_text(links)
-    (new / "chasm.desktop").write_text(entry)
+    (new / ".rampant-channel").write_text(channel + "\n")
+    (new / ".rampant-links").write_text(links)
+    (new / "rampant.desktop").write_text(entry)
 
     # Probe the staged copies on the destination filesystem, including
     # their dynamic libraries. No display, session or real settings.
     with tempfile.TemporaryDirectory() as home:
         env = dict(HOME=home, PATH="/usr/bin:/bin", LC_ALL="C",
-                   CHASM_CHANNEL=f"install-check-{os.getpid()}")
-        subprocess.run(["bash", "-n", new / "chasm-file-picker"], env=env, check=True)
+                   RAMPANT_CHANNEL=f"install-check-{os.getpid()}")
+        subprocess.run(["bash", "-n", new / "rampant-file-picker"], env=env, check=True)
         build = None
         for name in PROGRAMS:
-            if name in ("chasm-file-picker", HELPER):
+            if name in ("rampant-file-picker", HELPER):
                 continue
             try:
                 result = subprocess.check_output([new / name, "--version"], env=env,
@@ -146,16 +146,16 @@ def stage(sources, new, channel, links, entry):
 
 
 def check_helper(new, build, env):
-    """Checks that the staged helper is the one built with chasm-app, then
+    """Checks that the staged helper is the one built with rampant-app, then
     whether it can start. Returns the WebKitGTK or GTK library it can't
-    load, without which chasm works but pages don't show."""
+    load, without which rampant works but pages don't show."""
     helper = new / HELPER
-    found = subprocess.run([new / "chasm-app", "--print-webkit-helper-sha256"], env=env,
+    found = subprocess.run([new / "rampant-app", "--print-webkit-helper-sha256"], env=env,
                            capture_output=True, text=True, timeout=10)
     expected = found.stdout.strip()
     if found.returncode or not re.fullmatch("[0-9a-f]{64}", expected) or \
             hashlib.sha256(helper.read_bytes()).hexdigest() != expected:
-        raise ValueError(f"{HELPER} is not the page helper built with this chasm-app; "
+        raise ValueError(f"{HELPER} is not the page helper built with this rampant-app; "
                          "use a complete distribution")
     result = subprocess.run([helper, "--version"], env=env, capture_output=True, text=True,
                             timeout=10)
@@ -173,14 +173,14 @@ def check_helper(new, build, env):
     raise ValueError(f"{HELPER} --version failed ({result.returncode}): {why}")
 
 
-FILES = {*PROGRAMS, *NOTICES, *ICONS, ".chasm-channel", ".chasm-links", "chasm.desktop",
+FILES = {*PROGRAMS, *NOTICES, *ICONS, ".rampant-channel", ".rampant-links", "rampant.desktop",
          LEGACY_ICON}
-HEADLESS_FILES = {*HEADLESS_PROGRAMS, *NOTICES, ".chasm-channel", ".chasm-links",
-                  ".chasm-headless"}
+HEADLESS_FILES = {*HEADLESS_PROGRAMS, *NOTICES, ".rampant-channel", ".rampant-links",
+                  ".rampant-headless"}
 
 
 def systemd_unit_name(channel):
-    return "chasmd.service" if channel == "stable" else f"chasmd-{channel}.service"
+    return "rampantd.service" if channel == "stable" else f"rampantd-{channel}.service"
 
 
 def systemd_unit_path(channel):
@@ -195,16 +195,16 @@ def systemd_escape(value):
 
 
 def systemd_unit(app, channel):
-    exe = systemd_escape(str(app / "chasmd"))
+    exe = systemd_escape(str(app / "rampantd"))
     app_dir = systemd_escape(str(app))
     return f"""[Unit]
-Description=Chasm daemon ({channel})
+Description=Rampant daemon ({channel})
 
 [Service]
 Type=simple
 WorkingDirectory=%h
 ExecStart="{exe}"
-Environment=CHASM_CHANNEL={channel}
+Environment=RAMPANT_CHANNEL={channel}
 Environment="PATH={app_dir}:%h/.local/bin:%h/.cargo/bin:/usr/local/bin:/usr/bin:/bin"
 KillMode=process
 Restart=on-failure
@@ -227,13 +227,13 @@ def stage_headless(sources, new, channel, manifest):
         target = new / name
         shutil.copyfile(src, target)
         target.chmod(0o755 if name in HEADLESS_PROGRAMS else 0o644)
-    (new / ".chasm-channel").write_text(channel + "\n")
-    (new / ".chasm-links").write_text(manifest)
-    (new / ".chasm-headless").write_text("1\n")
+    (new / ".rampant-channel").write_text(channel + "\n")
+    (new / ".rampant-links").write_text(manifest)
+    (new / ".rampant-headless").write_text("1\n")
 
     with tempfile.TemporaryDirectory() as home:
         env = dict(HOME=home, PATH="/usr/bin:/bin", LC_ALL="C",
-                   CHASM_CHANNEL=f"install-check-{os.getpid()}")
+                   RAMPANT_CHANNEL=f"install-check-{os.getpid()}")
         build = None
         for name in HEADLESS_PROGRAMS:
             try:
@@ -251,13 +251,13 @@ def check_owned(app, channel, manifests, allowed=FILES, headless=False):
     if (app.is_symlink() or not app.is_dir()
             or any(p.name not in allowed or not stat.S_ISREG(p.lstat().st_mode)
                    for p in app.iterdir())
-            or not (app / ".chasm-channel").is_file()
-            or (app / ".chasm-channel").read_bytes() != (channel + "\n").encode()
-            or not (app / ".chasm-links").is_file()
-            or ((app / ".chasm-headless").is_file() != headless)):
+            or not (app / ".rampant-channel").is_file()
+            or (app / ".rampant-channel").read_bytes() != (channel + "\n").encode()
+            or not (app / ".rampant-links").is_file()
+            or ((app / ".rampant-headless").is_file() != headless)):
         raise ValueError(f"refusing to change an unrelated or modified installation: {app}")
     valid = (manifests,) if isinstance(manifests, str) else manifests
-    if (app / ".chasm-links").read_text() not in valid:
+    if (app / ".rampant-links").read_text() not in valid:
         hint = "XDG_CONFIG_HOME" if headless else "XDG_DATA_HOME"
         raise ValueError(f"use the original --bin-dir and {hint} for {app}")
 
@@ -289,13 +289,13 @@ def mkdir_safe(path):
 
 def check_channel_data_dir_safe(channel, create_data_base=False):
     """Checks that existing ancestors of the channel data dir aren't
-    group- or world-writable (matching chasm_core::channel::xdg::check_tree)."""
+    group- or world-writable (matching rampant_core::channel::xdg::check_tree)."""
     raw_env = os.environ.get("XDG_DATA_HOME", "")
     if raw_env and Path(raw_env).is_absolute():
         raw_data = Path(raw_env)
     else:
         raw_data = Path.home() / ".local/share"
-    raw_target = raw_data / "chasm" / channel
+    raw_target = raw_data / "rampant" / channel
     if ".." in raw_target.parts or any(ord(c) < 32 or ord(c) == 127 for c in str(raw_target)):
         raise ValueError(f"unsafe channel path: {raw_target}")
     data_dir = raw_target
@@ -379,7 +379,7 @@ def group_processes(group):
 
 def is_shim(pid):
     try:
-        return Path(f"/proc/{pid}/comm").read_text().strip() == "chasm-shim"
+        return Path(f"/proc/{pid}/comm").read_text().strip() == "rampant-shim"
     except OSError:
         return False
 
@@ -432,10 +432,10 @@ def end_service(unit, grace=5):
 
 
 def daemon_status(app, channel):
-    """What the installed `chasm` finds of the channel's chasmd, as the app
+    """What the installed `rampant` finds of the channel's rampantd, as the app
     asks it, or why it found nothing."""
     try:
-        asked = subprocess.run([app / "chasm", "bridge", "--status", "--channel", channel],
+        asked = subprocess.run([app / "rampant", "bridge", "--status", "--channel", channel],
                                stdin=subprocess.DEVNULL, capture_output=True, text=True,
                                timeout=START_TIMEOUT)
         status = json.loads(asked.stdout)
@@ -445,10 +445,10 @@ def daemon_status(app, channel):
 
 
 def wait_for_daemon(app, channel, unit):
-    """Waits until the chasmd in `app`, which `unit` just started, answers.
+    """Waits until the rampantd in `app`, which `unit` just started, answers.
     Returns None, or why it doesn't once START_TIMEOUT has passed."""
     try:
-        build = subprocess.check_output([app / "chasmd", "--version"], text=True,
+        build = subprocess.check_output([app / "rampantd", "--version"], text=True,
                                         timeout=10).strip().partition(" ")[2]
     except (OSError, subprocess.SubprocessError) as error:
         return str(error)
@@ -467,13 +467,13 @@ def wait_for_daemon(app, channel, unit):
         # systemd starts a failed service no more.
         if late or state == "failed":
             why = [ended or status.get("error") or status.get("refusal")
-                   or "chasmd doesn't answer", *daemon_log(unit, began)]
+                   or "rampantd doesn't answer", *daemon_log(unit, began)]
             return "\n".join(why)
         time.sleep(START_POLL)
 
 
 def service_state(unit):
-    """systemd's state of `unit`, and how its chasmd last failed, if it did."""
+    """systemd's state of `unit`, and how its rampantd last failed, if it did."""
     try:
         shown = run_systemctl("show", unit, "--property=ActiveState,Result,ExecMainCode,"
                               "ExecMainStatus", check=False)
@@ -484,37 +484,37 @@ def service_state(unit):
     how = None
     if result != "success":
         # ExecMainCode is 1 for an exit, and 2 or 3 for a signal.
-        how = {"1": f"chasmd exited with status {status}.",
-               "2": f"chasmd was ended by signal {status}.",
-               "3": f"chasmd was ended by signal {status}.",
-               }.get(said.get("ExecMainCode"), f"systemd couldn't start chasmd: {result}.")
+        how = {"1": f"rampantd exited with status {status}.",
+               "2": f"rampantd was ended by signal {status}.",
+               "3": f"rampantd was ended by signal {status}.",
+               }.get(said.get("ExecMainCode"), f"systemd couldn't start rampantd: {result}.")
     return said.get("ActiveState"), how
 
 
 def daemon_log(unit, since):
-    """The last lines chasmd logged after `since`, where the user can read
+    """The last lines rampantd logged after `since`, where the user can read
     the journal."""
     journal = shutil.which("journalctl")
     if not journal:
         return []
     try:
-        log = subprocess.run([journal, "--user", f"--user-unit={unit}", "--identifier=chasmd",
+        log = subprocess.run([journal, "--user", f"--user-unit={unit}", "--identifier=rampantd",
                               f"--since=@{int(since)}", "--lines=20", "--output=cat",
                               "--no-pager", "--quiet"],
                              stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10)
     except (OSError, subprocess.SubprocessError):
         return []
     return [line for line in log.stdout.splitlines()
-            if not line.startswith("chasmd: startup:")][-3:]
+            if not line.startswith("rampantd: startup:")][-3:]
 
 
 def schema_version(channel):
     """The version of the channel's database, or None if it can't be read.
-    A chasmd refuses one that a later chasmd has converted."""
+    A rampantd refuses one that a later rampantd has converted."""
     data = Path(os.environ.get("XDG_DATA_HOME", ""))
     if not data.is_absolute():
         data = Path.home() / ".local/share"
-    path = data / "chasm" / channel / "chasm.sqlite"
+    path = data / "rampant" / channel / "rampant.sqlite"
     try:
         # Debian's python3-minimal is without it.
         import sqlite3
@@ -558,7 +558,7 @@ def put_back(app, old, kept, channel, manifest, unit_path, old_unit, schema, why
     """Ends an update that failed, because of `why`, after it put the new
     version in place: runs the one in `old` again, unless the new one has
     converted the database, whose version was `schema`. Agents keep running,
-    as only chasmd is stopped. Returns what to tell the user: a sentence, and
+    as only rampantd is stopped. Returns what to tell the user: a sentence, and
     then the details."""
     unit = unit_path.name
 
@@ -584,7 +584,7 @@ def put_back(app, old, kept, channel, manifest, unit_path, old_unit, schema, why
     systemctl("stop", unit)
     now = schema_version(channel)
     if now != schema and None not in (now, schema):
-        # The previous chasmd refuses this database, and nothing has it as
+        # The previous rampantd refuses this database, and nothing has it as
         # it was.
         start()
         return ("the new version didn't start, but it already converted the database, which the "
@@ -620,7 +620,7 @@ def install_headless(args):
     channel = args.channel
     if not re.fullmatch("[a-z0-9][a-z0-9_-]{0,47}", channel):
         raise ValueError(f"invalid channel: {channel}")
-    name = "chasm" if channel == "stable" else f"chasm-{channel}"
+    name = "rampant" if channel == "stable" else f"rampant-{channel}"
     app = args.dest.resolve() / name
     command = args.bin_dir.resolve() / name
     unit_path = systemd_unit_path(channel)
@@ -632,8 +632,8 @@ def install_headless(args):
     for path in (app, command, unit_path):
         if not path.is_absolute() or not str(path).isprintable() or ":" in str(path):
             raise ValueError(f"unsupported installation path: {path!r}")
-        if any((parent / ".chasm-links").is_file() for parent in path.parents):
-            raise ValueError(f"cannot install inside another chasm installation: {path}")
+        if any((parent / ".rampant-links").is_file() for parent in path.parents):
+            raise ValueError(f"cannot install inside another rampant installation: {path}")
     if any(link == app or app in link.parents or link in app.parents for link in (command, unit_path)):
         raise ValueError("installation and links overlap")
     if not args.uninstall:
@@ -654,7 +654,7 @@ def install_headless(args):
         if existing:
             check_owned(app, channel, manifest, HEADLESS_FILES, headless=True)
         link_missing = not os.path.lexists(command)
-        if not link_missing and (not command.is_symlink() or os.readlink(command) != str(app / "chasm")):
+        if not link_missing and (not command.is_symlink() or os.readlink(command) != str(app / "rampant")):
             raise ValueError(f"refusing to change an unrelated file: {command}")
         unit_existed = os.path.lexists(unit_path)
         if unit_existed and (unit_path.is_symlink() or not unit_path.is_file()):
@@ -664,7 +664,7 @@ def install_headless(args):
         if args.check:
             return
         if args.uninstall:
-            check_removable(app, app / "chasm", command, unit_path)
+            check_removable(app, app / "rampant", command, unit_path)
         if args.uninstall and args.end_agents:
             if not (existing and unit_existed):
                 raise ValueError(f"no headless installation at {app}")
@@ -680,7 +680,7 @@ def install_headless(args):
                     run_systemctl("daemon-reload", check=False)
                 except (OSError, subprocess.SubprocessError):
                     pass
-            unlink(command, app / "chasm")
+            unlink(command, app / "rampant")
             if existing:
                 discard(app, HEADLESS_FILES)
                 discard_kept(kept, channel, manifest)
@@ -697,7 +697,7 @@ def install_headless(args):
         else:
             sources = {prog: source / prog for prog in (*HEADLESS_PROGRAMS, *NOTICES)
                        if prog in HEADLESS_PROGRAMS or (source / prog).exists()}
-        new = Path(tempfile.mkdtemp(dir=app.parent, prefix=".chasm-stage-"))
+        new = Path(tempfile.mkdtemp(dir=app.parent, prefix=".rampant-stage-"))
         old = None
         old_unit = unit_path.read_text() if unit_existed else None
         unit_written = False
@@ -714,7 +714,7 @@ def install_headless(args):
                 published = True
             if link_missing:
                 mkdir_safe(command.parent)
-                command.symlink_to(app / "chasm")
+                command.symlink_to(app / "rampant")
                 created_link = True
             if existing:
                 old = replace(new, app)
@@ -737,7 +737,7 @@ def install_headless(args):
                         raise ValueError(f"systemctl --user enable --now {unit_name} failed: {action_res.stderr.strip()}")
                 why = wait_for_daemon(app, channel, unit_name)
                 if why:
-                    raise ValueError(why if existing else f"chasmd didn't start.\n{why}")
+                    raise ValueError(why if existing else f"rampantd didn't start.\n{why}")
         except BaseException as failure:
             if old is not None:
                 raise ValueError(put_back(app, old, kept, channel, manifest, unit_path, old_unit,
@@ -758,7 +758,7 @@ def install_headless(args):
                     except (OSError, subprocess.SubprocessError):
                         pass
             if created_link:
-                unlink(command, app / "chasm")
+                unlink(command, app / "rampant")
             if published:
                 check_owned(app, channel, manifest, HEADLESS_FILES, headless=True)
                 discard(app, HEADLESS_FILES)
@@ -823,7 +823,7 @@ def install(args):
     channel = args.channel
     if not re.fullmatch("[a-z0-9][a-z0-9_-]{0,47}", channel):
         raise ValueError(f"invalid channel: {channel}")
-    name = "chasm" if channel == "stable" else f"chasm-{channel}"
+    name = "rampant" if channel == "stable" else f"rampant-{channel}"
     identity = APP_ID if channel == "stable" else f"{APP_ID}.{channel}"
     app = args.dest.resolve() / name
     if "=" in str(app):
@@ -833,10 +833,10 @@ def install(args):
         data = Path.home() / ".local/share"
     command = args.bin_dir.resolve() / name
     links = {
-        command: app / "chasm",
-        (data / "applications").resolve() / f"{identity}.desktop": app / "chasm.desktop",
+        command: app / "rampant",
+        (data / "applications").resolve() / f"{identity}.desktop": app / "rampant.desktop",
     }
-    # .chasm-links records only the links above, the ones the updater
+    # .rampant-links records only the links above, the ones the updater
     # reads. The icons' links follow from the same data home.
     manifest = json.dumps([str(link) for link in links])
     legacy = (data / "icons/hicolor/scalable/apps").resolve() / f"{identity}.svg"
@@ -847,8 +847,8 @@ def install(args):
     for path in (app, *links, legacy):
         if not path.is_absolute() or not str(path).isprintable() or ":" in str(path):
             raise ValueError(f"unsupported installation path: {path!r}")
-        if any((parent / ".chasm-links").is_file() for parent in path.parents):
-            raise ValueError(f"cannot install inside another chasm installation: {path}")
+        if any((parent / ".rampant-links").is_file() for parent in path.parents):
+            raise ValueError(f"cannot install inside another rampant installation: {path}")
     if any(link == app or app in link.parents or link in app.parents
            for link in (*links, legacy)):
         raise ValueError("installation and links overlap")
@@ -870,7 +870,7 @@ def install(args):
                 # every install and update; the other sizes still work.
                 if link not in pngs:
                     raise ValueError(f"refusing to change an unrelated file: {link}")
-                print(f"Kept {link}, which isn't chasm's.", file=sys.stderr)
+                print(f"Kept {link}, which isn't rampant's.", file=sys.stderr)
         if args.uninstall:
             for link, target in links.items():
                 unlink(link, target)
@@ -892,17 +892,17 @@ def install(args):
                                               text=True).splitlines()
             sources.update((Path(p).name, Path(p)) for p in notices)
             # The helper stays where build.rs made it; this build names it.
-            found = subprocess.run([sources["chasm-app"], "--print-webkit-helper"],
+            found = subprocess.run([sources["rampant-app"], "--print-webkit-helper"],
                                    capture_output=True, text=True, timeout=10)
             if found.returncode:
-                raise ValueError(f"no WebKit page helper for {sources['chasm-app']}: "
+                raise ValueError(f"no WebKit page helper for {sources['rampant-app']}: "
                                  f"{found.stderr.strip()}; install WebKitGTK 4.1 and GTK 3's "
                                  "development files and rebuild")
             sources[HELPER] = Path(found.stdout.strip())
         else:
             sources = {name: source / name
                        for name in (*PROGRAMS, *NOTICES, *ICONS)}
-        new = Path(tempfile.mkdtemp(dir=app.parent, prefix=".chasm-stage-"))
+        new = Path(tempfile.mkdtemp(dir=app.parent, prefix=".rampant-stage-"))
         created = []
         published = False
         try:
@@ -936,12 +936,12 @@ def install(args):
         # A scalable icon left behind would win icon lookups over the PNGs.
         unlink(legacy, app / LEGACY_ICON)
         refresh(data)
-        print(f"Installed {app}. A running Chasm restarts itself, or offers to in its status bar.")
+        print(f"Installed {app}. A running Rampant restarts itself, or offers to in its status bar.")
         if unloadable:
             print(f"Browser pages won't show: {HELPER} can't load {unloadable}. Install "
                   "WebKitGTK 4.1 2.52 or later and GTK 3's broadwayd (libwebkit2gtk-4.1-0 "
                   "and libgtk-3-bin on Ubuntu), then check with "
-                  f"{shlex.quote(str(app / 'chasm-app'))} --check-browser. "
+                  f"{shlex.quote(str(app / 'rampant-app'))} --check-browser. "
                   "No reinstall is needed.",
                   file=sys.stderr)
         found = shutil.which(name)

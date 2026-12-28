@@ -1,0 +1,13 @@
+{
+  "Fetch": {
+    "req": 11,
+    "what": {
+      "InspectWorktree": {
+        "worktree": {
+          "project": "p-rampant",
+          "path": "/Users/me/code/rampant__worktrees/fix-sidebar"
+        }
+      }
+    }
+  }
+}

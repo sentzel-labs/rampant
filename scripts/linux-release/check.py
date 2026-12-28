@@ -38,11 +38,11 @@ def audit(binary):
     print(binary.name, "glibc", ".".join(map(str, glibc)), *needed)
     # Test tools in the runtime image can mask an undocumented dependency.
     allowed = {"libc.so.6", "libgcc_s.so.1", "ld-linux-x86-64.so.2"}
-    if binary.name in ("chasm", "chasmd", "chasm-app"):
+    if binary.name in ("rampant", "rampantd", "rampant-app"):
         allowed.add("libm.so.6")
-    if binary.name == "chasm-app":
+    if binary.name == "rampant-app":
         allowed.update({"libxcb.so.1", "libxkbcommon.so.0", "libxkbcommon-x11.so.0"})
-    if binary.name == "chasm-webkit":
+    if binary.name == "rampant-webkit":
         allowed = {"libc.so.6", "libm.so.6", "libwebkit2gtk-4.1.so.0", "libgtk-3.so.0",
                    "libgdk-3.so.0", "libcairo.so.2", "libjavascriptcoregtk-4.1.so.0",
                    "libgobject-2.0.so.0", "libglib-2.0.so.0"}
@@ -55,12 +55,12 @@ def audit(binary):
 home = Path("/home/tester")
 data = home / "data"
 channel = "release-test"
-app = home / "lib" / f"chasm-{channel}"
+app = home / "lib" / f"rampant-{channel}"
 cli = home / "bin" / app.name
-entry = data / f"applications/fi.zendit.chasm.{channel}.desktop"
+entry = data / f"applications/fi.zendit.rampant.{channel}.desktop"
 # The scalable icon of releases before the PNG-only icon.
-svg = data / f"icons/hicolor/scalable/apps/fi.zendit.chasm.{channel}.svg"
-pngs = {data / f"icons/hicolor/{size}x{size}/apps/fi.zendit.chasm.{channel}.png": f"chasm-{size}.png"
+svg = data / f"icons/hicolor/scalable/apps/fi.zendit.rampant.{channel}.svg"
+pngs = {data / f"icons/hicolor/{size}x{size}/apps/fi.zendit.rampant.{channel}.png": f"rampant-{size}.png"
         for size in (32, 48, 64, 128, 256, 512)}
 options = ["--channel", channel, "--dest", app.parent, "--bin-dir", cli.parent]
 
@@ -70,22 +70,22 @@ def extract(which):
     dest = home / which
     dest.mkdir()
     run("tar", "-xzf", f"/{which}.tar.gz", "-C", dest)
-    tree = dest / "chasm-linux"
+    tree = dest / "rampant-linux"
     assert list(dest.iterdir()) == [tree] and not tree.is_symlink()
-    expected = {"install", *pngs.values(), "README.md", "SHA256SUMS", "chasm-file-picker",
+    expected = {"install", *pngs.values(), "README.md", "SHA256SUMS", "rampant-file-picker",
                 "LICENSE", "THIRD_PARTY_LICENSES"}
-    binaries = {"chasm-app", "chasmd", "chasm-shim", "chasm", "chasm-webkit"}
+    binaries = {"rampant-app", "rampantd", "rampant-shim", "rampant", "rampant-webkit"}
     names = {p.name for p in tree.iterdir()}
     # Releases before the license notices can still be upgraded from.
     if which == "old" and "LICENSE" not in names:
         expected -= {"LICENSE", "THIRD_PARTY_LICENSES"}
     # Releases with the SVG icon and fewer PNG sizes, or none, can still be
     # upgraded from.
-    if which == "old" and "chasm.svg" in names:
-        expected = expected - set(pngs.values()) | {"chasm.svg"} | (set(pngs.values()) & names)
+    if which == "old" and "rampant.svg" in names:
+        expected = expected - set(pngs.values()) | {"rampant.svg"} | (set(pngs.values()) & names)
     # Releases before the page helper can still be upgraded from.
-    if which == "old" and "chasm-webkit" not in names:
-        binaries.remove("chasm-webkit")
+    if which == "old" and "rampant-webkit" not in names:
+        binaries.remove("rampant-webkit")
     assert names == expected | binaries
     assert all(p.is_file() and not p.is_symlink() for p in tree.iterdir())
     run("sha256sum", "--check", "SHA256SUMS", cwd=tree)
@@ -113,12 +113,12 @@ def install(which, desktop=True):
     print(setup(tree))
     if desktop:
         run("desktop-file-validate", entry)
-    assert cli.samefile(app / "chasm")
-    if (tree / "chasm.svg").exists():
-        assert svg.samefile(app / "chasm.svg")
+    assert cli.samefile(app / "rampant")
+    if (tree / "rampant.svg").exists():
+        assert svg.samefile(app / "rampant.svg")
     else:
-        assert not os.path.lexists(svg) and not (app / "chasm.svg").exists()
-        assert json.loads((app / ".chasm-links").read_text()) == [str(cli), str(entry)]
+        assert not os.path.lexists(svg) and not (app / "rampant.svg").exists()
+        assert json.loads((app / ".rampant-links").read_text()) == [str(cli), str(entry)]
     for png, name in pngs.items():
         if (tree / name).exists():
             assert png.samefile(app / name), name
@@ -126,9 +126,9 @@ def install(which, desktop=True):
             assert not os.path.lexists(png), name
     for notice in {"LICENSE", "THIRD_PARTY_LICENSES"} & {p.name for p in tree.iterdir()}:
         assert (app / notice).read_bytes() == (tree / notice).read_bytes(), notice
-    assert f'Exec="{app}/chasm-app"' in entry.read_text()
+    assert f'Exec="{app}/rampant-app"' in entry.read_text()
     assert f"channel={channel}" in run(cli, "ctl", "channel").splitlines()
-    if "chasm-webkit" in binaries:
+    if "rampant-webkit" in binaries:
         browse()
     return run(cli, "--version").split()[1]
 
@@ -142,7 +142,7 @@ def webkit():
 def browse():
     """Render and freeze a loopback page with the installed helper, away
     from the build tree, then check a moved app runs only its sibling."""
-    built = Path(run(app / "chasm-app", "--print-webkit-helper"))
+    built = Path(run(app / "rampant-app", "--print-webkit-helper"))
     assert not built.exists() and not Path("/target").exists(), built
     check(app)
     moved = home / "moved"
@@ -150,41 +150,41 @@ def browse():
     for directory in (moved, decoy):
         shutil.rmtree(directory, ignore_errors=True)
         directory.mkdir()
-    shutil.copy(app / "chasm-app", moved)
+    shutil.copy(app / "rampant-app", moved)
     sentinel = home / "decoy-ran"
-    (decoy / "chasm-webkit").write_text(f"#!/bin/sh\ntouch {sentinel}\n")
-    (decoy / "chasm-webkit").chmod(0o755)
+    (decoy / "rampant-webkit").write_text(f"#!/bin/sh\ntouch {sentinel}\n")
+    (decoy / "rampant-webkit").chmod(0o755)
     env = dict(os.environ, PATH=f"{decoy}:{os.environ['PATH']}")
 
     def failure():
-        result = subprocess.run([moved / "chasm-app", "--check-browser"], env=env, text=True,
+        result = subprocess.run([moved / "rampant-app", "--check-browser"], env=env, text=True,
                                 capture_output=True, timeout=60)
         assert result.returncode != 0, result
         return result.stderr
 
     missing = failure()
-    assert f"Cannot start the page: {moved}/chasm-webkit is missing; reinstall Chasm" in missing, missing
+    assert f"Cannot start the page: {moved}/rampant-webkit is missing; reinstall Rampant" in missing, missing
     # What the dynamic loader writes when a library is missing.
-    loader = ("chasm-webkit: error while loading shared libraries: libwebkit2gtk-4.1.so.0: "
+    loader = ("rampant-webkit: error while loading shared libraries: libwebkit2gtk-4.1.so.0: "
               "cannot open shared object file: No such file or directory")
-    (moved / "chasm-webkit").write_text(f"#!/bin/sh\necho '{loader}' >&2\nexit 127\n")
-    (moved / "chasm-webkit").chmod(0o755)
+    (moved / "rampant-webkit").write_text(f"#!/bin/sh\necho '{loader}' >&2\nexit 127\n")
+    (moved / "rampant-webkit").chmod(0o755)
     assert f"the page helper stopped as it started: {loader}" in failure()
-    shutil.copy(app / "chasm-webkit", moved)
+    shutil.copy(app / "rampant-webkit", moved)
     check(moved, env)
     assert not sentinel.exists()
     shutil.rmtree(moved)
     shutil.rmtree(decoy)
     # Every helper removed its private directory.
     runtime = Path(os.environ["XDG_RUNTIME_DIR"])
-    eventually(lambda: not list(runtime.glob("chasm-webkit-*")))
+    eventually(lambda: not list(runtime.glob("rampant-webkit-*")))
 
 
 def check(directory, env=None):
-    result = subprocess.run([directory / "chasm-app", "--check-browser"], env=env, text=True,
+    result = subprocess.run([directory / "rampant-app", "--check-browser"], env=env, text=True,
                             capture_output=True, timeout=60)
     print(result.stdout + result.stderr)
-    assert f"helper {directory}/chasm-webkit" in result.stdout, result
+    assert f"helper {directory}/rampant-webkit" in result.stdout, result
     # Before 2.52, WebKitGTK can't show pages with its sandbox on.
     version = webkit()
     if version >= (2, 52):
@@ -196,13 +196,13 @@ def check(directory, env=None):
 
 def launch(build):
     # Only one app runs on the private X server at a time.
-    exe = app / "chasm-app"
-    assert "fi.zendit.chasm" not in run("xwininfo", "-root", "-tree")
+    exe = app / "rampant-app"
+    assert "fi.zendit.rampant" not in run("xwininfo", "-root", "-tree")
     process = subprocess.Popen([exe], stdin=subprocess.DEVNULL)
 
     def opened():
         assert process.poll() is None, process.returncode
-        return "fi.zendit.chasm" in run("xwininfo", "-root", "-tree")
+        return "fi.zendit.rampant" in run("xwininfo", "-root", "-tree")
 
     eventually(opened)
     time.sleep(2)
@@ -220,7 +220,7 @@ def stop(process):
 def status(build):
     report = run(cli, "ctl", "status")
     fields = dict(re.findall(r"^(\w+)=(\S+)", report, re.M))
-    print(f"chasmd {build} pid={fields['pid']} epoch={fields['epoch']}")
+    print(f"rampantd {build} pid={fields['pid']} epoch={fields['epoch']}")
     assert fields["build_id"] == build
     runs = {}
     for line in report.splitlines():
@@ -229,7 +229,7 @@ def status(build):
             assert row["state"] == "attached"
             pid = row["child_pid"]
             shim = re.search(r"PPid:\s+(\d+)", Path(f"/proc/{pid}/status").read_text())[1]
-            assert Path(f"/proc/{shim}/comm").read_text().strip() == "chasm-shim"
+            assert Path(f"/proc/{shim}/comm").read_text().strip() == "rampant-shim"
             runs[row["session"]] = row["kind"], row["build_id"], row["run"], pid, shim
     print("live runs (kind, build, run, child, shim)", runs)
     return fields, runs
@@ -263,7 +263,7 @@ def upgrade():
 
     new = install("new")
     assert old != new and window.poll() is None
-    assert not Path(f"/proc/{window.pid}/exe").samefile(app / "chasm-app")
+    assert not Path(f"/proc/{window.pid}/exe").samefile(app / "rampant-app")
     stop(window)
     run(cli, "ctl", "restart")
     window = launch(new)
@@ -287,14 +287,14 @@ def upgrade():
     assert current[fresh][:2] == ("agent", new)
     stop(window)
     run(cli, "ctl", "stop")
-    print(run(home / "new/chasm-linux/install", *options, "--uninstall"))
+    print(run(home / "new/rampant-linux/install", *options, "--uninstall"))
     assert not any(os.path.lexists(p) for p in (app, entry, svg, cli, *pngs))
-    for db in ("chasm.sqlite", "history.sqlite"):
-        assert (data / "chasm" / channel / db).stat().st_size
+    for db in ("rampant.sqlite", "history.sqlite"):
+        assert (data / "rampant" / channel / db).stat().st_size
 
 
 def without_webkit():
-    """Without WebKitGTK, chasm installs and upgrades with its helper and says
+    """Without WebKitGTK, rampant installs and upgrades with its helper and says
     what pages need. Another helper is refused all the same."""
     try:
         webkit()
@@ -304,9 +304,9 @@ def without_webkit():
         raise AssertionError("WebKitGTK is installed")
     tree, _ = extract("new")
     printed = setup(tree, warns=True)
-    advice = re.search(r"Browser pages won't show: chasm-webkit can't load (\S+)\. Install "
+    advice = re.search(r"Browser pages won't show: rampant-webkit can't load (\S+)\. Install "
                        r".* then check with (\S+) --check-browser\. No reinstall", printed)
-    assert advice and advice[2] == f"{app}/chasm-app", printed
+    assert advice and advice[2] == f"{app}/rampant-app", printed
     missing = advice[1]
     assert missing.startswith(("libwebkit2gtk-4.1.", "libjavascriptcoregtk-4.1.", "libgtk-3.",
                                "libgdk-3.")), missing
@@ -314,19 +314,19 @@ def without_webkit():
     # One more byte makes it another helper, though neither can start.
     damaged = home / "damaged"
     shutil.copytree(tree, damaged)
-    with open(damaged / "chasm-webkit", "ab") as helper:
+    with open(damaged / "rampant-webkit", "ab") as helper:
         helper.write(b"\0")
-    why = "chasm-webkit is not the page helper built with this chasm-app"
+    why = "rampant-webkit is not the page helper built with this rampant-app"
     assert why in setup(damaged, ok=False)
     assert app.stat().st_ino == installed
     assert f"can't load {missing}." in setup(tree, warns=True)
     assert app.stat().st_ino != installed
-    assert (app / "chasm-webkit").read_bytes() == (tree / "chasm-webkit").read_bytes()
+    assert (app / "rampant-webkit").read_bytes() == (tree / "rampant-webkit").read_bytes()
     assert f"channel={channel}" in run(cli, "ctl", "channel").splitlines()
     run(cli, "ctl", "start")
     assert "build_id=" in run(cli, "ctl", "status")
     run(cli, "ctl", "stop")
-    result = subprocess.run([app / "chasm-app", "--check-browser"], text=True,
+    result = subprocess.run([app / "rampant-app", "--check-browser"], text=True,
                             capture_output=True, timeout=60)
     print(result.stdout + result.stderr)
     assert result.returncode and "the page helper stopped as it started: " in result.stderr
@@ -348,7 +348,7 @@ if __name__ == "__main__":
         # The installed and moved app must show pages here.
         assert webkit() >= (2, 52), webkit()
         install("new", desktop=False)
-        print(run(home / "new/chasm-linux/install", *options, "--uninstall"))
+        print(run(home / "new/rampant-linux/install", *options, "--uninstall"))
         raise SystemExit
     assert Path.home() == home and Path("/fake-claude").is_file()
     assert run("getconf", "GNU_LIBC_VERSION") == "glibc 2.35"
@@ -361,7 +361,7 @@ if __name__ == "__main__":
     wrapper = home / "claude"
     wrapper.write_text('#!/bin/sh\nFAKE_CLAUDE_DIR="$HOME/.claude" exec /fake-claude "$@"\n')
     wrapper.chmod(0o755)
-    os.environ.update(CHASM_CLAUDE_BIN=str(wrapper), CLAUDE_CONFIG_DIR=str(fake),
+    os.environ.update(RAMPANT_CLAUDE_BIN=str(wrapper), CLAUDE_CONFIG_DIR=str(fake),
                       XDG_RUNTIME_DIR=str(home / "runtime"), XDG_DATA_HOME=str(data))
     run("git", "init", "-q", "-b", "main", "proj")
     os.chdir("proj")

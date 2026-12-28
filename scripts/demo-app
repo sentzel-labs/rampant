@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs chasm-app against fixture projects with fake agents; see --help. The
+# Runs rampant-app against fixture projects with fake agents; see --help. The
 # code is scripts/demo/main.ts, which this runs with Bun.
 set -euo pipefail
 

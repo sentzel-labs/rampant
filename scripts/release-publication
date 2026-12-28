@@ -19,7 +19,7 @@ gate     Writes `state` to GITHUB_OUTPUT:
          Fails when it can't tell or a run isn't what it should be. On a
          branch, a dry run, the platforms are jobs of this run: ready.
 fetch    Checks the runs again and downloads each platform's artifact into
-         DIR/PLATFORM, and chasm-release into DIR/tool. On a branch the
+         DIR/PLATFORM, and rampant-release into DIR/tool. On a branch the
          artifacts are this run's own.
 collect  Checks that every platform brought exactly its files and that the
          checksums match, and puts them in DIST with CHANGELOG.md.
@@ -54,8 +54,8 @@ PLATFORMS = {
     "windows": ("release-windows.yml", ["windows-x86_64"]),
 }
 ALIASED = ["macos-aarch64", "linux-x86_64", "linux-x86_64-headless", "linux-aarch64-headless", "windows-x86_64"]
-# chasm-release for the publishing job, which compiles nothing.
-TOOL = ("linux", "release-tool", "chasm-release")
+# rampant-release for the publishing job, which compiles nothing.
+TOOL = ("linux", "release-tool", "rampant-release")
 
 # How often and how long to look again at a run that has built but whose
 # last job is still finishing.
@@ -305,7 +305,7 @@ def download(run_id, name, files, out):
 
 
 def platform_files(platform, version):
-    archives = [f"chasm-{version}-{suffix}.tar.gz" for suffix in PLATFORMS[platform][1]]
+    archives = [f"rampant-{version}-{suffix}.tar.gz" for suffix in PLATFORMS[platform][1]]
     return archives + [f"{name}.sha256" for name in archives]
 
 
@@ -352,7 +352,7 @@ def check_listing(directory, expected):
 
 
 def alias_names(suffix):
-    name = f"chasm-{suffix}.tar.gz"
+    name = f"rampant-{suffix}.tar.gz"
     return [name, f"{name}.sha256"]
 
 
@@ -403,7 +403,7 @@ def collect(source, dist, version):
 def aliases(dist, version):
     for suffix in ALIASED:
         archive, checksum = alias_names(suffix)
-        shutil.copyfile(dist / f"chasm-{version}-{suffix}.tar.gz", dist / archive)
+        shutil.copyfile(dist / f"rampant-{version}-{suffix}.tar.gz", dist / archive)
         (dist / checksum).write_text(f"{sha256(dist / archive)}  {archive}\n")
     check_listing(dist, asset_names(version))
 

@@ -6,11 +6,11 @@ usage() {
   cat <<'USAGE'
 Usage: scripts/url-scheme CHANNEL
 
-Prints the scheme of the chasm:// links CHANNEL's installation opens:
-chasm for stable, chasm-CHANNEL for any other, each underscore a dot.
+Prints the scheme of the rampant:// links CHANNEL's installation opens:
+rampant for stable, rampant-CHANNEL for any other, each underscore a dot.
 Schemes allow letters, digits, +, - and dots, and a channel can't hold a
 dot, so no two channels share a scheme. The app formats and reads its
-links with the same mapping (chasm_model::link::scheme_for_channel).
+links with the same mapping (rampant_model::link::scheme_for_channel).
 USAGE
 }
 
@@ -24,7 +24,7 @@ channel=$1
   exit 1
 }
 if [[ "$channel" == stable ]]; then
-  echo chasm
+  echo rampant
 else
-  echo "chasm-${channel//_/.}"
+  echo "rampant-${channel//_/.}"
 fi

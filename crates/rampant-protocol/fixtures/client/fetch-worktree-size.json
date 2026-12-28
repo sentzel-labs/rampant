@@ -1,0 +1,14 @@
+{
+  "Fetch": {
+    "req": 13,
+    "what": {
+      "WorktreeSize": {
+        "worktree": {
+          "project": "p-rampant",
+          "path": "/Users/me/code/rampant__worktrees/feature"
+        },
+        "fresh": true
+      }
+    }
+  }
+}

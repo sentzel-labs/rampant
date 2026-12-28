@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "chasm-demo-app",
+      "name": "rampant-demo-app",
       "devDependencies": {
         "@types/bun": "1.5.0",
       },

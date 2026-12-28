@@ -1,7 +1,7 @@
 # Releasing and self-update
 
-Chasm updates itself from GitHub releases on `raine/chasm`
-(`crates/chasm-update`). When a `vX.Y.Z` tag is pushed, one GitHub workflow
+Rampant updates itself from GitHub releases on `sentzel-labs/rampant`
+(`crates/rampant-update`). When a `vX.Y.Z` tag is pushed, one GitHub workflow
 per platform builds it and `.github/workflows/release.yml` signs the
 manifest and publishes. The macOS app is normally built, signed and notarized
 on a Mac beforehand, and otherwise on GitHub. This page covers the one-time
@@ -10,38 +10,38 @@ how to test the updater against a local feed.
 
 ## One-time setup
 
-The workflow runs only once `raine/chasm` is public (free macOS runners), and
+The workflow runs only once `sentzel-labs/rampant` is public (free macOS runners), and
 needs a release key and seven secrets.
 
 ### The release key
 
 Every release's `manifest.json` is signed with a minisign key whose public
-half is compiled into Chasm (`chasm_update::verify::RELEASE_PUBLIC_KEY`).
-While that is `None`, every build refuses to install updates ("this Chasm has
-no release signing key") and `chasm-release` refuses to sign a release
+half is compiled into Rampant (`rampant_update::verify::RELEASE_PUBLIC_KEY`).
+While that is `None`, every build refuses to install updates ("this Rampant has
+no release signing key") and `rampant-release` refuses to sign a release
 without `--test-key`.
 
 The release key's ID is `DECE366A407FFB4B`. Its secret half is the
-Bitwarden secure note "chasm release manifest signing key (minisign)" and the
-`CHASM_MANIFEST_KEY` secret. To replace it:
+Bitwarden secure note "rampant release manifest signing key (minisign)" and the
+`RAMPANT_MANIFEST_KEY` secret. To replace it:
 
 1. Generate the key pair in a private directory:
 
    ```sh
    dir="$(mktemp -d)"
-   cargo run -p chasm-release -- keygen "$dir"
+   cargo run -p rampant-release -- keygen "$dir"
    ```
 
-   It prints the public key and writes `chasm-release.key` (the unencrypted
-   secret key) and `chasm-release.pub`.
-2. Set `RELEASE_PUBLIC_KEY` in `crates/chasm-update/src/verify.rs` to
+   It prints the public key and writes `rampant-release.key` (the unencrypted
+   secret key) and `rampant-release.pub`.
+2. Set `RELEASE_PUBLIC_KEY` in `crates/rampant-update/src/verify.rs` to
    `Some("<the printed public key>")` and commit it. Only builds made after
    this commit can update themselves.
-3. Keep `chasm-release.key` in Bitwarden and add it as the
-   `CHASM_MANIFEST_KEY` secret (below). Then delete `$dir`. Never commit the
+3. Keep `rampant-release.key` in Bitwarden and add it as the
+   `RAMPANT_MANIFEST_KEY` secret (below). Then delete `$dir`. Never commit the
    secret key.
 
-`verify::RELEASE_CODESIGN_REQUIREMENT` names Chasm's Developer ID team,
+`verify::RELEASE_CODESIGN_REQUIREMENT` names Rampant's Developer ID team,
 YG824X87Y2, the team of the certificate below.
 
 ### The release environment and its secrets
@@ -51,11 +51,11 @@ secrets. Create it and allow deployments from `main` (for dry runs) and
 tags matching `v*`:
 
 ```sh
-gh api -X PUT repos/raine/chasm/environments/release
+gh api -X PUT repos/sentzel-labs/rampant/environments/release
 ```
 
 Then add the secrets to the environment (`gh secret set NAME --env release
---repo raine/chasm`, which reads the value from stdin):
+--repo sentzel-labs/rampant`, which reads the value from stdin):
 
 | Secret | Value |
 | --- | --- |
@@ -64,13 +64,13 @@ Then add the secrets to the environment (`gh secret set NAME --env release
 | `ASC_KEY_ID` | The App Store Connect API key's ID |
 | `ASC_ISSUER_ID` | The API key's issuer ID |
 | `ASC_KEY_P8` | The API key, the contents of `AuthKey_<ID>.p8` |
-| `CHASM_MANIFEST_KEY` | The contents of `chasm-release.key` |
-| `RELEASE_TOKEN` | GitHub token with Contents read and write access to `raine/homebrew-chasm` |
+| `RAMPANT_MANIFEST_KEY` | The contents of `rampant-release.key` |
+| `RELEASE_TOKEN` | GitHub token with Contents read and write access to `sentzel-labs/homebrew-rampant` |
 
 The Apple values are the ones aven's release uses. The first job of
 `release-macos.yml` fails, naming the secret, when any of them is missing,
 those `release.yml` uses included. Only a `vX.Y.Z` tag needs
-`CHASM_MANIFEST_KEY` and `RELEASE_TOKEN`.
+`RAMPANT_MANIFEST_KEY` and `RELEASE_TOKEN`.
 
 `release.yml` runs at the tag it publishes, so the `v*` rule covers it too.
 
@@ -83,10 +83,10 @@ keychain of the Mac it runs on:
   private key. macOS may ask the first time whether `codesign` may use the
   key: choose Always Allow.
 - The App Store Connect API key, saved once as the notary profile
-  `chasm-notary`:
+  `rampant-notary`:
 
   ```sh
-  xcrun notarytool store-credentials chasm-notary \
+  xcrun notarytool store-credentials rampant-notary \
     --key AuthKey_<ID>.p8 --key-id <ID> --issuer <ISSUER_ID>
   ```
 
@@ -99,14 +99,14 @@ scripts/sign-macos-release --check && scripts/notarize-macos-release --check
 ## Versions
 
 Every crate inherits the workspace version in the root `Cargo.toml`. A source
-build reports `X.Y.Z+<hash>`. A release build is made with `CHASM_RELEASE=1`
-and `CHASM_BUILD_ID=X.Y.Z` (`scripts/package` and `scripts/release-linux`
-read both), and reports exactly `X.Y.Z`. `CHASM_BUILD_SEQ` orders builds, and
+build reports `X.Y.Z+<hash>`. A release build is made with `RAMPANT_RELEASE=1`
+and `RAMPANT_BUILD_ID=X.Y.Z` (`scripts/package` and `scripts/release-linux`
+read both), and reports exactly `X.Y.Z`. `RAMPANT_BUILD_SEQ` orders builds, and
 an update needs both a higher version and a higher build sequence than the
 running build. The workflow uses the release commit's time for every build.
 
 Every distribution carries `LICENSE` and `THIRD_PARTY_LICENSES`, the
-notices of the crates Chasm ships. `scripts/third-party-licenses` generates
+notices of the crates Rampant ships. `scripts/third-party-licenses` generates
 the latter with cargo-about 0.9.3 into `target/third-party-licenses/` when a
 distribution is assembled; it isn't committed. A release build fails without
 cargo-about, and the workflow installs that version. Other builds warn and
@@ -124,12 +124,12 @@ reviewed and publish it by its tag alone. Commits that land on `main`
 meanwhile, locally or on GitHub, wait for the next release:
 
 ```sh
-git worktree add --detach ../chasm__worktrees/release-vX.Y.Z COMMIT
-cd ../chasm__worktrees/release-vX.Y.Z
+git worktree add --detach ../rampant__worktrees/release-vX.Y.Z COMMIT
+cd ../rampant__worktrees/release-vX.Y.Z
 ```
 
 There, run `scripts/update-model-prices` and commit what it changes: the
-prices the usage page uses until chasmd has fetched newer ones.
+prices the usage page uses until rampantd has fetched newer ones.
 
 Then write the `## Unreleased` section of `CHANGELOG.md` from the commits
 since the last tag (`git log vX.Y.Z..HEAD`), reading their `Changelog:`
@@ -176,7 +176,7 @@ that, then delete the release branch and remove the release checkout:
 ```sh
 git merge -m "release vX.Y.Z" vX.Y.Z && git push origin main
 git push origin --delete release-vX.Y.Z
-git worktree remove ../chasm__worktrees/release-vX.Y.Z
+git worktree remove ../rampant__worktrees/release-vX.Y.Z
 ```
 
 On a `main` checkout nothing else is merging into, `just release` prints
@@ -186,7 +186,7 @@ To be woken when one of `release-macos.yml`, `release-linux.yml` and
 `release-windows.yml` fails, or all have passed:
 
 ```sh
-chasm agent ci watch --tag vX.Y.Z --success
+rampant agent ci watch --tag vX.Y.Z --success
 ```
 
 When one fails for a transient reason (a job never got a runner, notarization
@@ -283,7 +283,7 @@ since its run has started.
 - To try it without uploading or changing the tag, add `--no-upload`. It still
   signs and notarizes.
 - To have runners build and sign after all, before the tag is pushed, make the tag
-  again without the line: `git tag -f -a vX.Y.Z -m "chasm X.Y.Z" vX.Y.Z^{}`.
+  again without the line: `git tag -f -a vX.Y.Z -m "rampant X.Y.Z" vX.Y.Z^{}`.
 - `git push` must send the tag as `prepare` left it. Making it again by hand
   loses the line, and runners then build and sign.
 
@@ -308,18 +308,18 @@ publishing. It can name a macOS build too. A dry run on a branch has no tag,
 so a runner builds the app.
 
 Download the assets with `gh run download RUN -n release-assets`, where RUN
-is the run of `release.yml`. These runs never use `CHASM_MANIFEST_KEY`: they
-sign the manifest with `--test-key` and a key `chasm-release keygen` makes
+is the run of `release.yml`. These runs never use `RAMPANT_MANIFEST_KEY`: they
+sign the manifest with `--test-key` and a key `rampant-release keygen` makes
 for the run, whose public key the "Write and sign the manifest" step prints.
-Give it as `CHASM_UPDATE_PUBKEY` to an `update-test` build to install the
+Give it as `RAMPANT_UPDATE_PUBKEY` to an `update-test` build to install the
 assets.
 
 ## What the workflows do
 
 `scripts/release-version` runs first on every platform. It checks that the
 tag is `v` plus the workspace version, and for a `vX.Y.Z` tag that the
-changelog has the dated `## vX.Y.Z (YYYY-MM-DD)` heading and that Chasm has a
-release key compiled in. The version and `CHASM_BUILD_SEQ` come from the
+changelog has the dated `## vX.Y.Z (YYYY-MM-DD)` heading and that Rampant has a
+release key compiled in. The version and `RAMPANT_BUILD_SEQ` come from the
 commit alone, so every platform gets the same.
 
 **`release-macos.yml`**
@@ -331,40 +331,40 @@ commit alone, so every platform gets the same.
    is then skipped. Without one it runs on macos-15
    (arm64) and makes it with `scripts/macos-release-build build`:
    `scripts/package --no-symbols` as a release build, signed ad hoc, packed
-   with the binaries' dSYMs and `chasm-release`.
+   with the binaries' dSYMs and `rampant-release`.
 3. **sign** (`release` environment) compiles nothing. It signs with
    `scripts/sign-macos-release`, notarizes and staples with
-   `scripts/notarize-macos-release`, and packs `Chasm.app` with bsdtar
+   `scripts/notarize-macos-release`, and packs `Rampant.app` with bsdtar
    (`scripts/macos-release-build pack`). Then
-   it checks that the archive holds only `Chasm.app`'s directories and
+   it checks that the archive holds only `Rampant.app`'s directories and
    regular files, that the extracted copy passes
    `scripts/verify-macos-release --notarized`, and that the archive passes
-   `chasm-release verify-archive`: the updater's extractor and the checks it
+   `rampant-release verify-archive`: the updater's extractor and the checks it
    makes before installing (Info.plist, the release code signing
    requirement, each binary's `--version`).
 
 **`release-linux.yml`** (ubuntu-22.04, no secrets) runs `scripts/release-linux
 build` in the pinned Ubuntu 22.04 container. It builds the desktop archive and,
 from the same binaries, the headless server archive
-(`chasm-X.Y.Z-linux-x86_64-headless.tar.gz`: `chasm`, `chasmd` and
-`chasm-shim`), which the app installs on remote servers. It checks that each
+(`rampant-X.Y.Z-linux-x86_64-headless.tar.gz`: `rampant`, `rampantd` and
+`rampant-shim`), which the app installs on remote servers. It checks that each
 binary in both prints `NAME X.Y.Z` for `--version` and lacks the `update-test`
-feature, and runs `chasm-release verify-archive` on both (extraction,
+feature, and runs `rampant-release verify-archive` on both (extraction,
 `SHA256SUMS`, `--version`; `--headless` also refuses an archive with
-`chasm-app`). The container also cross-compiles the arm64 server archive,
-`chasm-X.Y.Z-linux-aarch64-headless.tar.gz`. The app has no arm64 Linux build.
+`rampant-app`). The container also cross-compiles the arm64 server archive,
+`rampant-X.Y.Z-linux-aarch64-headless.tar.gz`. The app has no arm64 Linux build.
 When an earlier release exists, `scripts/release-linux check` upgrades its Linux
-archive to the new one with live sessions. It also hands `release.yml` its build of `chasm-release`.
+archive to the new one with live sessions. It also hands `release.yml` its build of `rampant-release`.
 
 Its **check-arm64** job (ubuntu-22.04-arm, no secrets) runs `scripts/release-linux
 check-arm64` on the arm64 archive in an arm64 Ubuntu 22.04 container: the files
 and `--version`, the libraries and glibc the binaries need, and an installed
-chasmd that answers `chasm bridge` and runs a terminal. Publication waits for
+rampantd that answers `rampant bridge` and runs a terminal. Publication waits for
 it. To run it on an x86-64 machine, see
 [linux-install.md](linux-install.md#building-and-checking-archives-from-source).
 
 **`release-windows.yml`** (windows-2025, no secrets) runs `python
-scripts/release-windows.py`. It checks that `chasm-app.exe` is a GUI program
+scripts/release-windows.py`. It checks that `rampant-app.exe` is a GUI program
 and the other three are console programs, and all four versions with the
 updater's extractor, then tests installation and removal under Windows
 PowerShell. The archive is covered by the signed manifest. The executables
@@ -380,7 +380,7 @@ It may start workflows, so it has no secrets and checks nothing out.
 2. **release** (`release` environment) compiles nothing. It asks the gate
    again, downloads the platforms' artifacts, checks the exact set of files
    and their checksums, and writes and signs `manifest.json` with
-   `chasm-release` and `CHASM_MANIFEST_KEY`. Then it adds the version-less
+   `rampant-release` and `RAMPANT_MANIFEST_KEY`. Then it adds the version-less
    copies of the platform archives and their checksums. It creates the
    GitHub release `vX.Y.Z` as a draft, with the changelog section as its
    notes, compares what GitHub stored with what it signed, and publishes it,
@@ -388,7 +388,7 @@ It may start workflows, so it has no secrets and checks nothing out.
    `releases/latest` from pointing at a release without its manifest. Only
    one release job runs at a time in the repository; others queue.
 3. **update-tap** runs after publication and pushes the latest stable
-   macOS archive's version and SHA-256 digest to `raine/homebrew-chasm`.
+   macOS archive's version and SHA-256 digest to `sentzel-labs/homebrew-rampant`.
    Dry runs and prerelease tags skip this job.
 
 ### How publication is gated
@@ -436,23 +436,23 @@ don't: run them by hand after changing the release scripts or workflows.
 Release bundles are signed with "Developer ID Application: Zendit Oy
 (YG824X87Y2)", the hardened runtime and a secure timestamp. Every
 executable in `Contents/MacOS` gets its own identifier,
-`fi.zendit.chasm.NAME`, as `scripts/assemble-bundle` gives it, and the
-bundle gets `fi.zendit.chasm`. The script `chasm-file-picker` keeps its
+`fi.zendit.rampant.NAME`, as `scripts/assemble-bundle` gives it, and the
+bundle gets `fi.zendit.rampant`. The script `rampant-file-picker` keeps its
 signature in extended attributes.
 
 The executables have no entitlements. The browser pane's WKWebView runs
 pages, including their JIT, in WebKit's own processes. It always denies
-camera and microphone access. Chasm loads no libraries outside the system's
+camera and microphone access. Rampant loads no libraries outside the system's
 and its own, and sends no Apple Events itself.
 
 To test the scripts without the certificate, build a bundle and sign it with
-a local identity (`scripts/signing-identity` creates "chasm local signing"):
+a local identity (`scripts/signing-identity` creates "rampant local signing"):
 
 ```sh
 out="$(mktemp -d)"
-CHASM_RELEASE=1 CHASM_BUILD_ID=0.2.0 CHASM_SIGNING_IDENTITY=- \
+RAMPANT_RELEASE=1 RAMPANT_BUILD_ID=0.2.0 RAMPANT_SIGNING_IDENTITY=- \
   scripts/package --no-symbols --out "$out"
-scripts/sign-macos-release --identity "chasm local signing" "$out/Chasm.app"
+scripts/sign-macos-release --identity "rampant local signing" "$out/Rampant.app"
 ```
 
 That signs and verifies with `--any-identity`, which skips the Developer ID,
@@ -464,23 +464,23 @@ A release `vX.Y.Z` has these assets:
 
 | File | Contents |
 | --- | --- |
-| `chasm-X.Y.Z-macos-aarch64.tar.gz` | `Chasm.app/` at the root, signed, notarized and stapled |
-| `chasm-X.Y.Z-macos-aarch64-dsym.tar.gz` | The macOS binaries' debug symbols (`NAME.dSYM`), to symbolicate crash reports |
-| `chasm-X.Y.Z-linux-x86_64.tar.gz` | `chasm-linux/` from `scripts/release-linux` |
-| `chasm-X.Y.Z-linux-x86_64-headless.tar.gz`, `chasm-X.Y.Z-linux-aarch64-headless.tar.gz` | `chasm-linux/` with only the server: `chasm`, `chasmd` and `chasm-shim` |
-| `chasm-X.Y.Z-windows-x86_64.tar.gz` | `chasm-windows/` with the app, CLI, daemon, shim, version marker and licenses |
-| `chasm-macos-aarch64.tar.gz`, `chasm-linux-x86_64.tar.gz`, `chasm-linux-x86_64-headless.tar.gz`, `chasm-linux-aarch64-headless.tar.gz`, `chasm-windows-x86_64.tar.gz` | Copies for `releases/latest/download/NAME`. The manifest and the updater use only the versioned names |
+| `rampant-X.Y.Z-macos-aarch64.tar.gz` | `Rampant.app/` at the root, signed, notarized and stapled |
+| `rampant-X.Y.Z-macos-aarch64-dsym.tar.gz` | The macOS binaries' debug symbols (`NAME.dSYM`), to symbolicate crash reports |
+| `rampant-X.Y.Z-linux-x86_64.tar.gz` | `rampant-linux/` from `scripts/release-linux` |
+| `rampant-X.Y.Z-linux-x86_64-headless.tar.gz`, `rampant-X.Y.Z-linux-aarch64-headless.tar.gz` | `rampant-linux/` with only the server: `rampant`, `rampantd` and `rampant-shim` |
+| `rampant-X.Y.Z-windows-x86_64.tar.gz` | `rampant-windows/` with the app, CLI, daemon, shim, version marker and licenses |
+| `rampant-macos-aarch64.tar.gz`, `rampant-linux-x86_64.tar.gz`, `rampant-linux-x86_64-headless.tar.gz`, `rampant-linux-aarch64-headless.tar.gz`, `rampant-windows-x86_64.tar.gz` | Copies for `releases/latest/download/NAME`. The manifest and the updater use only the versioned names |
 | `*.sha256` | Each archive's checksum, in `shasum -a 256` format, naming the file beside it |
 | `CHANGELOG.md` | The repository's changelog at the tag |
-| `manifest.json`, `manifest.json.sig` | From `chasm-release manifest` |
+| `manifest.json`, `manifest.json.sig` | From `rampant-release manifest` |
 
 The macOS archive is made with the system `tar` (bsdtar):
 
 ```sh
-COPYFILE_DISABLE=1 /usr/bin/tar -czf chasm-X.Y.Z-macos-aarch64.tar.gz -C <dir> Chasm.app
+COPYFILE_DISABLE=1 /usr/bin/tar -czf rampant-X.Y.Z-macos-aarch64.tar.gz -C <dir> Rampant.app
 ```
 
-`chasm-file-picker`'s signature lives in `com.apple.cs.*` extended
+`rampant-file-picker`'s signature lives in `com.apple.cs.*` extended
 attributes. bsdtar stores them as PAX records, and the updater restores
 exactly those. `COPYFILE_DISABLE=1` keeps AppleDouble `._` files out.
 bsdtar restores extended attributes on extraction only as root or with
@@ -488,7 +488,7 @@ bsdtar restores extended attributes on extraction only as root or with
 not signed at all"). Release archives contain only directories and regular
 files: the updater refuses links and devices.
 
-`chasm-release manifest DIR --version X.Y.Z --build-seq N --key FILE`, in a
+`rampant-release manifest DIR --version X.Y.Z --build-seq N --key FILE`, in a
 directory holding the archives and `CHANGELOG.md`, writes `manifest.json`
 and `manifest.json.sig`. The manifest holds the version, build sequence,
 the date from the changelog heading, the protocol, and each archive's and
@@ -496,7 +496,7 @@ the changelog's name, size and SHA-256. The tool checks the changelog's
 format and refuses a key other than the compiled-in release key unless
 given `--test-key`.
 
-`chasm-release verify-archive ARCHIVE --version X.Y.Z --build-seq N` checks
+`rampant-release verify-archive ARCHIVE --version X.Y.Z --build-seq N` checks
 an archive for the platform it runs on as the updater would before
 installing it. `--codesign-requirement REQ` replaces the release
 requirement, to check a bundle signed with a local identity.
@@ -510,7 +510,7 @@ of that workflow's environment. On macOS the staged bundle must also satisfy
 the Developer ID requirement, so the release key alone can't install an
 arbitrary bundle. The workflows' jobs that compile code have no secrets, and
 those with secrets run only system tools, the repository's scripts and
-`chasm-release`. A Mac that builds and signs does both as one user, so code
+`rampant-release`. A Mac that builds and signs does both as one user, so code
 that the build runs could reach the keychain.
 
 A macOS build made and signed before the tag was pushed is trusted because the tag's
@@ -522,51 +522,51 @@ signature again. So the Mac that makes it is trusted as much as the repository.
 
 ## How clients find releases
 
-The updater reads `https://github.com/raine/chasm/releases/latest/download/manifest.json`
+The updater reads `https://github.com/sentzel-labs/rampant/releases/latest/download/manifest.json`
 only for the latest version, then fetches every file pinned to that tag
 (`releases/download/vX.Y.Z/…`). It verifies the signature before parsing
 the manifest, and each file's size and SHA-256 before using it. A missing
 latest manifest means no release yet. State lives in the channel's data
 directory under `update/` (`state.json`, `update.lock`, `downloads/`).
 
-On macOS only a stable-channel `Chasm.app` in a writable directory updates
+On macOS only a stable-channel `Rampant.app` in a writable directory updates
 itself. The release is extracted next to it, checked (Info.plist, code
 signature, each binary's `--version`), and swapped in with
 `renamex_np(RENAME_SWAP)`. The previous bundle waits in
-`.chasm-update-previous/` until the new build next runs. On Linux the
+`.rampant-update-previous/` until the new build next runs. On Linux the
 release's own `install` reinstalls the tree with the options recorded in
-`.chasm-channel` and `.chasm-links`. Then the new build's `chasm ctl upgrade`
-replaces chasmd. Shims keep running.
+`.rampant-channel` and `.rampant-links`. Then the new build's `rampant ctl upgrade`
+replaces rampantd. Shims keep running.
 
 ## Testing against a local feed
 
 Build with the test feature and a release identity:
 
 ```sh
-CHASM_RELEASE=1 CHASM_BUILD_ID=0.2.1 CHASM_BUILD_SEQ=<n> \
-  cargo build --release -p chasm -p chasm-daemon -p chasm-shim -p chasm-device-shim \
-  --features chasm/update-test
+RAMPANT_RELEASE=1 RAMPANT_BUILD_ID=0.2.1 RAMPANT_BUILD_SEQ=<n> \
+  cargo build --release -p rampant -p rampant-daemon -p rampant-shim -p rampant-device-shim \
+  --features rampant/update-test
 ```
 
 Lay a feed out as GitHub does (`latest/download/manifest.json` and
-`download/vX.Y.Z/<files>`), sign it with a key from `chasm-release keygen`
+`download/vX.Y.Z/<files>`), sign it with a key from `rampant-release keygen`
 and `--test-key`, and point the build at it:
 
 ```sh
-CHASM_UPDATE_FEED=http://127.0.0.1:8000  # or file:///path; plain http only on loopback
-CHASM_UPDATE_PUBKEY=<public key line>
-CHASM_UPDATE_CODESIGN_REQUIREMENT='identifier "fi.zendit.chasm"'  # macOS, for locally signed bundles
+RAMPANT_UPDATE_FEED=http://127.0.0.1:8000  # or file:///path; plain http only on loopback
+RAMPANT_UPDATE_PUBKEY=<public key line>
+RAMPANT_UPDATE_CODESIGN_REQUIREMENT='identifier "fi.zendit.rampant"'  # macOS, for locally signed bundles
 ```
 
-`CHASM_UPDATE_FEED` works in every build, since the signature still applies.
-The other two only work with `update-test`. Use a throwaway `CHASM_CHANNEL`
-and bundle path, never the installed Chasm. An installed app obeys
-`CHASM_CHANNEL` only under dev control (`CHASM_DEV_CONTROL=1` in a build with
+`RAMPANT_UPDATE_FEED` works in every build, since the signature still applies.
+The other two only work with `update-test`. Use a throwaway `RAMPANT_CHANNEL`
+and bundle path, never the installed Rampant. An installed app obeys
+`RAMPANT_CHANNEL` only under dev control (`RAMPANT_DEV_CONTROL=1` in a build with
 the `dev-control` feature).
 
-`crates/chasm-update/tests/update.rs` does this in-process with a loopback
+`crates/rampant-update/tests/update.rs` does this in-process with a loopback
 server, stub executables and temporary installations. `just update-test`
 does it end to end with packaged releases: it installs 0.2.0 on a throwaway
-channel, updates it to 0.2.1 through the offscreen app and through `chasm
-update`, and checks chasmd's handover, live sessions and the relaunch
+channel, updates it to 0.2.1 through the offscreen app and through `rampant
+update`, and checks rampantd's handover, live sessions and the relaunch
 (`--help`).

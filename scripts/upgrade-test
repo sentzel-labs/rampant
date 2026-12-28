@@ -5,13 +5,13 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-# The parent of the latest commit that changed chasm_protocol::PROTOCOL,
+# The parent of the latest commit that changed rampant_protocol::PROTOCOL,
 # looked up in this checkout's history so it stays valid across rebases.
 default_old() {
   local bump
   bump="$(git -C "$root" log -1 --format=%H \
-    -G '^pub const PROTOCOL: u16 = ' HEAD -- crates/chasm-protocol/src/lib.rs)"
-  [[ -n "$bump" ]] || die "no commit changes chasm_protocol::PROTOCOL; pass --old"
+    -G '^pub const PROTOCOL: u16 = ' HEAD -- crates/rampant-protocol/src/lib.rs)"
+  [[ -n "$bump" ]] || die "no commit changes rampant_protocol::PROTOCOL; pass --old"
   git -C "$root" rev-parse --verify "$bump^"
 }
 
@@ -19,25 +19,25 @@ usage() {
   cat <<USAGE
 Usage: scripts/upgrade-test [--old REV] [--keep] | --dry-run-cleanup DIR
 
-Builds chasm, chasmd and chasm-shim at REV (by default the parent of the
-latest commit that changed chasm_protocol::PROTOCOL) in a temporary git worktree, and at
+Builds rampant, rampantd and rampant-shim at REV (by default the parent of the
+latest commit that changed rampant_protocol::PROTOCOL) in a temporary git worktree, and at
 this checkout. On a throwaway channel it starts an agent session (fake-claude)
 and a terminal with the old binaries, swaps the new ones into their place in
-one rename, and runs the new \`chasm ctl start\`, which asks the old chasmd to
+one rename, and runs the new \`rampant ctl start\`, which asks the old rampantd to
 exit for it as the compatibility policy says. Then it checks:
 
-- the old chasmd is gone and the new one serves the channel at a later epoch;
-- both runs are attached to the new chasmd with the same shim and child
+- the old rampantd is gone and the new one serves the channel at a later epoch;
+- both runs are attached to the new rampantd with the same shim and child
   processes, still running the old shim build;
-- a prompt sent through the new chasmd gets a fresh answer from the old
+- a prompt sent through the new rampantd gets a fresh answer from the old
   agent's child, and the terminal's child is still running;
 - a new session gets the new shim build;
-- the old chasm can't take the channel back.
+- the old rampant can't take the channel back.
 
 Everything it starts and the channel's directories are removed on exit;
 --keep keeps the temporary directory (binaries, logs) for a look.
 --dry-run-cleanup DIR prints the processes cleanup would signal if DIR,
-a chasm-upgrade.XXXXXX directory of /tmp, were the test's, and exits.
+a rampant-upgrade.XXXXXX directory of /tmp, were the test's, and exits.
 The builds go to target/upgrade-test.
 USAGE
 }
@@ -75,8 +75,8 @@ done
 
 # shellcheck source=scripts/lib/test-procs.sh
 source "$root/scripts/lib/test-procs.sh"
-# Most processes a run has: two chasmds, three shims and their children.
-test_procs_init upgrade-test chasm-upgrade 20
+# Most processes a run has: two rampantds, three shims and their children.
+test_procs_init upgrade-test rampant-upgrade 20
 
 if $dry_run; then
   dry_run_cleanup "$dry_run_dir"
@@ -86,17 +86,17 @@ fi
 [[ -n "$old_rev" ]] || old_rev="$(default_old)"
 old_rev="$(git -C "$root" rev-parse --verify "$old_rev^{commit}")"
 # Unset so nothing points outside the swapped directory.
-unset CHASMD_BIN CHASM_SHIM_BIN CHASM_CLI_BIN
+unset RAMPANTD_BIN RAMPANT_SHIM_BIN RAMPANT_CLI_BIN
 umask 077
-work="$(mktemp -d /tmp/chasm-upgrade.XXXXXX)"
+work="$(mktemp -d /tmp/rampant-upgrade.XXXXXX)"
 work="$(cd "$work" && pwd -P)"
 check_work "$work" || die "unexpected temporary directory: $work"
-# The terminal's command is POSIX, whatever the login shell. chasmd builds
-# without a config file take the shell from CHASM_SHELL_BIN.
+# The terminal's command is POSIX, whatever the login shell. rampantd builds
+# without a config file take the shell from RAMPANT_SHELL_BIN.
 printf 'terminal:\n  shell: /bin/sh\n' >"$work/config.yaml"
-export CHASM_CONFIG="$work/config.yaml" CHASM_SHELL_BIN=/bin/sh
+export RAMPANT_CONFIG="$work/config.yaml" RAMPANT_SHELL_BIN=/bin/sh
 channel="upg-$(basename "$work" | cut -d. -f2 | tr '[:upper:]' '[:lower:]')"
-export CHASM_CHANNEL=$channel
+export RAMPANT_CHANNEL=$channel
 bin="$work/bin"
 # The channel's directories, set once this run has found them unused and
 # so owns them.
@@ -108,9 +108,9 @@ runtime_dir=""
 cleanup() {
   local status=$?
   set +e
-  if ((status != 0)) && [[ -n "$data_dir" && -f "$data_dir/chasmd.log" ]]; then
-    echo "--- chasmd.log (tail)" >&2
-    tail -n 40 "$data_dir/chasmd.log" >&2
+  if ((status != 0)) && [[ -n "$data_dir" && -f "$data_dir/rampantd.log" ]]; then
+    echo "--- rampantd.log (tail)" >&2
+    tail -n 40 "$data_dir/rampantd.log" >&2
   fi
   if ! reap_ours 0.5 0.2; then
     echo "upgrade-test: the test's processes may still run; keeping its state" >&2
@@ -139,8 +139,8 @@ trap 'exit 143' TERM
 
 protocols() {
   local app shim
-  app="$(sed -n 's/^pub const PROTOCOL: u16 = \([0-9]*\);/\1/p' "$1/crates/chasm-protocol/src/lib.rs")"
-  shim="$(sed -n 's/^pub const PROTOCOL: u16 = \([0-9]*\);/\1/p' "$1/crates/chasm-shim-protocol/src/lib.rs")"
+  app="$(sed -n 's/^pub const PROTOCOL: u16 = \([0-9]*\);/\1/p' "$1/crates/rampant-protocol/src/lib.rs")"
+  shim="$(sed -n 's/^pub const PROTOCOL: u16 = \([0-9]*\);/\1/p' "$1/crates/rampant-shim-protocol/src/lib.rs")"
   echo "$app $shim"
 }
 
@@ -152,43 +152,43 @@ read -r old_app old_shim <<<"$(protocols "$work/old-src")"
 read -r new_app new_shim <<<"$(protocols "$root")"
 echo "protocols: old app=$old_app shim=$old_shim, new app=$new_app shim=$new_shim"
 [[ "$old_app" != "$new_app" ]] ||
-  die "both builds speak chasm-protocol $new_app; pass an --old from before the last bump"
+  die "both builds speak rampant-protocol $new_app; pass an --old from before the last bump"
 $explicit_old || ((old_app + 1 == new_app)) ||
-  die "the default --old speaks chasm-protocol $old_app, not the one before $new_app; pass an --old that speaks $((new_app - 1))"
+  die "the default --old speaks rampant-protocol $old_app, not the one before $new_app; pass an --old that speaks $((new_app - 1))"
 # One target directory per side: Cargo names a workspace's crates by their
 # path inside it, so the two checkouts' crates would collide in one.
 target="$root/target/upgrade-test"
 cargo_build() {
   local src=$1 seq=$2
   shift 2
-  CHASM_BUILD_ID="upgrade-test-$seq" CHASM_BUILD_SEQ=$seq CARGO_TARGET_DIR="$target/$seq" \
+  RAMPANT_BUILD_ID="upgrade-test-$seq" RAMPANT_BUILD_SEQ=$seq CARGO_TARGET_DIR="$target/$seq" \
     cargo build --locked --manifest-path "$src/Cargo.toml" "$@"
 }
 # Copies build $1's binaries into directory $2.
 stage() {
   mkdir -p "$2"
-  cp "$target/$1/debug/chasm" "$target/$1/debug/chasmd" "$target/$1/debug/chasm-shim" "$2/"
+  cp "$target/$1/debug/rampant" "$target/$1/debug/rampantd" "$target/$1/debug/rampant-shim" "$2/"
 }
 # Explicit build sequences: the old build must be the older one however the
 # builds are timed.
-cargo_build "$work/old-src" 1 -p chasm -p chasm-daemon -p chasm-shim
+cargo_build "$work/old-src" 1 -p rampant -p rampant-daemon -p rampant-shim
 stage 1 "$bin"
-cargo_build "$root" 2 -p chasm -p chasm-daemon -p chasm-shim -p chasm-fake
+cargo_build "$root" 2 -p rampant -p rampant-daemon -p rampant-shim -p rampant-fake
 stage 2 "$work/next"
 cp "$target/2/debug/fake-claude" "$work/fake-claude"
 mkdir -p "$work/old-cli"
-cp "$bin/chasm" "$work/old-cli/chasm"
+cp "$bin/rampant" "$work/old-cli/rampant"
 
-# fake-claude answers every prompt; chasmd hands agents a filtered
+# fake-claude answers every prompt; rampantd hands agents a filtered
 # environment, so a wrapper sets FAKE_CLAUDE_DIR.
 fake="$work/fake"
 mkdir -p "$fake"
 printf '### respond\n' >"$fake/script-default"
-export CHASM_CLAUDE_BIN="$work/claude"
+export RAMPANT_CLAUDE_BIN="$work/claude"
 export CLAUDE_CONFIG_DIR="$fake"
 printf '#!/usr/bin/env bash\nFAKE_CLAUDE_DIR=%q exec %q "$@"\n' "$fake" "$work/fake-claude" \
-  >"$CHASM_CLAUDE_BIN"
-chmod +x "$CHASM_CLAUDE_BIN"
+  >"$RAMPANT_CLAUDE_BIN"
+chmod +x "$RAMPANT_CLAUDE_BIN"
 
 repo="$work/repo"
 git init -q -b main "$repo"
@@ -197,8 +197,8 @@ git -C "$repo" -c user.name=t -c user.email=t@example.invalid commit -q --allow-
 # Value of key $1 in key=value lines on stdin.
 field() { sed -n "s/^$1=//p" | head -1; }
 
-# The status line of run $2 of session $1 from `chasm ctl status`.
-run_line() { "$bin/chasm" ctl status | grep -E "^run session=$1 run=$2( |$)" || true; }
+# The status line of run $2 of session $1 from `rampant ctl status`.
+run_line() { "$bin/rampant" ctl status | grep -E "^run session=$1 run=$2( |$)" || true; }
 
 # Whether the status line of run $2 of session $1 matches pattern $3.
 run_has() { run_line "$1" "$2" | grep -q -- "$3"; }
@@ -206,7 +206,7 @@ run_has() { run_line "$1" "$2" | grep -q -- "$3"; }
 # PID of the shim serving run $2 of session $1.
 shim_pid() {
   ps -axo pid=,command= | awk -v dir=" $data_dir/sessions/$1/runs/$2" \
-    'index($0, "/chasm-shim --") && substr($0, length($0) - length(dir) + 1) == dir { print $1 }'
+    'index($0, "/rampant-shim --") && substr($0, length($0) - length(dir) + 1) == dir { print $1 }'
 }
 
 # Waits up to 10 s for command $@ to succeed.
@@ -227,35 +227,35 @@ prompt() {
 # Whether the current run of session $1 finished a turn after replaying
 # the prompt holding token $2.
 answered() {
-  "$bin/chasm" ctl tail "$1" |
+  "$bin/rampant" ctl tail "$1" |
     awk -v token="$2" 'index($0, token) { seen = 1 } seen && /"type":"result"/ { found = 1 }
       END { exit !found }'
 }
 
 step "starting sessions with the old binaries on channel $channel"
-lines="$("$bin/chasm" ctl channel)"
+lines="$("$bin/rampant" ctl channel)"
 data="$(field data_dir <<<"$lines")"
 runtime="$(field runtime_dir <<<"$lines")"
 [[ -n "$data" && -n "$runtime" ]] || die "cannot resolve the channel's directories"
 [[ ! -e "$data" && ! -e "$runtime" ]] || die "channel $channel is in use"
 data_dir=$data
 runtime_dir=$runtime
-status="$("$bin/chasm" ctl start)"
-old_chasmd="$(field pid <<<"$status")"
+status="$("$bin/rampant" ctl start)"
+old_rampantd="$(field pid <<<"$status")"
 old_epoch="$(field epoch <<<"$status")"
-pids+=("$old_chasmd")
-[[ "$(field build_id <<<"$status")" == upgrade-test-1 ]] || die "the old chasmd isn't build 1"
-"$bin/chasm" ctl project add "$repo" >/dev/null
+pids+=("$old_rampantd")
+[[ "$(field build_id <<<"$status")" == upgrade-test-1 ]] || die "the old rampantd isn't build 1"
+"$bin/rampant" ctl project add "$repo" >/dev/null
 
-lines="$("$bin/chasm" ctl session new --cwd "$repo")"
+lines="$("$bin/rampant" ctl session new --cwd "$repo")"
 agent="$(field session <<<"$lines")"
 agent_run="$(field run <<<"$lines")"
 wait_for test -e "$fake/record-0" || die "fake-claude did not start"
-"$bin/chasm" ctl send-raw "$agent" "$(prompt before-upgrade)" >/dev/null
+"$bin/rampant" ctl send-raw "$agent" "$(prompt before-upgrade)" >/dev/null
 wait_for answered "$agent" before-upgrade || die "the old agent did not answer"
 
 ticks="$work/ticks"
-lines="$("$bin/chasm" terminal create --worktree "$repo" \
+lines="$("$bin/rampant" terminal create --worktree "$repo" \
   --command "while :; do date +%s >>'$ticks'; sleep 0.2; done")"
 terminal="$(field terminal <<<"$lines")"
 terminal_run="$(field run <<<"$lines")"
@@ -280,21 +280,21 @@ pids+=("$agent_child" "$agent_shim" "$terminal_child" "$terminal_shim")
 step "swapping in the new binaries"
 "$root/scripts/swap-paths" "$work/next" "$bin"
 rm -rf "$work/next"
-kill -0 "$old_chasmd" || die "the old chasmd died in the swap"
-if "$bin/chasm" ctl status >/dev/null 2>&1; then
-  die "the new chasm reached the old chasmd without a protocol refusal"
+kill -0 "$old_rampantd" || die "the old rampantd died in the swap"
+if "$bin/rampant" ctl status >/dev/null 2>&1; then
+  die "the new rampant reached the old rampantd without a protocol refusal"
 fi
 
-step "upgrading chasmd"
-status="$("$bin/chasm" ctl start)"
+step "upgrading rampantd"
+status="$("$bin/rampant" ctl start)"
 echo "$status"
-new_chasmd="$(field pid <<<"$status")"
-pids+=("$new_chasmd")
-[[ "$new_chasmd" != "$old_chasmd" ]] || die "chasmd was not replaced"
+new_rampantd="$(field pid <<<"$status")"
+pids+=("$new_rampantd")
+[[ "$new_rampantd" != "$old_rampantd" ]] || die "rampantd was not replaced"
 # It lets go of the lock just before it exits.
-old_gone() { ! kill -0 "$old_chasmd" 2>/dev/null; }
-wait_for old_gone || die "the old chasmd is still running"
-[[ "$(field build_id <<<"$status")" == upgrade-test-2 ]] || die "the new chasmd isn't build 2"
+old_gone() { ! kill -0 "$old_rampantd" 2>/dev/null; }
+wait_for old_gone || die "the old rampantd is still running"
+[[ "$(field build_id <<<"$status")" == upgrade-test-2 ]] || die "the new rampantd isn't build 2"
 (($(field epoch <<<"$status") > old_epoch)) || die "the epoch did not grow"
 
 check_run() {
@@ -310,15 +310,15 @@ check_run "$(run_line "$terminal" "$terminal_run")" "$terminal_child"
   die "the terminal's shim changed"
 echo "both runs attached, same shims and children, old shim build"
 
-"$bin/chasm" ctl send-raw "$agent" "$(prompt after-upgrade)" >/dev/null
-wait_for answered "$agent" after-upgrade || die "the old agent did not answer through the new chasmd"
-echo "the old agent answered a prompt sent through the new chasmd"
+"$bin/rampant" ctl send-raw "$agent" "$(prompt after-upgrade)" >/dev/null
+wait_for answered "$agent" after-upgrade || die "the old agent did not answer through the new rampantd"
+echo "the old agent answered a prompt sent through the new rampantd"
 before="$(wc -l <"$ticks")"
 ticked() { (($(wc -l <"$ticks") > before)); }
 wait_for ticked || die "the terminal's command stopped"
 echo "the terminal's command is still running"
 
-lines="$("$bin/chasm" ctl session new --cwd "$repo")"
+lines="$("$bin/rampant" ctl session new --cwd "$repo")"
 fresh="$(field session <<<"$lines")"
 fresh_run="$(field run <<<"$lines")"
 wait_for test -e "$fake/record-1" || die "the new session's agent did not start"
@@ -326,10 +326,10 @@ wait_for run_has "$fresh" "$fresh_run" "build_id=upgrade-test-2" ||
   die "the new session isn't on the new shim build: $(run_line "$fresh" "$fresh_run")"
 echo "a new session runs the new shim build"
 
-step "the old chasm can't take the channel back"
-if "$work/old-cli/chasm" ctl start >/dev/null 2>&1; then
-  die "the old chasm started"
+step "the old rampant can't take the channel back"
+if "$work/old-cli/rampant" ctl start >/dev/null 2>&1; then
+  die "the old rampant started"
 fi
-[[ "$(field pid <<<"$("$bin/chasm" ctl status)")" == "$new_chasmd" ]] ||
-  die "the old chasm replaced the new chasmd"
+[[ "$(field pid <<<"$("$bin/rampant" ctl status)")" == "$new_rampantd" ]] ||
+  die "the old rampant replaced the new rampantd"
 echo "refused"

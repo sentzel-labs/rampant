@@ -62,7 +62,7 @@ export class Records {
     return spacedJson(init(this.session, this.cwd, `init-${this.next()}`, LEAD_MODEL, LEAD_TOOLS));
   }
 
-  /** Reads the prompt chasm sends, and starts its turn. */
+  /** Reads the prompt rampant sends, and starts its turn. */
   prompt(text: string): string[] {
     const uuid = `00000000-0000-4000-8000-${String(++this.prompts).padStart(12, "0")}`;
     return [`### prompt ${uuid}`, this.init(), spacedJson(replay(this.session, uuid, text))];
@@ -245,7 +245,7 @@ function playAgent(
 
   const call = records.call();
   const scope = { agent, call };
-  const output = `/private/tmp/claude-demo/-code-chasm/${records.session}/tasks/${id}.output`;
+  const output = `/private/tmp/claude-demo/-code-rampant/${records.session}/tasks/${id}.output`;
   const tool = (block: Json, scope?: Scope) => records.assistant({ type: "tool_use", ...block }, scope);
   at(launch, 3, [
     tool({

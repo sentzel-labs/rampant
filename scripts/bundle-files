@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prints, one per line, the files of the chasm app bundle's Contents/MacOS:
+# Prints, one per line, the files of the rampant app bundle's Contents/MacOS:
 # the Cargo binaries, from DIR (a Cargo profile directory such as
 # target/release), then the helper scripts of this checkout. Everything
 # that ships in the bundle is named here, and scripts/package and
@@ -18,16 +18,16 @@
 # bundle in Contents/Resources, the Linux one beside the binaries.
 # --notice-files prints their paths: LICENSE from the checkout's root and
 # THIRD_PARTY_LICENSES as scripts/third-party-licenses generates it, which
-# a build other than a release (CHASM_RELEASE=1) goes without when
+# a build other than a release (RAMPANT_RELEASE=1) goes without when
 # cargo-about is missing.
 set -euo pipefail
 
 # The first is the bundle's main executable.
-binaries=(chasm-app chasmd chasm-shim chasm)
+binaries=(rampant-app rampantd rampant-shim rampant)
 # iOS simulators run only on a Mac, so only there does their shim ship.
-mac_binaries=(chasm-device-shim)
-# Scripts in scripts/ that chasm runs by name.
-helpers=(chasm-file-picker)
+mac_binaries=(rampant-device-shim)
+# Scripts in scripts/ that rampant runs by name.
+helpers=(rampant-file-picker)
 # License notices.
 notices=(LICENSE THIRD_PARTY_LICENSES)
 

@@ -9,12 +9,12 @@ DEMO = ["--scenario", "lab"]
 
 def run(ui):
     def agents():
-        out = ui.chasm_out("none", "acme", "agent", "list", "--json")
+        out = ui.rampant_out("none", "acme", "agent", "list", "--json")
         return [json.loads(line) for line in out.splitlines()]
 
     def start(by, branch):
         known = {a["session"] for a in agents()}
-        ui.chasm_out(by, "acme", "agent", "new", "--branch", branch, "--wait", "done")
+        ui.rampant_out(by, "acme", "agent", "new", "--branch", branch, "--wait", "done")
         return next(a["session"] for a in agents() if a["session"] not in known)
 
     def click(at):
@@ -30,7 +30,7 @@ def run(ui):
         click(ui.reach(f"worktree-agent-{lead}", 15))
 
     def ask(name, prompt):
-        ui.chasm_out(lead, "acme", "agent", "send", workers[name], prompt)
+        ui.rampant_out(lead, "acme", "agent", "send", workers[name], prompt)
 
     with ui.step("three wait"):
         ask("rate-limits", "approval: npm run migrate -- --env staging")
@@ -50,12 +50,12 @@ def run(ui):
         ui.shot("next")
 
     with ui.step("answered in its own chat"):
-        ui.chasm_out("none", "acme", "agent", "approve", workers["csv-export"])
+        ui.rampant_out("none", "acme", "agent", "approve", workers["csv-export"])
         ui.reach("worker-open", 10)
         ui.shot("question")
 
     with ui.step("beside the lead's own request"):
-        ui.chasm_out("none", "acme", "agent", "send", lead,
+        ui.rampant_out("none", "acme", "agent", "send", lead,
                      "approval: git push origin release")
         own = ui.reach("approval-deny", 15)
         ui.check(ui.wait_id("worker-open").y < own.y, "the strip isn't above the lead's request")

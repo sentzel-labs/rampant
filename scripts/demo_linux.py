@@ -4,7 +4,7 @@ The private runtime directory is also the registry. Never infer ownership
 from the absence of a checkout on a worker shared by multiple checkouts.
 
 A routed demo (started from a Mac checkout through rroute) keeps its
-fixture in /tmp/chasm-routed-<id>/fixture, beside its launcher's log and
+fixture in /tmp/rampant-routed-<id>/fixture, beside its launcher's log and
 uploaded files. Its owner is the checkout's mirror, which rroute deletes
 once the client's worktree is gone; a routed fixture whose mirror is
 gone is reaped by any checkout.
@@ -25,13 +25,13 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-RUNTIME = Path(f"/tmp/chasm-{os.getuid()}")
-ROUTED = re.compile(r"chasm-routed-[0-9a-f]{16}")
+RUNTIME = Path(f"/tmp/rampant-{os.getuid()}")
+ROUTED = re.compile(r"rampant-routed-[0-9a-f]{16}")
 SCENARIOS = ("showcase", "lab", "agents")
-ROLES = {"chasm-app": "app", "chasmd": "daemon", "chasm-shim": "shim",
+ROLES = {"rampant-app": "app", "rampantd": "daemon", "rampant-shim": "shim",
          "fake-claude": "agent", "fake-agy": "agent", "fake-pi": "agent", "fake-codex": "agent"}
 # What a page's helper runs, some of it inside bubblewrap.
-PAGE_EXES = {"chasm-webkit", "broadwayd", "bwrap", "xdg-dbus-proxy", "WebKitNetworkProcess",
+PAGE_EXES = {"rampant-webkit", "broadwayd", "bwrap", "xdg-dbus-proxy", "WebKitNetworkProcess",
              "WebKitWebProcess"}
 
 
@@ -84,7 +84,7 @@ def staged_role(proc, state, name):
     if exe.name not in ROLES:
         return
     staged = exe.parent == state / "bin"
-    named = f"CHASM_CHANNEL={name}".encode() in (proc / "environ").read_bytes().split(b"\0")
+    named = f"RAMPANT_CHANNEL={name}".encode() in (proc / "environ").read_bytes().split(b"\0")
     require(staged == named, f"foreign {exe.name} process {proc.name}, keeping fixture")
     if staged:
         return ROLES[exe.name]
@@ -100,7 +100,7 @@ def browser_role(proc, name):
         return
     if exe not in PAGE_EXES:
         return
-    private = re.compile(rb"XDG_RUNTIME_DIR=%s/chasm-webkit-[0-9]+-[0-9]+"
+    private = re.compile(rb"XDG_RUNTIME_DIR=%s/rampant-webkit-[0-9]+-[0-9]+"
                          % re.escape(bytes(RUNTIME / name)))
     try:
         env = (proc / "environ").read_bytes().split(b"\0")
@@ -121,7 +121,7 @@ def role(pid, state, name, child=True):
     kind = staged_role(proc, state, name) or browser_role(proc, name)
     if not kind and child and role(parent, state, name, False) == "shim":
         env = (proc / "environ").read_bytes().split(b"\0")
-        require(f"CHASM_CHANNEL={name}".encode() in env, f"foreign process {pid} in fixture")
+        require(f"RAMPANT_CHANNEL={name}".encode() in env, f"foreign process {pid} in fixture")
         return "agent"
     return kind
 
@@ -160,7 +160,7 @@ def processes(state, name):
 def channel_busy(name, owner):
     # A terminal can outlive its shim. Its channel blocks deletion but
     # cannot authorize a signal.
-    field = f"CHASM_CHANNEL={name}".encode()
+    field = f"RAMPANT_CHANNEL={name}".encode()
     for proc in Path("/proc").glob("[0-9]*"):
         try:
             pid = int(proc.name)

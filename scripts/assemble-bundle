@@ -12,9 +12,9 @@ Usage: scripts/assemble-bundle --out PATH.app --id ID --name NAME
 
 Copies EXECUTABLE and the HELPERs (binaries or scripts) into Contents/MacOS, each with the
 debug symbols of a packed build (FILE.dSYM) if there are any, where panic
-backtraces find their file:line, and the chasm icon
-(assets/icon/chasm.icns) and the license notices (scripts/bundle-files
---notice-files, which a release build, CHASM_RELEASE=1, fails without) into Contents/Resources of a new bundle next to
+backtraces find their file:line, and the rampant icon
+(assets/icon/rampant.icns) and the license notices (scripts/bundle-files
+--notice-files, which a release build, RAMPANT_RELEASE=1, fails without) into Contents/Resources of a new bundle next to
 PATH.app, writes its Info.plist, signs it (every executable in
 Contents/MacOS first, then the bundle, which seals Info.plist) and verifies the
 signature. Then it takes PATH.app's place: if PATH.app is a bundle with
@@ -26,20 +26,20 @@ bundle keep their files. Nothing is registered or opened.
   --out PATH.app     where the bundle goes
   --id ID            CFBundleIdentifier
   --name NAME        CFBundleName and CFBundleDisplayName
-  --channel CHANNEL  stored as ChasmChannel, which every chasm binary in the
-                     bundle runs on, the others than chasm-app unless
-                     CHASM_CHANNEL overrides it; the bundle opens the
+  --channel CHANNEL  stored as RampantChannel, which every rampant binary in the
+                     bundle runs on, the others than rampant-app unless
+                     RAMPANT_CHANNEL overrides it; the bundle opens the
                      channel's links (scripts/url-scheme)
   --version X.Y.Z    CFBundleShortVersionString (default 0.1.0)
   --build N          CFBundleVersion (default 1)
   --no-symbols       leave out the FILE.dSYM debug symbols
 
-It signs with the identity scripts/signing-identity creates, "chasm local
-signing", or the one CHASM_SIGNING_IDENTITY names, so the bundle's designated
+It signs with the identity scripts/signing-identity creates, "rampant local
+signing", or the one RAMPANT_SIGNING_IDENTITY names, so the bundle's designated
 requirement is its identifier and that certificate, the same for every
 build, and macOS keeps the privacy permissions it granted the previous
 build. Without that identity it signs ad hoc, with a requirement that names
-this build alone, and says so; CHASM_SIGNING_IDENTITY=- signs ad hoc quietly.
+this build alone, and says so; RAMPANT_SIGNING_IDENTITY=- signs ad hoc quietly.
 USAGE
 }
 
@@ -103,7 +103,7 @@ contents="$bundle/Contents"
 mkdir -p "$contents/MacOS" "$contents/Resources"
 notices="$("$(dirname "${BASH_SOURCE[0]}")/bundle-files" --notice-files)"
 while IFS= read -r notice; do cp "$notice" "$contents/Resources/"; done <<<"$notices"
-cp "$(dirname "${BASH_SOURCE[0]}")/../assets/icon/chasm.icns" "$contents/Resources/"
+cp "$(dirname "${BASH_SOURCE[0]}")/../assets/icon/rampant.icns" "$contents/Resources/"
 for file in "${files[@]}"; do
   # A clone on APFS, a copy elsewhere.
   cp -c "$file" "$contents/MacOS/" 2>/dev/null || cp "$file" "$contents/MacOS/"
@@ -121,7 +121,7 @@ if [[ -n "$channel" ]]; then
   scheme="$("$(dirname "${BASH_SOURCE[0]}")/url-scheme" "$channel")"
   # The channel's links, and nothing else's: a bundle without a channel
   # claims no scheme.
-  channel_entry="  <key>ChasmChannel</key>
+  channel_entry="  <key>RampantChannel</key>
   <string>$channel</string>
   <key>CFBundleURLTypes</key>
   <array>
@@ -146,7 +146,7 @@ cat >"$contents/Info.plist" <<PLIST
   <key>CFBundleExecutable</key>
   <string>$(basename "${files[0]}")</string>
   <key>CFBundleIconFile</key>
-  <string>chasm</string>
+  <string>rampant</string>
   <key>CFBundleIdentifier</key>
   <string>$id</string>
   <key>CFBundleInfoDictionaryVersion</key>
@@ -191,12 +191,12 @@ identity_hash() {
       /Valid identities only/ { exit }
       $2 ~ /^[0-9A-F]{40}$/ && index($0, " " name) { print $2; exit }'
 }
-identity="${CHASM_SIGNING_IDENTITY:-chasm local signing}"
+identity="${RAMPANT_SIGNING_IDENTITY:-rampant local signing}"
 if [[ "$identity" != - ]]; then
   sign_with="$(identity_hash "$identity")"
   if [[ -z "$sign_with" ]]; then
-    [[ -z "${CHASM_SIGNING_IDENTITY:-}" ]] ||
-      die "no code signing identity \"$identity\" (CHASM_SIGNING_IDENTITY)"
+    [[ -z "${RAMPANT_SIGNING_IDENTITY:-}" ]] ||
+      die "no code signing identity \"$identity\" (RAMPANT_SIGNING_IDENTITY)"
     echo "assemble-bundle: signing ad hoc, so macOS asks for its permissions again; run scripts/signing-identity once to create \"$identity\"" >&2
     sign_with=-
   fi
@@ -207,7 +207,7 @@ fi
 # the bundle id, so they don't share an identity with another app's.
 sign() {
   codesign --force --timestamp=none --prefix "$id." --sign "$sign_with" "$1" ||
-    die "codesign failed on $1; a locked keychain (security unlock-keychain) fails it, CHASM_SIGNING_IDENTITY=- signs ad hoc"
+    die "codesign failed on $1; a locked keychain (security unlock-keychain) fails it, RAMPANT_SIGNING_IDENTITY=- signs ad hoc"
 }
 
 # Every executable in Contents/MacOS but the main one, whatever put it

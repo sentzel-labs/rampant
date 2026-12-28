@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Usage: scripts/merge-gate
 #
-# The `pre_merge` hook of .chasm.yaml and .workmux.yaml: a worktree merges into its target
+# The `pre_merge` hook of .rampant.yaml and .workmux.yaml: a worktree merges into its target
 # branch only if the checks pass for what the branch changes. It reads
-# CHASM_TARGET_BRANCH or WM_TARGET_BRANCH (default main) and runs in the worktree.
+# RAMPANT_TARGET_BRANCH or WM_TARGET_BRANCH (default main) and runs in the worktree.
 #
 # Refuses when the target's tip isn't an ancestor of HEAD, since workmux runs
 # its hooks before its own rebase and would test a tree that isn't what lands;
@@ -31,7 +31,7 @@
 # its changed key), the checks are skipped and the merge goes through. Other
 # worker errors and failed checks block it.
 #
-# On a Mac, Objective-C files of chasm-app that change, but for its tests',
+# On a Mac, Objective-C files of rampant-app that change, but for its tests',
 # must compile without warnings. That runs here, whatever the worker does.
 #
 # checkle keeps no result cache, so each gate runs its checks again. Logs of
@@ -39,8 +39,8 @@
 # `workmux merge --no-verify` or `--no-hooks` is not allowed; see AGENTS.md.
 set -euo pipefail
 
-target=${CHASM_TARGET_BRANCH:-${WM_TARGET_BRANCH:-main}}
-cd "${CHASM_WORKTREE:-${WM_WORKTREE_PATH:-$(dirname "$0")/..}}"
+target=${RAMPANT_TARGET_BRANCH:-${WM_TARGET_BRANCH:-main}}
+cd "${RAMPANT_WORKTREE:-${WM_WORKTREE_PATH:-$(dirname "$0")/..}}"
 
 say() { echo "merge-gate: $*" >&2; }
 refuse() {
@@ -84,18 +84,18 @@ if [[ ${RROUTE-} != 0 && -n ${RROUTE_SIDE-} ]]; then
 fi
 
 # The Linux worker has no macOS SDK, so only a Mac can check the app's
-# Objective-C. The flags are those of chasm-app's build script and the
+# Objective-C. The flags are those of rampant-app's build script and the
 # warnings cc turns on.
 if [[ $OSTYPE == darwin* ]]; then
   for path in "${live[@]}"; do
-    [[ $path == crates/chasm-app/*.m && $path != *Test.m && -f $path ]] || continue
+    [[ $path == crates/rampant-app/*.m && $path != *Test.m && -f $path ]] || continue
     xcrun clang -fsyntax-only -fobjc-arc -fblocks -Wall -Wextra -Werror "$path" ||
       refuse "$path has compiler warnings or errors; fix them, then merge again"
   done
 fi
 
 # A gate must compare fixtures even when the caller normally updates them.
-unset CHASM_BLESS
+unset RAMPANT_BLESS
 status=0
 why=$(scripts/route-check gate-status) || status=$?
 case $status in

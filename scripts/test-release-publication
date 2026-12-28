@@ -17,7 +17,7 @@ import unittest
 import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
-REPO = "raine/chasm"
+REPO = "sentzel-labs/rampant"
 SHA = "a" * 40
 OTHER = "b" * 40
 VERSION = "0.2.0"
@@ -75,7 +75,7 @@ method = args[args.index("--method") + 1] if "--method" in args else "GET"
 path = next(a for a in args[1:] if a.startswith("repos/"))
 url = urlsplit(path)
 query = {key: values[0] for key, values in parse_qs(url.query).items()}
-parts = url.path.removeprefix("repos/raine/chasm/").split("/")
+parts = url.path.removeprefix("repos/sentzel-labs/rampant/").split("/")
 if state.get("flaky"):
     state["flaky"] -= 1
     fail(502, "bad gateway")
@@ -201,7 +201,7 @@ class Release(unittest.TestCase):
     def archives(self, platform, content="built"):
         files = {}
         for suffix in FILES[platform]:
-            name = f"chasm-{VERSION}-{suffix}.tar.gz"
+            name = f"rampant-{VERSION}-{suffix}.tar.gz"
             data = f"{name} {content}".encode()
             files[name] = data
             files[f"{name}.sha256"] = f"{hashlib.sha256(data).hexdigest()}  {name}\n".encode()
@@ -214,7 +214,7 @@ class Release(unittest.TestCase):
         artifacts = [self.artifact(run_id, f"release-{platform}", self.archives(platform, content),
                                    created=created, sha=sha)]
         if platform == "linux":
-            artifacts.append(self.artifact(run_id, "release-tool", {"chasm-release": b"#!/bin/sh\n"}, sha=sha))
+            artifacts.append(self.artifact(run_id, "release-tool", {"rampant-release": b"#!/bin/sh\n"}, sha=sha))
         state = self.state()
         state["runs"].append({
             "id": run_id, "run_number": self.runs, "run_attempt": 1, "event": event,
@@ -261,7 +261,7 @@ class Release(unittest.TestCase):
         (work / "CHANGELOG.md").write_text(self.changelog())
         self.step("fetch", "platforms", "--version", VERSION, cwd=work)
         self.step("collect", "platforms", "dist", "--version", VERSION, cwd=work)
-        self.assertTrue(os.access(work / "platforms/tool/chasm-release", os.X_OK))
+        self.assertTrue(os.access(work / "platforms/tool/rampant-release", os.X_OK))
         (work / "dist/manifest.json").write_text("{}")
         (work / "dist/manifest.json.sig").write_text("signed")
         self.step("aliases", "dist", "--version", VERSION, cwd=work)
@@ -395,7 +395,7 @@ class Release(unittest.TestCase):
 
     def test_run_that_turns_out_another(self):
         for wrong in ({"head_sha": OTHER}, {"head_branch": "main"}, {"event": "workflow_dispatch"},
-                      {"path": ".github/workflows/ci.yml"}, {"repository": {"full_name": "x/chasm"}},
+                      {"path": ".github/workflows/ci.yml"}, {"repository": {"full_name": "x/rampant"}},
                       {"head_repository": None}):
             with self.subTest(wrong=wrong):
                 self.setUp()
@@ -434,12 +434,12 @@ class Release(unittest.TestCase):
                                               created="2026-12-23T11:00:00Z"))
         self.assertLess(run["artifacts"][-1]["id"], run["artifacts"][0]["id"])
         self.save(state)
-        name = f"chasm-{VERSION}-linux-x86_64.tar.gz"
+        name = f"rampant-{VERSION}-linux-x86_64.tar.gz"
         self.assertIn(b"again", (self.build() / name).read_bytes())
 
     def test_bad_artifacts(self):
         good = self.archives("windows")
-        name = f"chasm-{VERSION}-windows-x86_64.tar.gz"
+        name = f"rampant-{VERSION}-windows-x86_64.tar.gz"
         cases = {
             "holds": lambda a: self.artifact(a["workflow_run"]["id"], a["name"], good | {"extra": b""}),
             "has expired": lambda a: a | {"expired": True},
@@ -576,7 +576,7 @@ class Release(unittest.TestCase):
         # The platforms are jobs of this run, which is still going.
         state = self.state()
         artifacts = [self.artifact(900, f"release-{p}", self.archives(p)) for p in FILES]
-        artifacts.append(self.artifact(900, "release-tool", {"chasm-release": b""}))
+        artifacts.append(self.artifact(900, "release-tool", {"rampant-release": b""}))
         state["runs"] = [{"id": 900, "artifacts": artifacts, "then": []}]
         self.save(state)
         self.changelog = lambda: "# Changelog\n\n## Unreleased\n\n- New: this.\n"
@@ -603,7 +603,7 @@ class Version(unittest.TestCase):
         self.commit(f"## {TAG} (2026-12-23)", "Some(\"key\")")
 
     def commit(self, heading, key):
-        verify = self.dir / "crates/chasm-update/src/verify.rs"
+        verify = self.dir / "crates/rampant-update/src/verify.rs"
         verify.parent.mkdir(parents=True, exist_ok=True)
         verify.write_text(f"pub const RELEASE_PUBLIC_KEY: Option<&str> = {key};\n")
         (self.dir / "Cargo.toml").write_text(f'[workspace.package]\nversion = "{VERSION}"\n\n[x]\nversion = "9.9.9"\n')
@@ -651,7 +651,7 @@ class MacosBuild(unittest.TestCase):
             echo "$STORE/toolchain/cargo"''',
         "cargo": "echo wrapper ran >&2; exit 1",
         "toolchain-cargo": '''mkdir -p target/release
-            printf '#!/bin/sh\\necho "updater $1 ${2##*/} $3 $4 $5 $6" >>"$STORE/steps"\\n' >target/release/chasm-release''',
+            printf '#!/bin/sh\\necho "updater $1 ${2##*/} $3 $4 $5 $6" >>"$STORE/steps"\\n' >target/release/rampant-release''',
         # Keeps uploads in $STORE, as `gh release upload` does.
         "gh": '''echo "$*" >>"$STORE/log"
             case "$1 $2" in
@@ -664,11 +664,11 @@ class MacosBuild(unittest.TestCase):
     }
     SCRIPTS = {
         "release-version": 'printf "version=0.2.0\\nbuild_seq=17\\n" >>"$GITHUB_OUTPUT"',
-        "bundle-files": "echo chasm; echo chasm-file-picker",
-        "package": '''[[ "$CHASM_RELEASE $CHASM_BUILD_ID $CHASM_BUILD_SEQ $CHASM_SIGNING_IDENTITY" == "1 0.2.0 17 -" ]]
-            [[ -z "${CHASM_CHANNEL:-}${RUSTFLAGS:-}" && "$1 $2" == "--no-symbols --out" ]]
-            mkdir -p "$3/Chasm.app" target/release/chasm.dSYM/Contents/Resources/DWARF
-            echo app >"$3/Chasm.app/app"; echo dwarf >target/release/chasm.dSYM/Contents/Resources/DWARF/chasm
+        "bundle-files": "echo rampant; echo rampant-file-picker",
+        "package": '''[[ "$RAMPANT_RELEASE $RAMPANT_BUILD_ID $RAMPANT_BUILD_SEQ $RAMPANT_SIGNING_IDENTITY" == "1 0.2.0 17 -" ]]
+            [[ -z "${RAMPANT_CHANNEL:-}${RUSTFLAGS:-}" && "$1 $2" == "--no-symbols --out" ]]
+            mkdir -p "$3/Rampant.app" target/release/rampant.dSYM/Contents/Resources/DWARF
+            echo app >"$3/Rampant.app/app"; echo dwarf >target/release/rampant.dSYM/Contents/Resources/DWARF/rampant
             [[ ! -e "$STORE/dirty" ]] || echo x >stray''',
         # Each leaves a mark in the app, and fails when $STORE/no-NAME exists.
         "sign-macos-release": '''echo "sign ${1##*/}" >>"$STORE/steps"
@@ -701,7 +701,7 @@ class MacosBuild(unittest.TestCase):
         self.git("remote", "add", "origin", self.dir / "origin")
         self.git("add", ".")
         self.git("commit", "-q", "-m", "x")
-        self.git("tag", "-a", TAG, "-m", f"chasm {VERSION}")
+        self.git("tag", "-a", TAG, "-m", f"rampant {VERSION}")
 
     def env(self, **more):
         return {"PATH": f"{self.dir}/bin:{os.environ['PATH']}", "HOME": str(self.dir), "TMPDIR": f"{self.dir}/tmp",
@@ -732,7 +732,7 @@ class MacosBuild(unittest.TestCase):
 
     def test_signed_release_reaches_the_runner(self):
         commit = self.git("rev-parse", "HEAD")
-        self.run_build("prepare", TAG, CHASM_CHANNEL="dev", RUSTFLAGS="-Ctarget-cpu=native")
+        self.run_build("prepare", TAG, RAMPANT_CHANNEL="dev", RUSTFLAGS="-Ctarget-cpu=native")
         self.assertEqual(self.git("cat-file", "-t", TAG), "tag")
         self.assertEqual(self.git("rev-parse", f"{TAG}^{{commit}}"), commit)
         self.assertEqual(self.git("ls-remote", "origin"), "", "prepare pushed something")
@@ -745,17 +745,17 @@ class MacosBuild(unittest.TestCase):
         # What the publishing job takes from a macOS run, checksums included.
         dist = self.repo / "dist"
         self.assertEqual(sorted(path.name for path in dist.iterdir()), sorted(
-            f"chasm-{VERSION}-{suffix}.tar.gz{end}" for suffix in FILES["macos"] for end in ("", ".sha256")))
+            f"rampant-{VERSION}-{suffix}.tar.gz{end}" for suffix in FILES["macos"] for end in ("", ".sha256")))
         for archive in dist.glob("*.tar.gz"):
             checksum_line = f"{hashlib.sha256(archive.read_bytes()).hexdigest()}  {archive.name}\n"
             self.assertEqual((dist / f"{archive.name}.sha256").read_text(), checksum_line)
-        subprocess.run(["tar", "-xzf", dist / f"chasm-{VERSION}-macos-aarch64.tar.gz", "-C", self.dir], check=True)
-        self.assertEqual((self.dir / "Chasm.app/app").read_text(), "app\nsigned\nnotarized\n")
+        subprocess.run(["tar", "-xzf", dist / f"rampant-{VERSION}-macos-aarch64.tar.gz", "-C", self.dir], check=True)
+        self.assertEqual((self.dir / "Rampant.app/app").read_text(), "app\nsigned\nnotarized\n")
         self.assertEqual((self.store / "steps").read_text().splitlines(), [
-            "sign --check", "notarize --check", "sign Chasm.app", "notarize Chasm.app", "verify",
-            f"updater verify-archive chasm-{VERSION}-macos-aarch64.tar.gz --version {VERSION} --build-seq 17"])
+            "sign --check", "notarize --check", "sign Rampant.app", "notarize Rampant.app", "verify",
+            f"updater verify-archive rampant-{VERSION}-macos-aarch64.tar.gz --version {VERSION} --build-seq 17"])
         self.assertEqual((self.store / "urls").read_text().strip(),
-                         f"https://github.com/{REPO}/releases/download/macos-builds/chasm-macos-build-{checksum}.tar")
+                         f"https://github.com/{REPO}/releases/download/macos-builds/rampant-macos-build-{checksum}.tar")
         create = [line for line in (self.store / "log").read_text().splitlines() if line.startswith("release create")]
         self.assertEqual(len(create), 1)
         self.assertIn("--prerelease --latest=false", create[0])
@@ -788,7 +788,7 @@ class MacosBuild(unittest.TestCase):
         self.run_build("prepare", TAG)
         self.git("push", "-q", "origin", TAG)
         checksum = self.pinned()
-        with open(self.store / f"chasm-macos-build-{checksum}.tar", "ab") as f:
+        with open(self.store / f"rampant-macos-build-{checksum}.tar", "ab") as f:
             f.write(b"x")
         self.run_build("fetch", checksum, "dist", fails="doesn't match its checksum")
         self.assertEqual(list((self.repo / "dist").iterdir()), [])

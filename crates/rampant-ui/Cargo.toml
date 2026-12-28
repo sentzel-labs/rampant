@@ -1,0 +1,72 @@
+[package]
+name = "rampant-ui"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+async-channel.workspace = true
+editor = { package = "rampant-editor", path = "../rampant-editor" }
+rampant-config = { path = "../rampant-config" }
+rampant-core = { path = "../rampant-core" }
+gpui.workspace = true
+
+[features]
+# `notify::init_for_tests`, for hosts' tests.
+test-support = []
+
+[target.'cfg(target_os = "linux")'.dependencies]
+async-io.workspace = true
+futures-lite.workspace = true
+image.workspace = true
+# The emoji font's glyphs are PNGs, which it draws with `raster-images`.
+resvg = { version = "0.46.0", default-features = false, features = ["text", "memmap-fonts", "raster-images"] }
+zbus.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6.2"
+objc2.workspace = true
+objc2-app-kit = { workspace = true, features = [
+    "std",
+    "NSApplication",
+    "NSDockTile",
+    "NSResponder",
+    "NSSound",
+    "NSWorkspace",
+] }
+objc2-foundation = { workspace = true, features = [
+    "std",
+    "block2",
+    "NSArray",
+    "NSBundle",
+    "NSDistributedNotificationCenter",
+    "NSError",
+    "NSNotification",
+    "NSOperation",
+    "NSString",
+    "NSUserDefaults",
+] }
+objc2-user-notifications = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "block2",
+    "UNNotificationSettings",
+    "UNNotification",
+    "UNNotificationContent",
+    "UNNotificationRequest",
+    "UNNotificationResponse",
+    "UNNotificationSound",
+    "UNNotificationTrigger",
+    "UNUserNotificationCenter",
+] }
+raw-window-handle.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_Media", "Win32_Media_Audio"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+gpui = { workspace = true, features = ["test-support"] }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+gpui_platform = { workspace = true, features = ["font-kit"] }

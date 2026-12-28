@@ -14,7 +14,7 @@ pids=()
 
 # Configures the helper for a test script:
 #   $1: script label for error messages (e.g. upgrade-test)
-#   $2: mktemp directory prefix under /tmp (e.g. chasm-upgrade)
+#   $2: mktemp directory prefix under /tmp (e.g. rampant-upgrade)
 #   $3: maximum matching processes before refusing to signal any
 test_procs_init() {
   (($# == 3)) || die "test_procs_init expects 3 arguments (label, prefix, max_ours)"
@@ -43,7 +43,7 @@ check_work() {
 
 # PIDs of the test's processes still running: the recorded ones whose
 # command still names $work/, and any of this user's processes whose
-# command starts with $work/ (chasmd, apps, shims, fake-claude and
+# command starts with $work/ (rampantd, apps, shims, fake-claude and
 # helpers run from there). Never this script or its parent.
 ours() {
   local needle="${work-}/" pid cmd table

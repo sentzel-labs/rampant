@@ -4,7 +4,7 @@
 // licensed under the Apache License, Version 2.0 and is part of the Alacritty
 // project (https://github.com/alacritty/alacritty).
 //
-// Modified for chasm; see VENDORED.md.
+// Modified for rampant; see VENDORED.md.
 
 //! ANSI Terminal Stream Parsing.
 

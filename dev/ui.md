@@ -1,6 +1,6 @@
 # Working on the UI
 
-For the GPUI crates: `chasm-app`, `chasm-editor`, `chasm-markup-view`, `chasm-terminal-view` and `chasm-ui`.
+For the GPUI crates: `rampant-app`, `rampant-editor`, `rampant-markup-view`, `rampant-terminal-view` and `rampant-ui`.
 
 ## Changing what is on screen
 
@@ -9,26 +9,26 @@ For the GPUI crates: `chasm-app`, `chasm-editor`, `chasm-markup-view`, `chasm-te
 
 ## Styling
 
-- `chasm_ui::tokens` (`crates/chasm-ui/src/tokens.rs`) holds the app's design tokens: colours, font families, text roles, radii, spacing, heights, icon sizes and timings. chasm-app reaches them through `style`. Take colours, fonts, radii and icon sizes from it rather than writing literals, adding a token when a design needs a new value; use its spacing and heights rather than ad hoc sizes.
+- `rampant_ui::tokens` (`crates/rampant-ui/src/tokens.rs`) holds the app's design tokens: colours, font families, text roles, radii, spacing, heights, icon sizes and timings. rampant-app reaches them through `style`. Take colours, fonts, radii and icon sizes from it rather than writing literals, adding a token when a design needs a new value; use its spacing and heights rather than ad hoc sizes.
 - Style text by role with `.ty(style::ty::ROLE)` (`ROLE.mono()` for mono), never `.text_size`, `.font_family` or `.font_features`: a role sets the size, a whole-pixel line height, the family and its figures or ligatures. `scripts/check-text-roles`, part of `just check`, enforces this. Pick the role by what the text is, not by a pixel size; `tokens::ty` lists the roles and what each is for. Editors take `design_size()` and `design_line()`.
 - Text of different roles in a row shares a baseline through `.ty_beside(role, base, cx)` in a row that centres its children, never `.items_baseline()`: GPUI's text reports no baseline, so `items_baseline` lines up the bottoms of the children's lines and smaller text sits low. `scripts/check-text-roles` rejects `items_baseline`.
 - One line of text beside another role's in a row takes `.beside(role, base)` last in its chain where the two must meet to the device pixel, such as a verb and the command after it. `.ty_beside`'s move is rounded apart from the text and can leave a pixel between them at some text sizes; `.beside` needs `base` to be the row's tallest text, whose line height it takes.
-- Tooltips go through chasm-app's `tooltip` module. A control that does what a command does names it with `tooltip::command(label, cmd, cx)`, which draws the key the keymap in force gives it as caps after the label; don't write a key into the label.
+- Tooltips go through rampant-app's `tooltip` module. A control that does what a command does names it with `tooltip::command(label, cmd, cx)`, which draws the key the keymap in force gives it as caps after the label; don't write a key into the label.
 - Key caps (`⇧⌘I`, `⌃F`, `esc`) take a UI role, never `.mono()`: the system font draws ⌘ ⇧ ⌥ ⌃ at its letters' size, while mono fonts draw them small and light or leave them to a fallback, so a cap's modifiers and key look mismatched.
-- `chasm_ui::tokens::color` reads the active `ColorScheme` from a main-thread thread-local (zero allocation and zero locking — never read colour tokens from background threads). Adding a new colour token means adding it to `ColorScheme` across all built-in schemes in `crates/chasm-ui/src/scheme/`.
-- `chasm_ui::theme::color_revision` increments monotonically only when the resolved theme changes (not on zoom or font updates); cached views, markdown/diff styles, syntax highlighters and `TextSelection` colours must invalidate on `color_revision` (in `chasm-app`, reuse `style::ColorRevision`, `style::observe_theme_colors` and `style::refresh_found_colors`). Never use hardcoded `rgb`, `rgba`, `gpui::black()`, `gpui::white()`, or `Palette::dark()` for UI surfaces — take colours from `style` (or `chasm_ui::theme::palette(cx)` / `Palette::current()`).
+- `rampant_ui::tokens::color` reads the active `ColorScheme` from a main-thread thread-local (zero allocation and zero locking — never read colour tokens from background threads). Adding a new colour token means adding it to `ColorScheme` across all built-in schemes in `crates/rampant-ui/src/scheme/`.
+- `rampant_ui::theme::color_revision` increments monotonically only when the resolved theme changes (not on zoom or font updates); cached views, markdown/diff styles, syntax highlighters and `TextSelection` colours must invalidate on `color_revision` (in `rampant-app`, reuse `style::ColorRevision`, `style::observe_theme_colors` and `style::refresh_found_colors`). Never use hardcoded `rgb`, `rgba`, `gpui::black()`, `gpui::white()`, or `Palette::dark()` for UI surfaces — take colours from `style` (or `rampant_ui::theme::palette(cx)` / `Palette::current()`).
 
 ## Terminal font
 
-`terminal.font_family` in Chasm's `config.yaml` takes precedence, including
-lists and channel overrides. If no configured family is installed, Chasm
+`terminal.font_family` in Rampant's `config.yaml` takes precedence, including
+lists and channel overrides. If no configured family is installed, Rampant
 looks for an installed monospaced family in Ghostty, then Alacritty. This
-also works without a Chasm config. The fallback stays JetBrains Mono, SF
+also works without a Rampant config. The fallback stays JetBrains Mono, SF
 Mono, then Menlo. Only the family is inherited. It applies to terminals,
 code, diffs and tool output. Interface text, font sizes and line heights
 keep their own settings.
 
-With `$XDG_CONFIG_HOME` defaulting to `~/.config`, Chasm checks these files
+With `$XDG_CONFIG_HOME` defaulting to `~/.config`, Rampant checks these files
 in order.
 
 - Ghostty appends `font-family` entries from `$XDG_CONFIG_HOME/ghostty/config`
@@ -39,26 +39,26 @@ in order.
   `$XDG_CONFIG_HOME/alacritty/alacritty.toml`, `$XDG_CONFIG_HOME/alacritty.toml`,
   `~/.config/alacritty/alacritty.toml` and `~/.alacritty.toml`.
 
-Only direct settings in regular files up to 256 KiB count. Chasm skips
+Only direct settings in regular files up to 256 KiB count. Rampant skips
 Ghostty includes, Alacritty imports and legacy YAML. Inheritance requires
 installed font enumeration, currently available on macOS.
 
-chasmd checks at startup and whenever it reloads Chasm's config. It watches
-only the Chasm file. After editing a terminal config, save Chasm's config or
-restart chasmd to refresh open terminals. `chasm config show` reads the files
+rampantd checks at startup and whenever it reloads Rampant's config. It watches
+only the Rampant file. After editing a terminal config, save Rampant's config or
+restart rampantd to refresh open terminals. `rampant config show` reads the files
 afresh and labels an inherited family `ghostty` or `alacritty`.
 
 ## Linux desktop actions
 
 **Reveal in File Manager** asks the desktop's FileManager1 service to
-select the worktree or file. If that fails, Chasm tries the desktop
+select the worktree or file. If that fails, Rampant tries the desktop
 portal's OpenDirectory request, then desktop launchers such as `xdg-open`
 and `gio open` to open the worktree or the file's parent folder. The
 keymap command is `reveal-in-finder` on both platforms.
 
 Set `editor` in config.yaml to a command such as `code --new-window`.
 Quote executable paths containing spaces. A broken setting gives an
-error. With no setting, Chasm tries known editors in `VISUAL`, then
+error. With no setting, Rampant tries known editors in `VISUAL`, then
 `EDITOR`. Terminal editors open in a worktree tab. For other commands
 such as custom wrappers, use the explicit setting.
 
@@ -67,10 +67,10 @@ Automatic discovery checks `zed`, `zeditor`, `cursor`, `code`, `codium`,
 searches absolute PATH entries, then `~/.local/bin`, `/usr/local/bin`,
 `/usr/bin` and `/snap/bin`. Editors vary in support for opening folders.
 
-Chasm hands browser links to desktop launchers and falls back to the
-OpenURI portal. When all handlers fail, Chasm shows a banner. On Wayland,
+Rampant hands browser links to desktop launchers and falls back to the
+OpenURI portal. When all handlers fail, Rampant shows a banner. On Wayland,
 the new window may open in the background because these requests have no
-activation token. The project picker runs inside Chasm. Pasting an image
+activation token. The project picker runs inside Rampant. Pasting an image
 or dropping an image file into the composer attaches it. Dropping other
 files inserts escaped paths. For clipboard offers containing both text
 and an image, GPUI prefers text on Wayland and images on X11.
@@ -98,7 +98,7 @@ reply for a finished turn, `Approve Bash: <command>` for an approval, the
 question asked, or why the turn failed or the agent stopped. Text is cut
 to about two lines. Banners of one project share a notification thread,
 so macOS stacks them together. Clicking one opens its agent. The content
-is built in `crates/chasm-app/src/notifications/content.rs`.
+is built in `crates/rampant-app/src/notifications/content.rs`.
 
 ## Which alerts show
 
@@ -108,13 +108,13 @@ rank, as the needs-you count does. It says nothing about sounds.
 
 A project's **Mute notifications**, in its menu and the palette
 (`mute-project`), stops its banners and sounds, those of agents that need
-the user too. Unread marks and every count stay. chasmd keeps it with the
+the user too. Unread marks and every count stay. rampantd keeps it with the
 project (`projects.muted`, `ProjectRow::muted`), so it survives a restart
 and the project being closed and opened again. An agent goes by its own
 project, not its lead's, and one without a project is never muted. Muting
 takes back the banners showing, and what a muted project raises is spent,
 so unmuting brings nothing back. The rules are in
-`crates/chasm-app/src/notifications/policy.rs`.
+`crates/rampant-app/src/notifications/policy.rs`.
 
 ## Linux notification banners
 
@@ -123,25 +123,25 @@ Turn on **Notification banners** in Settings → Notifications, or choose
 saved per channel and starts off. Turn the setting off, or use **Turn off
 notification banners** in the same palette, to stop them.
 
-While Chasm is running, an agent that needs you or finishes an unread turn
+While Rampant is running, an agent that needs you or finishes an unread turn
 can send a banner. An agent visible in the focused window stays quiet, as
 do snoozed and archived agents. So does a finish that is reported to the
-agent that prompted it: chasmd leaves it out of the session's attention
-(`crates/chasm-daemon/src/finish.rs`), so banners, sounds, the unread mark
+agent that prompted it: rampantd leaves it out of the session's attention
+(`crates/rampant-daemon/src/finish.rs`), so banners, sounds, the unread mark
 and every count agree without the app deciding anything. The sidebar shows
 such an agent with the finished mark in grey. A banner's summary is the session's
 title, and its text is the project and branch line followed by what
 happened (see Agent banner content). Shell notifications stay out of
-Linux banners. Chasm requests silent delivery and doesn't set a launcher
+Linux banners. Rampant requests silent delivery and doesn't set a launcher
 badge.
 
 The desktop's freedesktop notification service controls delivery. If it's
-missing or refuses a banner, Chasm skips that alert and tries again on the
+missing or refuses a banner, Rampant skips that alert and tries again on the
 next one. Repeated alerts for a session in the same channel replace its
 banner when supported. On desktops with notification actions, clicking
 opens that agent and asks the window manager for focus. The window may
 only request attention, especially on Wayland without an activation token.
-If the agent is gone or archived, Chasm says so. After Chasm quits, clicks
+If the agent is gone or archived, Rampant says so. After Rampant quits, clicks
 on old banners in desktop history can't launch it or select an agent.
 
 The Linux notification test requires `dbus-daemon`. It starts a private
@@ -149,9 +149,9 @@ bus without service activation and runs a fake notification service there.
 
 ## Notification sounds
 
-On macOS, choose **chasm → Turn On Notification Banners…** in the bundled
+On macOS, choose **rampant → Turn On Notification Banners…** in the bundled
 app. Banners are silent by default. To give each kind its own sound, add
-this to `~/.config/chasm/config.yaml` and save it. Changes apply to the
+this to `~/.config/rampant/config.yaml` and save it. Changes apply to the
 next banner.
 
 ```yaml
@@ -175,8 +175,8 @@ in a channel override.
 Use the built-in name without a path or extension. The choices are `Basso`,
 `Blow`, `Bottle`, `Frog`, `Funk`, `Glass`, `Hero`, `Morse`, `Ping`, `Pop`,
 `Purr`, `Sosumi`, `Submarine` and `Tink`. An invalid choice leaves the
-inherited value in effect. Check for errors with `chasm config check` and
-see the effective values with `chasm config show`.
+inherited value in effect. Check for errors with `rampant config check` and
+see the effective values with `rampant config show`.
 
 For a custom sound, put a short audio file in `~/Library/Sounds` and set
 the value to its filename, for example `finished: chime.wav`. Use a
@@ -194,7 +194,7 @@ but ignores them.
 
 ## Motion
 
-What hover reveals eases in over `motion::FADE` (120 ms) instead of popping: give the hover group (a `.group(name)` that is unique on screen, not shared by every row) a `Hover::probe(name)` child, and its revealed element `Hover::revealed(el, &name)` in place of `.invisible().group_hover(…)` (`chasm_ui::fade`). An element the app mounts on hover state takes `Hover::appearance` and `Hover::appearing`. They fade in and go at once, and ask for frames only while the pointer is on the group and the fade runs. Reduce Motion and the demo's frozen clock turn them off, so tests and screenshots see elements at once. Hover tints are GPUI hover styles and stay instant.
+What hover reveals eases in over `motion::FADE` (120 ms) instead of popping: give the hover group (a `.group(name)` that is unique on screen, not shared by every row) a `Hover::probe(name)` child, and its revealed element `Hover::revealed(el, &name)` in place of `.invisible().group_hover(…)` (`rampant_ui::fade`). An element the app mounts on hover state takes `Hover::appearance` and `Hover::appearing`. They fade in and go at once, and ask for frames only while the pointer is on the group and the fade runs. Reduce Motion and the demo's frozen clock turn them off, so tests and screenshots see elements at once. Hover tints are GPUI hover styles and stay instant.
 
 An agent's status glyph, in the sidebar and on its tab, crossfades into the next over `motion::GLYPH`, and the sidebar row of one that was working and now is done, needs the user or has failed takes a tint in that status's colour (20%) that decays over `motion::TINT` (`status_fade.rs`). The shell notes a change when a model it already showed is replaced by one that differs, so first paints, reconnects, re-sorts and scrolling never fire it. The one exception is a launch: the resting glyphs of the last run's rows cross into the live ones (see [Launching](#launching)). Frames are asked for only while a fade or tint runs.
 
@@ -202,15 +202,15 @@ A prompt the user sends in a chat fades in while rising `motion::LAND_RISE` over
 
 The steps of a server's install (`servers/progress.rs`) sit on a rail that fills as each ends in a checkmark: its disc pops in slightly past its size, the mark is drawn, and after the last one the list's border glows once over `motion::TINT`. Steps that end together show 180 ms apart. Only the drawing trails: buttons and headings follow the install itself, and a failure shows at once, without the pop.
 
-A file on its way into the composer takes its tile's place and size at once, so the composer changes height once (`chat/attachments/importing.rs`). The tile is empty, in the composer's tone, and shows a spinner only after `motion::SLOW_ANSWER`. Its picture is decoded before the attachment lands and fades in over the empty tile (`chasm_ui::fade::filling`). Files read within two frames show no empty tile at all.
+A file on its way into the composer takes its tile's place and size at once, so the composer changes height once (`chat/attachments/importing.rs`). The tile is empty, in the composer's tone, and shows a spinner only after `motion::SLOW_ANSWER`. Its picture is decoded before the attachment lands and fades in over the empty tile (`rampant_ui::fade::filling`). Files read within two frames show no empty tile at all.
 
-A scroll area with a clipped viewport shows soft shadows at the edges past which it has more content (`chasm_ui::scroll_edges`): add `scroll_edges(&handle)` after an area whose view keeps a `ScrollHandle`, `ListState` or `UniformListScrollHandle`, or wrap a handle-less `Stateful<Div>` in `shaded(…)`. They fade in like hover reveals, and only then ask for frames. The chat transcript uses `skip_initial_fade()` when its timeline loads so switching chats shows the shadow at its current strength immediately.
+A scroll area with a clipped viewport shows soft shadows at the edges past which it has more content (`rampant_ui::scroll_edges`): add `scroll_edges(&handle)` after an area whose view keeps a `ScrollHandle`, `ListState` or `UniformListScrollHandle`, or wrap a handle-less `Stateful<Div>` in `shaded(…)`. They fade in like hover reveals, and only then ask for frames. The chat transcript uses `skip_initial_fade()` when its timeline loads so switching chats shows the shadow at its current strength immediately.
 
 ## Launching
 
 The first frame shows the last run's sidebar, tab strip and theme at half
 strength, from `afterimage.json` in the channel's data directory
-(`afterimage.rs`), until chasmd's rows and workspace are in (`shell/dimmed.rs`).
+(`afterimage.rs`), until rampantd's rows and workspace are in (`shell/dimmed.rs`).
 
 - It is a picture. The shell's model stays empty until the live rows come, so
   nothing that acts, saves or looks for what is gone reads the last run's rows.
@@ -219,7 +219,7 @@ strength, from `afterimage.json` in the channel's data directory
 - What goes stale the soonest isn't in it. Agents are drawn at rest, and pull
   request checks and diff counts are grey.
 - The live rows take over in place and brighten over 200 ms, those that are new
-  fade in and those that went fade out. Just after chasmd starts they wait, at
+  fade in and those that went fade out. Just after rampantd starts they wait, at
   most 800 ms, until projects' worktrees are read. The main area waits at most
   150 ms for its chat, then fades in, or shows at once if the launch was
   quick enough that there was no wait to see.
@@ -231,20 +231,20 @@ strength, from `afterimage.json` in the channel's data directory
   still.
 
 The file holds session titles, so only the user can read it. A session that is
-deleted leaves it at once, or as soon as the next launch has chasmd's rows. It
+deleted leaves it at once, or as soon as the next launch has rampantd's rows. It
 holds the active profile's rows, is written at most every 5 s and on quitting,
 and is ignored if another version of the app wrote it. Bump `VERSION` in
 `afterimage.rs` when its form changes.
 
 ## Toasts and banners
 
-Say that a routine action went as asked (removed, merged, rebased, copied) with a toast, `Shell::toast` (`crates/chasm-app/src/toast.rs`): one line at the main area's bottom right, with at most one action, which goes by itself after 5 s, 8 s with an action, and holds while the pointer is on it. It never takes focus. A failure, a refusal or something that needs the user stays a banner (`Notice` in `shell.rs`) until dismissed, as do the connection, config and crash banners.
+Say that a routine action went as asked (removed, merged, rebased, copied) with a toast, `Shell::toast` (`crates/rampant-app/src/toast.rs`): one line at the main area's bottom right, with at most one action, which goes by itself after 5 s, 8 s with an action, and holds while the pointer is on it. It never takes focus. A failure, a refusal or something that needs the user stays a banner (`Notice` in `shell.rs`) until dismissed, as do the connection, config and crash banners.
 
 ## Running the app
 
-`just demo-app` runs chasm-app against a demo fixture. A window launched from a background shell opens behind other windows, and GPUI doesn't draw a covered window, so captures show its first frame (an empty window) however far it got. Check the app's stderr instead: it prints `chasm-app: welcomed by chasmd on channel <channel>` and then `chasm-app: ready on channel <channel>`.
+`just demo-app` runs rampant-app against a demo fixture. A window launched from a background shell opens behind other windows, and GPUI doesn't draw a covered window, so captures show its first frame (an empty window) however far it got. Check the app's stderr instead: it prints `rampant-app: welcomed by rampantd on channel <channel>` and then `rampant-app: ready on channel <channel>`.
 
-Each launch also logs when it reached a stage, on stderr as `chasm-app: launch: <stage> +<ms since the app started> ms` and in the channel's data directory in `launch.log`, whose lines start with the Unix time in milliseconds. The stages are `spawn` (only if no chasmd listened), `socket`, `welcome`, `index`, `workspace` and `timeline` (the first chat's, if one is open). chasmd says in `chasmd.log` when it had its environment, was serving and had recovered: `chasmd: startup: <stage> +<ms since it started> ms`.
+Each launch also logs when it reached a stage, on stderr as `rampant-app: launch: <stage> +<ms since the app started> ms` and in the channel's data directory in `launch.log`, whose lines start with the Unix time in milliseconds. The stages are `spawn` (only if no rampantd listened), `socket`, `welcome`, `index`, `workspace` and `timeline` (the first chat's, if one is open). rampantd says in `rampantd.log` when it had its environment, was serving and had recovered: `rampantd: startup: <stage> +<ms since it started> ms`.
 
 `scripts/demo-app` needs [Bun](https://bun.sh) 1.5 or later, on PATH or in `~/.bun/bin`. Its code is `scripts/demo/`, which runs without installing anything. `scripts/check-demo-types` type-checks it and `scripts/test-demo-code` runs its unit tests. `scripts/ui_test.py` tests its commands and `just ui` without a demo. `just check` runs all three.
 

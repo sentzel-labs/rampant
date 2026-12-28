@@ -9,7 +9,7 @@ import subprocess
 import sys
 import time
 
-BINARIES = ("chasm", "chasmd", "chasm-shim")
+BINARIES = ("rampant", "rampantd", "rampant-shim")
 CHANNEL = "release-test"
 home = Path("/home/tester")
 
@@ -45,11 +45,11 @@ def audit(binary):
     resolved = run("ldd", "-r", binary, stderr=subprocess.STDOUT)
     assert "not found" not in resolved and "undefined symbol" not in resolved, resolved
     # Only the update-test feature, which no release has, reads this.
-    assert b"CHASM_UPDATE_PUBKEY" not in binary.read_bytes(), binary
+    assert b"RAMPANT_UPDATE_PUBKEY" not in binary.read_bytes(), binary
 
 
 def ready(cli):
-    """The first frame `chasm bridge` sends: length, checksum, JSON."""
+    """The first frame `rampant bridge` sends: length, checksum, JSON."""
     with subprocess.Popen([cli, "bridge", "--channel", CHANNEL], stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE) as bridge:
         try:
@@ -64,7 +64,7 @@ def main(version):
     assert Path.home() == home and platform.machine() == "aarch64", platform.machine()
     assert run("getconf", "GNU_LIBC_VERSION") == "glibc 2.35"
     run("tar", "-xzf", "/new.tar.gz", "-C", home)
-    tree = home / "chasm-linux"
+    tree = home / "rampant-linux"
     assert {p.name for p in tree.iterdir()} == {
         *BINARIES, "install", "README.md", "SHA256SUMS", "LICENSE", "THIRD_PARTY_LICENSES"}
     assert all(p.is_file() and not p.is_symlink() for p in tree.iterdir())
@@ -78,7 +78,7 @@ def main(version):
     os.environ.update(XDG_RUNTIME_DIR=str(runtime), XDG_DATA_HOME=str(home / "data"))
     options = ["--headless", "--channel", CHANNEL, "--dest", home / "lib", "--bin-dir", home / "bin"]
     print(run(tree / "install", *options))
-    cli = home / "bin" / f"chasm-{CHANNEL}"
+    cli = home / "bin" / f"rampant-{CHANNEL}"
     run(cli, "ctl", "start")
     status = json.loads(run(cli, "bridge", "--status", "--channel", CHANNEL))
     print("bridge status", status)
@@ -86,7 +86,7 @@ def main(version):
     assert status["platform"] == "linux-aarch64" and status["build_id"] == version, status
     first = ready(cli)
     print("bridge ready", first)
-    assert (first["kind"], first["magic"], first["mode"]) == ("ready", "chasm-bridge", "daemon")
+    assert (first["kind"], first["magic"], first["mode"]) == ("ready", "rampant-bridge", "daemon")
     assert (first["build_id"], first["store_id"]) == (version, status["store_id"])
 
     project = home / "proj"

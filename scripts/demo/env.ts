@@ -52,14 +52,14 @@ export const keys = linux
 /** What of the caller's environment reaches the demo, and a routed demo's
  * worker. */
 const DEMO_VARS = [
-  "CHASM_DEMO_AGY",
-  "CHASM_DEMO_CLAUDE",
-  "CHASM_DEMO_DECORATIONS",
-  "CHASM_DEMO_IDLE_SECS",
-  "CHASM_DEVICE_SCRIPT",
-  "CHASM_DEVICE_SHIM_BIN",
-  "CHASM_STREAM_REVEAL",
-  "CHASM_HEADLESS_ARCHIVE",
+  "RAMPANT_DEMO_AGY",
+  "RAMPANT_DEMO_CLAUDE",
+  "RAMPANT_DEMO_DECORATIONS",
+  "RAMPANT_DEMO_IDLE_SECS",
+  "RAMPANT_DEVICE_SCRIPT",
+  "RAMPANT_DEVICE_SHIM_BIN",
+  "RAMPANT_STREAM_REVEAL",
+  "RAMPANT_HEADLESS_ARCHIVE",
 ];
 
 export function demoVars(): string[] {
@@ -67,8 +67,8 @@ export function demoVars(): string[] {
 }
 
 export const uid = process.geteuid!();
-/** Where a channel's runtime directory is, as chasm_core::channel says. */
-export const runtimeRoot = `/tmp/chasm-${uid}`;
+/** Where a channel's runtime directory is, as rampant_core::channel says. */
+export const runtimeRoot = `/tmp/rampant-${uid}`;
 
 function sameFile(a: string, b: string): boolean {
   try {

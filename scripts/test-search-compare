@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise both rankings with disposable Chasm and history databases."""
+"""Exercise both rankings with disposable Rampant and history databases."""
 import sqlite3
 import tempfile
 import time
@@ -14,7 +14,7 @@ class SearchComparison(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        self.app = sqlite3.connect(self.root / "chasm.sqlite")
+        self.app = sqlite3.connect(self.root / "rampant.sqlite")
         self.addCleanup(self.app.close)
         self.app.executescript(
             """

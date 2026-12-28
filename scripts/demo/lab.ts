@@ -1,5 +1,5 @@
 // The lab scenario's fixture: repositories with worktrees, past sessions,
-// stand-ins for what chasmd asks outside itself, and a scripted agent in
+// stand-ins for what rampantd asks outside itself, and a scripted agent in
 // each worktree.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -36,24 +36,24 @@ export interface Lab {
   signIn(): void;
 }
 
-/** Writes the lab's stand-ins into `fixture` and points chasmd at them. */
+/** Writes the lab's stand-ins into `fixture` and points rampantd at them. */
 export function prepareLab(fixture: string): Lab {
   const fake = `${fixture}/fake`;
   const fakeAgy = `${fixture}/fake-agy`;
   const at = (name: string) => quote(`${fake}/${name}`);
   mkdirSync(fake, { recursive: true });
 
-  env.CHASM_CLAUDE_BIN = `${fixture}/claude`;
+  env.RAMPANT_CLAUDE_BIN = `${fixture}/claude`;
   // Stands for `claude -p` asked for a session's title (see usage.txt).
-  env.CHASM_TITLE_BIN = `${fixture}/title`;
-  writeExecutable(env.CHASM_TITLE_BIN, [
+  env.RAMPANT_TITLE_BIN = `${fixture}/title`;
+  writeExecutable(env.RAMPANT_TITLE_BIN, [
     "cat >/dev/null",
     `[[ -s ${at("title")} ]] || { echo 'no demo title' >&2; exit 1; }`,
     `head -n 1 ${at("title")}`,
   ]);
   // Stands for `claude -p` asked for a new worktree's branch name.
-  env.CHASM_NAMING_BIN = `${fixture}/namer`;
-  writeExecutable(env.CHASM_NAMING_BIN, [
+  env.RAMPANT_NAMING_BIN = `${fixture}/namer`;
+  writeExecutable(env.RAMPANT_NAMING_BIN, [
     `while [[ -e ${at("name-hold")} ]]; do sleep 0.1; done`,
     `[[ -s ${at("name")} ]] || { echo 'no demo name' >&2; exit 1; }`,
     `head -n 1 ${at("name")}`,
@@ -66,8 +66,8 @@ export function prepareLab(fixture: string): Lab {
   // `fake/watch-judge` (the model's reply, one item per record by index;
   // with the default reply a feed of other than one record fails its
   // checks), or create `fake/watch-signed-out` to have the lookup ask for a
-  // sign-in; drive checks with `chasm ctl watches --now-ms`.
-  env.CHASM_WATCH_BIN = `${fixture}/watch-judge`;
+  // sign-in; drive checks with `rampant ctl watches --now-ms`.
+  env.RAMPANT_WATCH_BIN = `${fixture}/watch-judge`;
   const verdict = {
     outcome: "ok",
     items: [{
@@ -77,7 +77,7 @@ export function prepareLab(fixture: string): Lab {
       reason: "Open bug report with the crash label",
     }],
   };
-  writeExecutable(env.CHASM_WATCH_BIN, [
+  writeExecutable(env.RAMPANT_WATCH_BIN, [
     "cat >/dev/null",
     `if [[ -e ${at("watch-judge")} ]]; then cat ${at("watch-judge")}; exit; fi`,
     `echo '${JSON.stringify(verdict)}'`,
@@ -95,55 +95,55 @@ export function prepareLab(fixture: string): Lab {
     `if [[ -e ${at("watch-feed")} ]]; then cat ${at("watch-feed")}; exit; fi`,
     `echo '${JSON.stringify(feed)}'`,
   ]);
-  // chasmd runs agy's agents against fake-agy, unless agy is to be missing.
-  env.CHASM_DEMO_AGY ||= "ready";
-  if (env.CHASM_DEMO_AGY === "ready") env.CHASM_AGY_BIN = `${fixture}/agy`;
-  else if (env.CHASM_DEMO_AGY === "missing") env.CHASM_AGY_BIN = `${fixture}/no-agy`;
-  else die(`CHASM_DEMO_AGY=${env.CHASM_DEMO_AGY}: ready or missing`);
+  // rampantd runs agy's agents against fake-agy, unless agy is to be missing.
+  env.RAMPANT_DEMO_AGY ||= "ready";
+  if (env.RAMPANT_DEMO_AGY === "ready") env.RAMPANT_AGY_BIN = `${fixture}/agy`;
+  else if (env.RAMPANT_DEMO_AGY === "missing") env.RAMPANT_AGY_BIN = `${fixture}/no-agy`;
+  else die(`RAMPANT_DEMO_AGY=${env.RAMPANT_DEMO_AGY}: ready or missing`);
   // fake-claude signed in, or signed out until the app signs it in.
-  env.CHASM_DEMO_CLAUDE ||= "ready";
-  if (!["ready", "signed-out", "missing"].includes(env.CHASM_DEMO_CLAUDE)) {
-    die(`CHASM_DEMO_CLAUDE=${env.CHASM_DEMO_CLAUDE}: ready, signed-out or missing`);
+  env.RAMPANT_DEMO_CLAUDE ||= "ready";
+  if (!["ready", "signed-out", "missing"].includes(env.RAMPANT_DEMO_CLAUDE)) {
+    die(`RAMPANT_DEMO_CLAUDE=${env.RAMPANT_DEMO_CLAUDE}: ready, signed-out or missing`);
   }
   // Missing, it is looked for on the demo's PATH, which has none until a
   // demo puts one in the fixture's bin.
-  if (env.CHASM_DEMO_CLAUDE === "missing") delete env.CHASM_CLAUDE_BIN;
+  if (env.RAMPANT_DEMO_CLAUDE === "missing") delete env.RAMPANT_CLAUDE_BIN;
   // Where fake-claude would keep transcripts, away from the real ones.
   env.CLAUDE_CONFIG_DIR = fake;
   // History reads the other harnesses' stores from the fixture too.
   env.PI_CODING_AGENT_DIR = `${fixture}/history/pi`;
   env.CODEX_HOME = `${fixture}/history/codex`;
-  env.CHASM_AGY_STORE = `${fixture}/history/agy`;
-  delete env.CHASM_GH_BIN;
+  env.RAMPANT_AGY_STORE = `${fixture}/history/agy`;
+  delete env.RAMPANT_GH_BIN;
 
   return {
     setUp: () => setUp(fixture, fake, fakeAgy),
     signIn() {
-      if (env.CHASM_DEMO_CLAUDE === "signed-out") writeFileSync(`${fake}/signed-out`, "");
+      if (env.RAMPANT_DEMO_CLAUDE === "signed-out") writeFileSync(`${fake}/signed-out`, "");
     },
   };
 }
 
 async function setUp(fixture: string, fake: string, fakeAgy: string): Promise<void> {
-  if (env.CHASM_DEMO_CLAUDE === "missing") {
-    die("CHASM_DEMO_CLAUDE=missing: set up with ready, then start DIR again");
+  if (env.RAMPANT_DEMO_CLAUDE === "missing") {
+    die("RAMPANT_DEMO_CLAUDE=missing: set up with ready, then start DIR again");
   }
   // Its agy agents can start only while agy is ready.
-  if (env.CHASM_DEMO_AGY !== "ready") {
-    die(`CHASM_DEMO_AGY=${env.CHASM_DEMO_AGY}: set up with ready, then start DIR again`);
+  if (env.RAMPANT_DEMO_AGY !== "ready") {
+    die(`RAMPANT_DEMO_AGY=${env.RAMPANT_DEMO_AGY}: set up with ready, then start DIR again`);
   }
   // Git names its user in commits, rebases and reflogs.
   writeFileSync(`${fixture}/home/.gitconfig`, "[user]\n\tname = demo\n\temail = demo@example.invalid\n");
   if (linux) {
     // A working turn can stay paused indefinitely on a shared worker.
-    write(`${home()}/.config/chasm/config.yaml`, "power: { keep_awake: off }\n");
+    write(`${home()}/.config/rampant/config.yaml`, "power: { keep_awake: off }\n");
   }
   await repositories(fixture);
   writeHistory(fixture);
   scripts(fixture, fake);
   await agyScripts(fixture, fakeAgy);
   for (const [name, dir, bin] of [["claude", fake, "fake-claude"], ["agy", fakeAgy, "fake-agy"]] as const) {
-    // chasmd hands an agent a filtered environment.
+    // rampantd hands an agent a filtered environment.
     writeExecutable(`${fixture}/${name}`, [
       `${bin === "fake-claude" ? "FAKE_CLAUDE_DIR" : "FAKE_AGY_DIR"}=${quote(dir)} exec ${quote(`${fixture}/bin/${bin}`)} "$@"`,
     ]);
@@ -167,7 +167,7 @@ async function repositories(fixture: string): Promise<void> {
   const worktree = (repo: string, branch: string, name: string) =>
     git(repo, "worktree", "add", "-q", "-b", branch, `${fixture}/${name}`);
   await git(acme, "remote", "add", "origin", "git@github.com:acme/acme.git");
-  // Answers chasmd's pull request queries about acme's branches.
+  // Answers rampantd's pull request queries about acme's branches.
   writeExecutable(`${fixture}/bin/gh`, [
     `fixture=${quote(fixture)}`,
     readFileSync(join(import.meta.dir, "fake-gh"), "utf8").trimEnd(),
@@ -266,7 +266,7 @@ function scripts(fixture: string, fake: string): void {
         session_id: script.session, uuid: "cb1",
       });
     }
-    if (i === 15) script.record({ type: "mystery_event", detail: "a frame chasm does not know" });
+    if (i === 15) script.record({ type: "mystery_event", detail: "a frame rampant does not know" });
   }
   script.replayedTurn(`${fixture}/acme`, "Survey the remaining modules and plan the rest");
   script.tool(
@@ -369,16 +369,16 @@ function scripts(fixture: string, fake: string): void {
 /** Writes fake-agy's scripts, numbered in its own start order, for the
  * atlas agents. */
 async function agyScripts(fixture: string, fakeAgy: string): Promise<void> {
-  const scenarios = `${root}/crates/chasm-agy/scenarios`;
+  const scenarios = `${root}/crates/rampant-agy/scenarios`;
   const atlas = `${fixture}/atlas`;
   const copy = (name: string, script: string) =>
     must(["cp", `${scenarios}/${name}.ndjson`, `${fakeAgy}/script-${script}`]);
   mkdirSync(fakeAgy, { recursive: true });
-  // Idle: a subagent, a request chasm refused, a command and reads in its
+  // Idle: a subagent, a request rampant refused, a command and reads in its
   // checkout, and an edit that failed.
   const idle = readFileSync(`${scenarios}/demo-idle.ndjson`, "utf8");
   writeFileSync(`${fakeAgy}/script-0`, idle.replaceAll('"/work', () => `"${atlas}`));
-  seedSubagents(env.CHASM_AGY_STORE!, atlas);
+  seedSubagents(env.RAMPANT_AGY_STORE!, atlas);
   // A form: three questions, the second picking any number of answers.
   await copy("demo-form", "1");
   // Asks before running a command: its approvals are on.
@@ -390,12 +390,12 @@ async function agyScripts(fixture: string, fakeAgy: string): Promise<void> {
 }
 
 async function startAgents(fixture: string, fake: string, fakeAgy: string): Promise<void> {
-  // chasmd and its agents outlive the setup that holds the lock.
+  // rampantd and its agents outlive the setup that holds the lock.
   const ctl = (args: string[], quiet = true) =>
-    must([`${fixture}/bin/chasm`, "ctl", ...args], { unlocked: true, stdout: quiet ? "null" : undefined });
+    must([`${fixture}/bin/rampant`, "ctl", ...args], { unlocked: true, stdout: quiet ? "null" : undefined });
 
   /** Starts an agent in `worktree` and waits for its fake, the `nth` of that
-   * harness started. With `strict`, chasm's failure ends the script with its
+   * harness started. With `strict`, rampant's failure ends the script with its
    * status. */
   async function start(
     worktree: string, nth: number, harness: "claude" | "agy" = "claude",
@@ -403,7 +403,7 @@ async function startAgents(fixture: string, fake: string, fakeAgy: string): Prom
   ): Promise<string> {
     const dir = `${fixture}/${worktree}`;
     const { status, out } = await capture(
-      [`${fixture}/bin/chasm`, "ctl", "session", "new", "--cwd", dir, "--harness", harness, ...options],
+      [`${fixture}/bin/rampant`, "ctl", "session", "new", "--cwd", dir, "--harness", harness, ...options],
       { unlocked: true },
     );
     if (strict && status !== 0) exit(status);
@@ -423,7 +423,7 @@ async function startAgents(fixture: string, fake: string, fakeAgy: string): Prom
   for (const [nth, [worktree, prompt]] of scripted.entries()) {
     await ctl(["send-raw", await start(worktree, nth), user(prompt)]);
   }
-  const record = [`channel=${env.CHASM_CHANNEL}`, "scenario=lab"];
+  const record = [`channel=${env.RAMPANT_CHANNEL}`, "scenario=lab"];
   for (const [i, cause] of CAUSES.entries()) {
     const session = await start(`beacon-${cause}`, scripted.length + i);
     if (cause === "plan") await ctl(["act", "set-mode", session, "plan"]);

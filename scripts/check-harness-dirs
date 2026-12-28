@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Fails if chasmd reads where a harness or gh keeps its files (the
+# Fails if rampantd reads where a harness or gh keeps its files (the
 # CLAUDE_CONFIG_DIR, PI_CODING_AGENT_DIR, PI_CODING_AGENT_SESSION_DIR,
 # CODEX_HOME and GH_CONFIG_DIR variables) from its own environment. With
 # profiles, each session's files are in its profile's directories, so
 # such a lookup takes them from the profile (`Profile::harness_env`, or a
-# child's environment). A read that must be chasmd's own says why and
+# child's environment). A read that must be rampantd's own says why and
 # carries `harness-dir: ok` on the line before it.
 #
 # Usage: scripts/check-harness-dirs [DIR...]
@@ -13,7 +13,7 @@ cd "$(dirname "$0")/.."
 
 dirs=("$@")
 if [[ ${#dirs[@]} -eq 0 ]]; then
-  dirs=(crates/chasm-daemon/src crates/chasm-catalog/src crates/chasm-worktree/src)
+  dirs=(crates/rampant-daemon/src crates/rampant-catalog/src crates/rampant-worktree/src)
 fi
 for dir in "${dirs[@]}"; do
   [[ -d "$dir" ]] || { echo "error: no directory $dir" >&2; exit 2; }
@@ -37,7 +37,7 @@ hits="$(perl -0777 -ne '
   }
 ' "${files[@]}")"
 if [[ -n "$hits" ]]; then
-  echo "error: read a harness's directory from the session's profile, not chasmd's environment:" >&2
+  echo "error: read a harness's directory from the session's profile, not rampantd's environment:" >&2
   while IFS= read -r hit; do echo "  $hit" >&2; done <<<"$hits"
   exit 1
 fi

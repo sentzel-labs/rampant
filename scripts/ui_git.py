@@ -96,12 +96,12 @@ class Project:
     # The agent.
 
     def agent(self):
-        out = self.ui.chasm_out("none", "beacon", "agent", "list", "--json")
+        out = self.ui.rampant_out("none", "beacon", "agent", "list", "--json")
         return next(a for a in map(json.loads, out.splitlines())
                     if a["session"] == self.session)
 
     def send(self, prompt):
-        self.ui.chasm_out("none", "beacon", "agent", "send", self.session, prompt)
+        self.ui.rampant_out("none", "beacon", "agent", "send", self.session, prompt)
 
     def turn(self, title, command):
         """A turn of the agent that runs `command`, to its end."""

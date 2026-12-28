@@ -1,0 +1,15 @@
+[package]
+name = "rampant-pi"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# Pi's `pi --mode rpc` as rampant-model events: its commands, its tools and the
+# command line.
+[dependencies]
+rampant-model = { path = "../rampant-model" }
+serde_json.workspace = true
+
+[dev-dependencies]
+rampant-fake = { path = "../rampant-fake" }

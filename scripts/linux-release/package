@@ -23,13 +23,13 @@ while (($#)); do
 done
 
 arm64=aarch64-unknown-linux-gnu
-server=(-p chasm -p chasm-daemon -p chasm-shim)
+server=(-p rampant -p rampant-daemon -p rampant-shim)
 cargo build --locked --release "${server[@]}"
 CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
   cargo build --locked --release --target "$arm64" "${server[@]}"
 if ((!headless)); then
-  CHASM_REQUIRE_WEBKIT=1 cargo build --locked --release -p chasm-app
-  cargo build --locked --release -p chasm-fake --bin fake-claude
+  RAMPANT_REQUIRE_WEBKIT=1 cargo build --locked --release -p rampant-app
+  cargo build --locked --release -p rampant-fake --bin fake-claude
 fi
 
 stage=$(mktemp -d)
@@ -39,24 +39,24 @@ trap 'rm -rf "$stage"' EXIT
 # in BIN, into /out with its .sha256.
 pack() {
   local kind=$1 arch=$2 bin=$3 dir="$stage/$1-$2" tree archive name
-  tree=$dir/chasm-linux
+  tree=$dir/rampant-linux
   mkdir -p "$tree"
   if [[ $kind == headless ]]; then
-    for name in chasm chasmd chasm-shim; do
+    for name in rampant rampantd rampant-shim; do
       install -m755 "$bin/$name" "$tree/"
     done
-    archive="chasm-$CHASM_BUILD_ID-linux-$arch-headless.tar.gz"
+    archive="rampant-$RAMPANT_BUILD_ID-linux-$arch-headless.tar.gz"
   else
     scripts/bundle-files "$bin" >"$dir/files"
     while IFS= read -r file; do
       install -m755 "$file" "$tree/"
     done <"$dir/files"
-    # The page helper build.rs made for this chasm-app.
+    # The page helper build.rs made for this rampant-app.
     local helper
-    helper=$("$bin/chasm-app" --print-webkit-helper)
-    install -m755 "$helper" "$tree/chasm-webkit"
-    install -m644 assets/icon/chasm-{32,48,64,128,256,512}.png "$tree/"
-    archive="chasm-$CHASM_BUILD_ID-linux-$arch.tar.gz"
+    helper=$("$bin/rampant-app" --print-webkit-helper)
+    install -m755 "$helper" "$tree/rampant-webkit"
+    install -m644 assets/icon/rampant-{32,48,64,128,256,512}.png "$tree/"
+    archive="rampant-$RAMPANT_BUILD_ID-linux-$arch.tar.gz"
   fi
   install -m755 scripts/install-linux "$tree/install"
   # scripts/release-linux generates THIRD_PARTY_LICENSES outside the builder.
@@ -64,7 +64,7 @@ pack() {
   install -m644 dev/linux-install.md "$tree/README.md"
   (cd "$tree" && sha256sum ./* >SHA256SUMS)
   tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
-    -C "$dir" -cf - chasm-linux | gzip -n >"$dir/$archive"
+    -C "$dir" -cf - rampant-linux | gzip -n >"$dir/$archive"
   mv "$dir/$archive" /out/
   (cd /out && sha256sum "$archive" >"$archive.sha256")
   if [[ $kind == desktop ]]; then

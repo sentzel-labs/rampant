@@ -1,0 +1,38 @@
+[package]
+name = "rampant-terminal-view"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+# For the tests of crates that open terminal panes.
+test-support = []
+
+[dependencies]
+async-channel.workspace = true
+compact_str.workspace = true
+rampant-client = { path = "../rampant-client" }
+rampant-config = { path = "../rampant-config" }
+rampant-core = { path = "../rampant-core" }
+rampant-editor = { path = "../rampant-editor" }
+rampant-model = { path = "../rampant-model" }
+rampant-run = { path = "../rampant-run" }
+rampant-shim-protocol = { path = "../rampant-shim-protocol" }
+rampant-ui = { path = "../rampant-ui" }
+gpui.workspace = true
+image = { workspace = true, features = ["png", "jpeg", "gif", "webp", "tiff", "bmp", "ico", "pnm"] }
+tempfile.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
+objc2-app-kit = { workspace = true, features = ["std", "NSPasteboard"] }
+objc2-foundation = { workspace = true, features = ["std", "NSArray", "NSData", "NSString"] }
+
+[dev-dependencies]
+# The `record` example feeds a VT specimen through the shim's terminal to
+# produce the fixture frames the `replay` example paints.
+rampant-shim = { path = "../rampant-shim" }
+gpui = { workspace = true, features = ["test-support"] }
+gpui_platform = { workspace = true, features = ["font-kit"] }
+serde_json.workspace = true

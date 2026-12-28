@@ -9,13 +9,13 @@ def run(ui):
 
     with ui.step("type without submitting"):
         # The shell joins the two arguments with just one space.
-        ui.demo("keys", *"echo", "space", *"chasm", "space", "space", *"ready")
+        ui.demo("keys", *"echo", "space", *"rampant", "space", "space", *"ready")
         ui.wait_id("terminal-input")
 
     with ui.step("interrupt input and type again"):
         ui.demo("keys", "ctrl-c")
         ui.wait_id("terminal-ready")
-        ui.demo("keys", *"echo", "space", *"chasm", "space", "space", *"ready")
+        ui.demo("keys", *"echo", "space", *"rampant", "space", "space", *"ready")
         ui.wait_id("terminal-input")
 
     with ui.step("verify shell output"):

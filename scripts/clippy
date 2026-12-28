@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Usage: scripts/clippy [CARGO_CLIPPY_ARG]... [-- CLIPPY_ARG...]
 #
-# `cargo clippy` into target/clippy, with chasm-build's build ID and
+# `cargo clippy` into target/clippy, with rampant-build's build ID and
 # sequence pinned (see scripts/nextest.py). Without the pin, editing any
 # crate's sources changes the ID and re-checks every crate that depends on
-# chasm-build, chasm-daemon and its tests among them; clippy never runs the
+# rampant-build, rampant-daemon and its tests among them; clippy never runs the
 # binaries, so their ID doesn't matter.
 #
-# Selected packages are linted together with chasm-check-features, as
+# Selected packages are linted together with rampant-check-features, as
 # scripts/nextest.py builds them.
 #
 # On macOS this runs on the Linux worker; see lib/route-direct.sh. `--fix`
@@ -18,7 +18,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 source "$here/lib/route-direct.sh"
 route_direct clippy "$@"
 
-export CHASM_BUILD_ID=${CHASM_BUILD_ID:-check} CHASM_BUILD_SEQ=${CHASM_BUILD_SEQ:-1}
+export RAMPANT_BUILD_ID=${RAMPANT_BUILD_ID:-check} RAMPANT_BUILD_SEQ=${RAMPANT_BUILD_SEQ:-1}
 # An environment variable, so that a `--target-dir` argument still wins.
 CARGO_TARGET_DIR="$(dirname "$here")/target/clippy"
 export CARGO_TARGET_DIR

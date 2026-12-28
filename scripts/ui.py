@@ -24,7 +24,7 @@ SCRIPTS = Path(__file__).resolve().parent
 SCENARIOS = SCRIPTS / "ui_scenarios"
 DEMO = SCRIPTS / "demo-app"
 RUNS = Path("target/ui-runs")
-SCRATCH = Path(f"/tmp/chasm-ui-{os.getuid()}")
+SCRATCH = Path(f"/tmp/rampant-ui-{os.getuid()}")
 NAME = re.compile(r"[a-z][a-z0-9_-]*")
 BUILD = 600
 LOCK = 180
@@ -158,23 +158,23 @@ class UI:
             return command([DEMO, action, "--state", self.state, *map(str, args)],
                            20, private=True)
 
-    def chasm(self, session, path, *args):
-        """Starts `chasm args` in `path` of the fixture, as the agent of
+    def rampant(self, session, path, *args):
+        """Starts `rampant args` in `path` of the fixture, as the agent of
         `session` or, with "none", outside any."""
         return subprocess.Popen([DEMO, "cli", "--state", self.state, session, path, "--", *args],
                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT, start_new_session=True)
 
-    def chasm_out(self, session, path, *args):
+    def rampant_out(self, session, path, *args):
         """What it prints, once it ends well."""
-        with self.step(f"chasm {args[0]}"):
-            proc = self.chasm(session, path, *args)
+        with self.step(f"rampant {args[0]}"):
+            proc = self.rampant(session, path, *args)
             try:
                 out, _ = proc.communicate(timeout=40)
             except BaseException:
                 stop_group(proc)
                 raise
-            require(proc.returncode == 0, f"chasm {args[0]} exited {proc.returncode}")
+            require(proc.returncode == 0, f"rampant {args[0]} exited {proc.returncode}")
             return out.decode()
 
     near = staticmethod(near)
@@ -224,7 +224,7 @@ class UI:
         return bounds
 
     def page_shot(self, name, session, *args):
-        """Keeps what `chasm browser screenshot` takes of the page beside
+        """Keeps what `rampant browser screenshot` takes of the page beside
         `session` as a shot, and returns it at one pixel to the point."""
         require(NAME.fullmatch(name) and f"{name}.png" not in self.shots,
                 "invalid or repeated shot")
@@ -270,7 +270,7 @@ def teardown(state, *, partial):
     require(not state.exists() and not runtime.exists() and not list(processes(state, name)),
             "incomplete demo teardown")
     # Also catch orphaned terminals whose shim is already gone.
-    field = f"CHASM_CHANNEL={name}".encode()
+    field = f"RAMPANT_CHANNEL={name}".encode()
     for proc in Path("/proc").glob("[0-9]*"):
         try:
             if proc.stat().st_uid == os.getuid():
@@ -304,7 +304,7 @@ def exercise(ui, module):
                      *demo],
                     start_new_session=True, stdout=log, stderr=subprocess.STDOUT)
                 deadline = time.monotonic() + 60
-                while b"chasm-app: ready on channel" not in os.pread(log.fileno(), 1048576, 0):
+                while b"rampant-app: ready on channel" not in os.pread(log.fileno(), 1048576, 0):
                     require(launcher.poll() is None, "demo exited before ready")
                     require(time.monotonic() < deadline, "demo startup timed out")
                     time.sleep(0.1)
@@ -387,7 +387,7 @@ def worker(out, cases):
     sys.path.insert(0, str(SCRIPTS))
     from demo_linux import private
 
-    for key in ("DISPLAY", "WAYLAND_DISPLAY", "CHASM_SESSION", "CHASM_CHANNEL", "CHASM_DEMO_VISIBLE"):
+    for key in ("DISPLAY", "WAYLAND_DISPLAY", "RAMPANT_SESSION", "RAMPANT_CHANNEL", "RAMPANT_DEMO_VISIBLE"):
         os.environ.pop(key, None)
     signal.signal(signal.SIGALRM, interrupt)
     os.environ["CARGO_TARGET_DIR"] = str(Path.cwd() / "target")
@@ -397,8 +397,8 @@ def worker(out, cases):
     steps = []
     report = dict(id=out.name, ok=False, steps=steps, cases={})
     try:
-        for packages in (["-p", "chasm", "-p", "chasm-daemon", "-p", "chasm-shim", "-p", "chasm-fake"],
-                         ["-p", "chasm-app", "--features", "demo-capture"]):
+        for packages in (["-p", "rampant", "-p", "rampant-daemon", "-p", "rampant-shim", "-p", "rampant-fake"],
+                         ["-p", "rampant-app", "--features", "demo-capture"]):
             with timed(steps, f"build {packages[1]}"):
                 command(["cargo", "build", "--quiet", "--locked", *packages], BUILD)
         SCRATCH.mkdir(mode=0o700, exist_ok=True)

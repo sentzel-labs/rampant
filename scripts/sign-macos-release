@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Signs a release Chasm.app with chasm's Developer ID; see usage below.
+# Signs a release Rampant.app with rampant's Developer ID; see usage below.
 set -euo pipefail
 
 # Only system tools may handle the signing key.
@@ -11,10 +11,10 @@ usage() {
 Usage: scripts/sign-macos-release [--identity NAME] APP
        scripts/sign-macos-release --check
 
-Signs APP, a Chasm.app from scripts/package, for release: every executable
+Signs APP, a Rampant.app from scripts/package, for release: every executable
 in Contents/MacOS, then the bundle, with the hardened runtime and a secure
 timestamp and without entitlements. The helpers get the identifiers
-fi.zendit.chasm.NAME, as scripts/assemble-bundle gives them. Then it checks
+fi.zendit.rampant.NAME, as scripts/assemble-bundle gives them. Then it checks
 the result with scripts/verify-macos-release.
 
 By default it signs with "Developer ID Application: Zendit Oy (YG824X87Y2)",
@@ -30,7 +30,7 @@ choose Always Allow.
 
   --check          only check that the release identity is there
   --identity NAME  for testing the script: sign with NAME, an identity
-                   already on the keychain search list (such as "chasm local
+                   already on the keychain search list (such as "rampant local
                    signing"), and verify with --any-identity. Such a bundle
                    can't be notarized or installed by the updater.
 USAGE
@@ -42,7 +42,7 @@ die() {
 }
 
 release_identity="Developer ID Application: Zendit Oy (YG824X87Y2)"
-bundle_id=fi.zendit.chasm
+bundle_id=fi.zendit.rampant
 local_identity=""
 check=false
 app=""
@@ -116,7 +116,7 @@ else
   [[ -n "${APPLE_DEVELOPER_ID_CERT_PASSWORD:-}" ]] ||
     die "APPLE_DEVELOPER_ID_CERT_PASSWORD is not set"
 
-  work="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/chasm-signing.XXXXXX")"
+  work="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/rampant-signing.XXXXXX")"
   keychain="$work/signing.keychain-db"
   keychain_password="$(openssl rand -hex 32)"
   original_keychains=()
@@ -174,7 +174,7 @@ sign() {
     --sign "$hash" "$@"
 }
 # The helpers before the bundle, whose signature requires theirs and seals
-# the main executable and Info.plist. chasm-file-picker, a script, keeps its
+# the main executable and Info.plist. rampant-file-picker, a script, keeps its
 # signature in extended attributes.
 for file in "$app/Contents/MacOS"/*; do
   [[ "$(basename "$file")" == "$main" ]] && continue

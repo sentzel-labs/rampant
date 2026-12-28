@@ -1,0 +1,133 @@
+[package]
+name = "rampant-app"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+# Serves the dev control socket (`RAMPANT_DEV_CONTROL=1`) in an optimized build,
+# for `scripts/bench`. Debug builds always can.
+dev-control = []
+# Lets the dev control socket save the window's frame offscreen
+# (`capture`), for `scripts/demo-app shot` and `shoot`. Needs gpui's test
+# support for `Window::render_to_image`.
+demo-capture = ["gpui/test-support", "gpui_platform/test-support", "dep:gpui_wgpu", "dep:signal-hook"]
+# Lets RAMPANT_UPDATE_PUBKEY and RAMPANT_UPDATE_CODESIGN_REQUIREMENT replace the
+# updater's trust roots, for end-to-end tests against a local feed. Never
+# part of a published release.
+update-test = ["rampant-update/update-test"]
+
+[dependencies]
+anyhow.workspace = true
+async-channel.workspace = true
+async-lock = "3"
+chrono = { workspace = true, features = ["clock"] }
+futures-lite.workspace = true
+rampant-build = { path = "../rampant-build" }
+rampant-catalog = { path = "../rampant-catalog" }
+rampant-client = { path = "../rampant-client" }
+rampant-config = { path = "../rampant-config" }
+rampant-core = { path = "../rampant-core" }
+rampant-device-capture = { path = "../rampant-device-capture" }
+rampant-device-protocol = { path = "../rampant-device-protocol" }
+rampant-doctor = { path = "../rampant-doctor" }
+rampant-editor = { path = "../rampant-editor" }
+rampant-markup-view = { path = "../rampant-markup-view" }
+rampant-model = { path = "../rampant-model" }
+rampant-opencode = { path = "../rampant-opencode" }
+rampant-protocol = { path = "../rampant-protocol" }
+rampant-run = { path = "../rampant-run" }
+rampant-terminal-view = { path = "../rampant-terminal-view" }
+rampant-ui = { path = "../rampant-ui" }
+rampant-update = { path = "../rampant-update" }
+rampant-worktree = { path = "../rampant-worktree" }
+markup = { package = "rampant-markup", path = "../rampant-markup" }
+emojis.workspace = true
+glob = "0.3"
+globset = { version = "0.4", default-features = false }
+gpui.workspace = true
+grep-matcher = "0.1"
+grep-regex = "0.1"
+grep-searcher = "0.1"
+gpui_platform = { workspace = true, features = ["font-kit"] }
+image = { workspace = true, features = ["png", "jpeg", "gif", "webp", "tiff", "bmp", "ico"] }
+# The version gpui draws paths with: names the ends of a line.
+lyon = "1.0"
+memchr.workspace = true
+png = "0.18"
+regex-syntax = "0.8"
+# The version gpui draws SVGs with: flattens image markup.
+resvg = { version = "0.46.0", default-features = false, features = ["text", "system-fonts"] }
+self_cell = "1.3"
+semver.workspace = true
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+shlex.workspace = true
+tempfile.workspace = true
+ulid = { workspace = true, features = ["std"] }
+url.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+async-io.workspace = true
+md-5.workspace = true
+rustix = { workspace = true, features = ["net"] }
+ashpd = { version = "0.13", default-features = false, features = ["async-io", "open_uri"] }
+open = "5.4.5"
+zbus.workspace = true
+gpui = { workspace = true, features = ["wayland", "x11"] }
+gpui_platform = { workspace = true, features = ["wayland", "x11"] }
+raw-window-handle.workspace = true
+wayland-backend = { version = "0.3", features = ["client_system"] }
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+x11rb = { version = "0.13", features = ["allow-unsafe-code"] }
+gpui_wgpu = { workspace = true, optional = true }
+signal-hook = { version = "0.4", default-features = false, optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
+objc2-foundation = { workspace = true, features = ["std", "NSString", "NSURL"] }
+objc2-app-kit = { workspace = true, features = [
+    "std",
+    "NSApplication",
+    "NSPasteboard",
+    "NSResponder",
+    "NSView",
+    "NSWindow",
+    "NSWorkspace",
+    "objc2-quartz-core",
+] }
+objc2-quartz-core = { version = "0.3.2", default-features = false, features = ["std", "CALayer", "CAMetalLayer", "CAShapeLayer", "CATransaction", "objc2-core-foundation", "objc2-core-graphics"] }
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCGTypes"] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGColor", "CGPath"] }
+raw-window-handle.workspace = true
+
+[dev-dependencies]
+rampant-acp = { path = "../rampant-acp" }
+rampant-codex = { path = "../rampant-codex" }
+rampant-device-shim = { path = "../rampant-device-shim" }
+rampant-shim-protocol = { path = "../rampant-shim-protocol" }
+flate2 = "1"
+rampant-terminal-view = { path = "../rampant-terminal-view", features = ["test-support"] }
+rampant-ui = { path = "../rampant-ui", features = ["test-support"] }
+gpui = { workspace = true, features = ["test-support"] }
+minisign.workspace = true
+
+# rampant-build embeds the Windows icon and gives the Linux page helper the
+# build ID the other binaries report.
+[build-dependencies]
+cc = "1"
+rampant-build = { path = "../rampant-build", features = ["windows-icon"] }
+
+# The app knows the Linux page helper's digest.
+[target.'cfg(target_os = "linux")'.build-dependencies]
+sha2.workspace = true
+
+[package.metadata.cargo-machete]
+# build.rs compiles the native page code with cc and hashes the Linux page
+# helper with sha2.
+ignored = ["cc", "sha2"]
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true

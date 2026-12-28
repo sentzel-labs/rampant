@@ -6,13 +6,13 @@ scripts/route-check calls this when a worker is configured. rroute's automatic
 mode runs a command here when the worker can't; this forces remote runs and
 decides by rroute's own error instead:
 
-- The worker is up but busy: ask again, for up to CHASM_ROUTE_WAIT_S seconds
+- The worker is up but busy: ask again, for up to RAMPANT_ROUTE_WAIT_S seconds
   of waiting (default 1800).
 - The connection broke: run it there again, LOST_RETRIES times at most. An
   `exec` that may have started isn't repeated without --replay-local.
 - Anything else: fail with the reason.
 
-CHASM_ROUTE_ADVICE replaces the advice that ends the message of a failure.
+RAMPANT_ROUTE_ADVICE replaces the advice that ends the message of a failure.
 
 Exits with the command's status, or 125 when there is no result.
 """
@@ -27,10 +27,10 @@ import time
 
 NO_RESULT = 125
 LOST_RETRIES = 2
-WAIT_S = float(os.environ.get("CHASM_ROUTE_WAIT_S") or 1800)
+WAIT_S = float(os.environ.get("RAMPANT_ROUTE_WAIT_S") or 1800)
 # Between notices while nothing is heard, and before another try. The
 # environment variable is for the tests.
-NOTICE_S = float(os.environ.get("CHASM_ROUTE_TICK_S") or 60)
+NOTICE_S = float(os.environ.get("RAMPANT_ROUTE_TICK_S") or 60)
 PAUSE_S = min(5, NOTICE_S)
 TAIL_BYTES = 16 * 1024
 
@@ -141,7 +141,7 @@ def main(args):
     repeatable = kind == "run" or "--replay-local" in args[: args.index("--") if "--" in args else None]
     # The merge gate passes --no-wake and says itself what follows.
     advice = "" if "--no-wake" in args else " " + (
-        os.environ.get("CHASM_ROUTE_ADVICE")
+        os.environ.get("RAMPANT_ROUTE_ADVICE")
         or "RROUTE=0 runs it on this machine, only if the user asks for that."
     )
     lost = 0
@@ -154,7 +154,7 @@ def main(args):
         if status < 0:
             return 128 - status
         if kind == "run" and status == 78:
-            say(f"NOT CHECKED: {host} lacks Chasm's pinned tools; install them with `RROUTE=1 "
+            say(f"NOT CHECKED: {host} lacks Rampant's pinned tools; install them with `RROUTE=1 "
                 "scripts/route-check exec --exclude history -- scripts/install-worker-tools`")
         if status == 4 and args[:2] == ["run", "nextest"]:
             say(f"NOT CHECKED: no test matched on {host}, where macOS-only tests don't exist.{advice}")

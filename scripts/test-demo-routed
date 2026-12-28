@@ -28,14 +28,14 @@ mkdir "$work/bin"
 printf '#!/bin/sh\necho "test-demo-routed: cargo ran on the Mac" >&2\nexit 97\n' >"$work/bin/cargo"
 chmod +x "$work/bin/cargo"
 export PATH="$work/bin:$PATH"
-unset CHASM_CHANNEL CHASM_SESSION
+unset RAMPANT_CHANNEL RAMPANT_SESSION
 
 # Default routing: `up --control --state DIR` routes without `--remote`.
 "$demo" up --control --state "$state" >"$work/up.log" 2>&1 ||
   fail "up failed: $(tail -20 "$work/up.log")"
-grep -q 'chasm-app: ready' "$work/up.log" || fail "the app never got ready"
+grep -q 'rampant-app: ready' "$work/up.log" || fail "the app never got ready"
 fixture="$(sed -n 's/^fixture=//p' "$state/routed.env")"
-[[ "$fixture" =~ ^/tmp/chasm-routed-[0-9a-f]{16}/fixture$ ]] || fail "no routed fixture"
+[[ "$fixture" =~ ^/tmp/rampant-routed-[0-9a-f]{16}/fixture$ ]] || fail "no routed fixture"
 [[ "$(ls -A "$state")" == routed.env ]] || fail "the handle holds more than routed.env"
 
 [[ "$("$demo" front --state "$state" --size 1360x860)" == *"frame=1360x860"*"visible=false"* ]] ||

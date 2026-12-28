@@ -12,11 +12,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-dirs=(crates/chasm-app/src crates/chasm-ui/src crates/chasm-terminal-view/src crates/chasm-editor/src)
+dirs=(crates/rampant-app/src crates/rampant-ui/src crates/rampant-terminal-view/src crates/rampant-editor/src)
 status=0
 
 hits="$(grep -rnE '\.(text_size|font_family|font_features)\(' "${dirs[@]}" \
-  | grep -vE '^crates/chasm-ui/src/(tokens|inline_text)\.rs:' \
+  | grep -vE '^crates/rampant-ui/src/(tokens|inline_text)\.rs:' \
   | grep -v 'text-role: ok' || true)"
 if [[ -n "$hits" ]]; then
   echo 'error: style text with .ty(style::ty::ROLE), not by hand:' >&2

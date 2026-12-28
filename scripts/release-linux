@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Local builds on x86-64 and checks of them. See dev/linux-install.md.
-# CHASM_RELEASE=1 makes the build a release build (dev/releasing.md).
+# RAMPANT_RELEASE=1 makes the build a release build (dev/releasing.md).
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -18,7 +18,7 @@ esac
 out="$root/target/linux-release"
 mkdir -p "$out"
 image() {
-  podman build --target "$1" -t "localhost/chasm-linux-release-$1" "$root/scripts/linux-release" >&2
+  podman build --target "$1" -t "localhost/rampant-linux-release-$1" "$root/scripts/linux-release" >&2
 }
 
 case $1 in
@@ -37,8 +37,8 @@ case $1 in
     podman run --rm -v "$PWD:/src:ro" -v "${rust%/bin/rustc}:/rust:ro" \
       -v "$out/cargo:/cargo" -v /target -v "$out:/out" \
       -v "$licenses:/notices/THIRD_PARTY_LICENSES:ro" \
-      -e CHASM_BUILD_ID="$2" -e CHASM_BUILD_SEQ="$3" -e CHASM_RELEASE="${CHASM_RELEASE:-0}" \
-      localhost/chasm-linux-release-builder bash scripts/linux-release/package
+      -e RAMPANT_BUILD_ID="$2" -e RAMPANT_BUILD_SEQ="$3" -e RAMPANT_RELEASE="${RAMPANT_RELEASE:-0}" \
+      localhost/rampant-linux-release-builder bash scripts/linux-release/package
     ;;
   check)
     fake=$(realpath -e "$3.fake-claude")
@@ -54,20 +54,20 @@ case $1 in
     checks=(--rm --network=none --security-opt 'unmask=/proc/*'
       -v "$root/scripts/linux-release/check.py:/check.py:ro")
     podman run "${checks[@]}" --timeout=180 "${mounts[@]}" \
-      -v "$fake:/fake-claude:ro" localhost/chasm-linux-release-runtime
+      -v "$fake:/fake-claude:ro" localhost/rampant-linux-release-runtime
     image core
-    podman run "${checks[@]}" --timeout=120 "${mounts[@]:2}" localhost/chasm-linux-release-core
+    podman run "${checks[@]}" --timeout=120 "${mounts[@]:2}" localhost/rampant-linux-release-core
     image browser
-    podman run "${checks[@]}" --timeout=120 "${mounts[@]:2}" localhost/chasm-linux-release-browser
+    podman run "${checks[@]}" --timeout=120 "${mounts[@]:2}" localhost/rampant-linux-release-browser
     ;;
   check-arm64)
     archive=$(realpath -e "$3")
     (cd "$(dirname "$archive")" && sha256sum -- "$(basename "$archive")" | diff -u "$archive.sha256" -)
     podman build -f "$root/scripts/linux-release/Containerfile.arm64" \
-      -t localhost/chasm-linux-release-arm64 "$root/scripts/linux-release" >&2
+      -t localhost/rampant-linux-release-arm64 "$root/scripts/linux-release" >&2
     podman run --rm --network=none --timeout=300 \
       -v "$root/scripts/linux-release/check-arm64.py:/check.py:ro" \
-      -v "$archive:/new.tar.gz:ro" localhost/chasm-linux-release-arm64 "$2"
+      -v "$archive:/new.tar.gz:ro" localhost/rampant-linux-release-arm64 "$2"
     ;;
   *) usage ;;
 esac

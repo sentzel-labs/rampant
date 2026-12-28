@@ -142,7 +142,7 @@ if [[ ${RROUTE-} != 0 && -z ${RROUTE_SIDE-} && -n ${RROUTE_HOST-} ]]; then
     reason=$(python3 -I "$here/prepare-check.py" --local-reason "${args[0]-}" "${args[@]:1}")
     if [[ -n $reason ]]; then
       echo "route-check: $reason, so this compiles on this machine and takes its cores" >&2
-      [[ $reason != CHASM_BLESS* ]] ||
+      [[ $reason != RAMPANT_BLESS* ]] ||
         echo "route-check: \`scripts/bless PACKAGE...\` does it on $RROUTE_HOST instead" >&2
       exec python3 -I "$here/prepare-check.py" --local "${args[@]}"
     fi

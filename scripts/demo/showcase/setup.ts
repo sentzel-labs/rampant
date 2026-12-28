@@ -1,10 +1,10 @@
 // Sets up the showcase in an empty fixture: three invented projects, the fake
 // agents' scripts, a fake gh, past sessions for History and terminals with
-// scripted output. Then it starts chasmd and plays each session's turns with
+// scripted output. Then it starts rampantd and plays each session's turns with
 // the demo clock set to when they happened.
 //
 // Sessions whose turns are over are recorded runs: their fake agent plays its
-// turns and exits, as an agent chasm stopped would leave them. Only the
+// turns and exits, as an agent rampant stopped would leave them. Only the
 // sessions a scene shows waiting or working keep a fake agent running. The
 // streaming one stops at the same point every time until `play` exists in the
 // fake directory.
@@ -45,7 +45,7 @@ function profiles(home: string): void {
   for (const dir of [".claude", ".codex", ".pi/agent", "work/.claude", "work/.codex", "work/.pi"]) {
     mkdirSync(`${home}/${dir}`, { recursive: true });
   }
-  appendFileSync(`${home}/.config/chasm/config.yaml`, `profiles:
+  appendFileSync(`${home}/.config/rampant/config.yaml`, `profiles:
   personal:
     roots: [~/code]
     default: true
@@ -225,7 +225,7 @@ export async function setUp(fixture: string, clock: "frozen" | "live"): Promise<
   const sessions = { snoozed, rewind, failed, diff, question, approval, stream };
   if (clock === "live") rmSync(`${fixture}/clock`);
   writeRecord(fixture, [
-    `channel=${env.CHASM_CHANNEL}`,
+    `channel=${env.RAMPANT_CHANNEL}`,
     "scenario=showcase",
     ...Object.entries(sessions).map(([name, id]) => `session_${name}=${id}`),
     ...Object.entries(worktrees).map(([name, path]) => `worktree_${name}=${path}`),

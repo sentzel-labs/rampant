@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install chasm's Linux check tools without replacing other projects' tools.
+# Install rampant's Linux check tools without replacing other projects' tools.
 set -euo pipefail
 
 [[ $(uname -s) == Linux ]] || {
@@ -9,7 +9,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # Select a different installation when a checkout uses different pins.
 fingerprint=$(sha256sum rust-toolchain.toml scripts/install-worker-tools | sha256sum)
-tools=$HOME/.local/share/chasm/check-tools/${fingerprint%% *}
+tools=$HOME/.local/share/rampant/check-tools/${fingerprint%% *}
 if [[ ${1-} == --bin-dir ]]; then
   printf '%s\n' "$tools/bin"
   exit 0

@@ -204,7 +204,7 @@ async function ocr(dir: string, names: string[]): Promise<string | undefined> {
   return status === 0 ? out : undefined;
 }
 
-/** What of `fixture` is the demo's data: repositories, chasm's database and
+/** What of `fixture` is the demo's data: repositories, rampant's database and
  * logs, the agents' stores and records. The staged binaries hold their
  * build's paths, and fontconfig's config and cache the user's font
  * directories (see startup.ts). */

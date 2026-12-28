@@ -1,10 +1,10 @@
-"""Runs `cargo nextest run ARGS...`, but at most CHASM_TEST_SLOTS (default 3)
+"""Runs `cargo nextest run ARGS...`, but at most RAMPANT_TEST_SLOTS (default 3)
 such runs at once on the machine, across every checkout and worktree.
 
 The tests are built first, outside any slot; then the run waits for a free
 slot and holds it while the tests run. A slot is an flock on a file in
-CHASM_TEST_SLOT_DIR (default ~/.cache/chasm/test-slots), so it is freed when
-this process exits, however it exits. CHASM_TEST_SLOTS=0 runs without one.
+RAMPANT_TEST_SLOT_DIR (default ~/.cache/rampant/test-slots), so it is freed when
+this process exits, however it exits. RAMPANT_TEST_SLOTS=0 runs without one.
 
 Tests of many runs at once flake on timing and run slower in total than the
 same runs queued, so parallel agents share the slots rather than the CPU. A
@@ -16,7 +16,7 @@ as every check's do, so a run on one package and the checks reuse each other's
 work. Cargo locks the directory it builds in: with two, the app's tests build
 beside the others. CARGO_TARGET_DIR or `--target-dir` names another directory.
 
-Selected packages are built together with chasm-check-features, so that every
+Selected packages are built together with rampant-check-features, so that every
 selection builds their dependencies with the same features and reuses what the
 others built; see that crate's Cargo.toml.
 
@@ -47,7 +47,7 @@ from pathlib import Path
 POLL_SECONDS = 0.5
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURE_SCRIPT = "scripts/build-test-fixture"
-FEATURES_PACKAGE = "chasm-check-features"
+FEATURES_PACKAGE = "rampant-check-features"
 
 # The options of `nextest run` that choose what is built, which the build
 # step passes on; the second set takes a value. The build step only saves
@@ -111,7 +111,7 @@ def gpui_packages() -> set[str]:
 
 
 def with_shared_features(args: list[str]) -> list[str]:
-    """`args`, selecting chasm-check-features too if they select packages, none
+    """`args`, selecting rampant-check-features too if they select packages, none
     of them a GPUI crate, which build with other features."""
     packages = selected(args)
     if not packages or packages & (gpui_packages() | {FEATURES_PACKAGE}):
@@ -244,16 +244,16 @@ def prune(dir: Path, name: str, keep: int = 3, min_age: float = 3600) -> None:
 
 
 def pin_build_id() -> None:
-    """Pins chasm-build's build ID and sequence, unless the caller set them.
+    """Pins rampant-build's build ID and sequence, unless the caller set them.
 
     Unpinned, they hash every crate's sources and the build's time, so an
-    edit to any crate rebuilds every crate that depends on chasm-build (the
-    shim, chasmd, chasm and their tests) and misses the build cache shared
+    edit to any crate rebuilds every crate that depends on rampant-build (the
+    shim, rampantd, rampant and their tests) and misses the build cache shared
     with other checkouts. Tests only compare the IDs of binaries from one
     build, which agree either way. The sequence must stay above 0: tests
     send 0 as an older build's.
     """
-    for var, value in (("CHASM_BUILD_ID", "check"), ("CHASM_BUILD_SEQ", "1")):
+    for var, value in (("RAMPANT_BUILD_ID", "check"), ("RAMPANT_BUILD_SEQ", "1")):
         if not os.environ.get(var):
             os.environ[var] = value
 
@@ -261,7 +261,7 @@ def pin_build_id() -> None:
 def leave_channel() -> None:
     """Drops the caller's channel. A terminal of the installed app names the
     user's own there, and tests and what they start would inherit it."""
-    for var in ("CHASM_CHANNEL", "CHASM_CHANNEL_DATA_DIR", "CHASM_CHANNEL_RUNTIME_DIR"):
+    for var in ("RAMPANT_CHANNEL", "RAMPANT_CHANNEL_DATA_DIR", "RAMPANT_CHANNEL_RUNTIME_DIR"):
         os.environ.pop(var, None)
 
 
@@ -276,7 +276,7 @@ def main() -> int:
     if not os.environ.get("CARGO_TARGET_DIR"):
         name = "test-app" if selected(args) & gpui_packages() else "test"
         os.environ["CARGO_TARGET_DIR"] = str(ROOT / "target" / name)
-    slots = int(os.environ.get("CHASM_TEST_SLOTS") or "3")
+    slots = int(os.environ.get("RAMPANT_TEST_SLOTS") or "3")
     before_dashdash = args[: args.index("--")] if "--" in args else args
     if {"-h", "--help", "--no-run"} & set(before_dashdash):
         os.execvp("cargo", ["cargo", "nextest", "run", *args])
@@ -334,7 +334,7 @@ def share_cores(args: list[str], slots: int) -> list[str]:
     others are held and neither `args` nor the environment says.
 
     The share is of twice the cores, as the slow tests mostly wait: a run of
-    chasmd's tests on every core of a 32-core machine keeps 12 of them busy.
+    rampantd's tests on every core of a 32-core machine keeps 12 of them busy.
     A run gets no more than it would alone.
     """
     chosen = {"-j", "--test-threads"}
@@ -368,7 +368,7 @@ def is_held(path: Path) -> bool:
 
 def slot_paths(slots: int) -> list[Path]:
     cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
-    root = Path(os.environ.get("CHASM_TEST_SLOT_DIR") or cache / "chasm" / "test-slots")
+    root = Path(os.environ.get("RAMPANT_TEST_SLOT_DIR") or cache / "rampant" / "test-slots")
     return [root / f"slot-{n}" for n in range(slots)]
 
 

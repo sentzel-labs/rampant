@@ -1,4 +1,4 @@
-// Modified for chasm; see VENDORED.md.
+// Modified for rampant; see VENDORED.md.
 //! Tests for the Grid.
 
 use super::*;

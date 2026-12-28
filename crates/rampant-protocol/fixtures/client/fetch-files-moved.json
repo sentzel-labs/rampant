@@ -1,0 +1,14 @@
+{
+  "Fetch": {
+    "req": 17,
+    "what": {
+      "FilesMoved": {
+        "worktree": {
+          "project": "p-rampant",
+          "path": "/Users/me/code/rampant__worktrees/fix-sidebar"
+        },
+        "seen": 1765065600123
+      }
+    }
+  }
+}

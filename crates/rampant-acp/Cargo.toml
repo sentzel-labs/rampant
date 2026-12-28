@@ -1,0 +1,13 @@
+[package]
+name = "rampant-acp"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# The Agent Client Protocol (JSON-RPC over NDJSON) as rampant-model events:
+# wire helpers and a mapper with per-agent dialect hooks. Pure: no I/O,
+# clocks or process handling.
+[dependencies]
+rampant-model = { path = "../rampant-model" }
+serde_json.workspace = true

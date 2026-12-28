@@ -1,6 +1,6 @@
 // Plays the story of a set-up agents demo on, a step at a time, with the
-// demo clock set to each step's second first, so every time chasm stamps is
-// the prototype's. What the user does in the story is sent through chasm at
+// demo clock set to each step's second first, so every time rampant stamps is
+// the prototype's. What the user does in the story is sent through rampant at
 // its second.
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { die } from "../output";
@@ -13,7 +13,7 @@ import { momentSecond, T0, timeline, type Action } from "./timeline";
 /** The lead's session id in its records. */
 export const LEAD = "5e2c7a90-3b14-4d8f-a6e1-9c0d2f4b7a31";
 
-/** How long chasmd takes, at most, to take in what a step printed, so the
+/** How long rampantd takes, at most, to take in what a step printed, so the
  * next step's clock doesn't date it. */
 const SETTLE = 300;
 
@@ -56,7 +56,7 @@ async function act(stage: Stage, session: string, { kind, on }: Action): Promise
     case "send":
       return void (await ctl(stage, "act", "send", session, on));
     case "allow":
-      return void (await run(stage, [`${stage.fixture}/bin/chasm`, "agent", "approve", session]));
+      return void (await run(stage, [`${stage.fixture}/bin/rampant`, "agent", "approve", session]));
     case "stop":
       return void (await ctl(stage, "act", "stop-task", session, await runOf(stage, session), on));
   }

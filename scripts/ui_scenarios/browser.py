@@ -266,7 +266,7 @@ def run(ui):
             ui.check(text(frame) == "hello", "the new chat's first prompt changed")
             record = json.loads((fake / f"record-{received.name.removeprefix('received-')}")
                                 .read_text())
-            owner = record["env"].get("CHASM_SESSION", "")
+            owner = record["env"].get("RAMPANT_SESSION", "")
             ui.check(record["cwd"] == seed["worktree_gps"], "the chat started elsewhere")
             ui.wait_id(f"session-title-{owner}")
             ui.demo("keys", *"keepdraft")
@@ -534,7 +534,7 @@ def run(ui):
                 time.sleep(0.1)
             ui.check(all(kept[home] <= pids for home, pids in left.items()),
                      "the other chat's page lost processes")
-            ui.check([str(p) for p in runtime.glob("chasm-webkit-*")] == list(kept),
+            ui.check([str(p) for p in runtime.glob("rampant-webkit-*")] == list(kept),
                      "a closed page's directory stayed")
 
     ui.check(len(new_files(fake, known, "received-")) == 1, "a prompt reached another fake")

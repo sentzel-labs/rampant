@@ -1,0 +1,14 @@
+{
+  "Fetch": {
+    "req": 14,
+    "what": {
+      "WorktreeLog": {
+        "worktree": {
+          "project": "p-rampant",
+          "path": "/Users/me/code/rampant__worktrees/feature"
+        },
+        "limit": 8
+      }
+    }
+  }
+}

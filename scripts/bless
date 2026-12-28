@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Usage: scripts/bless PACKAGE...
 #
-# Rewrites the golden files of the packages' tests, as `CHASM_BLESS=1
+# Rewrites the golden files of the packages' tests, as `RAMPANT_BLESS=1
 # scripts/nextest -p PACKAGE` does, on the Linux worker, and copies each
 # package's tests/ directory back. Look at the diff before committing it.
 set -euo pipefail

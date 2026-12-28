@@ -31,7 +31,7 @@ command = ["scripts/check-harness-dirs"]
 # Skips itself when fd or fzf isn't installed.
 [[check]]
 name = "file-picker"
-command = ["scripts/test-chasm-file-picker"]
+command = ["scripts/test-rampant-file-picker"]
 
 [[check]]
 name = "install-sh"

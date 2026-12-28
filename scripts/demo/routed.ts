@@ -1,6 +1,6 @@
 // Routed demos, which run on the Linux worker (see the usage). On the Mac,
 // DIR holds only `routed.env`, naming the worker, the fixture there and this
-// checkout; the fixture is /tmp/chasm-routed-<id>/fixture on the worker,
+// checkout; the fixture is /tmp/rampant-routed-<id>/fixture on the worker,
 // beside the launcher's log and uploaded files (see demo_linux.py).
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -24,7 +24,7 @@ interface Worker {
 /** In this checkout's git directory once it has routed a demo, for reap. */
 async function routedMark(): Promise<string> {
   // Without one it names a file that isn't there and can't be made.
-  return `${(await capture(["git", "-C", root, "rev-parse", "--absolute-git-dir"])).out}/chasm-demo-routed`;
+  return `${(await capture(["git", "-C", root, "rev-parse", "--absolute-git-dir"])).out}/rampant-demo-routed`;
 }
 
 /** The command that runs `argv` on the worker, in this checkout's mirror
@@ -41,7 +41,7 @@ const hasHandle = (state: string) => state !== "" && isFile(`${state}/${HANDLE}`
 function load(state: string): Worker {
   const handle = new Map(pairs(readFileSync(`${state}/${HANDLE}`, "utf8")));
   const [host = "", fixture = "", owner = ""] = ["host", "fixture", "root"].map((key) => handle.get(key));
-  if (!/^\/tmp\/chasm-routed-[0-9a-f]{16}\/fixture$/.test(fixture) || !host || host.startsWith("-")) {
+  if (!/^\/tmp\/rampant-routed-[0-9a-f]{16}\/fixture$/.test(fixture) || !host || host.startsWith("-")) {
     die(`${state}/${HANDLE} names no routed demo`);
   }
   if (owner !== root) die(`${state} is a demo of ${owner}; use its scripts/demo-app`);
@@ -129,7 +129,7 @@ async function newHandle(state: string): Promise<Worker | undefined> {
   }
   const host = await output([routeCheck, "host"]);
   if (!host) die("no Linux worker is configured");
-  const fixture = `/tmp/chasm-routed-${randomBytes(8).toString("hex")}/fixture`;
+  const fixture = `/tmp/rampant-routed-${randomBytes(8).toString("hex")}/fixture`;
   const mask = process.umask(0o077);
   mkdirSync(state, { recursive: true });
   writeFileSync(`${state}/${HANDLE}`, `host=${host}\nfixture=${fixture}\nroot=${root}\n`);
@@ -153,7 +153,7 @@ async function up(options: Options): Promise<false> {
   // runs the demo here.
   runOptions.env = {
     ...runOptions.env, RROUTE: "auto",
-    CHASM_ROUTE_ADVICE: "--local with another --state DIR runs the demo on this Mac, only if the user asks for that.",
+    RAMPANT_ROUTE_ADVICE: "--local with another --state DIR runs the demo on this Mac, only if the user asks for that.",
   };
   // Its hints name the handle, not the fixture there. Bytes pass as they
   // are, a line at a time.

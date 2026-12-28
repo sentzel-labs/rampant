@@ -1,0 +1,19 @@
+[package]
+name = "rampant-claude"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# Claude Code's stream-json output as rampant-model events. Pure: no I/O,
+# clocks or process handling.
+[dependencies]
+rampant-model = { path = "../rampant-model" }
+serde_json.workspace = true
+
+[dev-dependencies]
+rampant-fake = { path = "../rampant-fake" }
+# Tests and examples split stdout into lines; the decode example reads a
+# run's out.idx.
+rampant-run = { path = "../rampant-run" }
+tempfile.workspace = true

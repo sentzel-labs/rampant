@@ -15,7 +15,7 @@ writes to GITHUB_OUTPUT (or prints, without it):
 
 Every platform's run calls it on the same commit, so all get the same
 values. It fails when a tag doesn't match the workspace version, and, for a
-vX.Y.Z tag, when CHANGELOG.md has no dated heading for the version or chasm
+vX.Y.Z tag, when CHANGELOG.md has no dated heading for the version or rampant
 has no release key compiled in.
 USAGE
 }
@@ -34,7 +34,7 @@ esac
 # may change.
 cargo_toml="$(git show HEAD:Cargo.toml)"
 changelog="$(git show HEAD:CHANGELOG.md)"
-verify_rs="$(git show HEAD:crates/chasm-update/src/verify.rs)"
+verify_rs="$(git show HEAD:crates/rampant-update/src/verify.rs)"
 
 version="$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' <<<"$cargo_toml")"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
@@ -56,7 +56,7 @@ if ! grep -Eq "^## v${version//./\\.} \([0-9]{4}-[0-9]{2}-[0-9]{2}\)$" <<<"$chan
 fi
 if [[ "$publish" == true ]] &&
   grep -q 'pub const RELEASE_PUBLIC_KEY: Option<&str> = None;' <<<"$verify_rs"; then
-  fail "chasm has no release key compiled in (RELEASE_PUBLIC_KEY), so no build could install this release"
+  fail "rampant has no release key compiled in (RELEASE_PUBLIC_KEY), so no build could install this release"
 fi
 
 build_seq="$(git log -1 --format=%ct)"

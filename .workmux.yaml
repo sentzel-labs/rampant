@@ -1,6 +1,6 @@
 # A merge needs the checks to pass for what the branch changes, on Linux
 # or locally. See scripts/merge-gate. Never bypass it with
-# --no-verify or --no-hooks. `chasm worktree merge` runs it too.
+# --no-verify or --no-hooks. `rampant worktree merge` runs it too.
 pre_merge:
   - scripts/merge-gate
 files:

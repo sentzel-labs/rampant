@@ -35,7 +35,7 @@ check-ci:
         exit 1
     fi
 
-# Install chasm's pinned check tools on the Linux worker
+# Install rampant's pinned check tools on the Linux worker
 install-worker-tools:
     @scripts/install-worker-tools
 
@@ -60,15 +60,15 @@ clippy:
 test:
     @checkle run test
 
-# Build and run chasm-app on this checkout's dev-<worktree> channel, ignoring
-# CHASM_CHANNEL. chasmd, the shims and chasm are built next to it, where the app
+# Build and run rampant-app on this checkout's dev-<worktree> channel, ignoring
+# RAMPANT_CHANNEL. rampantd, the shims and rampant are built next to it, where the app
 # finds them.
 dev-app:
     scripts/agent-visible-guard "run the dev app"
-    cargo build -p chasm -p chasm-daemon -p chasm-shim -p chasm-device-shim
-    env -u CHASM_CHANNEL cargo run -p chasm-app
+    cargo build -p rampant -p rampant-daemon -p rampant-shim -p rampant-device-shim
+    env -u RAMPANT_CHANNEL cargo run -p rampant-app
 
-# Build chasm-app into a dev .app bundle for this checkout's channel and open
+# Build rampant-app into a dev .app bundle for this checkout's channel and open
 # it, so notifications and the Dock badge work
 dev-app-bundle *args:
     scripts/dev-bundle "$@" app
@@ -78,7 +78,7 @@ dev-app-bundle *args:
 notify-example *args:
     scripts/dev-bundle "$@" notify-example
 
-# Build the release Chasm.app, signed with the identity
+# Build the release Rampant.app, signed with the identity
 # `just signing-identity` creates (ad hoc without it), into target/package
 # (see `scripts/package --help`); it replaces a bundle there in one rename
 package *args:
@@ -95,7 +95,7 @@ third-party-licenses *args:
 signing-identity *args:
     scripts/signing-identity "$@"
 
-# Install or upgrade chasm in ~/Applications on macOS or ~/.local/lib on
+# Install or upgrade rampant in ~/Applications on macOS or ~/.local/lib on
 # Linux, with a CLI link in ~/.local/bin (see scripts/install --help)
 install *args:
     scripts/install "$@"
@@ -121,22 +121,22 @@ release version:
 release-macos-build tag *args:
     scripts/macos-release-build prepare "$@"
 
-# Upgrade live sessions from the previous chasmd protocol's binaries to this
+# Upgrade live sessions from the previous rampantd protocol's binaries to this
 # checkout's on a throwaway channel and check they survive and reattach
 upgrade-test *args:
     scripts/upgrade-test "$@"
 
 # Update a packaged 0.2.0 installation to 0.2.1 from a local signed feed, on a
-# throwaway channel, and check chasmd, live runs and the app's relaunch
+# throwaway channel, and check rampantd, live runs and the app's relaunch
 update-test *args:
     scripts/update-test "$@"
 
-# Run chasm-app on a throwaway channel with a fixture project and fake agents;
+# Run rampant-app on a throwaway channel with a fixture project and fake agents;
 # agents use `scripts/demo-app up --control` instead, which stays offscreen
 demo-app:
     scripts/demo-app
 
-# Benchmark chasm on a scaled fixture: `just bench run`, then `compare` or
+# Benchmark rampant on a scaled fixture: `just bench run`, then `compare` or
 # `report` its JSON (see `scripts/bench --help`)
 bench *args:
     scripts/bench "$@"
@@ -144,10 +144,10 @@ bench *args:
 # Time a one-letter History browse over a heavy user's index; its wall-clock
 # budget is kept out of `just check`, where parallel load skews it
 bench-history:
-    scripts/nextest --target-dir target/test -p chasm-history --lib \
+    scripts/nextest --target-dir target/test -p rampant-history --lib \
       --locked --run-ignored ignored-only --no-capture -E 'test(a_one_letter_browse_answers_within_50_ms)'
 
-# Soak chasm on a throwaway channel: fake agents, floods, kill -9 of chasmd
+# Soak rampant on a throwaway channel: fake agents, floods, kill -9 of rampantd
 # and shims, restarts, with invariant checks (see `scripts/soak --help`)
 soak *args:
     scripts/soak "$@"

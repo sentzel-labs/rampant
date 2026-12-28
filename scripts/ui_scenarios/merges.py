@@ -17,8 +17,8 @@ HOOK = """worktree:
       - scripts/check
 """
 CHECK = """#!/usr/bin/env bash
-echo "check: running tests for $CHASM_BRANCH"
-go="$CHASM_PROJECT_ROOT/../go-$CHASM_BRANCH"
+echo "check: running tests for $RAMPANT_BRANCH"
+go="$RAMPANT_PROJECT_ROOT/../go-$RAMPANT_BRANCH"
 while [[ ! -e $go ]]; do sleep 0.05; done
 said=$(cat "$go"); rm "$go"
 [[ -z $said ]] && exit 0
@@ -55,7 +55,7 @@ def run(ui):
         return ui.reach(target, 15)
 
     def agents():
-        out = ui.chasm_out("none", "acme", "agent", "list", "--json")
+        out = ui.rampant_out("none", "acme", "agent", "list", "--json")
         return [json.loads(line) for line in out.splitlines()]
 
     def away():
@@ -71,12 +71,12 @@ def run(ui):
         away()
 
     with ui.step("a lead with four workers"):
-        commit(repo, ".chasm.yaml", HOOK, "check before merging")
+        commit(repo, ".rampant.yaml", HOOK, "check before merging")
         commit(repo, "scripts/check", CHECK, "add the check")
 
         def start(by, branch, *prompt):
             known = {a["session"] for a in agents()}
-            ui.chasm_out(by, "acme", "agent", "new", "--branch", branch, *prompt)
+            ui.rampant_out(by, "acme", "agent", "new", "--branch", branch, *prompt)
             return next(a["session"] for a in agents() if a["session"] not in known)
 
         # Workers list under a lead only in a worktree of its own.
@@ -89,7 +89,7 @@ def run(ui):
         # The last is nobody's worker: its worktree keeps its own heading.
         workers = {name: start("none" if name == "typo-fix" else lead, name, prompt)
                    for name, prompt in names.items()}
-        paths = {name: ui.chasm_out("none", "acme", "worktree", "path", name).strip()
+        paths = {name: ui.rampant_out("none", "acme", "worktree", "path", name).strip()
                  for name in names}
         for name in names:
             path = type(repo)(paths[name])
@@ -101,9 +101,9 @@ def run(ui):
         ui.demo("click", at.x + at.width / 2, at.y + at.height / 2)
 
     def merge(name):
-        # From outside its worktree: chasm would take a command there that
+        # From outside its worktree: rampant would take a command there that
         # no agent of its runs for the user's, and keep the worktree.
-        return ui.chasm(workers[name], "acme", "worktree", "merge", name)
+        return ui.rampant(workers[name], "acme", "worktree", "merge", name)
 
     def ended(proc, ok):
         out, _ = proc.communicate(timeout=30)
@@ -127,13 +127,13 @@ def run(ui):
         card("merge-failed-keyboard-answers", "keyboard-answers", "failed")
 
     with ui.step("then once it stopped"):
-        ui.chasm_out("none", "acme", "agent", "interrupt", workers["keyboard-answers"])
+        ui.rampant_out("none", "acme", "agent", "interrupt", workers["keyboard-answers"])
         card("merge-stopped-keyboard-answers", "keyboard-answers", "not-merged")
 
     with ui.step("its next try queues"):
-        ui.chasm_out("none", "acme", "agent", "send", workers["keyboard-answers"],
+        ui.rampant_out("none", "acme", "agent", "send", workers["keyboard-answers"],
                      "work on the failing test")
-        # What it works on now, chasm can't tell.
+        # What it works on now, rampant can't tell.
         time.sleep(1)
         wait("merge-stopped-keyboard-answers")
         first = merge("keyboard-answers")
@@ -158,7 +158,7 @@ def run(ui):
         wait("landed-3-acme")
         ui.check("conflict" in ended(fourth, False), "not a conflict")
         card("merge-failed-usage-tooltip", "usage-tooltip", "conflict")
-        ui.chasm_out("none", "acme", "agent", "send", workers["usage-tooltip"],
+        ui.rampant_out("none", "acme", "agent", "send", workers["usage-tooltip"],
                      "--interrupt", "question")
         # The question takes the place of why its merge failed.
         ui.absent("merge-failed-usage-tooltip", 10)

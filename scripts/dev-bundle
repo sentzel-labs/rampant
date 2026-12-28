@@ -11,11 +11,11 @@ Builds this checkout's debug binaries, puts them in an app bundle under
 target/dev-bundle/ with scripts/assemble-bundle, which signs it (with the
 identity scripts/signing-identity creates, if there is one), registers it with LaunchServices and opens it with `open`.
 
-  app             chasm-app with chasmd, chasm-shim, chasm and
-                  chasm-device-shim beside it, where it finds them: "Chasm (<channel>).app", bundle id
-                  fi.zendit.chasm.<id>
-  notify-example  the chasm-ui notify_mac example: "chasm notify
-                  (<channel>).app", bundle id fi.zendit.chasm.notify.<id>
+  app             rampant-app with rampantd, rampant-shim, rampant and
+                  rampant-device-shim beside it, where it finds them: "Rampant (<channel>).app", bundle id
+                  fi.zendit.rampant.<id>
+  notify-example  the rampant-ui notify_mac example: "rampant notify
+                  (<channel>).app", bundle id fi.zendit.rampant.notify.<id>
 
 <channel> is the checkout's dev channel, which the binaries resolve on
 their own and the bundle's Info.plist names too, so a notification click
@@ -52,32 +52,32 @@ debug="$CARGO_TARGET_DIR/debug"
 cargo_build() { cargo build --manifest-path "$root/Cargo.toml" "$@"; }
 
 if $build; then
-  # Separate invocations keep gpui's features from unifying into chasmd.
+  # Separate invocations keep gpui's features from unifying into rampantd.
   case "$kind" in
     app)
-      cargo_build -p chasm -p chasm-daemon -p chasm-shim -p chasm-device-shim
-      cargo_build -p chasm-app
+      cargo_build -p rampant -p rampant-daemon -p rampant-shim -p rampant-device-shim
+      cargo_build -p rampant-app
       ;;
     notify-example)
-      cargo_build -p chasm
-      cargo_build -p chasm-ui --example notify_mac
+      cargo_build -p rampant
+      cargo_build -p rampant-ui --example notify_mac
       ;;
   esac
 fi
 
-channel="$(env -u CHASM_CHANNEL "$debug/chasm" ctl channel | sed -n 's/^channel=//p')"
+channel="$(env -u RAMPANT_CHANNEL "$debug/rampant" ctl channel | sed -n 's/^channel=//p')"
 [[ -n "$channel" ]] || { echo "error: cannot resolve the channel" >&2; exit 1; }
 case "$kind" in
   app)
-    name="Chasm ($channel)"
-    id="$("$root/scripts/bundle-id" fi.zendit.chasm "$channel")"
-    executable=chasm-app
+    name="Rampant ($channel)"
+    id="$("$root/scripts/bundle-id" fi.zendit.rampant "$channel")"
+    executable=rampant-app
     files=()
     while IFS= read -r file; do files+=("$file"); done < <("$root/scripts/bundle-files" "$debug")
     ;;
   notify-example)
-    name="chasm notify ($channel)"
-    id="$("$root/scripts/bundle-id" fi.zendit.chasm.notify "$channel")"
+    name="rampant notify ($channel)"
+    id="$("$root/scripts/bundle-id" fi.zendit.rampant.notify "$channel")"
     executable=notify_mac
     files=("$debug/examples/notify_mac")
     ;;
@@ -118,5 +118,5 @@ lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchSe
 
 echo "$bundle ($id)"
 if $open_bundle; then
-  env -u CHASM_CHANNEL open "$bundle"
+  env -u RAMPANT_CHANNEL open "$bundle"
 fi

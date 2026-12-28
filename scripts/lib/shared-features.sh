@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # shared_features [CARGO_ARG]...: sets `shared` to the arguments that select
-# chasm-check-features too, if the given ones select packages and none of them
+# rampant-check-features too, if the given ones select packages and none of them
 # is a GPUI crate. scripts/nextest.py does the same; that crate's Cargo.toml
 # says why.
 shared_features() {
@@ -21,9 +21,9 @@ shared_features() {
     fi
     [[ -n $package ]] || continue
     selects=1
-    [[ $package != chasm-check-features ]] || return 0
+    [[ $package != rampant-check-features ]] || return 0
     ! grep -qxF -- "$package" <<<"$gpui" || return 0
   done
   # shellcheck disable=SC2034 # for the caller
-  [[ -z $selects ]] || shared=(-p chasm-check-features)
+  [[ -z $selects ]] || shared=(-p rampant-check-features)
 }

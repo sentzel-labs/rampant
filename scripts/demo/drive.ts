@@ -3,7 +3,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } fro
 import { play } from "./agents/play";
 import { CAUSES, chdir, env, linux } from "./env";
 import {
-  chasm, contents, control, controlOutput, ctl, fullPath, isDirectory, isFile, isolated, logical, open, pngSize,
+  rampant, contents, control, controlOutput, ctl, fullPath, isDirectory, isFile, isolated, logical, open, pngSize,
   recorded, recordHasLine, type Demo,
 } from "./fixture";
 import { usage, type Driving, type Options } from "./options";
@@ -195,7 +195,7 @@ export async function browser(options: Options): Promise<void> {
     usage();
   }
   const demo = await open(options);
-  await chasm(demo, [
+  await rampant(demo, [
     "browser", "open", ...(url === "picker" ? [] : [url]), "--agent", session, ...(side ? ["--split", side] : []),
   ]);
 }
@@ -204,17 +204,17 @@ export async function page(options: Options): Promise<void> {
   const { state, args: [session = "", ...command] } = options;
   if (!state || command.length < 1 || !ID.test(session)) usage();
   const demo = await open(options);
-  // Longer than chasm's own wait for the page.
-  await chasm(demo, ["browser", ...command, "--agent", session], { timeout: 60 });
+  // Longer than rampant's own wait for the page.
+  await rampant(demo, ["browser", ...command, "--agent", session], { timeout: 60 });
 }
 
 export async function cli(options: Options): Promise<void> {
   const { state, args: [session = "", path = "", ...command] } = options;
   if (!state || command.length < 1 || !ID.test(session)) usage();
   const demo = await open(options);
-  if (session !== "none") demo.iso.push(`CHASM_SESSION=${session}`);
+  if (session !== "none") demo.iso.push(`RAMPANT_SESSION=${session}`);
   chdir(logical(`${demo.dir}/${path}`));
-  await chasm(demo, command, { timeout: 600 });
+  await rampant(demo, command, { timeout: 600 });
 }
 
 export async function trigger(options: Options): Promise<void> {
@@ -243,15 +243,15 @@ export async function trigger(options: Options): Promise<void> {
 
 /** Gives the showcase's inboxes new issues and pull requests: once
  * yard-portal has had its silent first look, its gh reports more of them.
- * Naming the level already in force in the config has chasmd read them
+ * Naming the level already in force in the config has rampantd read them
  * again at once. Also adds scratch, a project with no GitHub remote. */
 async function triggerInbox(demo: Demo): Promise<void> {
   const looked = `${demo.dir}/fake/inbox-read-yard-portal`;
   for (let i = 0; i < 300 && !existsSync(looked); i++) await sleep(0.1);
-  if (!existsSync(looked)) die("trigger inbox: chasmd hasn't looked at yard-portal yet");
+  if (!existsSync(looked)) die("trigger inbox: rampantd hasn't looked at yard-portal yet");
   writeFileSync(`${demo.dir}/fake/inbox-new`, "");
   const home = `${demo.dir}/home`;
-  const config = `${home}/.config/chasm/config.yaml`;
+  const config = `${home}/.config/rampant/config.yaml`;
   if (!/^github:/m.test(contents(config))) {
     appendFileSync(config, "github:\n  show_new: everything\n");
   }

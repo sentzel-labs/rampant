@@ -40,8 +40,8 @@ Usage:
   scripts/demo-app down --state DIR [--dry-run]
   scripts/demo-app reap [--dry-run] [--leaving DIR]
 
-Starts chasmd on a demo channel with fixture projects and fake agents,
-then runs chasm-app. Reaps leftover channels first (see reap).
+Starts rampantd on a demo channel with fixture projects and fake agents,
+then runs rampant-app. Reaps leftover channels first (see reap).
 
 On Linux use --headless or --control and a private directory outside
 HOME. Linux reaps interrupted setups and abandoned controlled runs
@@ -65,11 +65,11 @@ worker configured, default routing and --remote run the demo here
 are gone. Keys follow Linux's bindings on the worker: ctrl where macOS has
 cmd; the prefix is ctrl-f on both.
 
-Every demo runs isolated from the user: chasmd, the app, agents and
+Every demo runs isolated from the user: rampantd, the app, agents and
 terminals get only an environment of the fixture's own (HOME in DIR/home,
 USER demo, a git config, a shell with no history, system tools and the
 fixture's bin on PATH), and run copies of the binaries staged in
-DIR/bin. Its chasm data directory lives in that home, so nothing the
+DIR/bin. Its rampant data directory lives in that home, so nothing the
 user's harnesses, git or shell know can show in it. On Linux its
 fontconfig sees the user's fonts and font settings, so the UI and
 terminals draw in the fonts the user picked.
@@ -96,7 +96,7 @@ open ones with nothing new; pull requests checked out in worktrees are
 never new.
 
 The agents scenario plays the native subagents prototype
-(scripts/demo/agents/): a project chasm whose ui-dialog-redesign
+(scripts/demo/agents/): a project rampant whose ui-dialog-redesign
 worktree holds the lead session "Redesign question cards" on Fable 5.2,
 which hands work to background subagents, beside finished and working
 sessions elsewhere. --story picks what it plays:
@@ -136,13 +136,13 @@ still; live dates the sessions relative to now and lets time run.
           turn with a subagent, a refused request and a failed edit;
           asking a form of three questions (atlas-forms); asking for an
           approval with approvals on (atlas-ask); and signed out
-          (atlas-auth). CHASM_DEMO_AGY=missing makes chasmd find no agy
+          (atlas-auth). RAMPANT_DEMO_AGY=missing makes rampantd find no agy
           install when it starts; setting one up takes ready (the
           default), and missing applies when a set-up DIR starts again.
-          CHASM_DEMO_CLAUDE=signed-out signs fake-claude out once the
+          RAMPANT_DEMO_CLAUDE=signed-out signs fake-claude out once the
           fixture is set up: its status check says so and its prompts
           fail as Claude Code's do, until `claude auth login` (Sign in in
-          the app) signs it in; missing, on a set-up DIR, has chasmd
+          the app) signs it in; missing, on a set-up DIR, has rampantd
           look for claude on the demo's PATH, which has none until one is
           put in DIR/bin. A file DIR/fake/lost-login-N has only the
           process that claimed DIR/fake/claimed-N fail so, while the
@@ -217,14 +217,14 @@ Options:
   --local      Run the demo on this machine instead of routing to Linux.
   --foreground Keep a local --control --state DIR demo in the foreground
                instead of detaching once the app is ready.
-  --headless   Don't build or run chasm-app. Without --state, waits until
+  --headless   Don't build or run rampant-app. Without --state, waits until
                interrupted, then cleans up as the app run does.
   --state DIR  Keep the fixture, channel and agents in DIR (created if
                missing) after exiting, for restart testing. A later run
-               with the same DIR reattaches: it starts chasmd again if it
+               with the same DIR reattaches: it starts rampantd again if it
                is stopped and skips the setup. Remove it all with `down`.
   --no-build   Use the binaries already built in target/debug (shot needs
-               chasm-app built with --features demo-capture, as --control
+               rampant-app built with --features demo-capture, as --control
                builds it).
   --binaries DIR
                With --local, use the binaries in DIR rather than build any,
@@ -262,16 +262,16 @@ Commands:
                sessions. Prints counts, never the strings, and fails if
                any is found.
   trigger      Send CAUSE as a prompt to SESSION, or to the agent in
-               beacon-CAUSE, through `chasm ctl act send`. A busy agent
+               beacon-CAUSE, through `rampant ctl act send`. A busy agent
                queues it. In the agents scenario, play the story on to
                MOMENT.
-  down         Quit the app, stop chasmd, the agents and the shims, then
+  down         Quit the app, stop rampantd, the agents and the shims, then
                delete the simulators that the demo made, the channel's
                directories and DIR.
   reap         Do what down does for every channel other than stable and
-               dev-chasm whose worktree (or soak directory) is gone, or one
+               dev-rampant whose worktree (or soak directory) is gone, or one
                of whose processes runs a deleted executable. One whose
-               chasmd or app runs from a directory that is there is left
+               rampantd or app runs from a directory that is there is left
                alone. On macOS, run from anywhere but a checkout that git
                lists, with the main one there, it reaps nothing. A test's
                channel (test-*, naming its process's pid as its first
@@ -281,18 +281,18 @@ Commands:
                worktree about to be removed.
   --dry-run    With down or reap, print the signals and removals instead.
 
-down and reap signal only processes of chasm's binaries built in a chasm
+down and reap signal only processes of rampant's binaries built in a rampant
 worktree (or the soak's /tmp copies) that name the channel in their
 environment or arguments, and those processes' shims' children; at most
-60 signals a run. A demo-* chasmd also exits by itself, ending its agents
+60 signals a run. A demo-* rampantd also exits by itself, ending its agents
 and terminals, once no app has been connected and no agent but a fake one
-has run for ten minutes (CHASM_DEMO_IDLE_SECS seconds if set).
+has run for ten minutes (RAMPANT_DEMO_IDLE_SECS seconds if set).
 
-CHASM_DEVICE_SCRIPT, the script of a pretended device, and
-CHASM_DEVICE_SHIM_BIN reach the demo's chasmd, which then leases made up
+RAMPANT_DEVICE_SCRIPT, the script of a pretended device, and
+RAMPANT_DEVICE_SHIM_BIN reach the demo's rampantd, which then leases made up
 devices once its config.yaml turns `devices.enabled` on.
 
-On Linux, CHASM_DEMO_DECORATIONS=LAYOUT makes a --control app draw its
+On Linux, RAMPANT_DEMO_DECORATIONS=LAYOUT makes a --control app draw its
 own window buttons as under a Wayland compositor without server
 decorations, placed by LAYOUT in GNOME's button-layout form, such as
 appmenu:minimize,maximize,close or close,minimize,maximize:.
@@ -346,7 +346,7 @@ permission:
                changes panel does. REFERENCE is one as a prompt has it:
                '@commit:{"hash":"6c15e8d","subject":"fix typo"}'.
   device       Open the device pane beside the selected chat, and print
-               what it is at. STATE is says FILE, a `DevicesSnapshot` as chasmd
+               what it is at. STATE is says FILE, a `DevicesSnapshot` as rampantd
                would publish, booting STEP,
                problem 'MESSAGE | HINT', or run DEVICE_ID RUN_ID for the
                run a device shim serves; turn portrait|landscape, focus,
@@ -361,13 +361,13 @@ permission:
   relaunch     Read what the app does about an install that replaced it, or
                show it as `updating`, `held`, `failed` or `idle` with
                `relaunch fake PHASE`. Nothing restarts.
-  browser      Ask, as an agent's `chasm browser open` does, to show the
+  browser      Ask, as an agent's `rampant browser open` does, to show the
                local page URL beside chat SESSION, split on the given side.
                Use picker instead of URL for the server list in a fresh split.
-  page         Run `chasm browser COMMAND ARG...` as the agent of chat
+  page         Run `rampant browser COMMAND ARG...` as the agent of chat
                SESSION does, on the page beside it: snapshot, click, eval
                and the rest. A screenshot is left in the fixture's tmp.
-  cli          Run `chasm ARG...` in PATH under the fixture, as the agent of
+  cli          Run `rampant ARG...` in PATH under the fixture, as the agent of
                chat SESSION does, or with none as a shell outside any agent.
                It has ten minutes, as a merge waits its turn.
   drag         Move to X, Y, then press the left button, move to X2, Y2
@@ -391,7 +391,7 @@ permission:
   frames       Press the KEYs, then draw the next N frames offscreen and
                save each to OUTDIR/NN.png, the first the keys changed in
                00.png, to see how what they open appears. The frames are
-               drawn back to back, so nothing from chasmd arrives between
+               drawn back to back, so nothing from rampantd arrives between
                them; with --every MS, MS milliseconds apart, which lets
                its updates in, as a frame at 60 Hz does with 16. With
                click, presses at (X, Y) in 00.png and lets go in 01.png
@@ -406,6 +406,6 @@ permission:
 Without --state, closing the app (or Ctrl-C) does the same as `down` for
 a temporary directory. Each run prints its channel and fixture directory,
 and the fixture's demo.env names the channel and the beacon sessions
-(session_<cause>=<id>). To use chasm ctl on it:
+(session_<cause>=<id>). To use rampant ctl on it:
 
-  CHASM_CHANNEL=<channel> target/debug/chasm ctl watch index
+  RAMPANT_CHANNEL=<channel> target/debug/rampant ctl watch index

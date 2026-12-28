@@ -46,7 +46,7 @@ interface CodexTurn {
 
 /** A Codex turn that runs a command, then exits. */
 export function codex(home: string, cwd: string, { prompt, intro, command, ran }: CodexTurn): string {
-  const recorded = recording("chasm-codex/fixtures/tool-approval.ndjson");
+  const recorded = recording("rampant-codex/fixtures/tool-approval.ndjson");
   // Each session its own thread, the same in every fixture.
   const thread = Bun.randomUUIDv5(`codex:${basename(cwd)}`, "url");
   const step = (i: number): Step => replaced(
@@ -107,7 +107,7 @@ interface PiTurn {
 
 /** A Pi turn that runs commands and answers `final`, then exits. */
 export function pi(home: string, cwd: string, { title, prompt, commands, final }: PiTurn): string {
-  const recorded = recording("chasm-pi/fixtures/tool-run.ndjson");
+  const recorded = recording("rampant-pi/fixtures/tool-run.ndjson");
   const session = Bun.randomUUIDv5(`pi:${basename(cwd)}`, "url");
   const step = (i: number): Step => replaced(
     recorded[i], ["01a24d53-b347-76dd-9ac4-331793abb505", session], ["/home/user", home],
@@ -174,7 +174,7 @@ export function agy(prompt: string, intro: string, questions: Question[]): strin
   }
   return script([
     // The handshake, with this session's id for the recorded one.
-    ...recording("chasm-agy/scenarios/unsupported-request.ndjson").slice(0, 4)
+    ...recording("rampant-agy/scenarios/unsupported-request.ndjson").slice(0, 4)
       .map((step) => replaced(step, ["5c1f0e2a-7b44-4d0e-9a51-3f2d8c6b1e07", session])),
     received({ id: 3, method: "session/prompt", params: { sessionId: session, prompt: [{ type: "text", text: prompt }] } }),
     update("tool_call", { toolCallId: "c1", status: "in_progress", ...read }),

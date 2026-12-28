@@ -24,12 +24,12 @@ echo Darwin
 FAKE
 cat >"$bin/checkle" <<'FAKE'
 #!/usr/bin/env bash
-printf '%s\n' "$(pwd -P)" "${RROUTE_SIDE-unset}" "${RROUTE-unset}" "${CHASM_BLESS-unset}" \
-  "${CHASM_CHANGED_PACKAGES-unset}" "${ENV_MARKER-unset}" "$@"
+printf '%s\n' "$(pwd -P)" "${RROUTE_SIDE-unset}" "${RROUTE-unset}" "${RAMPANT_BLESS-unset}" \
+  "${RAMPANT_CHANGED_PACKAGES-unset}" "${ENV_MARKER-unset}" "$@"
 FAKE
 cat >"$bin/cargo" <<'FAKE'
 #!/usr/bin/env bash
-printf '%s\n' "$PWD" "${RROUTE_SIDE-unset}" "$CARGO_TARGET_DIR" "$CHASM_BUILD_ID" "$@"
+printf '%s\n' "$PWD" "${RROUTE_SIDE-unset}" "$CARGO_TARGET_DIR" "$RAMPANT_BUILD_ID" "$@"
 [[ " $* " != *' fail '* ]] || exit 101
 FAKE
 cat >"$repo/scripts/check-pkg" <<'FAKE'
@@ -41,12 +41,12 @@ import os
 import sys
 
 print(os.getcwd(), os.getenv("RROUTE_SIDE", "unset"),
-      os.getenv("CHASM_CHECK_ROOT", "unset"), os.environ["ENV_MARKER"],
+      os.getenv("RAMPANT_CHECK_ROOT", "unset"), os.environ["ENV_MARKER"],
       *sys.argv[1:], sep="\n")
 FAKE
 chmod +x "$bin/uname" "$bin/checkle" "$bin/cargo" "$repo/scripts/check-pkg"
-unset RROUTE RROUTE_SIDE RROUTE_HOST RROUTE_WAKE_RELAY CHASM_BLESS CHASM_CHANGED_PACKAGES
-unset CHASM_CHECK_BASE CHASM_CHECK_ROOT
+unset RROUTE RROUTE_SIDE RROUTE_HOST RROUTE_WAKE_RELAY RAMPANT_BLESS RAMPANT_CHANGED_PACKAGES
+unset RAMPANT_CHECK_BASE RAMPANT_CHECK_ROOT
 # The records of workers reached, of which this machine has none.
 export RROUTE_CLIENT_STATE=$work/client
 export PATH=$bin ENV_MARKER='caller value'
@@ -84,9 +84,9 @@ expect "$repo"$'\nlocal\n0\nunset\nall\ncaller value\nrun\ncheck' env RROUTE=0 "
 expect "$repo"$'\nlocal\n0\nunset\nall\ncaller value\nrun\ncheck' env RROUTE=0 "${route[@]}" --no-wake check
 expect "$repo"$'\nlocal\nunset\nunset\nall\ncaller value\nrun\ncheck' "${route[@]}" check
 expect "$repo"$'\nlocal\nauto\n\n\ncaller value\nrun\ncheck' \
-  env RROUTE=auto RROUTE_HOST='' CHASM_BLESS='' CHASM_CHANGED_PACKAGES='' "${route[@]}" check
-expect "$repo"$'\nlocal\nunset\nunset\nchasm-protocol\nchasm-worktree\ncaller value\nrun\ncheck' \
-  env CHASM_CHANGED_PACKAGES=$'chasm-protocol\nchasm-worktree\n' "${route[@]}" check
+  env RROUTE=auto RROUTE_HOST='' RAMPANT_BLESS='' RAMPANT_CHANGED_PACKAGES='' "${route[@]}" check
+expect "$repo"$'\nlocal\nunset\nunset\nrampant-protocol\nrampant-worktree\ncaller value\nrun\ncheck' \
+  env RAMPANT_CHANGED_PACKAGES=$'rampant-protocol\nrampant-worktree\n' "${route[@]}" check
 expect "$repo"$'\nlocal\nunset\nunset\nunset\ncaller value\nrun\ncheck-all' "${route[@]}" check-all
 expect "$repo"$'\nlocal\nunset\nunset\nunset\ncaller value\nrun\napp' "${route[@]}" app
 expect "$repo"$'\nlocal\nunset\ncaller value\npkg one\npkg-two' "${route[@]}" check-pkg -- 'pkg one' pkg-two
@@ -102,12 +102,12 @@ expect "$repo"$'\nlocal\n'"$repo"$'\ncaller value\n--\narg with spaces' \
 # scripts/clippy, without a client.
 config=$'\ncheck\nclippy\n--config\nprofile.dev.package.libsqlite3-sys.opt-level=0'
 lint=$repo/target/clippy$config
-shared=$'\n-p\nchasm-check-features'
+shared=$'\n-p\nrampant-check-features'
 expect "$repo"$'\nlocal\n'"$lint$shared"$'\n-p\npkg one\n--\n-D\nwarnings' \
   scripts/clippy -p 'pkg one' -- -D warnings
 # A selection of packages gets the crate that has them share builds, unless
 # it has a GPUI crate.
-expect "$repo"$'\nlocal\n'"$lint"$'\n-p\npkg\n-p\nchasm-ui' scripts/clippy -p pkg -p chasm-ui
+expect "$repo"$'\nlocal\n'"$lint"$'\n-p\npkg\n-p\nrampant-ui' scripts/clippy -p pkg -p rampant-ui
 expect "$repo"$'\nunset\n'"$lint" env RROUTE=0 scripts/clippy
 for side in local remote; do
   expect "$repo"$'\n'"$side"$'\n'"$lint" env RROUTE_SIDE=$side scripts/clippy
@@ -194,7 +194,7 @@ esac
 printf "rroute: $answer\n" >&2
 exit 125
 FAKE
-export FAKE_WORK=$work CHASM_ROUTE_TICK_S=0.05
+export FAKE_WORK=$work RAMPANT_ROUTE_TICK_S=0.05
 answers() {
   : >|"$work/calls"
   printf '%s\n' "$@" >|"$work/answers"
@@ -209,7 +209,7 @@ calls 3
 answers "$busy" 3
 says 'worker is still busy' 3 scripts/clippy
 answers "$busy" "$busy"
-says "busy with other checks.*$checked_nothing|$checked_nothing" 125 env CHASM_ROUTE_WAIT_S=0.001 scripts/nextest
+says "busy with other checks.*$checked_nothing|$checked_nothing" 125 env RAMPANT_ROUTE_WAIT_S=0.001 scripts/nextest
 calls 1
 answers silent
 says 'no output from worker' 0 scripts/nextest
@@ -233,7 +233,7 @@ calls 2
 
 # Stopped between two tries, it doesn't start another.
 answers "$busy" 0
-CHASM_ROUTE_TICK_S=30 python3 -I scripts/routed.py run check 2>|"$work/error" &
+RAMPANT_ROUTE_TICK_S=30 python3 -I scripts/routed.py run check 2>|"$work/error" &
 until grep -q 'waiting on' "$work/error"; do sleep 0.05; done
 kill -TERM $!
 status=0
@@ -282,7 +282,7 @@ calls 1
 answers 0
 expect "$repo"$'\nlocal\n'"$lint"$'\n--fix' scripts/clippy --fix 2>|"$work/error"
 grep -q 'takes its cores' "$work/error"
-expect "$repo"$'\nlocal\n'"$repo"$'\ncaller value' env CHASM_BLESS=1 scripts/nextest 2>|"$work/error"
+expect "$repo"$'\nlocal\n'"$repo"$'\ncaller value' env RAMPANT_BLESS=1 scripts/nextest 2>|"$work/error"
 grep -q 'scripts/bless' "$work/error"
 calls 0
 mkdir -p crates/one/tests

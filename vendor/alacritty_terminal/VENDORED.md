@@ -2,7 +2,7 @@
 
 This is the published `alacritty_terminal` crate with local patches. The
 workspace uses it in place of the crates.io release through
-`[patch.crates-io]` in the root `Cargo.toml`, and `chasm-shim` requires
+`[patch.crates-io]` in the root `Cargo.toml`, and `rampant-shim` requires
 exactly `=0.26.0`, so a newer release can't bypass the patch. Upstream fixes
 have to be ported by hand.
 
@@ -69,7 +69,7 @@ workspace's `Cargo.lock` pins the dependencies.
 - `src/grid/tests.rs`: tests that resizing and reflow keep row capacity
   bounded and reuse it when a drag reverses.
 
-Each modified file starts with a "Modified for chasm" comment, which the
+Each modified file starts with a "Modified for rampant" comment, which the
 Apache-2.0 license requires; a file changed later gets one too.
 
 Files here are committed without the pre-commit hook (`--no-verify`) so

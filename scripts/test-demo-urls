@@ -249,10 +249,10 @@ if __name__ == "__main__":
     else:
         if len(sys.argv) != 1 or not __debug__:
             sys.exit("Run scripts/test-demo-urls without arguments or Python optimization")
-        for key in ("CHASM_CHANNEL", "CHASM_SESSION", "CHASM_DEMO_VISIBLE"):
+        for key in ("RAMPANT_CHANNEL", "RAMPANT_SESSION", "RAMPANT_DEMO_VISIBLE"):
             os.environ.pop(key, None)
         signal.signal(signal.SIGTERM, signal.default_int_handler)
-        with tempfile.TemporaryDirectory(dir="/tmp", prefix="chasm-urls-") as root:
+        with tempfile.TemporaryDirectory(dir="/tmp", prefix="rampant-urls-") as root:
             state = Path(root).resolve() / "fixture"
             try:
                 demo("up", "--local", "--control", "--scenario", "showcase", "--paused")

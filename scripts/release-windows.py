@@ -34,8 +34,8 @@ def handover_directory():
 def verify_handover(cli):
     """A detached daemon must not hold its parent CLI's pipes open."""
     with handover_directory() as data:
-        env = dict(os.environ, LOCALAPPDATA=data, CHASM_CHANNEL="check-" + uuid.uuid4().hex)
-        for key in ("CHASMD_BIN", "CHASM_SESSION", "CHASM_SHIM_BIN", "CHASM_CLI_BIN"):
+        env = dict(os.environ, LOCALAPPDATA=data, RAMPANT_CHANNEL="check-" + uuid.uuid4().hex)
+        for key in ("RAMPANTD_BIN", "RAMPANT_SESSION", "RAMPANT_SHIM_BIN", "RAMPANT_CLI_BIN"):
             env.pop(key, None)
         with subprocess.Popen([cli, "ctl", "upgrade", "--start"], env=env,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
@@ -63,7 +63,7 @@ def verify_subsystem(exe):
     """Windows opens a console window for a console program started from the
     Start menu, and closing it ends the program. A GUI program has none, so
     a terminal wouldn't show what the command-line programs print."""
-    expected = 2 if Path(exe).stem == "chasm-app" else 3
+    expected = 2 if Path(exe).stem == "rampant-app" else 3
     if (found := subsystem(exe)) != expected:
         sys.exit(f"{exe} has PE subsystem {found}, expected {expected}")
 
@@ -73,27 +73,27 @@ def run(*args):
 
 
 def main():
-    version = os.environ["CHASM_BUILD_ID"]
-    seq = os.environ["CHASM_BUILD_SEQ"]
-    os.environ.update(CHASM_RELEASE="1", PYTHONUTF8="1")
+    version = os.environ["RAMPANT_BUILD_ID"]
+    seq = os.environ["RAMPANT_BUILD_SEQ"]
+    os.environ.update(RAMPANT_RELEASE="1", PYTHONUTF8="1")
     out = Path("target/windows-release")
     out.mkdir(parents=True, exist_ok=True)
-    archive = out / f"chasm-{version}-windows-x86_64.tar.gz"
+    archive = out / f"rampant-{version}-windows-x86_64.tar.gz"
     build = ["cargo", "build", "--release", "--locked"]
-    run(*build, "-p", "chasm", "-p", "chasm-daemon", "-p", "chasm-shim")
-    run(*build, "-p", "chasm-app")
-    run(*build, "-p", "chasm-release")
+    run(*build, "-p", "rampant", "-p", "rampant-daemon", "-p", "rampant-shim")
+    run(*build, "-p", "rampant-app")
+    run(*build, "-p", "rampant-release")
     notices = subprocess.check_output(
         [sys.executable, "scripts/third-party-licenses", "--required"], text=True
     ).strip()
     binaries = Path(os.environ.get("CARGO_TARGET_DIR", "target")) / "release"
     with tempfile.TemporaryDirectory() as tmp:
-        tree = Path(tmp) / "chasm-windows"
+        tree = Path(tmp) / "rampant-windows"
         tree.mkdir()
-        (tree / ".chasm-windows").write_bytes(f"chasm-windows {version}\n".encode())
-        for name in ("chasm", "chasm-app", "chasmd", "chasm-shim"):
+        (tree / ".rampant-windows").write_bytes(f"rampant-windows {version}\n".encode())
+        for name in ("rampant", "rampant-app", "rampantd", "rampant-shim"):
             exe = binaries / f"{name}.exe"
-            if b"CHASM_UPDATE_PUBKEY" in exe.read_bytes():
+            if b"RAMPANT_UPDATE_PUBKEY" in exe.read_bytes():
                 sys.exit(f"{exe} contains the update-test override")
             verify_subsystem(exe)
             shutil.copyfile(exe, tree / exe.name)
@@ -101,9 +101,9 @@ def main():
         shutil.copy(notices, tree)
         with tarfile.open(archive, "w:gz", format=tarfile.USTAR_FORMAT) as tar:
             tar.add(tree, arcname=tree.name)
-    run(binaries / "chasm-release.exe", "verify-archive", archive,
+    run(binaries / "rampant-release.exe", "verify-archive", archive,
         "--version", version, "--build-seq", seq)
-    verify_handover(binaries / "chasm.exe")
+    verify_handover(binaries / "rampant.exe")
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     Path(f"{archive}.sha256").write_bytes(f"{digest}  {archive.name}\n".encode())
 

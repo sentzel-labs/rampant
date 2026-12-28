@@ -1,0 +1,19 @@
+{
+  "Act": {
+    "action_id": "01JEB6Q9X1Y2Z3A4B5C6D7E8FB",
+    "action": {
+      "MergeWorktree": {
+        "worktree": {
+          "project": "p-rampant",
+          "path": "/Users/me/code/rampant__worktrees/fix-sidebar"
+        },
+        "wait": true,
+        "into": "release",
+        "rebase": true,
+        "no_verify": true,
+        "from": "01JEB6Q8Z3M4N5P6Q7R8S9T0VX",
+        "remove": true
+      }
+    }
+  }
+}

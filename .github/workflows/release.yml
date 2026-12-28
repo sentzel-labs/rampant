@@ -11,7 +11,7 @@
 # nothing.
 #
 # The secrets live in the `release` environment, whose jobs run only
-# prebuilt artifacts, system tools and chasm-release.
+# prebuilt artifacts, system tools and rampant-release.
 name: Release
 run-name: ${{ github.ref_type == 'tag' && 'Publish' || 'Dry run of' }} ${{ github.ref_name }}
 
@@ -114,32 +114,32 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: scripts/release-publication collect platforms dist --version "$VERSION"
-      # A publishing run signs with the release key chasm verifies, which
-      # chasm-release enforces. Any other run never sees that key: it signs
+      # A publishing run signs with the release key rampant verifies, which
+      # rampant-release enforces. Any other run never sees that key: it signs
       # with a key made for the run alone, whose public half the log
       # prints, so its assets verify only where that key is given
-      # (CHASM_UPDATE_PUBKEY).
+      # (RAMPANT_UPDATE_PUBKEY).
       - name: Write and sign the manifest
         if: steps.gate.outputs.state == 'ready'
         env:
           VERSION: ${{ steps.version.outputs.version }}
           BUILD_SEQ: ${{ steps.version.outputs.build_seq }}
           PUBLISH: ${{ steps.version.outputs.publish }}
-          CHASM_MANIFEST_KEY: ${{ steps.version.outputs.publish == 'true' && secrets.CHASM_MANIFEST_KEY || '' }}
+          RAMPANT_MANIFEST_KEY: ${{ steps.version.outputs.publish == 'true' && secrets.RAMPANT_MANIFEST_KEY || '' }}
         run: |
           args=()
           if [[ "$PUBLISH" == true ]]; then
             key="$RUNNER_TEMP/manifest.key"
             trap 'rm -f "$key"' EXIT
-            (umask 077 && printf '%s\n' "$CHASM_MANIFEST_KEY" >"$key")
+            (umask 077 && printf '%s\n' "$RAMPANT_MANIFEST_KEY" >"$key")
           else
             echo "this run's manifest key:"
-            platforms/tool/chasm-release keygen "$RUNNER_TEMP/run-key"
-            key="$RUNNER_TEMP/run-key/chasm-release.key"
+            platforms/tool/rampant-release keygen "$RUNNER_TEMP/run-key"
+            key="$RUNNER_TEMP/run-key/rampant-release.key"
             trap 'rm -rf "$RUNNER_TEMP/run-key"' EXIT
             args+=(--test-key)
           fi
-          platforms/tool/chasm-release manifest dist --version "$VERSION" --build-seq "$BUILD_SEQ" \
+          platforms/tool/rampant-release manifest dist --version "$VERSION" --build-seq "$BUILD_SEQ" \
             --key "$key" ${args[@]+"${args[@]}"}
           cat dist/manifest.json
       # Version-less copies of the platform archives, for install
@@ -181,7 +181,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          repository: raine/homebrew-chasm
+          repository: sentzel-labs/homebrew-rampant
           token: ${{ secrets.RELEASE_TOKEN }}
       # Read latest even on a rerun of an older tag so the cask cannot
       # regress when releases finish out of order.
@@ -191,18 +191,18 @@ jobs:
         run: |
           release=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest")
           version=$(jq -er '.tag_name | capture("^v(?<v>[0-9]+[.][0-9]+[.][0-9]+)$").v' <<<"$release")
-          archive="chasm-$version-macos-aarch64.tar.gz"
+          archive="rampant-$version-macos-aarch64.tar.gz"
           sha=$(jq -er --arg archive "$archive" '
             .assets[] | select(.name == $archive) | .digest
             | capture("^sha256:(?<sha>[0-9a-f]{64})$").sha' <<<"$release")
 
           sed -i -e "s/^  version .*/  version \"$version\"/" \
-                 -e "s/^  sha256 .*/  sha256 \"$sha\"/" Casks/chasm.rb
+                 -e "s/^  sha256 .*/  sha256 \"$sha\"/" Casks/rampant.rb
           if git diff --quiet; then
             exit 0
           fi
-          ruby -c Casks/chasm.rb
+          ruby -c Casks/rampant.rb
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "update chasm to $version" -- Casks/chasm.rb
+          git commit -m "update rampant to $version" -- Casks/rampant.rb
           git push

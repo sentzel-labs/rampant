@@ -17,22 +17,22 @@ Usage: scripts/install [--channel CHANNEL] [--dest DIR] [--bin-dir DIR]
 Builds the release bundle with scripts/package straight into DIR, which
 replaces an installed one in one rename, so running sessions keep going,
 and registers it with LaunchServices, so Finder and the Dock see its
-current Info.plist and icon. Then, with the installed bundle's chasm, it installs or refreshes the
-channel's LaunchAgent, which restarts chasmd as this build (shims keep
-running), and waits until chasmd has recovered; a chasmd serving the
+current Info.plist and icon. Then, with the installed bundle's rampant, it installs or refreshes the
+channel's LaunchAgent, which restarts rampantd as this build (shims keep
+running), and waits until rampantd has recovered; a rampantd serving the
 channel outside the LaunchAgent is replaced by one under it. Running it
 again is the upgrade.
 
-It links the bundle's CLI into the bin directory as `chasm` (stable) or
-`chasm-CHANNEL`, creating the directory, if the name is free or a link to
+It links the bundle's CLI into the bin directory as `rampant` (stable) or
+`rampant-CHANNEL`, creating the directory, if the name is free or a link to
 a bundle of the channel, and prints how to add the directory to PATH
 when it isn't there. The app isn't opened.
 
 --uninstall unloads the channel's LaunchAgent unless it runs another
-bundle's chasmd, stops chasmd (shims keep running), removes the link if
+bundle's rampantd, stops rampantd (shims keep running), removes the link if
 it points into the bundle and deletes the bundle. With the bundle gone
 already, it still unloads the LaunchAgent and removes the link. The
-channel's data (`chasm ctl channel` prints where) stays.
+channel's data (`rampant ctl channel` prints where) stays.
 
   --channel CHANNEL  default stable
   --dest DIR         default ~/Applications
@@ -86,11 +86,11 @@ if [[ $(uname -s) == Linux ]]; then
   fi
   if $build; then
     export CARGO_TARGET_DIR="$root/target"
-    export CHASM_BUILD_SEQ="${CHASM_BUILD_SEQ:-$(git -C "$root" log -1 --format=%ct)}"
+    export RAMPANT_BUILD_SEQ="${RAMPANT_BUILD_SEQ:-$(git -C "$root" log -1 --format=%ct)}"
     # Keep GPUI features out of the daemon build.
-    cargo build --manifest-path "$root/Cargo.toml" --release --locked -p chasm -p chasm-daemon -p chasm-shim
+    cargo build --manifest-path "$root/Cargo.toml" --release --locked -p rampant -p rampant-daemon -p rampant-shim
     # The installation needs the WebKit page helper built with the app.
-    CHASM_REQUIRE_WEBKIT=1 cargo build --manifest-path "$root/Cargo.toml" --release --locked -p chasm-app
+    RAMPANT_REQUIRE_WEBKIT=1 cargo build --manifest-path "$root/Cargo.toml" --release --locked -p rampant-app
   fi
   exec "$root/scripts/install-linux" --from-checkout "${args[@]}"
 fi
@@ -100,9 +100,9 @@ source "$root/scripts/release-bundle"
 release_bundle "$channel"
 
 if [[ "$channel" == stable ]]; then
-  link_name=chasm
+  link_name=rampant
 else
-  link_name="chasm-$channel"
+  link_name="rampant-$channel"
 fi
 
 if $uninstall && ! $build; then usage >&2; exit 2; fi
@@ -113,17 +113,17 @@ fi
 # they are used from.
 [[ ! -d "$dest" ]] || dest="$(cd -P "$dest" && pwd)"
 bundle="$dest/$name.app"
-cli="$bundle/Contents/MacOS/chasm"
+cli="$bundle/Contents/MacOS/rampant"
 link="$bin_dir/$link_name"
-# What `chasm ctl launch-agent` names the channel's job.
-label="fi.zendit.chasm.chasmd.$channel"
+# What `rampant ctl launch-agent` names the channel's job.
+label="fi.zendit.rampant.rampantd.$channel"
 plist="$HOME/Library/LaunchAgents/$label.plist"
 
-# The installed chasm on the channel its Info.plist names, with chasmd and
+# The installed rampant on the channel its Info.plist names, with rampantd and
 # shims from the bundle, whatever session or checkout this runs from.
-chasm() {
-  env -u CHASM_CHANNEL -u CHASM_SESSION -u CHASM_RUN_ID -u CHASMD_BIN \
-    -u CHASM_SHIM_BIN -u CHASM_CLI_BIN "$cli" "$@"
+rampant() {
+  env -u RAMPANT_CHANNEL -u RAMPANT_SESSION -u RAMPANT_RUN_ID -u RAMPANTD_BIN \
+    -u RAMPANT_SHIM_BIN -u RAMPANT_CLI_BIN "$cli" "$@"
 }
 
 if $uninstall; then
@@ -138,17 +138,17 @@ if $uninstall; then
     echo "no bundle at $bundle"
     present=false
   fi
-  # The channel has one LaunchAgent; one running another bundle's chasmd
+  # The channel has one LaunchAgent; one running another bundle's rampantd
   # belongs to an install elsewhere.
-  job_chasmd="$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:0' "$plist" \
-    2>/dev/null)" || job_chasmd=""
-  if [[ -n "$job_chasmd" && "$job_chasmd" != "$bundle/Contents/MacOS/chasmd" ]]; then
-    echo "left the LaunchAgent alone: it runs $job_chasmd"
+  job_rampantd="$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:0' "$plist" \
+    2>/dev/null)" || job_rampantd=""
+  if [[ -n "$job_rampantd" && "$job_rampantd" != "$bundle/Contents/MacOS/rampantd" ]]; then
+    echo "left the LaunchAgent alone: it runs $job_rampantd"
   elif $present; then
-    data_dir="$(chasm ctl channel | sed -n 's/^data_dir=//p')"
-    chasm ctl launch-agent uninstall >/dev/null
-    chasm ctl stop >/dev/null
-    echo "unloaded the LaunchAgent and stopped chasmd on channel $channel"
+    data_dir="$(rampant ctl channel | sed -n 's/^data_dir=//p')"
+    rampant ctl launch-agent uninstall >/dev/null
+    rampant ctl stop >/dev/null
+    echo "unloaded the LaunchAgent and stopped rampantd on channel $channel"
   elif [[ -e "$plist" ]]; then
     launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
     rm -f "$plist"
@@ -176,22 +176,22 @@ $symbols || package+=(--no-symbols)
   -f "$bundle"
 echo "installed $bundle"
 
-# The pid= of `chasm ctl` output on stdin.
+# The pid= of `rampant ctl` output on stdin.
 pid_of() { sed -n 's/^pid=//p'; }
 
-# Reloading the job stops a chasmd launchd runs and starts this build's;
-# an open app starts none meanwhile. Any other chasmd serving the channel,
+# Reloading the job stops a rampantd launchd runs and starts this build's;
+# an open app starts none meanwhile. Any other rampantd serving the channel,
 # such as one an app started with no job loaded, is replaced by one under
 # the job.
-chasm ctl launch-agent install >/dev/null
-status="$(chasm ctl start)"
-if [[ "$(pid_of <<<"$status")" != "$(chasm ctl launch-agent status | pid_of)" ]]; then
-  status="$(chasm ctl restart)"
+rampant ctl launch-agent install >/dev/null
+status="$(rampant ctl start)"
+if [[ "$(pid_of <<<"$status")" != "$(rampant ctl launch-agent status | pid_of)" ]]; then
+  status="$(rampant ctl restart)"
 fi
-echo "LaunchAgent $label loaded; chasmd running:"
+echo "LaunchAgent $label loaded; rampantd running:"
 grep -E '^(pid|build_id|blocker|blocked_session)=' <<<"$status" | sed 's/^/  /'
-[[ "$(pid_of <<<"$status")" == "$(chasm ctl launch-agent status | pid_of)" ]] ||
-  echo "warning: that chasmd isn't the LaunchAgent's; \`chasm ctl restart\` hands it over"
+[[ "$(pid_of <<<"$status")" == "$(rampant ctl launch-agent status | pid_of)" ]] ||
+  echo "warning: that rampantd isn't the LaunchAgent's; \`rampant ctl restart\` hands it over"
 
 mkdir -p "$bin_dir"
 # Absolute, so the PATH line works from any directory.
@@ -203,7 +203,7 @@ if [[ -L "$link" && "$(readlink "$link")" == "$cli" ]]; then
 elif [[ ! -e "$link" && ! -L "$link" ]]; then
   ln -s "$cli" "$link"
   echo "linked $link -> $cli"
-elif [[ -L "$link" && "$(readlink "$link")" == */"$name.app/Contents/MacOS/chasm" ]]; then
+elif [[ -L "$link" && "$(readlink "$link")" == */"$name.app/Contents/MacOS/rampant" ]]; then
   # The channel's bundle at another destination.
   ln -sfh "$cli" "$link"
   echo "relinked $link -> $cli"

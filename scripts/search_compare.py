@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Compare Opus and Neon on a private snapshot of the calling Chasm profile.
+"""Compare Opus and Neon on a private snapshot of the calling Rampant profile.
 
-Run python3 scripts/search_compare.py in a Chasm agent, then open the printed
-URL in a Chasm browser split. Ctrl-C discards the in-memory snapshot.
+Run python3 scripts/search_compare.py in a Rampant agent, then open the printed
+URL in a Rampant browser split. Ctrl-C discards the in-memory snapshot.
 """
 
 import argparse
@@ -31,7 +31,7 @@ def tokens(text):
 
 
 def query_terms(query):
-    # Match the whitespace phrases and final prefix in chasm_history::snippet.
+    # Match the whitespace phrases and final prefix in rampant_history::snippet.
     words = [parts for w in query.split() if (parts := tokens(w))][:8]
     expr = " ".join('"' + " ".join(word) + '"' for word in words)
     return (
@@ -45,13 +45,13 @@ def snapshot(session):
     paths = dict(
         line.split("=", 1)
         for line in subprocess.check_output(
-            ["chasm", "ctl", "channel"], text=True
+            ["rampant", "ctl", "channel"], text=True
         ).splitlines()
     )
     agents = {
         a["session"]: a
         for line in subprocess.check_output(
-            ["chasm", "agent", "list", "--json", "--archived"], text=True
+            ["rampant", "agent", "list", "--json", "--archived"], text=True
         ).splitlines()
         if (a := json.loads(line))
     }
@@ -62,24 +62,24 @@ class Index:
     def __init__(self, root, session, agents):
         db = self.db = sqlite3.connect(":memory:", uri=True, check_same_thread=False)
         db.execute("PRAGMA temp_store=MEMORY")
-        for name in ("chasm", "history"):
+        for name in ("rampant", "history"):
             db.execute(
                 f"ATTACH ? AS {name}",
                 ((root / f"{name}.sqlite").as_uri() + "?mode=ro",),
             )
         # Match the daemon's profile, hidden transcript, side chat and rewind rules.
         profile = db.execute(
-            "SELECT profile_id FROM chasm.sessions WHERE session_id=?", (session,)
+            "SELECT profile_id FROM rampant.sessions WHERE session_id=?", (session,)
         ).fetchone()
         if not profile:
-            raise ValueError("Unknown Chasm session for this channel")
+            raise ValueError("Unknown Rampant session for this channel")
         owners = {}
         for sid, harness, native in db.execute(
             """
             SELECT s.session_id, coalesce(s.harness,'claude'), p.provider_session_id
-            FROM chasm.sessions s JOIN chasm.provider_sessions p USING(session_id)
+            FROM rampant.sessions s JOIN rampant.provider_sessions p USING(session_id)
             WHERE s.profile_id=? AND s.side_chat_of IS NULL AND NOT EXISTS (
-              SELECT 1 FROM chasm.session_rewinds r WHERE r.session_id=s.session_id
+              SELECT 1 FROM rampant.session_rewinds r WHERE r.session_id=s.session_id
               AND r.provider=p.provider_session_id)
         """,
             profile,
@@ -144,7 +144,7 @@ class Index:
         ):
             self.rows[doc]["first"] = first
         db.commit()
-        for name in ("history", "chasm"):
+        for name in ("history", "rampant"):
             db.execute(f"DETACH {name}")
         db.execute(
             f"""CREATE VIRTUAL TABLE docs USING fts5(
@@ -401,10 +401,10 @@ def serve(session):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--session", default=os.environ.get("CHASM_SESSION"))
+    parser.add_argument("--session", default=os.environ.get("RAMPANT_SESSION"))
     args = parser.parse_args()
     if not args.session:
         parser.error(
-            "Pass --session with the Chasm session ID of the profile to search"
+            "Pass --session with the Rampant session ID of the profile to search"
         )
     serve(args.session)

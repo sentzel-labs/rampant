@@ -1,6 +1,6 @@
 // Copyright 2018 the Resvg Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
-// Modified for chasm; see VENDORED.md.
+// Modified for rampant; see VENDORED.md.
 
 use std::sync::Arc;
 

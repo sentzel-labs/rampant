@@ -70,7 +70,7 @@ def run(ui):
 
     with ui.step("without an agent, one is started"):
         p.press("changes-history-toggle")
-        ui.chasm_out("none", "beacon", "ctl", "act", "archive", p.session)
+        ui.rampant_out("none", "beacon", "ctl", "act", "archive", p.session)
         ui.absent(f"session-title-{p.session}", 10)
         p.press("changes-commit")
         p.eventually(lambda: len(asked()) == 4, "a new agent got it", 30)

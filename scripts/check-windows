@@ -6,7 +6,7 @@
 # compiled; see windows-cc.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-export CHASM_BUILD_ID=${CHASM_BUILD_ID:-check} CHASM_BUILD_SEQ=${CHASM_BUILD_SEQ:-1}
+export RAMPANT_BUILD_ID=${RAMPANT_BUILD_ID:-check} RAMPANT_BUILD_SEQ=${RAMPANT_BUILD_SEQ:-1}
 CARGO_TARGET_DIR="$(dirname "$here")/target/windows"
 export CARGO_TARGET_DIR
 export CC_x86_64_pc_windows_msvc="$here/windows-cc" CXX_x86_64_pc_windows_msvc="$here/windows-cc" \

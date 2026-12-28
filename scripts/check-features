@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fails if selecting one default member builds a dependency with other
-features than all of them together do, though chasm-check-features is selected
+features than all of them together do, though rampant-check-features is selected
 too. Checks of single packages then stop reusing other checks' builds.
 
 usage: scripts/check-features [CARGO_ARG]...
@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SHARED = "chasm-check-features"
+SHARED = "rampant-check-features"
 # Only Linux checks single packages.
 TARGET = "x86_64-unknown-linux-gnu"
 

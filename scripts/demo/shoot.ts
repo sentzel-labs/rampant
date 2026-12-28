@@ -43,7 +43,7 @@ interface Shot {
 /** Sets up a demo with `args` in a new temporary DIR, captures `shots` into
  * `out`, scans the fixture and those shots, and takes the demo down. */
 async function shootGroup(options: Options, args: string[], shots: Shot[], out: string): Promise<void> {
-  const state = physical(await output(["mktemp", "-d", "/tmp/chasm-shoot.XXXXXX"]));
+  const state = physical(await output(["mktemp", "-d", "/tmp/rampant-shoot.XXXXXX"]));
   const logs = await output(["mktemp", "-d"]);
   const log = `${logs}/demo.log`;
   const fd = openSync(log, "w");
@@ -52,7 +52,7 @@ async function shootGroup(options: Options, args: string[], shots: Shot[], out: 
   );
   closeSync(fd);
   up = { job, state, logs };
-  const ready = () => readFileSync(log).includes("chasm-app: ready");
+  const ready = () => readFileSync(log).includes("rampant-app: ready");
   // A failed setup tears itself down and exits.
   while (!ready() && job.ended() === undefined) await stage.sleep(0.1);
   if (!ready()) {
@@ -109,7 +109,7 @@ export async function shoot(options: Options): Promise<void> {
   const names = chosen(options.scenes || stage.SCENES.join(" "), agents.map(({ name }) => name));
   mkdirSync(args[0]!, { recursive: true });
   const out = physical(args[0]!);
-  if (options.build) await build(["-p", "chasm-app", "--features", "demo-capture"]);
+  if (options.build) await build(["-p", "rampant-app", "--features", "demo-capture"]);
   onExit(shootDown);
   // The showcase's scenes in one demo, then each story's in a demo of its
   // own.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Creates the local code signing identity chasm bundles are signed with; see
+# Creates the local code signing identity rampant bundles are signed with; see
 # usage below.
 set -euo pipefail
 
@@ -24,7 +24,7 @@ comes now rather than during a build.
                    (`security list-keychains`).
   --check          create nothing; exit 1 if the identity is missing
 
-CHASM_SIGNING_IDENTITY names the identity (default "chasm local signing").
+RAMPANT_SIGNING_IDENTITY names the identity (default "rampant local signing").
 USAGE
 }
 
@@ -50,8 +50,8 @@ while (($#)); do
 done
 
 [[ "$(uname -s)" == Darwin ]] || die "code signing identities exist only on macOS"
-name="${CHASM_SIGNING_IDENTITY:-chasm local signing}"
-[[ -n "$name" && "$name" != - ]] || die "CHASM_SIGNING_IDENTITY must name an identity, not '$name'"
+name="${RAMPANT_SIGNING_IDENTITY:-rampant local signing}"
+[[ -n "$name" && "$name" != - ]] || die "RAMPANT_SIGNING_IDENTITY must name an identity, not '$name'"
 # The name goes into an openssl config and a subject line.
 [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9\ ._-]*$ ]] || die "invalid identity name: $name"
 if [[ -z "$keychain" ]]; then

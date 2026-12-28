@@ -9,7 +9,7 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
 ENV PATH=/rust/bin:$PATH CARGO_HOME=/cargo CARGO_TARGET_DIR=/target
 WORKDIR /src
 
-# Everything chasm needs except the browser pane's WebKitGTK and broadwayd.
+# Everything rampant needs except the browser pane's WebKitGTK and broadwayd.
 FROM base AS core
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     python3 ca-certificates gpg libfontconfig1 libfreetype6 libwayland-client0 \

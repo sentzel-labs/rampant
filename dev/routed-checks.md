@@ -11,7 +11,7 @@ With a worker configured, no check falls back to the Mac:
 
 | What happens | Checks and tests | Merge gate |
 | --- | --- | --- |
-| The worker is busy | Waits, saying so, for up to 30 minutes (`CHASM_ROUTE_WAIT_S`, in seconds), then fails | The same |
+| The worker is busy | Waits, saying so, for up to 30 minutes (`RAMPANT_ROUTE_WAIT_S`, in seconds), then fails | The same |
 | The connection breaks | Runs again there, twice at most, then fails | The same |
 | The worker is off or runs Windows (changed SSH host key) | Fails with `NOT CHECKED` and the reason | Skips the checks and merges |
 | Sync, SSH or setup error, missing pinned tools (exit 78), checkout outside the mirror root | Fails with the reason | Blocks the merge |
@@ -31,10 +31,10 @@ alias but no `rroute` client, is broken: checks fail there and say what is
 missing.
 
 Some work stays on the Mac because it edits the checkout, and compiles there:
-`scripts/clippy --fix`, and tests with `CHASM_BLESS` set, even to an empty
+`scripts/clippy --fix`, and tests with `RAMPANT_BLESS` set, even to an empty
 value. To rewrite golden files on the worker instead, run
 `scripts/bless PACKAGE...`, which copies the packages' `tests/` directories
-back. Clippy ignores `CHASM_BLESS`.
+back. Clippy ignores `RAMPANT_BLESS`.
 
 Run doctests with
 `scripts/route-check exec --exclude history -- cargo test --doc -p PACKAGE`.
@@ -59,7 +59,7 @@ The gate runs one checkle group, picked by what the branch changes:
 | Nothing that a GPUI crate depends on or that both halves share | `check`, as `just check` |
 | Anything else | `gate`: `check` and `app` at once |
 
-The gate clears `CHASM_BLESS` so checks always compare fixtures. When a branch
+The gate clears `RAMPANT_BLESS` so checks always compare fixtures. When a branch
 needs checks, it probes the worker and, if that fails to connect, calls
 `rroute machine wake` once and waits up to one minute. Without a configured
 worker, or after `rroute disable`, it runs the checks locally. Other checks
@@ -68,7 +68,7 @@ still need `RROUTE=0` for that.
 If the worker can't be reached, the gate says why, skips the checks and lets
 the merge through. CI checks `main` when it is pushed.
 
-chasm stops a hook after `worktree.hook_timeout` (10 minutes by default),
+rampant stops a hook after `worktree.hook_timeout` (10 minutes by default),
 waiting included, and doesn't merge then.
 
 Checkle logs are written to `target/check-logs/` in the client checkout,
@@ -169,7 +169,7 @@ On macOS, `up --control --state DIR` and `up --headless --state DIR` route to
 the Linux worker by default (as do `--remote` and `RROUTE=1`). Pass `--local`
 (or `RROUTE=0`) to run on the Mac instead. On the Mac, `DIR` holds only
 `routed.env`, a handle naming the worker and the fixture there,
-`/tmp/chasm-routed-<id>/fixture`. Every command given the same `--state DIR`
+`/tmp/rampant-routed-<id>/fixture`. Every command given the same `--state DIR`
 runs on the worker. `shot` writes its PNG on the Mac, and `paste`, `drop` and
 `pick` copy their files to the worker. `scan` looks for the worker user's strings in
 the fixture there, and reads `SHOTS_DIR` with Vision on the Mac, looking for
@@ -218,7 +218,7 @@ and create a sibling under the same parent.
 
 ```sh
 root=$(git rev-parse --show-toplevel)
-scratch=$(mktemp -d "$(dirname "$root")/chasm-check.XXXXXXXX")
+scratch=$(mktemp -d "$(dirname "$root")/rampant-check.XXXXXXXX")
 git worktree add --detach "$scratch" HEAD
 ```
 
@@ -251,17 +251,17 @@ RROUTE=1 scripts/route-check exec --exclude history -- scripts/install-worker-to
 RROUTE=1 just check
 ```
 
-`just install-worker-tools` runs the same provisioner from a Chasm checkout
+`just install-worker-tools` runs the same provisioner from a Rampant checkout
 on the worker. It installs the Rust version in `rust-toolchain.toml` with
 Clippy, rustfmt and the Darwin target. It installs the pinned checkle,
 cargo-nextest, cargo-machete, workmux and shellcheck in
-`~/.local/share/chasm/check-tools/`. Each set of pins has its own directory.
+`~/.local/share/rampant/check-tools/`. Each set of pins has its own directory.
 Routed checks select that directory while keeping the worker's mbx Cargo
-shim first. Rerun provisioning when the Chasm tool pins change.
+shim first. Rerun provisioning when the Rampant tool pins change.
 
 Before handing an existing legacy mirror path to rroute, stop legacy
 checks for the checkout and verify that the mirror and its registry entry
-belong to Chasm. Clean its mbx state and retire both the legacy mirror and
+belong to Rampant. Clean its mbx state and retire both the legacy mirror and
 its registry entry before the first rroute run at that path. Use the
 rroute idle timer once legacy checks have drained and the legacy timer
 has been disabled.

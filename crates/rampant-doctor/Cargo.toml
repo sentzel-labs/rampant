@@ -1,0 +1,21 @@
+[package]
+name = "rampant-doctor"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+rampant-build = { path = "../rampant-build" }
+rampant-client = { path = "../rampant-client" }
+rampant-config = { path = "../rampant-config" }
+rampant-core = { path = "../rampant-core" }
+rampant-protocol = { path = "../rampant-protocol" }
+serde = { workspace = true, features = ["derive"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["fs"] }
+
+[dev-dependencies]
+serde_json.workspace = true
+tempfile.workspace = true

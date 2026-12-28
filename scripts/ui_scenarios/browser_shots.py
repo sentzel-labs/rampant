@@ -149,12 +149,12 @@ def run(ui):
             places = {ui.demo("page", agent, "--", "eval", dot) for _ in range(4)}
             ui.check(len(places) > 1, "the page's animation stands still")
             taken(ui.page_shot("in-view", agent), round(pane.width), round(pane.height), 3)
-            refused = ui.chasm("none", "home", "browser", "screenshot", "--size", "390x844",
+            refused = ui.rampant("none", "home", "browser", "screenshot", "--size", "390x844",
                                "--agent", agent)
             out, _ = refused.communicate(timeout=20)
             ui.check(refused.returncode != 0 and size.encode() in out, "another size was taken")
             ui.check(measured() == size, "the page in view changed size")
-            refused = ui.chasm("none", "home", "browser", "screenshot", "--theme", other,
+            refused = ui.rampant("none", "home", "browser", "screenshot", "--theme", other,
                                "--agent", agent)
             out, _ = refused.communicate(timeout=20)
             ui.check(refused.returncode != 0 and usual.encode() in out, "another theme was taken")

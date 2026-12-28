@@ -1,8 +1,8 @@
 // Sets up the agents scenario in an empty fixture: a lead Claude session that
 // hands work to background subagents, as the native subagents prototype shows
-// it. The fixture is the prototype's: a `chasm` project with the worktrees
-// main, ui-dialog-redesign, memory-hover and phased-chasm-speed, a finished
-// session in main and memory-hover, one working in phased-chasm-speed, and in
+// it. The fixture is the prototype's: a `rampant` project with the worktrees
+// main, ui-dialog-redesign, memory-hover and phased-rampant-speed, a finished
+// session in main and memory-hover, one working in phased-rampant-speed, and in
 // ui-dialog-redesign the story's lead session, "Redesign question cards", on
 // Fable 5.2, beside a zsh terminal.
 //
@@ -28,7 +28,7 @@ exec /bin/zsh -i
 `;
 
 const FILES = {
-  "README.md": "# chasm\n\nAgents, worktrees and terminals in one app.\n",
+  "README.md": "# rampant\n\nAgents, worktrees and terminals in one app.\n",
   "Cargo.toml": '[workspace]\nmembers = ["crates/*"]\n',
   [`${C}async_questions.rs`]: "//! The open question card.\n",
   [`${C}dock.rs`]: "//! What waits above the composer.\n",
@@ -60,7 +60,7 @@ function working(cwd: string, session: string, prompt: string): string {
 
 /** Creates the project, with its worktrees beside it. */
 async function repository(stage: Stage): Promise<{ repo: string; worktree: (branch: string) => string }> {
-  const repo = `${stage.fixture}/home/code/chasm`;
+  const repo = `${stage.fixture}/home/code/rampant`;
   for (const [path, text] of Object.entries(FILES)) write(`${repo}/${path}`, text);
   const date = `@${(T0 - 3 * DAY) / 1000} +0000`;
   const git = (...args: string[]) =>
@@ -69,7 +69,7 @@ async function repository(stage: Stage): Promise<{ repo: string; worktree: (bran
   await git("add", "-A");
   await git("commit", "-q", "-m", "start");
   const worktree = (branch: string) => `${repo}__worktrees/${branch}`;
-  for (const branch of ["ui-dialog-redesign", "memory-hover", "phased-chasm-speed"]) {
+  for (const branch of ["ui-dialog-redesign", "memory-hover", "phased-rampant-speed"]) {
     await git("worktree", "add", "-q", "-b", branch, worktree(branch));
   }
   return { repo, worktree };
@@ -116,17 +116,17 @@ export async function setUp(fixture: string, name: string): Promise<void> {
   const tooltips = "Audit every tooltip that names a hotkey and show the hotkey in one key cap style.";
   await beside(repo, "Tooltip hotkey audit", tooltips, finished(
     repo, "1d4f6a08-7c2e-4b9a-8e35-0a6c9d2f1e74", tooltips,
-    "Every tooltip with a hotkey now shows it in the same key cap style.", "crates/chasm-app/src/tooltip.rs",
+    "Every tooltip with a hotkey now shows it in the same key cap style.", "crates/rampant-app/src/tooltip.rs",
   ), T0 - 2 * HOUR);
   await waitExit(fake, 0, "fake claude 0");
   const hover = worktree("memory-hover");
   const meter = "Show the memory meter's breakdown in a tooltip when it is hovered.";
   await beside(hover, "Memory tooltip on hover", meter, finished(
     hover, "8b3e1c5d-2f7a-4e09-b6d4-1a9c3e7f5b20", meter,
-    "The memory meter shows its breakdown in a tooltip on hover.", "crates/chasm-app/src/status_bar.rs",
+    "The memory meter shows its breakdown in a tooltip on hover.", "crates/rampant-app/src/status_bar.rs",
   ), T0 - 41 * MIN);
   await waitExit(fake, 1, "fake claude 1");
-  const speed = worktree("phased-chasm-speed");
+  const speed = worktree("phased-rampant-speed");
   const phase = "Phase 3 of the speed plan: batch the daemon's publishes per tick.";
   await beside(
     speed, "Phase 3: batch publishes", phase, working(speed, "3c7d9e2a-6b1f-4a58-9d03-e2f4b6a8c1d7", phase),
@@ -140,7 +140,7 @@ export async function setUp(fixture: string, name: string): Promise<void> {
   await ctl(stage, "layout", "select", cwd, "--window", await windowOf(stage, cwd, lead));
   await setClock(stage, T0);
   writeFileSync(`${fixture}/setup.env`, [
-    `channel=${env.CHASM_CHANNEL}`, "scenario=agents", `story=${name}`, `session_lead=${lead}`,
+    `channel=${env.RAMPANT_CHANNEL}`, "scenario=agents", `story=${name}`, `session_lead=${lead}`,
     `worktree_lead=${cwd}`, `worktree_main=${repo}`, "next_step=0", "",
   ].join("\n"));
   await play(stage, Object.keys(story.moments)[0]!, "setup.env");

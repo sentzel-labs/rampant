@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Installer ownership and rollback tests. No running chasm required."""
+"""Installer ownership and rollback tests. No running rampant required."""
 
 import ctypes
 import errno
@@ -23,8 +23,8 @@ assert set(names.splitlines()) | {installer["HELPER"]} == set(installer["PROGRAM
 notices = subprocess.check_output([root / "scripts/bundle-files", "--notices"], text=True)
 assert notices.splitlines() == list(installer["NOTICES"])
 # One mapping from channel to link scheme, here and in scripts/url-scheme.
-for channel, scheme in [("stable", "chasm"), ("preview", "chasm-preview"),
-                        ("dev-a_b", "chasm-dev-a.b"), ("a-b", "chasm-a-b")]:
+for channel, scheme in [("stable", "rampant"), ("preview", "rampant-preview"),
+                        ("dev-a_b", "rampant-dev-a.b"), ("a-b", "rampant-a-b")]:
     assert installer["url_scheme"](channel) == scheme
     mapped = subprocess.check_output([root / "scripts/url-scheme", channel], text=True)
     assert mapped == scheme + "\n", (channel, mapped)
@@ -38,34 +38,34 @@ with tempfile.TemporaryDirectory() as tmp:
     dest = home / "lib"
     bin_dir = home / "bin"
     data = home / "share"
-    app = dest / "chasm-canary"
+    app = dest / "rampant-canary"
     command = bin_dir / app.name
-    svg = data / "icons/hicolor/scalable/apps/fi.zendit.chasm.canary.svg"
-    entry = data / "applications/fi.zendit.chasm.canary.desktop"
-    settings = home / ".config/chasm/config.yaml"
+    svg = data / "icons/hicolor/scalable/apps/fi.zendit.rampant.canary.svg"
+    entry = data / "applications/fi.zendit.rampant.canary.desktop"
+    settings = home / ".config/rampant/config.yaml"
     settings.parent.mkdir(parents=True)
     settings.write_text("keep")
     shutil.copy(script, tree / "install")
     for name in installer["ICONS"]:
         shutil.copy(root / "assets/icon" / name, tree)
-    pngs = {data / f"icons/hicolor/{size}/apps/fi.zendit.chasm.canary.png": name
+    pngs = {data / f"icons/hicolor/{size}/apps/fi.zendit.rampant.canary.png": name
             for name, size in installer["ICONS"].items()}
     for name in installer["NOTICES"]:
         (tree / name).write_text(f"{name} notice\n")
     for name in installer["PROGRAMS"]:
         (tree / name).write_text(f"#!/bin/sh\necho {name} build\n")
         (tree / name).chmod(0o755)
-    helper = tree / "chasm-webkit"
+    helper = tree / "rampant-webkit"
 
     def build_helper(script, digest=None):
         """Writes the helper and an app built with it, which knows its digest."""
         helper.write_text(script)
         digest = digest or hashlib.sha256(helper.read_bytes()).hexdigest()
-        (tree / "chasm-app").write_text(
+        (tree / "rampant-app").write_text(
             f'#!/bin/sh\n[ "$1" = --print-webkit-helper-sha256 ] && echo {digest} && exit\n'
-            "echo chasm-app build\n")
+            "echo rampant-app build\n")
 
-    working = "#!/bin/sh\necho chasm-webkit build\n"
+    working = "#!/bin/sh\necho rampant-webkit build\n"
     build_helper(working)
 
     def run(*args, channel="canary", ok=True, why=None):
@@ -81,12 +81,12 @@ with tempfile.TemporaryDirectory() as tmp:
 
     def legacy(sizes=()):
         """Gives the canary tree the shape installers before the PNG-only
-        icon left: the scalable SVG, its link recorded in .chasm-links, and
+        icon left: the scalable SVG, its link recorded in .rampant-links, and
         PNG icons only in `sizes`."""
-        (app / "chasm.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"/>\n')
+        (app / "rampant.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"/>\n')
         svg.parent.mkdir(parents=True, exist_ok=True)
-        svg.symlink_to(app / "chasm.svg")
-        (app / ".chasm-links").write_text(json.dumps([str(command), str(entry), str(svg)]))
+        svg.symlink_to(app / "rampant.svg")
+        (app / ".rampant-links").write_text(json.dumps([str(command), str(entry), str(svg)]))
         for png, name in pngs.items():
             if name not in sizes:
                 png.unlink()
@@ -97,11 +97,11 @@ with tempfile.TemporaryDirectory() as tmp:
     run("--u", ok=False)
     run("--dest", app, channel="nested", ok=False)
     run("--bin-dir", app, channel="nested", ok=False)
-    assert command.resolve() == app / "chasm"
+    assert command.resolve() == app / "rampant"
     for png, name in pngs.items():
         assert png.read_bytes() == (tree / name).read_bytes()
     # The updater reads the recorded links and expects exactly these.
-    assert json.loads((app / ".chasm-links").read_text()) == [str(command), str(entry)]
+    assert json.loads((app / ".rampant-links").read_text()) == [str(command), str(entry)]
     assert not os.path.lexists(svg)
     # A tree installed with the SVG icon and without the PNG icons loses
     # the SVG and gains the PNGs on upgrade, and an existing icon cache
@@ -114,9 +114,9 @@ with tempfile.TemporaryDirectory() as tmp:
         os.utime(cache, (0, 0))
     run()
     if refresh:
-        assert cache.stat().st_mtime > 0 and b"fi.zendit.chasm.canary" in cache.read_bytes()
-    assert not os.path.lexists(svg) and not (app / "chasm.svg").exists()
-    assert json.loads((app / ".chasm-links").read_text()) == [str(command), str(entry)]
+        assert cache.stat().st_mtime > 0 and b"fi.zendit.rampant.canary" in cache.read_bytes()
+    assert not os.path.lexists(svg) and not (app / "rampant.svg").exists()
+    assert json.loads((app / ".rampant-links").read_text()) == [str(command), str(entry)]
     # Another file in the SVG's place stays.
     svg.write_text("unrelated")
     run()
@@ -126,30 +126,30 @@ with tempfile.TemporaryDirectory() as tmp:
         assert png.resolve() == app / name
     for name in installer["NOTICES"]:
         assert (app / name).read_bytes() == (tree / name).read_bytes()
-    assert f'Exec="{app}/chasm-app" %U\n' in entry.read_text()
-    assert "MimeType=x-scheme-handler/chasm-canary;\n" in entry.read_text()
+    assert f'Exec="{app}/rampant-app" %U\n' in entry.read_text()
+    assert "MimeType=x-scheme-handler/rampant-canary;\n" in entry.read_text()
     # The app's Wayland app ID and X11 WM_CLASS (Channel::desktop_id).
-    assert "StartupWMClass=fi.zendit.chasm.canary\n" in entry.read_text()
+    assert "StartupWMClass=fi.zendit.rampant.canary\n" in entry.read_text()
     run(channel="other")
     run()
     before = app.stat().st_ino
-    daemon = tree / "chasmd"
+    daemon = tree / "rampantd"
     original = daemon.read_bytes()
     daemon.write_bytes(b"\x7fELF")
     run(ok=False)
-    daemon.write_text("#!/bin/sh\necho chasmd other\n")
+    daemon.write_text("#!/bin/sh\necho rampantd other\n")
     run(ok=False)
     daemon.write_bytes(original)
-    (tree / "chasmd").chmod(0o644)
+    (tree / "rampantd").chmod(0o644)
     run(ok=False)
-    (tree / "chasmd").chmod(0o755)
-    (tree / "chasm-shim").unlink()
-    (tree / "chasm-shim").symlink_to("/bin/true")
+    (tree / "rampantd").chmod(0o755)
+    (tree / "rampant-shim").unlink()
+    (tree / "rampant-shim").symlink_to("/bin/true")
     run(ok=False)
     assert app.stat().st_ino == before
-    (tree / "chasm-shim").unlink()
-    (tree / "chasm-shim").write_text("#!/bin/sh\necho chasm-shim build\n")
-    (tree / "chasm-shim").chmod(0o755)
+    (tree / "rampant-shim").unlink()
+    (tree / "rampant-shim").write_text("#!/bin/sh\necho rampant-shim build\n")
+    (tree / "rampant-shim").chmod(0o755)
     # What the dynamic loader writes, in the C locale, when WebKitGTK is missing.
     unloadable = ('#!/bin/sh\necho "$0: error while loading shared libraries: '
                   'libwebkit2gtk-4.1.so.0: cannot open shared object file: '
@@ -158,26 +158,26 @@ with tempfile.TemporaryDirectory() as tmp:
     ran = home / "helper-ran"
     build_helper(working)
     helper.write_text(f"#!/bin/sh\ntouch {ran}\n" + unloadable.partition("\n")[2])
-    run(ok=False, why="chasm-webkit is not the page helper built with this chasm-app")
+    run(ok=False, why="rampant-webkit is not the page helper built with this rampant-app")
     assert not ran.exists()
     build_helper(working, digest="not-a-digest")
-    run(ok=False, why="chasm-webkit is not the page helper built with this chasm-app")
-    build_helper("#!/bin/sh\necho chasm-webkit other\n")
-    run(ok=False, why="unexpected build for chasm-webkit")
+    run(ok=False, why="rampant-webkit is not the page helper built with this rampant-app")
+    build_helper("#!/bin/sh\necho rampant-webkit other\n")
+    run(ok=False, why="unexpected build for rampant-webkit")
     # Failures other than a missing library are the helper's own.
-    build_helper("#!/bin/sh\necho 'chasm-webkit: symbol lookup error: undefined symbol' >&2\n"
+    build_helper("#!/bin/sh\necho 'rampant-webkit: symbol lookup error: undefined symbol' >&2\n"
                  "exit 127\n")
-    run(ok=False, why="chasm-webkit --version failed (127): chasm-webkit: symbol lookup error")
+    run(ok=False, why="rampant-webkit --version failed (127): rampant-webkit: symbol lookup error")
     build_helper(unloadable.replace("libwebkit2gtk-4.1.so.0: ", ""))
-    run(ok=False, why="chasm-webkit --version failed (127)")
+    run(ok=False, why="rampant-webkit --version failed (127)")
     build_helper(unloadable.replace("exit 127", "exit 1"))
-    run(ok=False, why="chasm-webkit --version failed (1)")
-    build_helper(unloadable.replace(">&2", ">&2; echo chasm-webkit build"))
-    run(ok=False, why="chasm-webkit --version failed (127)")
+    run(ok=False, why="rampant-webkit --version failed (1)")
+    build_helper(unloadable.replace(">&2", ">&2; echo rampant-webkit build"))
+    run(ok=False, why="rampant-webkit --version failed (127)")
     build_helper(working, digest="0" * 64)
-    (tree / "chasm-app").write_text('#!/bin/sh\n[ "$1" = --version ] && echo chasm-app build '
+    (tree / "rampant-app").write_text('#!/bin/sh\n[ "$1" = --version ] && echo rampant-app build '
                                    '&& exit\necho "no page helper" >&2\nexit 1\n')
-    run(ok=False, why="chasm-webkit is not the page helper built with this chasm-app")
+    run(ok=False, why="rampant-webkit is not the page helper built with this rampant-app")
     build_helper(working)
     assert app.stat().st_ino == before
     for link in (command, entry):
@@ -201,42 +201,42 @@ with tempfile.TemporaryDirectory() as tmp:
         link.symlink_to(target)
     before = app.stat().st_ino
     extra = app / "unrelated"
-    daemon.write_text(f'#!/bin/sh\ntouch "{extra}"\necho chasmd build\n')
+    daemon.write_text(f'#!/bin/sh\ntouch "{extra}"\necho rampantd build\n')
     run(ok=False)
     daemon.write_bytes(original)
     run("--uninstall", ok=False)
     assert extra.is_file()
     extra.unlink()
     assert app.stat().st_ino == before
-    (tree / "chasm-file-picker").write_text("#!/bin/sh\necho upgraded\n")
+    (tree / "rampant-file-picker").write_text("#!/bin/sh\necho upgraded\n")
     run()
     assert app.stat().st_ino != before
-    assert subprocess.check_output([app / "chasm-file-picker"]) == b"upgraded\n"
-    # Without WebKitGTK, chasm installs and upgrades with its helper, and says
+    assert subprocess.check_output([app / "rampant-file-picker"]) == b"upgraded\n"
+    # Without WebKitGTK, rampant installs and upgrades with its helper, and says
     # how to get pages.
     build_helper(unloadable)
     before = app.stat().st_ino
-    why = ("Browser pages won't show: chasm-webkit can't load libwebkit2gtk-4.1.so.0. "
+    why = ("Browser pages won't show: rampant-webkit can't load libwebkit2gtk-4.1.so.0. "
            "Install WebKitGTK 4.1 2.52 or later")
     run(why=why)
     assert app.stat().st_ino != before
-    assert (app / "chasm-webkit").read_bytes() == helper.read_bytes()
+    assert (app / "rampant-webkit").read_bytes() == helper.read_bytes()
     run(channel="fresh", why=why)
     run("--uninstall", channel="fresh")
     build_helper(working)
     # Uninstalling a tree installed with the SVG icon removes it and its link.
-    legacy(sizes=("chasm-128.png", "chasm-256.png"))
-    kept = next(p for p, name in pngs.items() if name == "chasm-128.png")
+    legacy(sizes=("rampant-128.png", "rampant-256.png"))
+    kept = next(p for p, name in pngs.items() if name == "rampant-128.png")
     kept.unlink()
     kept.write_text("unrelated")
     run("--uninstall", why=f"Kept {kept}")
     assert kept.read_text() == "unrelated"
     kept.unlink()
     assert not any(os.path.lexists(p) for p in (app, command, entry, svg, *pngs))
-    assert (bin_dir / "chasm-other").is_file()
+    assert (bin_dir / "rampant-other").is_file()
     shutil.rmtree(dest)
     run("--uninstall", channel="other")
-    assert not (bin_dir / "chasm-other").is_symlink()
+    assert not (bin_dir / "rampant-other").is_symlink()
     dest.mkdir()
     app.mkdir()
     run(ok=False)
@@ -280,7 +280,7 @@ with tempfile.TemporaryDirectory() as tmp:
     shutil.copy(script, htree / "install")
     for name in installer["NOTICES"]:
         (htree / name).write_text(f"{name} notice\n")
-    # Names the build of the chasmd that runs, which `chasm` then finds.
+    # Names the build of the rampantd that runs, which `rampant` then finds.
     running = '"${XDG_CONFIG_HOME:-$HOME/.config}/running"'
 
     def hbuild(build):
@@ -288,19 +288,19 @@ with tempfile.TemporaryDirectory() as tmp:
         for name in installer["HEADLESS_PROGRAMS"]:
             (htree / name).write_text(f"#!/bin/sh\necho {name} {build}\n")
             (htree / name).chmod(0o755)
-        (htree / "chasm").write_text(f"""#!/bin/sh
-[ "$1" = bridge ] || {{ echo chasm {build}; exit; }}
+        (htree / "rampant").write_text(f"""#!/bin/sh
+[ "$1" = bridge ] || {{ echo rampant {build}; exit; }}
 if [ -e {running} ]; then
   echo '{{"daemon_state": "running", "phase": "ready", "build_id": "'$(cat {running})'"}}'
 else
-  echo '{{"daemon_state": "not_running", "error": "no live chasmd"}}'
+  echo '{{"daemon_state": "not_running", "error": "no live rampantd"}}'
 fi
 """)
 
     hbuild("build1")
-    # Starts the chasmd its unit names, unless home/dies has its build. One
+    # Starts the rampantd its unit names, unless home/dies has its build. One
     # that home/converts has raises the database's version first.
-    hdb = data / "chasm/srv/chasm.sqlite"
+    hdb = data / "rampant/srv/rampant.sqlite"
     fake_systemctl = hsys / "systemctl"
     fake_systemctl.write_text(f"""#!/bin/sh
 echo "$@" >> "{hlog}"
@@ -328,9 +328,9 @@ exit 0
     fake_loginctl.write_text('#!/bin/sh\necho "${MOCK_LINGER:-yes}"\n')
     fake_loginctl.chmod(0o755)
 
-    happ = hdest / "chasm-srv"
-    hcmd = hbin / "chasm-srv"
-    hunit = hcfg / "systemd/user/chasmd-srv.service"
+    happ = hdest / "rampant-srv"
+    hcmd = hbin / "rampant-srv"
+    hunit = hcfg / "systemd/user/rampantd-srv.service"
 
     def hrun(*args, channel="srv", ok=True, why=None, extra_env=None):
         env = dict(HOME=tmp, PATH=f"{hsys}:/usr/bin:/bin",
@@ -355,25 +355,25 @@ exit 0
     assert not os.path.lexists(hunit)
 
     # Mismatched binary version is refused without leaving anything behind.
-    (htree / "chasm-shim").write_text("#!/bin/sh\necho chasm-shim other\n")
-    hrun(ok=False, why="unexpected build for chasm-shim")
+    (htree / "rampant-shim").write_text("#!/bin/sh\necho rampant-shim other\n")
+    hrun(ok=False, why="unexpected build for rampant-shim")
     assert not os.path.lexists(happ)
-    (htree / "chasm-shim").write_text("#!/bin/sh\necho chasm-shim build1\n")
-    (htree / "chasm-shim").chmod(0o755)
+    (htree / "rampant-shim").write_text("#!/bin/sh\necho rampant-shim build1\n")
+    (htree / "rampant-shim").chmod(0o755)
 
     # Successful fresh headless install (with lingering disabled warning).
     hlog.write_text("")
     hrun(why="loginctl enable-linger", extra_env={"MOCK_LINGER": "no"})
-    assert hcmd.resolve() == happ / "chasm"
-    assert (happ / ".chasm-headless").is_file()
+    assert hcmd.resolve() == happ / "rampant"
+    assert (happ / ".rampant-headless").is_file()
     unit_text = hunit.read_text()
-    assert f'ExecStart="{happ}/chasmd"' in unit_text
+    assert f'ExecStart="{happ}/rampantd"' in unit_text
     assert "KillMode=process" in unit_text
-    assert "Environment=CHASM_CHANNEL=srv" in unit_text
+    assert "Environment=RAMPANT_CHANNEL=srv" in unit_text
     assert "--user daemon-reload" in hlog.read_text()
-    assert "--user enable --now chasmd-srv.service" in hlog.read_text()
-    assert not (happ / "chasm-app").exists()
-    assert not (happ / "chasm.desktop").exists()
+    assert "--user enable --now rampantd-srv.service" in hlog.read_text()
+    assert not (happ / "rampant-app").exists()
+    assert not (happ / "rampant.desktop").exists()
 
     # Refuses to overwrite a headless install with a desktop install.
     bad_desktop = subprocess.run(
@@ -388,9 +388,9 @@ exit 0
     hlog.write_text("")
     hrun(ok=False, why="mock failure on restart",
          extra_env={"FAIL_SYSTEMCTL": "restart"})
-    assert subprocess.check_output([happ / "chasm", "--version"]) == b"chasm build1\n"
+    assert subprocess.check_output([happ / "rampant", "--version"]) == b"rampant build1\n"
     assert hunit.read_text() == unit_text
-    assert "--user restart chasmd-srv.service" in hlog.read_text()
+    assert "--user restart rampantd-srv.service" in hlog.read_text()
 
     # Fallback rollback when renameat2 is unavailable discards displaced tree cleanly.
     hinstaller = runpy.run_path(str(htree / "install"))
@@ -413,15 +413,15 @@ exit 0
             assert "mock failure on restart" in str(err), err
         else:
             raise AssertionError("expected restart failure")
-    assert subprocess.check_output([happ / "chasm", "--version"]) == b"chasm build1\n"
+    assert subprocess.check_output([happ / "rampant", "--version"]) == b"rampant build1\n"
     assert hunit.read_text() == unit_text
-    assert not list(hdest.glob(".chasm-save-*"))
-    assert not list(hdest.glob(".chasm-stage-*"))
+    assert not list(hdest.glob(".rampant-save-*"))
+    assert not list(hdest.glob(".rampant-stage-*"))
 
-    # An update whose chasmd starts and then dies, though systemctl reports
+    # An update whose rampantd starts and then dies, though systemctl reports
     # success, runs the previous version again and says why.
     def hfails(timeout=1):
-        """The error of an install in this process, which gives a chasmd
+        """The error of an install in this process, which gives a rampantd
         `timeout` seconds to answer."""
         install = hinstaller["install_headless"]
         install.__globals__.update(START_TIMEOUT=timeout, START_POLL=0.05)
@@ -435,17 +435,17 @@ exit 0
         raise AssertionError("the install didn't fail")
 
     def hversion(at=happ):
-        return subprocess.check_output([at / "chasmd", "--version"], text=True).split()[1]
+        return subprocess.check_output([at / "rampantd", "--version"], text=True).split()[1]
 
     def hleft():
-        return [p.name for p in hdest.iterdir() if p.name.startswith(".chasm-")]
+        return [p.name for p in hdest.iterdir() if p.name.startswith(".rampant-")]
 
     dies = home / "dies"
     dies.write_text("build2\n")
-    hkept = hdest / "chasm-srv.kept"
+    hkept = hdest / "rampant-srv.kept"
     error = hfails()
     assert error == ("the new version didn't start, so the previous one runs again.\n"
-                     "chasmd exited with status 7."), error
+                     "rampantd exited with status 7."), error
     assert hversion() == "build1" and (hcfg / "running").read_text() == "build1\n"
     assert hunit.read_text() == unit_text
     assert not hleft() and not hkept.exists()
@@ -473,11 +473,11 @@ exit 0
     assert hversion() == "build2" and not hkept.exists() and not hleft()
     (home / "converts").unlink()
 
-    # A first install whose chasmd dies removes what it put there.
+    # A first install whose rampantd dies removes what it put there.
     hrun("--uninstall")
     dies.write_text("build2\n")
     error = hfails()
-    assert error == "chasmd didn't start.\nchasmd exited with status 7.", error
+    assert error == "rampantd didn't start.\nrampantd exited with status 7.", error
     assert not any(os.path.lexists(p) for p in (happ, hcmd, hunit)) and not hleft()
     dies.unlink()
     hbuild("build1")
@@ -492,24 +492,24 @@ exit 0
     # Successful headless upgrade swaps binaries and restarts the service.
     hlog.write_text("")
     hrun()
-    assert subprocess.check_output([happ / "chasm", "--version"]) == b"chasm build2\n"
+    assert subprocess.check_output([happ / "rampant", "--version"]) == b"rampant build2\n"
     assert "--user daemon-reload" in hlog.read_text()
-    assert "--user restart chasmd-srv.service" in hlog.read_text()
+    assert "--user restart rampantd-srv.service" in hlog.read_text()
 
     # --end-agents removes nothing when the service can't be stopped, and
     # only ever its own channel's install.
     for failing, why in (("show", "mock failure on show"), ("", "isn't running")):
         hrun("--uninstall", "--end-agents", ok=False, why=why,
              extra_env={"FAIL_SYSTEMCTL": failing})
-        assert (happ / "chasmd").is_file() and hcmd.is_symlink() and hunit.is_file()
+        assert (happ / "rampantd").is_file() and hcmd.is_symlink() and hunit.is_file()
     hrun("--uninstall", "--end-agents", channel="other", ok=False,
          why="no headless installation")
-    assert (happ / "chasmd").is_file()
+    assert (happ / "rampantd").is_file()
 
     # It ends what the service left in its control group, even what
     # ignores SIGTERM, and nothing else.
     groups = home / "cgroup"
-    group = groups / "app.slice/chasmd-srv.service"
+    group = groups / "app.slice/rampantd-srv.service"
     (group / "below").mkdir(parents=True)
     agent = subprocess.Popen(["sleep", "300"])
     stubborn = subprocess.Popen(["bash", "-c", "trap '' TERM; echo ready; while :; do sleep 0.1; done"],
@@ -521,7 +521,7 @@ exit 0
 
     calls = []
     failing = None
-    shown = "/app.slice/chasmd-srv.service\n"
+    shown = "/app.slice/rampantd-srv.service\n"
 
     def mock_systemctl(*args, check=True):
         calls.append(args)
@@ -534,7 +534,7 @@ exit 0
 
     scope.update(run_systemctl=mock_systemctl, CGROUPS=(groups,), group_processes=mock_processes)
     try:
-        ending("chasmd-srv.service", grace=1)
+        ending("rampantd-srv.service", grace=1)
         assert agent.returncode == -15 and stubborn.returncode == -9
         assert bystander.poll() is None
 
@@ -547,19 +547,19 @@ exit 0
             else:
                 raise AssertionError(f"ending {unit} didn't fail: {why}")
 
-        refuses("chasmd-other.service", "unexpected control group")
+        refuses("rampantd-other.service", "unexpected control group")
         assert [c[0] for c in calls] == ["show"], calls
         failing = "disable"
-        refuses("chasmd-srv.service", "disable --now chasmd-srv.service failed")
+        refuses("rampantd-srv.service", "disable --now rampantd-srv.service failed")
         assert bystander.poll() is None
         failing = None
         # What can't be ended leaves the service running.
         scope["group_processes"] = lambda _: {bystander.pid}
         scope["signal_all"] = lambda pids, sig: None
-        refuses("chasmd-srv.service", "couldn't stop the agents")
-        assert calls[-1] == ("enable", "--now", "chasmd-srv.service"), calls
+        refuses("rampantd-srv.service", "couldn't stop the agents")
+        assert calls[-1] == ("enable", "--now", "rampantd-srv.service"), calls
         shown = "\n"
-        refuses("chasmd-srv.service", "isn't running")
+        refuses("rampantd-srv.service", "isn't running")
         assert [c[0] for c in calls] == ["show"], calls
     finally:
         for process in (agent, stubborn, bystander):
@@ -577,13 +577,13 @@ exit 0
             finally:
                 blocked.chmod(mode)
             assert "disable" not in hlog.read_text()
-            assert (happ / "chasmd").is_file() and hcmd.is_symlink() and hunit.is_file()
+            assert (happ / "rampantd").is_file() and hcmd.is_symlink() and hunit.is_file()
 
     # Uninstall cleans up unit, symlink, and binaries while keeping config.
     hlog.write_text("")
     hrun("--uninstall")
     assert not any(os.path.lexists(p) for p in (happ, hcmd, hunit))
-    assert "--user disable --now chasmd-srv.service" in hlog.read_text()
+    assert "--user disable --now rampantd-srv.service" in hlog.read_text()
     assert settings.read_text() == "keep"
 
     # An empty folder that an uninstall left is no obstacle to either.
@@ -592,7 +592,7 @@ exit 0
     assert not os.path.lexists(happ)
     happ.mkdir()
     hrun()
-    assert (happ / "chasmd").is_file()
+    assert (happ / "rampantd").is_file()
     hrun("--uninstall")
 
     # Fresh HOME under umask 0002 (Ubuntu 24.04 UPG default): ~/.local and
@@ -647,7 +647,7 @@ exit 0
         # It refuses an installation that isn't its own, as an install does,
         # and leaves it as it was.
         foreign = [htree / "install", "--headless", "--channel", "srv"]
-        marker = fresh_home / ".local/lib/chasm-srv/.chasm-headless"
+        marker = fresh_home / ".local/lib/rampant-srv/.rampant-headless"
         kept = marker.read_bytes()
         marker.unlink()
         before = sorted(fresh_home.rglob("*"))

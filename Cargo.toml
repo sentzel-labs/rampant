@@ -5,12 +5,12 @@ exclude = ["vendor"]
 # GPUI crates stay out of default-members so plain cargo commands and `just
 # check` never build gpui. Every other crate must be a default member.
 # scripts/check-no-gpui enforces both using scripts/lib/gpui-packages.
-# chasm-check-features only makes selections of the others share builds.
-default-members = ["crates/chasm-build", "crates/chasm-check-features", "crates/chasm-core", "crates/chasm-shim-protocol", "crates/chasm-run", "crates/chasm-shim", "crates/chasm-device-protocol", "crates/chasm-device-simulator", "crates/chasm-device-capture", "crates/chasm-device-input", "crates/chasm-device-probe", "crates/chasm-device-build", "crates/chasm-device-shim", "crates/chasm", "crates/chasm-fake", "crates/chasm-daemon", "crates/chasm-catalog", "crates/chasm-model", "crates/chasm-protocol", "crates/chasm-markup", "crates/chasm-claude", "crates/chasm-client", "crates/chasm-history", "crates/chasm-acp", "crates/chasm-agy", "crates/chasm-opencode", "crates/chasm-pi", "crates/chasm-codex", "crates/chasm-worktree", "crates/chasm-config", "crates/chasm-doctor", "crates/chasm-update", "crates/chasm-release", "crates/chasm-url-router"]
+# rampant-check-features only makes selections of the others share builds.
+default-members = ["crates/rampant-build", "crates/rampant-check-features", "crates/rampant-core", "crates/rampant-shim-protocol", "crates/rampant-run", "crates/rampant-shim", "crates/rampant-device-protocol", "crates/rampant-device-simulator", "crates/rampant-device-capture", "crates/rampant-device-input", "crates/rampant-device-probe", "crates/rampant-device-build", "crates/rampant-device-shim", "crates/rampant", "crates/rampant-fake", "crates/rampant-daemon", "crates/rampant-catalog", "crates/rampant-model", "crates/rampant-protocol", "crates/rampant-markup", "crates/rampant-claude", "crates/rampant-client", "crates/rampant-history", "crates/rampant-acp", "crates/rampant-agy", "crates/rampant-opencode", "crates/rampant-pi", "crates/rampant-codex", "crates/rampant-worktree", "crates/rampant-config", "crates/rampant-doctor", "crates/rampant-update", "crates/rampant-release", "crates/rampant-url-router"]
 
 [workspace.package]
-# The version of every crate and of chasm itself: source builds report it
-# with a hash of their sources (`chasm --version`), release builds alone.
+# The version of every crate and of rampant itself: source builds report it
+# with a hash of their sources (`rampant --version`), release builds alone.
 version = "0.1.11"
 edition = "2024"
 publish = false
@@ -113,7 +113,7 @@ zerofrom-derive.opt-level = 0
 # into the PTY shim's parse loop: thin LTO parses escape-heavy output about a
 # fifth faster. Alacritty ships with the same setting.
 #
-# Line tables give panic backtraces `file:line` frames (chasm_core::crash).
+# Line tables give panic backtraces `file:line` frames (rampant_core::crash).
 # Packed, they go to a `<binary>.dSYM` next to each binary, which
 # scripts/assemble-bundle ships beside it in the bundle, where the
 # symbolizer looks for it.
@@ -123,7 +123,7 @@ debug = "line-tables-only"
 split-debuginfo = "packed"
 
 # Release, line tables included, for `scripts/bench` and profiling with
-# `sample` or samply. Without `CHASM_CHANNEL`, binaries built with it run on
+# `sample` or samply. Without `RAMPANT_CHANNEL`, binaries built with it run on
 # the stable channel, as a release build does.
 [profile.perf]
 inherits = "release"
@@ -134,8 +134,8 @@ inherits = "release"
 # test`, nextest), including their libraries and binaries that other tests
 # use. Debug assertions and overflow checks stay on; `cargo build` and clippy
 # keep the dev settings.
-[profile.test.package.chasm-shim]
+[profile.test.package.rampant-shim]
 opt-level = 1
 
-[profile.test.package.chasm-model]
+[profile.test.package.rampant-model]
 opt-level = 1

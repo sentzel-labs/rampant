@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Fails if a binary the workspace builds, or a chasm-* helper script in
+# Fails if a binary the workspace builds, or a rampant-* helper script in
 # scripts/, is missing from what scripts/bundle-files lists for any system,
 # and so from every distribution, or if LICENSE, which the bundle carries, is missing or empty.
-# chasm-fake's binaries, the test fixtures, and chasm-release, the
+# rampant-fake's binaries, the test fixtures, and rampant-release, the
 # maintainer's release tool, don't ship. Extra arguments go to cargo (e.g.
 # --locked).
 set -euo pipefail
@@ -15,14 +15,14 @@ built="$(
     python3 -c '
 import json, sys
 for package in json.load(sys.stdin)["packages"]:
-    if package["name"] in ("chasm-fake", "chasm-release"):
+    if package["name"] in ("rampant-fake", "rampant-release"):
         continue
     for target in package["targets"]:
         if "bin" in target["kind"]:
             print(target["name"])
 '
 )"
-scripts_dir="$(find scripts -maxdepth 1 -type f -name 'chasm-*' -perm -u+x | sed 's|^scripts/||')"
+scripts_dir="$(find scripts -maxdepth 1 -type f -name 'rampant-*' -perm -u+x | sed 's|^scripts/||')"
 
 status=0
 while IFS= read -r name; do
@@ -40,7 +40,7 @@ while IFS= read -r name; do
   fi
 done <<<"$scripts_dir"
 if ((status)); then
-  echo 'add it to scripts/bundle-files, or move a test fixture to chasm-fake' >&2
+  echo 'add it to scripts/bundle-files, or move a test fixture to rampant-fake' >&2
 fi
 if [[ ! -s LICENSE ]]; then
   echo "error: LICENSE is missing or empty, so the bundle can't carry it" >&2

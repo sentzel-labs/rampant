@@ -17,7 +17,7 @@ import { quote } from "./text";
 
 export async function inner(options: Options): Promise<void> {
   const fixture = options.state;
-  if (!env.CHASM_CHANNEL?.startsWith("demo-") || !fixture) {
+  if (!env.RAMPANT_CHANNEL?.startsWith("demo-") || !fixture) {
     die("the isolated demo runs only as demo-app's own __inner, on a demo channel");
   }
   if (linux) {
@@ -53,25 +53,25 @@ function setupDone(fixture: string, hold: boolean): void {
   trap(SHELL_STATUSES);
 }
 
-/** Starts chasmd, which outlives the setup that holds the lock. */
+/** Starts rampantd, which outlives the setup that holds the lock. */
 async function startDaemon(fixture: string, quiet: boolean): Promise<void> {
-  await must([`${fixture}/bin/chasm`, "ctl", "start"], { unlocked: true, stdout: quiet ? "null" : undefined });
+  await must([`${fixture}/bin/rampant`, "ctl", "start"], { unlocked: true, stdout: quiet ? "null" : undefined });
 }
 
 async function showcase(fixture: string, options: Options): Promise<void> {
   // The fake agents, and the harnesses' stores in the demo's home, which
   // History reads.
   Object.assign(env, {
-    CHASM_CLAUDE_BIN: `${fixture}/agents/claude`,
-    CHASM_CODEX_BIN: `${fixture}/agents/codex`,
-    CHASM_PI_BIN: `${fixture}/agents/pi`,
-    CHASM_AGY_BIN: `${fixture}/agents/agy`,
+    RAMPANT_CLAUDE_BIN: `${fixture}/agents/claude`,
+    RAMPANT_CODEX_BIN: `${fixture}/agents/codex`,
+    RAMPANT_PI_BIN: `${fixture}/agents/pi`,
+    RAMPANT_AGY_BIN: `${fixture}/agents/agy`,
     CLAUDE_CONFIG_DIR: `${home()}/.claude`,
     CODEX_HOME: `${home()}/.codex`,
     PI_CODING_AGENT_DIR: `${home()}/.pi/agent`,
-    CHASM_AGY_STORE: `${home()}/.agy`,
+    RAMPANT_AGY_STORE: `${home()}/.agy`,
     // Its sessions keep the titles their prompts give them.
-    CHASM_TITLE_BIN: "",
+    RAMPANT_TITLE_BIN: "",
   });
   if (isFile(`${fixture}/demo.env`)) {
     await startDaemon(fixture, true);
@@ -84,15 +84,15 @@ async function showcase(fixture: string, options: Options): Promise<void> {
   const play = `${fixture}/fake/claude/play`;
   if (options.paused) rmSync(play, { force: true });
   else writeFileSync(play, "");
-  print(`demo channel ${env.CHASM_CHANNEL}, fixture in ${fixture}`);
+  print(`demo channel ${env.RAMPANT_CHANNEL}, fixture in ${fixture}`);
 }
 
 async function agents(fixture: string, options: Options): Promise<void> {
   Object.assign(env, {
-    CHASM_CLAUDE_BIN: `${fixture}/agents/claude`,
+    RAMPANT_CLAUDE_BIN: `${fixture}/agents/claude`,
     CLAUDE_CONFIG_DIR: `${home()}/.claude`,
     // The lead's session is named by the story; the others by their prompts.
-    CHASM_TITLE_BIN: "",
+    RAMPANT_TITLE_BIN: "",
   });
   if (isFile(`${fixture}/demo.env`)) {
     await startDaemon(fixture, true);
@@ -102,7 +102,7 @@ async function agents(fixture: string, options: Options): Promise<void> {
   setupDone(fixture, options.hold);
   const record = await load(fixture, options);
   const { story } = options;
-  print(`demo channel ${env.CHASM_CHANNEL}, fixture in ${fixture}, story ${story} at ${recorded(record, "moment")}`);
+  print(`demo channel ${env.RAMPANT_CHANNEL}, fixture in ${fixture}, story ${story} at ${recorded(record, "moment")}`);
   print(`moments: ${story} ${Object.keys(findStory(story).moments).join(" ")}`);
   print(`play on to a moment: scripts/demo-app trigger --state ${quote(fixture)} MOMENT`);
 }
@@ -117,11 +117,11 @@ async function lab(fixture: string, options: Options): Promise<void> {
   } else {
     await undoable(fixture, demo.setUp);
     await load(fixture, options);
-    // Its agents ran signed in; chasmd learns otherwise from the next turn.
+    // Its agents ran signed in; rampantd learns otherwise from the next turn.
     demo.signIn();
   }
   setupDone(fixture, options.hold);
-  print(`demo channel ${env.CHASM_CHANNEL}, fixture in ${fixture}`);
+  print(`demo channel ${env.RAMPANT_CHANNEL}, fixture in ${fixture}`);
   print(`trigger a cause: scripts/demo-app trigger --state ${quote(fixture)} approval`);
 }
 
@@ -132,8 +132,8 @@ async function runApp(fixture: string, { headless, control, hold }: Options): Pr
     // A Linux page's helper keeps its sockets under XDG_RUNTIME_DIR, whose
     // path must stay short. The channel's runtime directory is, and down
     // clears it.
-    if (linux) env.XDG_RUNTIME_DIR = `${runtimeRoot}/${env.CHASM_CHANNEL}`;
-    await must([`${fixture}/bin/chasm-app`], { env: control ? { ...env, CHASM_DEV_CONTROL: "1" } : env });
+    if (linux) env.XDG_RUNTIME_DIR = `${runtimeRoot}/${env.RAMPANT_CHANNEL}`;
+    await must([`${fixture}/bin/rampant-app`], { env: control ? { ...env, RAMPANT_DEV_CONTROL: "1" } : env });
   } else if (hold) {
     print("ready; Ctrl-C stops it");
     // The script that waits for this one then takes the demo down. On Linux

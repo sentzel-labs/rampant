@@ -14,15 +14,15 @@ import { dirname, leaf, pairs, values } from "./text";
 export const OWNER_FILE = "demo-owner";
 /** In a fixture's bin: the channel its staged binaries run on. */
 export const STAGE_MARK = ".channel";
-export const CHASM_BINS = [
-  "chasm-app", "chasmd", "chasm-shim", "fake-claude", "fake-agy", "fake-pi", "fake-codex",
+export const RAMPANT_BINS = [
+  "rampant-app", "rampantd", "rampant-shim", "fake-claude", "fake-agy", "fake-pi", "fake-codex",
   // Drives iOS simulators, so only a Mac's demo has one.
-  ...(linux ? [] : ["chasm-device-shim"]),
+  ...(linux ? [] : ["rampant-device-shim"]),
 ];
 const MAX_SIGNALS = 60;
 let signals = 0;
 
-type Role = "app" | "chasmd" | "agent" | "shim";
+type Role = "app" | "rampantd" | "agent" | "shim";
 type Pid = string;
 
 interface Process {
@@ -34,7 +34,7 @@ interface Process {
 /** A look at the processes there are. */
 export interface Look {
   processes: Process[];
-  /** The arguments and environment of each of chasm's processes and shims'
+  /** The arguments and environment of each of rampant's processes and shims'
    * children, after its pid: all of those that can be a channel's. */
   commands: string[];
 }
@@ -42,7 +42,7 @@ export interface Look {
 /** What a reap knows before it signals anything. */
 export interface Survey {
   look: Look;
-  /** The channels chasm's processes name. */
+  /** The channels rampant's processes name. */
   named: string[];
   /** The names of the checkouts there are, but for one that is leaving. */
   checkouts: string[];
@@ -55,9 +55,9 @@ export interface Cleanup {
   leaving: string;
 }
 
-const isBin = (exe: string) => CHASM_BINS.includes(leaf(exe));
+const isBin = (exe: string) => RAMPANT_BINS.includes(leaf(exe));
 
-// Where chasm's worktrees and the checkouts beside the main one live.
+// Where rampant's worktrees and the checkouts beside the main one live.
 const beside = dirname(root);
 const worktrees = beside.endsWith("__worktrees") ? beside : `${root}__worktrees`;
 const mainCheckout = worktrees.slice(0, -"__worktrees".length);
@@ -65,7 +65,7 @@ const mainCheckout = worktrees.slice(0, -"__worktrees".length);
 /** Whether `channel` may be torn down: a valid name, and not one of the
  * user's own. */
 function reapable(channel: string): boolean {
-  return /^[a-z0-9][a-z0-9_-]*$/.test(channel) && channel !== "stable" && channel !== "dev-chasm";
+  return /^[a-z0-9][a-z0-9_-]*$/.test(channel) && channel !== "stable" && channel !== "dev-rampant";
 }
 
 /** The fixture that demo channel `channel`'s pointer names, or "". */
@@ -84,7 +84,7 @@ function mbxTarget(exe: string): string | undefined {
   return exe.match(/^(.*\/mbx\/targets\/v[0-9]+\/[0-9a-f]{64})\//s)?.[1];
 }
 
-/** The chasm checkout that mbx's record of `exe`'s target names, if it is
+/** The rampant checkout that mbx's record of `exe`'s target names, if it is
  * one's and mbx hasn't removed the record. */
 function mbxHome(exe: string): string | undefined {
   const target = mbxTarget(exe);
@@ -94,7 +94,7 @@ function mbxHome(exe: string): string | undefined {
     return match ? [match[1]!] : [];
   });
   const workspace = named.join("\n");
-  return workspace.includes("/chasm__worktrees/") || workspace === mainCheckout ? workspace : undefined;
+  return workspace.includes("/rampant__worktrees/") || workspace === mainCheckout ? workspace : undefined;
 }
 
 /** Whether mbx has removed `exe`'s target with its record: whose checkout
@@ -107,23 +107,23 @@ function mbxGone(exe: string): boolean {
 
 const soakChannel = (dir: string) => `soak-${dir.toLowerCase()}`;
 
-/** Whether `exe` may be one of `channel`'s processes: a chasm binary built
- * in a chasm worktree (also from mbx's cache), a demo's copy, or one under
+/** Whether `exe` may be one of `channel`'s processes: a rampant binary built
+ * in a rampant worktree (also from mbx's cache), a demo's copy, or one under
  * /tmp in a directory of the channel's. */
-function chasmExe(exe: string, channel: string): boolean {
+function rampantExe(exe: string, channel: string): boolean {
   if (!isBin(exe)) return false;
   // A demo's copies, in its fixture's bin, which names its channel, or
   // which the channel's pointer names, if the fixture is gone.
   if (exe.includes("/") && stagedFor(exe) === channel) return true;
   const fixture = pointerFixture(channel);
   if (fixture && exe === `${fixture}/bin/${leaf(exe)}`) return true;
-  if (/\/chasm__worktrees\/.*\/target\//s.test(exe)) return true;
+  if (/\/rampant__worktrees\/.*\/target\//s.test(exe)) return true;
   if (mbxHome(exe) !== undefined || mbxGone(exe)) return true;
   if (!exe.startsWith("/tmp/") && !exe.startsWith("/private/tmp/")) return false;
   if (exe.includes(`/${channel}/`)) return true;
-  // The soak's copies, in /private/tmp/chasm-soak.XXXXXX for soak-xxxxxx.
+  // The soak's copies, in /private/tmp/rampant-soak.XXXXXX for soak-xxxxxx.
   const dir = exe.replace(/^\/private/, "").replace(/^\/tmp\//, "").replace(/\/.*$/s, "");
-  return dir.startsWith("chasm-soak.") && soakChannel(dir.slice("chasm-soak.".length)) === channel;
+  return dir.startsWith("rampant-soak.") && soakChannel(dir.slice("rampant-soak.".length)) === channel;
 }
 
 async function ps(...args: string[]): Promise<string | undefined> {
@@ -141,9 +141,9 @@ async function namesChannel(pid: Pid, channel: string): Promise<boolean> {
  * `channel`. */
 function mentions(command: string, channel: string): boolean {
   return (
-    ` ${command} `.includes(` CHASM_CHANNEL=${channel} `) ||
-    command.includes(`/chasm/${channel}/`) ||
-    command.includes(`/chasm-${uid}/${channel}/`)
+    ` ${command} `.includes(` RAMPANT_CHANNEL=${channel} `) ||
+    command.includes(`/rampant/${channel}/`) ||
+    command.includes(`/rampant-${uid}/${channel}/`)
   );
 }
 
@@ -153,18 +153,18 @@ async function exeOf(pid: Pid): Promise<string | undefined> {
 
 const isPid = (pid: string) => /^[0-9]+$/.test(pid) && Number(pid) > 1;
 
-/** Whether `pid` is `channel`'s: a chasm process naming the channel, or a
+/** Whether `pid` is `channel`'s: a rampant process naming the channel, or a
  * child of such a shim that names it too. */
 async function owns(channel: string, pid: Pid): Promise<boolean> {
   if (!isPid(pid) || !reapable(channel)) return false;
   const exe = await exeOf(pid);
   if (exe === undefined || !(await namesChannel(pid, channel))) return false;
-  if (chasmExe(exe, channel)) return true;
+  if (rampantExe(exe, channel)) return true;
   const parent = (await ps("-o", "ppid=", "-p", pid))?.replaceAll(" ", "") ?? "";
   if (!isPid(parent)) return false;
   const shim = await exeOf(parent);
   return (
-    shim !== undefined && leaf(shim) === "chasm-shim" && chasmExe(shim, channel) &&
+    shim !== undefined && leaf(shim) === "rampant-shim" && rampantExe(shim, channel) &&
     (await namesChannel(parent, channel))
   );
 }
@@ -176,7 +176,7 @@ async function look(): Promise<Look> {
     const match = line.match(/^\s*(\d+)\s+(\d+)\s+(.*?)\s*$/);
     return match ? [{ pid: match[1]!, parent: match[2]!, exe: match[3]! }] : [];
   });
-  const shims = processes.filter(({ exe }) => leaf(exe) === "chasm-shim").map(({ pid }) => pid);
+  const shims = processes.filter(({ exe }) => leaf(exe) === "rampant-shim").map(({ pid }) => pid);
   const pids = processes.filter(({ exe, parent }) => isBin(exe) || shims.includes(parent)).map(({ pid }) => pid);
   if (pids.length === 0) return { processes, commands: [] };
   const commands = await capture(["ps", "-ww", "-E", "-o", "pid=,command=", "-p", pids.join(",")], { stderr: "null" });
@@ -193,7 +193,7 @@ async function channelProcesses(channel: string, seen?: Look): Promise<{ role: R
   // be its, as owns() checks.
   const named = new Set(commands.filter((line) => line.includes(channel)).map((line) => line.trim().split(/\s/)[0]!));
   const roles: Record<string, Role> = {
-    "chasm-app": "app", chasmd: "chasmd", "chasm-shim": "shim", "chasm-device-shim": "shim",
+    "rampant-app": "app", rampantd: "rampantd", "rampant-shim": "shim", "rampant-device-shim": "shim",
   };
   const found: { role: Role; pid: Pid }[] = [];
   const shims: Pid[] = [];
@@ -242,16 +242,16 @@ async function waitGone(channel: string, pids: Pid[]): Promise<boolean> {
   return false;
 }
 
-/** Ends `channel`'s processes: the app first, which would start chasmd
- * again, then chasmd, which would start agents again, then the agents and
+/** Ends `channel`'s processes: the app first, which would start rampantd
+ * again, then rampantd, which would start agents again, then the agents and
  * the shims that ran them. SIGKILL for those outlasting SIGTERM. Whether
  * none are left. */
 async function stopChannel(channel: string, dryRun: boolean, survey?: Survey): Promise<boolean> {
-  // During reap, a channel no chasm process named has none to stop.
+  // During reap, a channel no rampant process named has none to stop.
   if (survey && !survey.named.includes(channel)) return true;
   // Looked at again only once some were signaled.
   let listed = await channelProcesses(channel, survey?.look);
-  for (const role of ["app", "chasmd", "agent", "shim"] as const) {
+  for (const role of ["app", "rampantd", "agent", "shim"] as const) {
     const pids = listed.filter((process) => process.role === role).map(({ pid }) => pid);
     if (pids.length === 0) continue;
     for (const pid of pids) await signalProcess("TERM", pid, channel, dryRun);
@@ -270,43 +270,43 @@ async function remove(path: string, dryRun: boolean): Promise<boolean> {
   if (!existsSync(path)) return true;
   if (dryRun) return print(`would remove ${path}`);
   if ((await run(["rm", "-rf", path], { stderr: "null" })) === 0) return true;
-  // chasmd keeps the simulators that devices are made from without any
+  // rampantd keeps the simulators that devices are made from without any
   // permissions.
   await run(["chmod", "-R", "u+rwX", path], { stderr: "null" });
   return (await run(["rm", "-rf", path])) === 0;
 }
 
 /** Where WebKit keeps the cookies and site data of `channel`'s projects,
- * whose identifiers the app keeps in `fixture`'s home, for a chasm-app
+ * whose identifiers the app keeps in `fixture`'s home, for a rampant-app
  * outside a bundle, as every demo's is. WebKit itself takes the user's own
  * home. */
 function webkitStores(channel: string, fixture: string): string[] {
-  const kept = `${fixture}/home/Library/Application Support/chasm/${channel}/browser`;
+  const kept = `${fixture}/home/Library/Application Support/rampant/${channel}/browser`;
   if (!fixture || !isDirectory(kept)) return [];
   const library = dirname(dirname(dataRoot()));
   return readdirSync(kept).flatMap((project) => {
     const id = contents(`${kept}/${project}/store.json`).match(/"id":"([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})"/)?.[1];
-    return id ? [`${library}/WebKit/chasm-app/WebsiteDataStore/${id}`].filter(isDirectory) : [];
+    return id ? [`${library}/WebKit/rampant-app/WebsiteDataStore/${id}`].filter(isDirectory) : [];
   });
 }
 
 /** How long simulators may take to shut down or be deleted. */
 const SIMCTL_SECS = 180;
 
-/** Shuts down and deletes the simulators that `channel`'s chasmd made in
- * its fixture. A booted one runs on without chasmd and keeps writing to its
+/** Shuts down and deletes the simulators that `channel`'s rampantd made in
+ * its fixture. A booted one runs on without rampantd and keeps writing to its
  * files. Only the fixture's own device set is ever named, so none of the
  * user's can be reached. Whether none are left. */
 export async function removeDevices(channel: string, fixture: string, dryRun: boolean): Promise<boolean> {
   if (fixture === "") return true;
-  // As chasm_daemon::devices::simctl::device_set puts it in the demo's home.
-  const set = `${fixture}/home/Library/Developer/Chasm/${channel}/Devices`;
+  // As rampant_daemon::devices::simctl::device_set puts it in the demo's home.
+  const set = `${fixture}/home/Library/Developer/Rampant/${channel}/Devices`;
   if (!isDirectory(set) || realpathSync(set) !== `${realpathSync(fixture)}${set.slice(fixture.length)}`) return true;
   if (dryRun) {
     print(`would delete the simulators in ${set}`);
     return true;
   }
-  // chasmd keeps those that others are cloned from without permissions.
+  // rampantd keeps those that others are cloned from without permissions.
   await run(["chmod", "-R", "u+rwX", set], { stderr: "null" });
   const all = async (what: string) =>
     (await runFor(SIMCTL_SECS, ["xcrun", "simctl", "--set", set, what, "all"], { stdout: "null" }))?.status === 0;
@@ -347,7 +347,7 @@ export async function teardown(fixture: string, dryRun: boolean): Promise<boolea
     await linuxFixture("down", fixture, String(dryRun));
     return true;
   }
-  const channel = env.CHASM_CHANNEL ?? "";
+  const channel = env.RAMPANT_CHANNEL ?? "";
   // Setup failed before choosing the channel: nothing runs on it.
   if (!channel.startsWith("demo-")) return leniently(() => remove(fixture, dryRun));
   return leniently(() => downChannel(channel, fixture, dryRun));
@@ -356,7 +356,7 @@ export async function teardown(fixture: string, dryRun: boolean): Promise<boolea
 const MAX_CHANNEL_LEN = 48;
 
 /** The channel of development builds in a checkout named `checkout`, as
- * chasm_core::channel's dev_channel says. */
+ * rampant_core::channel's dev_channel says. */
 export function devChannel(checkout: string): string {
   if (/^[a-z0-9_-]+$/.test(checkout) && `dev-${checkout}`.length <= MAX_CHANNEL_LEN) return `dev-${checkout}`;
   let hash = 0x811c9dc5;
@@ -402,7 +402,7 @@ export async function knownCheckouts(from: string, leaving: string): Promise<str
   return names;
 }
 
-/** Whether a chasmd or an app that names `channel` runs from a directory
+/** Whether a rampantd or an app that names `channel` runs from a directory
  * that is there and not in the checkout `leaving`. It needn't be one that
  * may be signaled: one started by a relative path is none, and its data
  * directory is in use all the same. */
@@ -411,7 +411,7 @@ function inUse(channel: string, leaving: string, { processes, commands }: Look):
     commands.filter((line) => mentions(line, channel)).map((line) => line.trim().split(/\s/)[0]!),
   );
   return processes.some(({ pid, exe }) => {
-    if (!["chasm-app", "chasmd"].includes(leaf(exe)) || !named.has(pid)) return false;
+    if (!["rampant-app", "rampantd"].includes(leaf(exe)) || !named.has(pid)) return false;
     if (!isAbsolute(exe)) return true;
     return isDirectory(dirname(exe)) && !inside(exe, leaving) && !inside(exeHome(exe) ?? "", leaving);
   });
@@ -443,8 +443,8 @@ export async function leftover(channel: string, leaving: string, survey: Survey)
   } else if (channel.startsWith("dev-")) {
     if (!lives) return "no checkout there is has it";
   } else if (channel.startsWith("soak-")) {
-    const dirs = list("/private/tmp").filter((name) => name.startsWith("chasm-soak."));
-    if (!dirs.some((name) => soakChannel(name.slice("chasm-soak.".length)) === channel)) {
+    const dirs = list("/private/tmp").filter((name) => name.startsWith("rampant-soak."));
+    if (!dirs.some((name) => soakChannel(name.slice("rampant-soak.".length)) === channel)) {
       return "its soak directory is gone";
     }
   }
@@ -498,7 +498,7 @@ function departed(dir: string, leaving: string): boolean {
 function exeHome(exe: string): string | undefined {
   if (exe.includes("/") && stagedFor(exe) !== undefined) return exe.slice(0, exe.lastIndexOf("/bin/"));
   return (
-    exe.match(/^(.*\/chasm__worktrees\/[^/]+)\/target\//s)?.[1] ??
+    exe.match(/^(.*\/rampant__worktrees\/[^/]+)\/target\//s)?.[1] ??
     mbxHome(exe) ??
     exe.match(/^((?:\/private)?\/tmp\/[^/]+)\//)?.[1]
   );
@@ -531,14 +531,14 @@ export async function reap({ dryRun, leaving }: Cleanup, keep = ""): Promise<boo
   const names = (pattern: RegExp) => [...new Set([...commands.matchAll(pattern)].map((match) => match[1]!))].sort();
   const survey: Survey = {
     look: seen,
-    named: names(new RegExp(`(?:CHASM_CHANNEL=|/chasm/|/chasm-${uid}/)([a-z0-9][a-z0-9_-]*)`, "g")),
+    named: names(new RegExp(`(?:RAMPANT_CHANNEL=|/rampant/|/rampant-${uid}/)([a-z0-9][a-z0-9_-]*)`, "g")),
     checkouts,
   };
   const channels = new Set(
     [dataRoot(), runtimeRoot].flatMap((dir) => list(dir).filter((name) => isDirectory(`${dir}/${name}`))),
   );
   // Those whose directories are gone but whose processes run, too.
-  for (const channel of names(/CHASM_CHANNEL=([a-z0-9][a-z0-9_-]*)/g)) channels.add(channel);
+  for (const channel of names(/RAMPANT_CHANNEL=([a-z0-9][a-z0-9_-]*)/g)) channels.add(channel);
   for (const channel of channels) {
     if (!reapable(channel)) continue;
     const reason = await leftover(channel, leaving, survey);

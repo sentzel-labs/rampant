@@ -1,4 +1,4 @@
-// Modified for chasm; see VENDORED.md.
+// Modified for rampant; see VENDORED.md.
 //! A specialized 2D grid implementation optimized for use in a terminal.
 
 use std::cmp::{max, min};

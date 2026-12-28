@@ -1,31 +1,31 @@
-"""Compares chasm's terminal data path with native terminals; see --help.
+"""Compares rampant's terminal data path with native terminals; see --help.
 
-    scripts/term-bench run OUT [--repeat N] [--targets chasm,alacritty,ghostty]
+    scripts/term-bench run OUT [--repeat N] [--targets rampant,alacritty,ghostty]
     scripts/term-bench report OUT
 
-`run` builds `chasm-shim` and the `term_bench` example with the perf
+`run` builds `rampant-shim` and the `term_bench` example with the perf
 profile (unless --no-build), writes the workloads (scripts/term_workloads.py)
 to OUT/work, and records, as JSON lines in OUT/results.jsonl:
 
-- chasm, headless (`term_bench`): keypress-to-echo latency from
+- rampant, headless (`term_bench`): keypress-to-echo latency from
   `Viewer::input` until the viewer's copy of the screen shows the echo, and
   each workload's time until that copy shows a marker printed after it.
   This is the shim, socket, decode and apply path without painting.
 - every target: scripts/term_driver.py run inside the terminal, timing each
   workload from its first byte to the answer of a cursor position query
   sent after it (the terminal parsed everything), with the terminal
-  process's CPU time and RSS. For chasm the terminal process is the shim;
+  process's CPU time and RSS. For rampant the terminal process is the shim;
   the viewer runs in `term_bench`.
 
 Alacritty and Ghostty run from /Applications in new windows opened in the
 background, 120x40 cells. Every terminal is set to keep 100,000 lines of
 scrollback, so `lines` measures the memory of a full 100k history, except
-that chasm's shim stops at 4 million cells: 33,333 lines at this width.
+that rampant's shim stops at 4 million cells: 33,333 lines at this width.
 Ghostty limits scrollback by bytes, so it gets a limit above what 100k
 lines take.
 
 `report` prints markdown tables of the medians. When the run has
-Alacritty, it then checks chasm against it, measured on the same machine in
+Alacritty, it then checks rampant against it, measured on the same machine in
 the same run, and exits 1 if a check fails:
 - throughput: at least 0.85x Alacritty's on every workload (runs spread
   by about 10%);
@@ -65,13 +65,13 @@ def log(msg: str) -> None:
 
 def build() -> None:
     subprocess.run(
-        ["cargo", "build", "--profile", "perf", "-p", "chasm-shim",
-         "-p", "chasm-client", "--example", "term_bench"],
+        ["cargo", "build", "--profile", "perf", "-p", "rampant-shim",
+         "-p", "rampant-client", "--example", "term_bench"],
         cwd=ROOT, check=True,
     )
     # The example runs the shim binary next to it.
     subprocess.run(
-        ["cargo", "build", "--profile", "perf", "-p", "chasm-shim", "--bins"],
+        ["cargo", "build", "--profile", "perf", "-p", "rampant-shim", "--bins"],
         cwd=ROOT, check=True,
     )
 
@@ -101,21 +101,21 @@ def record(out: Path, target: str, rep: int, lines: list[dict]) -> None:
             f.write(json.dumps({"target": target, "rep": rep, **line}) + "\n")
 
 
-def run_chasm(out: Path, files: list[Path], rep: int, latency_n: int) -> None:
+def run_rampant(out: Path, files: list[Path], rep: int, latency_n: int) -> None:
     bench = ROOT / "target/perf/examples/term_bench"
-    env = {**os.environ, "CHASM_CHANNEL": f"term-bench-{zlib.crc32(str(ROOT).encode()):08x}",
-           "TERM_PROC": "chasm-shim"}
+    env = {**os.environ, "RAMPANT_CHANNEL": f"term-bench-{zlib.crc32(str(ROOT).encode()):08x}",
+           "TERM_PROC": "rampant-shim"}
     size = ["--size", SIZE, "--scrollback", str(SCROLLBACK)]
     lat = subprocess.run([bench, *size, "latency", str(latency_n)], env=env, check=True,
                          capture_output=True, text=True).stdout
     vis = subprocess.run([bench, *size, "throughput", *map(str, files)], env=env, check=True,
                          capture_output=True, text=True).stdout
-    record(out, "chasm-viewer", rep, [json.loads(l) for l in (lat + vis).splitlines()])
+    record(out, "rampant-viewer", rep, [json.loads(l) for l in (lat + vis).splitlines()])
     with tempfile.TemporaryDirectory() as d:
         result = Path(d) / "r.jsonl"
         subprocess.run([bench, *size, "exec", *driver(result, files)], env=env, check=True,
                        timeout=TIMEOUT)
-        record(out, "chasm", rep, [json.loads(l) for l in result.read_text().splitlines()])
+        record(out, "rampant", rep, [json.loads(l) for l in result.read_text().splitlines()])
 
 
 def run_alacritty(out: Path, files: list[Path], rep: int) -> None:
@@ -182,8 +182,8 @@ def cmd_run(a: argparse.Namespace) -> None:
         # Interleaved, so load from other work on the machine spreads evenly.
         for target in targets:
             log(f"rep {rep + 1}/{a.repeat}: {target}")
-            if target == "chasm":
-                run_chasm(out, files, rep, a.latency)
+            if target == "rampant":
+                run_rampant(out, files, rep, a.latency)
             elif target == "alacritty":
                 run_alacritty(out, files, rep)
             elif target == "ghostty":
@@ -203,8 +203,8 @@ def fmt(v: float | None, digits: int = 2) -> str:
 
 def cmd_report(a: argparse.Namespace) -> None:
     rows = [json.loads(l) for l in (a.out / "results.jsonl").read_text().splitlines()]
-    targets = sorted({r["target"] for r in rows if r["target"] != "chasm-viewer"},
-                     key=lambda t: (t != "chasm", t))
+    targets = sorted({r["target"] for r in rows if r["target"] != "rampant-viewer"},
+                     key=lambda t: (t != "rampant", t))
 
     def pick(target: str, kind: str, key: str) -> float | None:
         return median([r[key] for r in rows if r["target"] == target
@@ -216,15 +216,15 @@ def cmd_report(a: argparse.Namespace) -> None:
 
     print(f"Throughput: MB/s from the first byte to the cursor report after it, median of"
           f" {max(r['rep'] for r in rows) + 1} ({SIZE})\n")
-    print("| workload | " + " | ".join(targets) + " | chasm viewer shows it |")
+    print("| workload | " + " | ".join(targets) + " | rampant viewer shows it |")
     print("|---" * (len(targets) + 2) + "|")
     for kind in KINDS:
         if kind in ("tiny", "lines"):
             continue
         cells = [fmt(mb_per_s(t, kind), 1) for t in targets]
-        vis = pick("chasm-viewer", kind, "mb_per_s")
+        vis = pick("rampant-viewer", kind, "mb_per_s")
         print(f"| {kind} | " + " | ".join(cells) + f" | {fmt(vis, 1)} |")
-    print("\nTerminal process CPU seconds per workload (chasm: the shim; viewer CPU in"
+    print("\nTerminal process CPU seconds per workload (rampant: the shim; viewer CPU in"
           " brackets)\n")
     print("| workload | " + " | ".join(targets) + " |")
     print("|---" * (len(targets) + 1) + "|")
@@ -234,8 +234,8 @@ def cmd_report(a: argparse.Namespace) -> None:
         cells = []
         for t in targets:
             c = fmt(pick(t, kind, "term_cpu_s"))
-            if t == "chasm":
-                c += f" [{fmt(pick('chasm-viewer', kind, 'viewer_cpu_s'))}]"
+            if t == "rampant":
+                c += f" [{fmt(pick('rampant-viewer', kind, 'viewer_cpu_s'))}]"
             cells.append(c)
         print(f"| {kind} | " + " | ".join(cells) + " |")
     print("\nTerminal process RSS, MiB: before output, and after 100,000 lines of 100 columns\n")
@@ -246,21 +246,21 @@ def cmd_report(a: argparse.Namespace) -> None:
         print(f"| {label} | " + " | ".join(cells) + " |")
     lat = [r for r in rows if r.get("kind") == "latency"]
     if lat:
-        print("\nchasm headless keypress-to-echo (Viewer::input to the viewer's copy), ms\n")
+        print("\nrampant headless keypress-to-echo (Viewer::input to the viewer's copy), ms\n")
         print("| n | p50 | p90 | p99 | max |\n|---|---|---|---|---|")
         for r in lat:
             print(f"| {r['n']} | {r['p50_ms']} | {r['p90_ms']} | {r['p99_ms']} | {r['max_ms']} |")
-    if not {"chasm", "alacritty"} <= set(targets):
+    if not {"rampant", "alacritty"} <= set(targets):
         return
     checks = {}
     for kind in KINDS:
         if kind in ("tiny", "lines"):
             continue
-        g, ref = mb_per_s("chasm", kind), mb_per_s("alacritty", kind)
+        g, ref = mb_per_s("rampant", kind), mb_per_s("alacritty", kind)
         ratio = f"{g / ref:.2f}x" if g and ref else "not measured"
         checks[f"{kind} throughput >= {MIN_THROUGHPUT}x alacritty ({ratio})"] = bool(
             g and ref and g >= MIN_THROUGHPUT * ref)
-    g, ref = pick("chasm", "lines", "term_rss_kib"), pick("alacritty", "lines", "term_rss_kib")
+    g, ref = pick("rampant", "lines", "term_rss_kib"), pick("alacritty", "lines", "term_rss_kib")
     ratio = f"{g / ref:.2f}x" if g and ref else "not measured"
     checks[f"RSS after 100k lines <= alacritty ({ratio})"] = bool(g and ref and g <= ref)
     print()
@@ -277,7 +277,7 @@ def main() -> None:
     r = sub.add_parser("run")
     r.add_argument("out", type=Path)
     r.add_argument("--repeat", type=int, default=3)
-    r.add_argument("--targets", default="chasm,alacritty,ghostty")
+    r.add_argument("--targets", default="rampant,alacritty,ghostty")
     r.add_argument("--latency", type=int, default=1000, help="keys for the latency run")
     r.add_argument("--no-build", action="store_true")
     r.set_defaults(fn=cmd_run)

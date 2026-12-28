@@ -1,0 +1,16 @@
+{
+  "Ctl": {
+    "req": 61,
+    "request": {
+      "Device": {
+        "worktree": {
+          "project": "p-rampant",
+          "path": "/Users/me/code/rampant"
+        },
+        "verb": {
+          "Screenshot": {}
+        }
+      }
+    }
+  }
+}

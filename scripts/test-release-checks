@@ -271,7 +271,7 @@ else:
 # to appear if it is told to, and fails if it is told to.
 STAND_IN = '''#!/usr/bin/env bash
 name=$(basename "$0")
-echo "$name $* git=${GIT_CONFIG_GLOBAL-} route=${RROUTE-} session=${CHASM_SESSION-}" >>"$GH_STATE/calls"
+echo "$name $* git=${GIT_CONFIG_GLOBAL-} route=${RROUTE-} session=${RAMPANT_SESSION-}" >>"$GH_STATE/calls"
 if [[ -e $GH_STATE/hold-$name ]]; then
   until [[ -e $GH_STATE/go ]]; do sleep 0.05; done
 fi
@@ -291,14 +291,14 @@ class EndToEnd(unittest.TestCase):
         self.write(bin_ / "gh", STAND_IN_GH)
         for tool in ("just", "fd", "fzf"):
             self.write(bin_ / tool, STAND_IN)
-        for script in ("with-gpui-packages", "nextest", "test-chasm-file-picker",
+        for script in ("with-gpui-packages", "nextest", "test-rampant-file-picker",
                        "test-install-sh"):
             self.write(self.repo / "scripts" / script, STAND_IN)
         (self.repo / "scripts/test-linux-install").write_text("")
         (self.repo / ".github/workflows/ci.yml").write_text(CI_YML)
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")} | {
             "PATH": f"{bin_}:{os.environ['PATH']}", "GH_STATE": str(self.state),
-            "RELEASE_CHECKS_POLL_S": "0.2", "CHASM_SESSION": "leaked",
+            "RELEASE_CHECKS_POLL_S": "0.2", "RAMPANT_SESSION": "leaked",
             "GIT_CONFIG_GLOBAL": "/dev/null"}
         self.git("init", "-q", "-b", "main")
         self.sha = self.commit()
@@ -368,7 +368,7 @@ class EndToEnd(unittest.TestCase):
         rest = [c for c in calls if c not in worker]
         flags = "--target-dir target/test --all-targets --locked --no-fail-fast"
         self.assertEqual([c.split(" git=")[0].strip() for c in rest],
-                         ["just shellcheck", "test-chasm-file-picker", "test-install-sh",
+                         ["just shellcheck", "test-rampant-file-picker", "test-install-sh",
                           f"with-gpui-packages scripts/nextest {flags}", f"nextest {flags}"])
         for call in rest:
             self.assertTrue(call.endswith("git=/dev/null route=0 session="), call)

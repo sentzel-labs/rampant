@@ -6,14 +6,14 @@ usage() {
   cat <<'USAGE'
 Usage: scripts/render-icon
 
-Renders every icon from assets/icon/chasm-mac.png, a 1024 px image whose
-824 px rounded square sits on Apple's icon grid. Writes assets/icon/chasm.icns
+Renders every icon from assets/icon/rampant-mac.png, a 1024 px image whose
+824 px rounded square sits on Apple's icon grid. Writes assets/icon/rampant.icns
 (16 to 512 px at 1x and 2x), which scripts/assemble-bundle puts in every
-bundle. For the Linux hicolor icon theme it writes chasm-32.png to
-chasm-512.png, cropped to the tighter margin Linux icon themes use; the
-128 px one is also the X11 window icon. For Windows it writes chasm.ico,
+bundle. For the Linux hicolor icon theme it writes rampant-32.png to
+rampant-512.png, cropped to the tighter margin Linux icon themes use; the
+128 px one is also the X11 window icon. For Windows it writes rampant.ico,
 16 to 256 px from the same crop, which Windows builds embed in the
-executables (assets/icon/chasm.rc). Run on macOS after editing the artwork.
+executables (assets/icon/rampant.rc). Run on macOS after editing the artwork.
 Building and bundling don't need it.
 USAGE
 }
@@ -25,26 +25,26 @@ case "${1:-}" in
 esac
 
 icon="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/assets/icon"
-art="$icon/chasm-mac.png"
+art="$icon/rampant-mac.png"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-iconset="$work/chasm.iconset"
+iconset="$work/rampant.iconset"
 mkdir "$iconset"
 for size in 16 32 128 256 512; do
   sips -Z "$size" "$art" --out "$iconset/icon_${size}x${size}.png" >/dev/null
   sips -Z "$((size * 2))" "$art" --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
 done
-iconutil -c icns -o "$work/chasm.icns" "$iconset"
-mv "$work/chasm.icns" "$icon/chasm.icns"
-echo "$icon/chasm.icns"
+iconutil -c icns -o "$work/rampant.icns" "$iconset"
+mv "$work/rampant.icns" "$icon/rampant.icns"
+echo "$icon/rampant.icns"
 
 # A centred 944 px crop leaves the rounded square about 6% from each edge,
 # as in Linux app icons, instead of Apple's 10%.
 sips -c 944 944 "$art" --out "$work/linux.png" >/dev/null
 for size in 32 48 64 128 256 512; do
-  sips -Z "$size" "$work/linux.png" --out "$work/chasm-$size.png" >/dev/null
-  mv "$work/chasm-$size.png" "$icon/chasm-$size.png"
-  echo "$icon/chasm-$size.png"
+  sips -Z "$size" "$work/linux.png" --out "$work/rampant-$size.png" >/dev/null
+  mv "$work/rampant-$size.png" "$icon/rampant-$size.png"
+  echo "$icon/rampant-$size.png"
 done
 
 # The Windows icon holds a PNG frame for each size Explorer, the taskbar and
@@ -54,7 +54,7 @@ for size in 16 24 32 48 64 256; do
   sips -Z "$size" "$work/linux.png" --out "$work/ico-$size.png" >/dev/null
   frames+=("$work/ico-$size.png")
 done
-python3 -I - "$work/chasm.ico" "${frames[@]}" <<'PY'
+python3 -I - "$work/rampant.ico" "${frames[@]}" <<'PY'
 import struct
 import sys
 
@@ -71,5 +71,5 @@ for data in images:
 with open(out, "wb") as f:
     f.write(header + entries + b"".join(images))
 PY
-mv "$work/chasm.ico" "$icon/chasm.ico"
-echo "$icon/chasm.ico"
+mv "$work/rampant.ico" "$icon/rampant.ico"
+echo "$icon/rampant.ico"

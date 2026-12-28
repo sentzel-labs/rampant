@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-# The demo's gh: answers chasmd's pull request and inbox queries, and its
+# The demo's gh: answers rampantd's pull request and inbox queries, and its
 # lookups of an item by number or title, from fixed tables, and nothing else.
 import json, re, sys, time
 from pathlib import Path

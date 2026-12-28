@@ -136,7 +136,7 @@ while [[ $1 != --state ]]; do shift; done
 if [[ $command == down ]]; then rm -r "$2"; exit; fi
 echo yard-portal >"$2/data"
 touch "$2/demo.env"
-echo "chasm-app: ready"
+echo "rampant-app: ready"
 """)
         demo.chmod(0o755)
         stale = self.out / "nested" / "old.png"
@@ -287,7 +287,7 @@ exit 125
                 if name not in ("RROUTE", "RROUTE_SIDE", "RROUTE_HOST")}
         base.update(HOME=str(self.out), PATH=f"{tools}:{bun_path()}", CALLS=str(calls), ANSWERS=str(answers),
                     DEMO_DATA_ROOT=str(self.out / "data"), RROUTE_CLIENT_STATE=str(self.out / "client"),
-                    RROUTE_WAKE_RELAY="", CHASM_ROUTE_TICK_S="0.05")
+                    RROUTE_WAKE_RELAY="", RAMPANT_ROUTE_TICK_S="0.05")
         state = self.out / "state"
 
         def up(*args, said=(), **env):
@@ -401,7 +401,7 @@ exit 125
 
         result = up("--local", "--binaries", given)
         self.assertEqual((result.returncode, result.stdout), (1, ""), result.stderr)
-        self.assertIn("no chasmd in", result.stderr)
+        self.assertIn("no rampantd in", result.stderr)
         self.assertTrue(leftover.exists())
         # A routed demo couldn't take them along.
         self.assertEqual(up("--binaries", given).returncode, 2)
@@ -413,15 +413,15 @@ exit 125
         with tempfile.TemporaryDirectory(dir="/private/tmp") as tmp:
             folder = Path(tmp) / channel
             folder.mkdir()
-            daemon = folder / "chasmd"
+            daemon = folder / "rampantd"
             shutil.copy(bun()[0], daemon)
             data = self.out / channel
             fixture = self.out / "fixture"
-            env = dict(os.environ, DEMO_DATA_ROOT=str(self.out), CHASM_CHANNEL=channel)
+            env = dict(os.environ, DEMO_DATA_ROOT=str(self.out), RAMPANT_CHANNEL=channel)
             for closed in ("stdout", "both"):
                 data.mkdir()
                 fixture.mkdir()
-                with (subprocess.Popen([daemon, "-e", "setInterval(() => {}, 1000)", f"/chasm/{channel}/"]) as process,
+                with (subprocess.Popen([daemon, "-e", "setInterval(() => {}, 1000)", f"/rampant/{channel}/"]) as process,
                       open("/dev/null") as unwritable):
                     try:
                         result = subprocess.run([*bun(), DEMO_TESTS / "teardown.ts", fixture], env=env, timeout=30,
@@ -588,7 +588,7 @@ exit 125
         import demo_linux
 
         name = "demo-0123456789abcdef01234567"
-        private = f"XDG_RUNTIME_DIR={demo_linux.RUNTIME / name}/chasm-webkit-41-0"
+        private = f"XDG_RUNTIME_DIR={demo_linux.RUNTIME / name}/rampant-webkit-41-0"
         procs = self.out / "proc"
 
         def role(exe, *env):
@@ -599,11 +599,11 @@ exit 125
             return demo_linux.browser_role(proc, name)
 
         for exe in ("/usr/lib/webkit2gtk-4.1/WebKitWebProcess", "/usr/bin/bwrap",
-                    "/usr/bin/broadwayd", "/build/out/chasm-webkit"):
+                    "/usr/bin/broadwayd", "/build/out/rampant-webkit"):
             self.assertEqual(role(exe, "HOME=/x", private), "browser")
         self.assertIsNone(role("/usr/bin/python3", private))
         for env in (private + "/nested", private + "x", private.replace(name, name + "0"),
-                    private.replace("chasm-webkit-41-0", "chasm-webkit-other")):
+                    private.replace("rampant-webkit-41-0", "rampant-webkit-other")):
             self.assertIsNone(role("/usr/bin/bwrap", env))
 
     def test_disconnect_recovery(self):

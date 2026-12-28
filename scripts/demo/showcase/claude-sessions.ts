@@ -70,7 +70,7 @@ class Script {
     this.directive(`write $FAKE_CLAUDE_DIR/${name} "1"`);
   }
 
-  /** Reads the prompt chasm sends, and starts its turn. */
+  /** Reads the prompt rampant sends, and starts its turn. */
   prompt(text: string): void {
     const n = ++this.prompts;
     const uuid = `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;

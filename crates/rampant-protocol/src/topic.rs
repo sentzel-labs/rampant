@@ -1,0 +1,648 @@
+//! Subscriptions, their snapshots and the ops that update them.
+
+use rampant_model::{ActionId, Item, ItemId, ScopeId, SessionId, TerminalId};
+use serde::{Deserialize, Serialize};
+
+use crate::device::DevicesSnapshot;
+use crate::index::{
+    DaemonRow, ProjectId, ProjectRow, SessionSummary, TerminalRow, WorktreeOpRow, WorktreeRef,
+    WorktreeRow,
+};
+use crate::jobs::JobsSnapshot;
+use crate::layout::{WorkspaceSelection, WorktreeLayout};
+use crate::live::LiveSnapshot;
+use crate::status_bar::StatusItemRow;
+
+/// A subscription, chosen by the client.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct SubId(pub u32);
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Topic {
+    /// Sessions, terminals, projects, worktrees, worktree operations and
+    /// the daemon phase. Rows never change while an agent streams or a
+    /// terminal prints; a worktree operation's change with its output.
+    Index {},
+    /// One session's [`LiveSnapshot`].
+    Live { session: SessionId },
+    /// The last `tail` items of one scope of a session, then its changes.
+    Timeline {
+        session: SessionId,
+        scope: ScopeId,
+        tail: u32,
+    },
+    /// Each worktree's window layout, the channel's selected worktree, an
+    /// opaque blob of UI state rampantd stores for the app, and the settings
+    /// of rampantd's config file the app uses.
+    Workspace {},
+    /// What the processes of rampant's agents and terminals, and those
+    /// working in its worktrees, use: a whole [`JobsSnapshot`] at every
+    /// sample, every 15 s, or every 2 s while a connection watches some
+    /// worktree ([`ClientMsg::WatchJobs`](crate::ClientMsg::WatchJobs)),
+    /// and when the ports rampant's jobs listen on change, read every 3 s
+    /// while a connection shows ports. No `Delta` comes.
+    Jobs {},
+    /// The user's own status bar items, a [`Row::StatusItem`] for each
+    /// program in the `statusbar` folder. The programs run while some
+    /// connection holds this subscription.
+    StatusBar {},
+    /// The simulators rampantd owns: a whole [`DevicesSnapshot`] on every
+    /// change. No `Delta` comes.
+    Devices {},
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum TopicSnapshot {
+    /// The topic's state is still being built, for example while rampantd
+    /// recovers; a further snapshot follows, and no `Delta` or `PageAdded`
+    /// comes before it.
+    Building {},
+    Index {
+        rows: Vec<Row>,
+    },
+    Live {
+        live: Box<LiveSnapshot>,
+    },
+    /// The newest rows of the scope, oldest first.
+    Timeline {
+        rows: Vec<TimelineRow>,
+        /// Items in the scope, shown or not.
+        len: u64,
+        /// The cursor for the page before `rows`; `None` if they start the
+        /// scope.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        older: Option<PageCursor>,
+    },
+    Workspace {
+        /// The stored UI state; `None` before the app stored any. It
+        /// changes only by a further snapshot.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ui_state: Option<String>,
+        /// The stored display preferences, one for every profile; `None`
+        /// before the app stored any. It changes only by a further
+        /// snapshot.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        display: Option<String>,
+        /// The settings the app takes from rampantd's config file; rampantd
+        /// always sends them. They change only by a further snapshot.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        config: Option<Box<AppConfig>>,
+        /// The active profile, whose UI state and selected worktree these
+        /// are; rampantd always sends it. It changes only by a further
+        /// snapshot.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        profile: Option<String>,
+        /// The projects the sidebar lists, in order; rampantd always sends
+        /// them. They change only by a further snapshot.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        sidebar_projects: Vec<ProjectId>,
+        /// [`Row::WorktreeLayout`]s and at most one
+        /// [`Row::WorkspaceSelection`], changed by `Upsert` and `Remove`.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        rows: Vec<Row>,
+    },
+    Jobs {
+        snapshot: Box<JobsSnapshot>,
+    },
+    /// [`Row::StatusItem`]s, changed by `Upsert` and `Remove`.
+    StatusBar {
+        rows: Vec<Row>,
+    },
+    Devices {
+        snapshot: Box<DevicesSnapshot>,
+    },
+}
+
+/// The configured key bindings, personal scripts and popups.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Interaction {
+    #[serde(default)]
+    pub scripts: std::collections::BTreeMap<String, rampant_model::config::Script>,
+    pub keys: rampant_model::config::Keys,
+    pub popups: std::collections::BTreeMap<String, rampant_model::config::Popup>,
+    pub popup_sizes: std::collections::BTreeMap<String, rampant_model::config::Dims>,
+    /// `terminal.popup_size`, the popup shell's size.
+    #[serde(default = "popup_shell_size")]
+    pub popup_shell_size: rampant_model::config::SizeSpec,
+    /// `terminal.popup_scope`, which popup shell ⌃F p shows; absent for
+    /// the default, the worktree's own.
+    #[serde(default, skip_serializing_if = "is_worktree_scope")]
+    pub popup_shell_scope: rampant_model::config::PopupScope,
+}
+
+fn is_worktree_scope(scope: &rampant_model::config::PopupScope) -> bool {
+    *scope == rampant_model::config::PopupScope::Worktree
+}
+
+fn popup_shell_size() -> rampant_model::config::SizeSpec {
+    rampant_model::config::SizeSpec::Preset(rampant_model::config::POPUP_SHELL_PRESET.to_owned())
+}
+
+impl Default for Interaction {
+    fn default() -> Self {
+        Self {
+            keys: Default::default(),
+            scripts: Default::default(),
+            popups: Default::default(),
+            popup_sizes: Default::default(),
+            popup_shell_size: popup_shell_size(),
+            popup_shell_scope: Default::default(),
+        }
+    }
+}
+
+/// What the app uses of rampantd's config file (`rampant_config`), as rampantd
+/// last read it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AppConfig {
+    /// The file rampantd reads.
+    pub path: String,
+    /// `editor`, what opens a worktree or a file and where it runs.
+    #[serde(default, skip_serializing_if = "is_default_editor")]
+    pub editor: rampant_model::config::Editor,
+    /// The themes of the user's theme files, which the next three can name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom_themes: Vec<rampant_model::config::ThemeId>,
+    /// `ui.theme`, the app's colour theme or `system` to follow the OS.
+    #[serde(
+        default,
+        skip_serializing_if = "rampant_model::config::ThemeSetting::is_default"
+    )]
+    pub theme: rampant_model::config::ThemeSetting,
+    /// `ui.light_theme`, the theme used when `ui.theme` is `system`
+    /// and the OS appearance is light.
+    #[serde(
+        default = "default_light_theme",
+        skip_serializing_if = "is_default_light_theme"
+    )]
+    pub light_theme: rampant_model::config::ThemeId,
+    /// `ui.dark_theme`, the theme used when `ui.theme` is `system`
+    /// and the OS appearance is dark.
+    #[serde(
+        default = "default_dark_theme",
+        skip_serializing_if = "is_default_dark_theme"
+    )]
+    pub dark_theme: rampant_model::config::ThemeId,
+    /// `ui.text_size`, the app's text size before ⌘= and ⌘- change it.
+    pub text_size: u8,
+    /// `terminal.cursor_blink`, whether a focused terminal's cursor blinks
+    /// when its program hasn't asked for a blinking one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cursor_blink: bool,
+    /// `terminal.option_as_meta`, whether Option chords reach a terminal's
+    /// program as Meta (Esc-prefixed).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub option_as_meta: bool,
+    /// `terminal.copy_on_select`, whether a finished mouse selection in a
+    /// terminal is copied to the clipboard.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub copy_on_select: bool,
+    /// `terminal.padding_color`, what colours the space round a
+    /// terminal's grid.
+    #[serde(
+        default,
+        skip_serializing_if = "rampant_model::config::PaddingColor::is_default"
+    )]
+    pub padding_color: rampant_model::config::PaddingColor,
+    /// `status_bar.left` and `status_bar.right`, what stands in the status
+    /// bar.
+    #[serde(
+        default,
+        skip_serializing_if = "rampant_model::config::BarLayout::is_default"
+    )]
+    pub status_bar: rampant_model::config::BarLayout,
+    /// `status_bar.usage.style`, how the status bar draws plan usage.
+    #[serde(
+        default,
+        skip_serializing_if = "rampant_model::config::UsageMeters::is_default"
+    )]
+    pub usage_meters: rampant_model::config::UsageMeters,
+    /// `ui.project_icons`, whether projects have icons in the sidebar.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub project_icons: bool,
+    /// `ui.project_icon_size`, those icons' side at the default text size.
+    #[serde(
+        default = "project_icon_size",
+        skip_serializing_if = "is_project_icon_size"
+    )]
+    pub project_icon_size: u8,
+    /// `ui.spinner`, how working agents and spinners animate.
+    #[serde(
+        default,
+        skip_serializing_if = "rampant_model::config::SpinnerStyle::is_default"
+    )]
+    pub spinner: rampant_model::config::SpinnerStyle,
+    /// `ui.spinner_color`, the working-agent indicator's colour.
+    #[serde(
+        default,
+        skip_serializing_if = "rampant_model::config::SpinnerColor::is_default"
+    )]
+    pub spinner_color: rampant_model::config::SpinnerColor,
+    /// `ui.inactive_pane_opacity`, how opaque a split's unselected panes
+    /// are drawn.
+    #[serde(
+        default = "inactive_pane_opacity",
+        skip_serializing_if = "is_inactive_pane_opacity"
+    )]
+    pub inactive_pane_opacity: f32,
+    /// The terminal colours `terminal.theme: ghostty` read from Ghostty's
+    /// config; `None` while terminals take the app theme's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ghostty: Option<Box<rampant_model::config::GhosttyTerminal>>,
+    /// `terminal.font_family`, `font_size` and `line_height`, the families
+    /// those installed.
+    pub terminal_font: rampant_model::config::TerminalFont,
+    /// `keys`, `popups`, `popup_sizes`, `terminal.popup_size` and
+    /// `terminal.popup_scope`.
+    pub interaction: Box<Interaction>,
+    /// `agents.idle_stop` in seconds: how long an agent waits for a prompt
+    /// before rampant stops its process; `None` when it never does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idle_stop_secs: Option<u64>,
+    /// `sidebar.outside_processes`, which processes outside rampant get a
+    /// line in the sidebar.
+    #[serde(
+        default,
+        skip_serializing_if = "rampant_model::config::OutsideProcesses::is_default"
+    )]
+    pub outside_processes: rampant_model::config::OutsideProcesses,
+    /// `github.issue_actions`, what an issue's row offers.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub github_issue_actions: Vec<rampant_model::config::GithubAction>,
+    /// `github.pr_actions`, what a pull request's row offers.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub github_pr_actions: Vec<rampant_model::config::GithubAction>,
+    /// `sidebar.sort`, the sidebar's order unless the user overrides it.
+    #[serde(
+        default,
+        skip_serializing_if = "rampant_model::config::SidebarSort::is_default"
+    )]
+    pub sidebar_sort: rampant_model::config::SidebarSort,
+    /// `sidebar.hide_project_chevrons`: projects fold by their icons.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hide_project_chevrons: bool,
+    /// `notifications.banners`: which alerts show a banner.
+    #[serde(
+        default,
+        skip_serializing_if = "rampant_model::config::BannerScope::is_default"
+    )]
+    pub banners: rampant_model::config::BannerScope,
+    /// `notifications.sound`, per kind of alert.
+    pub notification_sounds: rampant_model::config::NotificationSounds,
+    /// `agents.default_mode`: the mode new sessions of each harness start
+    /// in, where the file names one.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub default_modes: std::collections::BTreeMap<rampant_model::Harness, rampant_model::AgentMode>,
+    /// `agents.hide_older_models.codex`, for the composer's model picker.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hide_older_codex_models: bool,
+    /// `agents.hide_older_models.claude`, likewise.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hide_older_claude_models: bool,
+    /// `agents.order`: the agents new sessions offer, in order; `None`
+    /// offers every one in the default order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_order: Option<Vec<rampant_model::Harness>>,
+    /// The file's problems as of its last reading, for the app to show.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub diagnostics: Vec<rampant_model::config::Diagnostic>,
+    /// Every setting in force with where the file sets it, for the
+    /// settings page; those of the last reading that applied.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub settings: Vec<rampant_model::config::Setting>,
+}
+
+impl AppConfig {
+    /// Whether `harness`'s model picker leaves out the older versions of
+    /// its models.
+    pub fn hides_older_models(&self, harness: rampant_model::Harness) -> bool {
+        match harness {
+            rampant_model::Harness::Claude => self.hide_older_claude_models,
+            rampant_model::Harness::Codex => self.hide_older_codex_models,
+            _ => false,
+        }
+    }
+}
+
+/// A change to a subscription's state.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Op {
+    /// Inserts the row, or replaces the row with the same [`Key`].
+    Upsert(Box<Row>),
+    /// Appends `text` to the text of a streaming assistant text or reasoning
+    /// item; nothing else is appended to (a tool call's input arrives whole,
+    /// by `Upsert`). `base_len` is the length of that text before the append,
+    /// in UTF-8 bytes; a mismatch is a bug and the client resubscribes. `rev`
+    /// is the item's revision after it.
+    Append {
+        id: ItemId,
+        rev: ItemRev,
+        base_len: u32,
+        text: String,
+    },
+    /// Removes the row with this key; nothing if there is none.
+    Remove(Key),
+    /// The timeline scope now holds `len` items.
+    Len { len: u64 },
+}
+
+/// A whole published record. Each topic holds rows of some of these kinds.
+// Most rows are sessions, so boxing the largest variant would save nothing.
+#[allow(clippy::large_enum_variant)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Row {
+    Session(SessionSummary),
+    Project(ProjectRow),
+    Worktree(WorktreeRow),
+    Daemon(DaemonRow),
+    Terminal(TerminalRow),
+    WorktreeOp(Box<WorktreeOpRow>),
+    WorktreeMerge(crate::WorktreeMergeRow),
+    /// A `Live` topic's single row.
+    Live(Box<LiveSnapshot>),
+    Item(TimelineRow),
+    /// A worktree's windows, replaced whole on every change.
+    WorktreeLayout(WorktreeLayout),
+    /// The `Workspace` topic's single selection row.
+    WorkspaceSelection(WorkspaceSelection),
+    /// One of the user's own status bar items.
+    StatusItem(Box<StatusItemRow>),
+}
+
+impl Row {
+    pub fn key(&self) -> Key {
+        match self {
+            Row::Session(s) => Key::Session { id: s.id },
+            Row::Project(p) => Key::Project { id: p.id.clone() },
+            Row::Worktree(w) => Key::Worktree {
+                project: w.project.clone(),
+                path: w.path.clone(),
+            },
+            Row::Daemon(_) => Key::Daemon {},
+            Row::Terminal(t) => Key::Terminal { id: t.id },
+            Row::WorktreeOp(o) => Key::WorktreeOp { id: o.id },
+            Row::WorktreeMerge(m) => Key::WorktreeMerge { id: m.id },
+            Row::Live(_) => Key::Live {},
+            Row::Item(i) => Key::Item {
+                id: i.item.id.clone(),
+            },
+            Row::WorktreeLayout(l) => Key::WorktreeLayout {
+                worktree: l.worktree.clone(),
+            },
+            Row::WorkspaceSelection(_) => Key::WorkspaceSelection {},
+            Row::StatusItem(i) => Key::StatusItem {
+                file: i.file.clone(),
+            },
+        }
+    }
+}
+
+/// Identifies a row within its topic.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Key {
+    Session { id: SessionId },
+    Project { id: ProjectId },
+    Worktree { project: ProjectId, path: String },
+    Daemon {},
+    Terminal { id: TerminalId },
+    WorktreeOp { id: ActionId },
+    WorktreeMerge { id: ActionId },
+    Live {},
+    Item { id: ItemId },
+    WorktreeLayout { worktree: WorktreeRef },
+    WorkspaceSelection {},
+    StatusItem { file: String },
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TimelineRow {
+    pub pos: TimelinePos,
+    pub rev: ItemRev,
+    pub item: Item,
+    /// The length in UTF-8 bytes of the item's whole text, when its text
+    /// (an assistant reply, reasoning, a prompt, a plan) is cut short to a
+    /// preview; [`FetchReq::ItemContent`](crate::FetchReq::ItemContent)
+    /// reads the whole. No [`Op::Append`] follows a cut text: the row is
+    /// sent again if its preview changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_total: Option<u64>,
+}
+
+/// An item's place in its scope: increasing in timeline order, fixed for the
+/// item while the projection epoch holds. Not dense.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct TimelinePos(pub u64);
+
+/// An item's revision: `n` grows with every change to the item within
+/// projection epoch `epoch`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct ItemRev {
+    pub epoch: u64,
+    pub n: u64,
+}
+
+/// Where the next older page starts: rows strictly before `before`.
+/// Clients pass it back unchanged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct PageCursor {
+    pub epoch: u64,
+    pub before: TimelinePos,
+}
+
+// Its opacity is a number rampantd checked, and JSON has no NaN.
+impl Eq for AppConfig {}
+
+fn default_light_theme() -> rampant_model::config::ThemeId {
+    rampant_model::config::DEFAULT_LIGHT_THEME
+}
+
+fn is_default_light_theme(theme: &rampant_model::config::ThemeId) -> bool {
+    *theme == default_light_theme()
+}
+
+fn default_dark_theme() -> rampant_model::config::ThemeId {
+    rampant_model::config::DEFAULT_DARK_THEME
+}
+
+fn is_default_dark_theme(theme: &rampant_model::config::ThemeId) -> bool {
+    *theme == default_dark_theme()
+}
+
+fn inactive_pane_opacity() -> f32 {
+    rampant_model::config::DEFAULT_INACTIVE_PANE_OPACITY
+}
+
+fn is_inactive_pane_opacity(o: &f32) -> bool {
+    *o == inactive_pane_opacity()
+}
+
+fn project_icon_size() -> u8 {
+    rampant_model::config::DEFAULT_PROJECT_ICON_SIZE
+}
+
+fn is_project_icon_size(size: &u8) -> bool {
+    *size == project_icon_size()
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn is_yes(b: &bool) -> bool {
+    *b
+}
+
+fn is_default_editor(editor: &rampant_model::config::Editor) -> bool {
+    *editor == rampant_model::config::Editor::default()
+}
+
+#[cfg(test)]
+mod tests {
+    use rampant_model::config::{ThemeId, ThemeSetting};
+
+    use super::*;
+    use rampant_model::Harness;
+
+    fn sample_app_config() -> AppConfig {
+        AppConfig {
+            path: "/c.yaml".into(),
+            editor: Default::default(),
+            custom_themes: Vec::new(),
+            theme: ThemeSetting::default(),
+            light_theme: rampant_model::config::DEFAULT_LIGHT_THEME,
+            dark_theme: rampant_model::config::DEFAULT_DARK_THEME,
+            text_size: 14,
+            cursor_blink: false,
+            option_as_meta: false,
+            copy_on_select: true,
+            padding_color: Default::default(),
+            status_bar: Default::default(),
+            usage_meters: Default::default(),
+            project_icons: true,
+            project_icon_size: project_icon_size(),
+            spinner: Default::default(),
+            spinner_color: Default::default(),
+            inactive_pane_opacity: rampant_model::config::DEFAULT_INACTIVE_PANE_OPACITY,
+            ghostty: None,
+            terminal_font: Default::default(),
+            interaction: Default::default(),
+            idle_stop_secs: None,
+            outside_processes: Default::default(),
+            github_issue_actions: Default::default(),
+            github_pr_actions: Default::default(),
+            sidebar_sort: Default::default(),
+            hide_project_chevrons: false,
+            banners: Default::default(),
+            notification_sounds: Default::default(),
+            default_modes: Default::default(),
+            hide_older_codex_models: false,
+            hide_older_claude_models: false,
+            agent_order: None,
+            diagnostics: Vec::new(),
+            settings: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn hiding_older_models_goes_by_harness_and_may_be_missing() {
+        let hiding = |config: &AppConfig| -> Vec<Harness> {
+            Harness::ALL
+                .iter()
+                .copied()
+                .filter(|h| config.hides_older_models(*h))
+                .collect()
+        };
+        let none = sample_app_config();
+        let value = serde_json::to_value(&none).unwrap();
+        assert!(value.get("hide_older_claude_models").is_none(), "{value}");
+        let decoded: AppConfig = serde_json::from_value(value).unwrap();
+        assert_eq!(hiding(&decoded), []);
+
+        let claude = AppConfig {
+            hide_older_claude_models: true,
+            ..sample_app_config()
+        };
+        let value = serde_json::to_value(&claude).unwrap();
+        let decoded: AppConfig = serde_json::from_value(value).unwrap();
+        assert_eq!(hiding(&decoded), [Harness::Claude]);
+
+        let codex = AppConfig {
+            hide_older_codex_models: true,
+            ..sample_app_config()
+        };
+        assert_eq!(hiding(&codex), [Harness::Codex]);
+    }
+
+    #[test]
+    fn app_config_theme_fields_omit_defaults_and_round_trip() {
+        let default = sample_app_config();
+        let value = serde_json::to_value(&default).unwrap();
+        let obj = value.as_object().unwrap();
+        assert!(!obj.contains_key("theme"), "{value}");
+        assert!(!obj.contains_key("light_theme"), "{value}");
+        assert!(!obj.contains_key("dark_theme"), "{value}");
+
+        // Backward-compatible deserialization when all theme fields are omitted.
+        let decoded: AppConfig = serde_json::from_value(value).unwrap();
+        assert_eq!(decoded, default);
+        assert_eq!(decoded.theme, ThemeSetting::Fixed(ThemeId::Default));
+        assert_eq!(decoded.light_theme, ThemeId::CatppuccinLatte);
+        assert_eq!(decoded.dark_theme, ThemeId::Default);
+
+        // Non-default values serialize and round-trip cleanly.
+        let custom = AppConfig {
+            theme: ThemeSetting::System,
+            light_theme: ThemeId::Default,
+            dark_theme: ThemeId::CatppuccinMocha,
+            ..sample_app_config()
+        };
+        let value = serde_json::to_value(&custom).unwrap();
+        let obj = value.as_object().unwrap();
+        assert!(obj.contains_key("theme"), "{value}");
+        assert!(obj.contains_key("light_theme"), "{value}");
+        assert!(obj.contains_key("dark_theme"), "{value}");
+        let decoded: AppConfig = serde_json::from_value(value).unwrap();
+        assert_eq!(decoded, custom);
+
+        let fixed = AppConfig {
+            theme: ThemeSetting::Fixed(ThemeId::CatppuccinFrappe),
+            ..sample_app_config()
+        };
+        let encoded = serde_json::to_string(&fixed).unwrap();
+        let decoded: AppConfig = serde_json::from_str(&encoded).unwrap();
+        assert_eq!(decoded, fixed);
+    }
+
+    #[test]
+    fn app_config_spinner_fields_omit_defaults_and_round_trip() {
+        use rampant_model::config::{SpinnerColor, SpinnerStyle};
+
+        let default = sample_app_config();
+        let value = serde_json::to_value(&default).unwrap();
+        let obj = value.as_object().unwrap();
+        assert!(!obj.contains_key("spinner"), "{value}");
+        assert!(!obj.contains_key("spinner_color"), "{value}");
+
+        let decoded: AppConfig = serde_json::from_value(value).unwrap();
+        assert_eq!(decoded.spinner, SpinnerStyle::Spinner);
+        assert_eq!(decoded.spinner_color, SpinnerColor::Green);
+
+        let custom = AppConfig {
+            spinner: SpinnerStyle::PulseBars,
+            spinner_color: SpinnerColor::Hex {
+                r: 0x7a,
+                g: 0xa2,
+                b: 0xf7,
+            },
+            ..sample_app_config()
+        };
+        let encoded = serde_json::to_value(&custom).unwrap();
+        let obj = encoded.as_object().unwrap();
+        assert!(obj.contains_key("spinner"), "{encoded}");
+        assert!(obj.contains_key("spinner_color"), "{encoded}");
+        let decoded: AppConfig = serde_json::from_value(encoded).unwrap();
+        assert_eq!(decoded, custom);
+    }
+}

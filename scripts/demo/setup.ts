@@ -45,7 +45,7 @@ export function stageOf({ dir, iso }: Demo): Stage {
 }
 
 /** Runs `argv` for `stage` and returns what it prints. Its failure ends the
- * script. chasmd and its agents outlive the setup that holds the lock, so
+ * script. rampantd and its agents outlive the setup that holds the lock, so
  * they don't get it. */
 export async function run({ env }: Stage, argv: string[], more: Env = {}): Promise<string> {
   const { status, out } = await capture(argv, { env: { ...env, ...more }, unlocked: true });
@@ -54,10 +54,10 @@ export async function run({ env }: Stage, argv: string[], more: Env = {}): Promi
 }
 
 export async function ctl(stage: Stage, ...args: string[]): Promise<string> {
-  return run(stage, [`${stage.fixture}/bin/chasm`, "ctl", ...args]);
+  return run(stage, [`${stage.fixture}/bin/rampant`, "ctl", ...args]);
 }
 
-/** Sets the demo clock and waits out chasm's reread of it. */
+/** Sets the demo clock and waits out rampant's reread of it. */
 export async function setClock({ fixture }: Stage, ms: number): Promise<void> {
   writeFileSync(`${fixture}/clock.new`, `${ms}\n`);
   renameSync(`${fixture}/clock.new`, `${fixture}/clock`);
@@ -118,7 +118,7 @@ async function installed(family: string): Promise<boolean> {
   return out.split("\n").some((line) => line.split(",").includes(family));
 }
 
-/** Writes the isolated home's chasm config, terminal shell `shell` and font,
+/** Writes the isolated home's rampant config, terminal shell `shell` and font,
  * zsh setup and git identity. */
 export async function homeConfig({ fixture }: Stage, shell: string): Promise<void> {
   const home = `${fixture}/home`;
@@ -126,7 +126,7 @@ export async function homeConfig({ fixture }: Stage, shell: string): Promise<voi
   // A simulated turn can stay paused indefinitely on a shared worker.
   const power = linux ? "power: { keep_awake: off }\n" : "";
   write(
-    `${home}/.config/chasm/config.yaml`,
+    `${home}/.config/rampant/config.yaml`,
     `project_roots: [${home}/code]\nterminal:\n  shell: ${home}/.local/bin/demo-shell\n${font}${power}`,
   );
   write(`${home}/.local/bin/demo-shell`, shell, 0o755);

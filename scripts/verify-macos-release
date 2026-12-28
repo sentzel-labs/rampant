@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks a signed release Chasm.app; see usage below.
+# Checks a signed release Rampant.app; see usage below.
 set -euo pipefail
 
 # Only system tools evaluate release signatures.
@@ -10,21 +10,21 @@ usage() {
   cat <<'USAGE'
 Usage: scripts/verify-macos-release [--notarized] [--any-identity] APP
 
-Checks that APP is a chasm release bundle as scripts/sign-macos-release
+Checks that APP is a rampant release bundle as scripts/sign-macos-release
 leaves it:
 
 - its files are exactly those scripts/package puts there (Info.plist, the
   executables scripts/bundle-files names, the icon) and the signature, all
   directories and regular files;
-- Info.plist names fi.zendit.chasm on the stable channel, and its version is
+- Info.plist names fi.zendit.rampant on the stable channel, and its version is
   what every binary's --version prints;
 - each binary is arm64 and doesn't honour the update-test feature's trust
-  overrides (CHASM_UPDATE_PUBKEY), which release builds never enable;
+  overrides (RAMPANT_UPDATE_PUBKEY), which release builds never enable;
 - every executable is signed with the hardened runtime, a secure timestamp,
-  no entitlements and its own identifier (fi.zendit.chasm for the bundle,
-  fi.zendit.chasm.NAME for the others) by chasm's Developer ID (team
+  no entitlements and its own identifier (fi.zendit.rampant for the bundle,
+  fi.zendit.rampant.NAME for the others) by rampant's Developer ID (team
   YG824X87Y2), and the bundle satisfies the requirement the updater checks
-  a staged update against (chasm_update::verify::RELEASE_CODESIGN_REQUIREMENT).
+  a staged update against (rampant_update::verify::RELEASE_CODESIGN_REQUIREMENT).
 
   --notarized     also require a stapled notarization ticket and Gatekeeper's
                   "Notarized Developer ID" assessment
@@ -60,7 +60,7 @@ if $notarized && $any_identity; then
   die "--notarized needs the Developer ID checks; drop --any-identity"
 fi
 
-bundle_id=fi.zendit.chasm
+bundle_id=fi.zendit.rampant
 team=YG824X87Y2
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 names=()
@@ -72,7 +72,7 @@ expected="Contents
 Contents/Info.plist
 Contents/MacOS
 Contents/Resources
-Contents/Resources/chasm.icns
+Contents/Resources/rampant.icns
 Contents/_CodeSignature
 Contents/_CodeSignature/CodeResources"
 for name in "${names[@]}"; do expected+=$'\n'"Contents/MacOS/$name"; done
@@ -98,7 +98,7 @@ plist="$app/Contents/Info.plist"
 key() { plutil -extract "$1" raw "$plist" 2>/dev/null; }
 [[ "$(key CFBundleIdentifier)" == "$bundle_id" ]] || die "CFBundleIdentifier isn't $bundle_id"
 [[ "$(key CFBundleExecutable)" == "${names[0]}" ]] || die "CFBundleExecutable isn't ${names[0]}"
-[[ "$(key ChasmChannel)" == stable ]] || die "ChasmChannel isn't stable"
+[[ "$(key RampantChannel)" == stable ]] || die "RampantChannel isn't stable"
 version="$(key CFBundleShortVersionString)"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "invalid CFBundleShortVersionString: $version"
 
@@ -126,7 +126,7 @@ check_signature() {
       die "$file is not signed by team $team"
     grep -q '^Timestamp=' <<<"$info" || die "$file has no secure timestamp"
     codesign --verify --strict -R="identifier \"$identifier\" and $developer_id" "$file" ||
-      die "$file is not signed with chasm's Developer ID"
+      die "$file is not signed with rampant's Developer ID"
   fi
 }
 
@@ -143,11 +143,11 @@ for name in "${names[@]}"; do
     continue
   fi
   [[ "$(lipo -archs "$file")" == arm64 ]] || die "$file is not arm64 only"
-  if grep -aq CHASM_UPDATE_PUBKEY "$file"; then
-    die "$file reads CHASM_UPDATE_PUBKEY: built with the update-test feature"
+  if grep -aq RAMPANT_UPDATE_PUBKEY "$file"; then
+    die "$file reads RAMPANT_UPDATE_PUBKEY: built with the update-test feature"
   fi
   # As the updater probes a staged binary.
-  printed="$(env -i PATH=/usr/bin:/bin HOME="$HOME" CHASM_CHANNEL="verify-release-$$" \
+  printed="$(env -i PATH=/usr/bin:/bin HOME="$HOME" RAMPANT_CHANNEL="verify-release-$$" \
     "$file" --version </dev/null 2>/dev/null)" || die "$file --version failed"
   [[ "$printed" == "$name $version" ]] || die "$file --version printed \"$printed\", not \"$name $version\""
 done

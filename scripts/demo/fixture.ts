@@ -97,7 +97,7 @@ export async function load(dir: string, options: Options): Promise<Record> {
   if (!/^demo-[a-z0-9_-]+$/.test(channel)) die(`${dir}/demo.env names no demo channel`);
   if (linux) await linuxFixture("verify", physical(dir), channel);
   options.story = record.get("story") ?? options.story;
-  env.CHASM_CHANNEL = channel;
+  env.RAMPANT_CHANNEL = channel;
   return record;
 }
 
@@ -112,10 +112,10 @@ export function recordHasLine(dir: string, line: string): boolean {
 
 let dataRootOverride: string | undefined;
 
-/** Where channels keep their data, as chasm_core::channel says. It is the
+/** Where channels keep their data, as rampant_core::channel says. It is the
  * real home's also inside the isolated demo, whose HOME is the fixture's. */
 export function dataRoot(): string {
-  return dataRootOverride || `${home()}/Library/Application Support/chasm`;
+  return dataRootOverride || `${home()}/Library/Application Support/rampant`;
 }
 
 export function takeDataRoot(): void {
@@ -138,7 +138,7 @@ export function isolation(dir: string): string[] {
     `HOME=${dir}/home`, "USER=demo", "LOGNAME=demo", "SHELL=/bin/zsh", "TZ=UTC",
     `LANG=${linux ? "C" : "en_US"}.UTF-8`, `TMPDIR=${dir}/tmp`, `XDG_CONFIG_HOME=${dir}/home/.config`,
     `PATH=${dir}/bin:/usr/bin:/bin:/usr/sbin:/sbin`, "GIT_CONFIG_NOSYSTEM=1",
-    `CHASM_DEMO_CLOCK=${dir}/clock`, `CHASM_CHANNEL=${env.CHASM_CHANNEL}`,
+    `RAMPANT_DEMO_CLOCK=${dir}/clock`, `RAMPANT_CHANNEL=${env.RAMPANT_CHANNEL}`,
   ];
   if (linux) {
     // XDG_RUNTIME_DIR stays unset. demo_linux.py claims the fallback
@@ -169,25 +169,25 @@ export function isolated(demo: Demo, argv: string[]): string[] {
   return ["env", "-i", ...demo.iso, ...argv];
 }
 
-/** Runs `chasm args` in `demo`, for at most `timeout` seconds. */
-export async function chasm(
+/** Runs `rampant args` in `demo`, for at most `timeout` seconds. */
+export async function rampant(
   demo: Demo,
   args: string[],
   { timeout = 15, ...options }: RunOptions & { timeout?: number } = {},
 ): Promise<void> {
-  const file = `${demo.dir}/bin/chasm`;
+  const file = `${demo.dir}/bin/rampant`;
   if (!existsSync(file)) die(`no ${file}`);
   const ended = await runFor(timeout, isolated(demo, [file, ...args]), options);
-  if (ended === undefined) die("chasm timed out");
+  if (ended === undefined) die("rampant timed out");
   if (ended.status !== 0) exit(passedOn(ended));
 }
 
 export async function ctl(demo: Demo, args: string[], options: RunOptions = {}): Promise<void> {
-  await chasm(demo, ["ctl", ...args], options);
+  await rampant(demo, ["ctl", ...args], options);
 }
 
 function controlCommand(request: string): string[] {
-  const socket = `${runtimeRoot}/${env.CHASM_CHANNEL}/dev-control.sock`;
+  const socket = `${runtimeRoot}/${env.RAMPANT_CHANNEL}/dev-control.sock`;
   if (!info(socket)?.isSocket()) {
     die(`no app listens on ${socket}; start it with --control`);
   }

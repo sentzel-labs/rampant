@@ -1,4 +1,4 @@
-// Modified for chasm; see VENDORED.md.
+// Modified for rampant; see VENDORED.md.
 //! Defines the Row type which makes up lines in the grid.
 
 use std::cmp::{max, min};

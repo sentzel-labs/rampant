@@ -4,7 +4,7 @@
 argv = ["scripts/check-command", "check"]
 cwd = "root"
 prepare = ["python3", "-I", "scripts/prepare-check.py", "changed"]
-remote_env = { CHASM_PARITY_REQUIRE_WORKMUX = "1" }
+remote_env = { RAMPANT_PARITY_REQUIRE_WORKMUX = "1" }
 pull = ["target/check-logs/"]
 skip_pull_exit_codes = [78]
 excludes = ["history"]
@@ -13,7 +13,7 @@ excludes = ["history"]
 argv = ["scripts/check-command", "check-all"]
 cwd = "root"
 prepare = ["python3", "-I", "scripts/prepare-check.py", "bless"]
-remote_env = { CHASM_PARITY_REQUIRE_WORKMUX = "1" }
+remote_env = { RAMPANT_PARITY_REQUIRE_WORKMUX = "1" }
 pull = ["target/check-logs/"]
 skip_pull_exit_codes = [78]
 excludes = ["history"]
@@ -22,7 +22,7 @@ excludes = ["history"]
 argv = ["scripts/check-command", "app"]
 cwd = "root"
 prepare = ["python3", "-I", "scripts/prepare-check.py", "bless"]
-remote_env = { CHASM_PARITY_REQUIRE_WORKMUX = "1" }
+remote_env = { RAMPANT_PARITY_REQUIRE_WORKMUX = "1" }
 pull = ["target/check-logs/"]
 skip_pull_exit_codes = [78]
 excludes = ["history"]
@@ -32,7 +32,7 @@ excludes = ["history"]
 argv = ["scripts/check-command", "gate"]
 cwd = "root"
 prepare = ["python3", "-I", "scripts/prepare-check.py", "changed"]
-remote_env = { CHASM_PARITY_REQUIRE_WORKMUX = "1" }
+remote_env = { RAMPANT_PARITY_REQUIRE_WORKMUX = "1" }
 pull = ["target/check-logs/"]
 skip_pull_exit_codes = [78]
 excludes = ["history"]
@@ -42,7 +42,7 @@ excludes = ["history"]
 argv = ["scripts/check-command", "gate-app"]
 cwd = "root"
 prepare = ["python3", "-I", "scripts/prepare-check.py", "bless"]
-remote_env = { CHASM_PARITY_REQUIRE_WORKMUX = "1" }
+remote_env = { RAMPANT_PARITY_REQUIRE_WORKMUX = "1" }
 pull = ["target/check-logs/"]
 skip_pull_exit_codes = [78]
 excludes = ["history"]
@@ -51,29 +51,29 @@ excludes = ["history"]
 argv = ["scripts/check-command", "check-pkg"]
 cwd = "root"
 prepare = ["python3", "-I", "scripts/prepare-check.py", "bless"]
-remote_env = { CHASM_PARITY_REQUIRE_WORKMUX = "1" }
+remote_env = { RAMPANT_PARITY_REQUIRE_WORKMUX = "1" }
 excludes = ["history"]
 
 [routes.nextest]
-argv = ["bash", "-c", 'exec "$CHASM_CHECK_ROOT/scripts/nextest" "$@"', "chasm-nextest"]
-remote_argv = ["bash", "-c", 'exec "$CHASM_CHECK_ROOT/scripts/check-command" nextest "$@"', "chasm-nextest"]
+argv = ["bash", "-c", 'exec "$RAMPANT_CHECK_ROOT/scripts/nextest" "$@"', "rampant-nextest"]
+remote_argv = ["bash", "-c", 'exec "$RAMPANT_CHECK_ROOT/scripts/check-command" nextest "$@"', "rampant-nextest"]
 cwd = "caller"
 prepare = ["python3", "-I", "scripts/prepare-check.py", "nextest"]
-remote_env = { CHASM_PARITY_REQUIRE_WORKMUX = "1" }
+remote_env = { RAMPANT_PARITY_REQUIRE_WORKMUX = "1" }
 forward_env = ["RUST_LOG", "RUST_BACKTRACE"]
 forward_env_prefixes = ["NEXTEST_"]
 excludes = ["history"]
 
 # Clippy needs only the Rust toolchain, not the worker's pinned tools.
 [routes.clippy]
-argv = ["bash", "-c", 'exec "$CHASM_CHECK_ROOT/scripts/clippy" "$@"', "chasm-clippy"]
+argv = ["bash", "-c", 'exec "$RAMPANT_CHECK_ROOT/scripts/clippy" "$@"', "rampant-clippy"]
 cwd = "caller"
 prepare = ["python3", "-I", "scripts/prepare-check.py", "clippy"]
 forward_env = ["CARGO_TERM_COLOR", "RUSTFLAGS", "RUST_BACKTRACE"]
 excludes = ["history"]
 
 [routes.clippy-darwin]
-argv = ["bash", "-c", 'exec "$CHASM_CHECK_ROOT/scripts/clippy-darwin" "$@"', "chasm-clippy-darwin"]
+argv = ["bash", "-c", 'exec "$RAMPANT_CHECK_ROOT/scripts/clippy-darwin" "$@"', "rampant-clippy-darwin"]
 cwd = "caller"
 prepare = ["python3", "-I", "scripts/prepare-check.py", "clippy-darwin"]
 forward_env = ["CARGO_TERM_COLOR", "RUSTFLAGS", "RUST_BACKTRACE"]

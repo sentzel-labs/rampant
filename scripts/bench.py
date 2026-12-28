@@ -1,6 +1,6 @@
-"""Benchmarks chasm on a scaled demo fixture; `scripts/bench --help` for use.
+"""Benchmarks rampant on a scaled demo fixture; `scripts/bench --help` for use.
 
-Runs chasmd and chasm-app, built with the `perf` profile, on a disposable
+Runs rampantd and rampant-app, built with the `perf` profile, on a disposable
 `bench-*` channel against a fixture generated from a seed, and records frame
 times, CPU, memory, startup, cache rebuild and reconnect times as JSON.
 `rewind` measures rewinding one long session in the app instead, on a
@@ -119,27 +119,27 @@ class Env:
         sum_ = zlib.crc32(str(state).encode())
         self.channel = f"bench-{sum_:08x}"
         self.env = dict(os.environ)
-        for key in ("CHASM_CHANNEL", "CHASM_DEV_CONTROL", "ZED_MEASUREMENTS"):
+        for key in ("RAMPANT_CHANNEL", "RAMPANT_DEV_CONTROL", "ZED_MEASUREMENTS"):
             self.env.pop(key, None)
         self.env.update(
-            CHASM_CHANNEL=self.channel,
-            CHASM_CLAUDE_BIN=str(state / "claude"),
+            RAMPANT_CHANNEL=self.channel,
+            RAMPANT_CLAUDE_BIN=str(state / "claude"),
             CLAUDE_CONFIG_DIR=str(self.fake),
         )
         self._paths: dict[str, str] | None = None
 
-    def chasm(self, *args: str, check: bool = True, timeout: float = 120) -> str:
+    def rampant(self, *args: str, check: bool = True, timeout: float = 120) -> str:
         p = subprocess.run(
-            [str(self.bin / "chasm"), *args],
+            [str(self.bin / "rampant"), *args],
             env=self.env, capture_output=True, text=True, timeout=timeout,
         )
         if check and p.returncode != 0:
-            die(f"chasm {' '.join(args)} failed: {p.stderr.strip()}")
+            die(f"rampant {' '.join(args)} failed: {p.stderr.strip()}")
         return p.stdout
 
     def paths(self) -> dict[str, str]:
         if self._paths is None:
-            out = self.chasm("ctl", "channel")
+            out = self.rampant("ctl", "channel")
             self._paths = dict(line.split("=", 1) for line in out.splitlines())
             if self._paths.get("channel") != self.channel:
                 die(f"resolved channel {self._paths.get('channel')}, not {self.channel}")
@@ -153,9 +153,9 @@ class Env:
     def runtime_dir(self) -> Path:
         return Path(self.paths()["runtime_dir"])
 
-    def chasmd_pid(self) -> int | None:
+    def rampantd_pid(self) -> int | None:
         p = subprocess.run(
-            [str(self.bin / "chasm"), "ctl", "status"],
+            [str(self.bin / "rampant"), "ctl", "status"],
             env=self.env, capture_output=True, text=True, timeout=30,
         )
         if p.returncode != 0:
@@ -176,21 +176,21 @@ class Env:
         return [
             int(line.split()[0])
             for line in out.splitlines()
-            if "/chasm-shim " in line and runs in line
+            if "/rampant-shim " in line and runs in line
         ]
 
 
 def build(profile: str, app: bool = True, features: str = "dev-control") -> None:
-    # Two builds, as scripts/demo-app does: one with chasm-app would unify
-    # the GPUI graph's dependency features into chasmd's.
+    # Two builds, as scripts/demo-app does: one with rampant-app would unify
+    # the GPUI graph's dependency features into rampantd's.
     cargo = ["cargo", "build", "--profile", profile]
     subprocess.run(
-        [*cargo, "-p", "chasm", "-p", "chasm-daemon", "-p", "chasm-shim", "-p", "chasm-fake"],
+        [*cargo, "-p", "rampant", "-p", "rampant-daemon", "-p", "rampant-shim", "-p", "rampant-fake"],
         cwd=ROOT, check=True,
     )
     if not app:
         return
-    cmd = [*cargo, "-p", "chasm-app"]
+    cmd = [*cargo, "-p", "rampant-app"]
     if profile != "dev":
         cmd += ["--features", features]
     subprocess.run(cmd, cwd=ROOT, check=True)
@@ -377,13 +377,13 @@ def git(*args: str) -> None:
 
 
 def make_fixture(env: Env, seed: int) -> dict:
-    """Sets up the fixture in the empty directory env.state and starts chasmd
+    """Sets up the fixture in the empty directory env.state and starts rampantd
     and its agents and terminals; writes manifest.json last."""
     rng = random.Random(seed)
     state = env.state
     # Teardown stops a channel only once fake/ exists, so another fixture's
     # is left alone.
-    if env.chasmd_pid() is not None:
+    if env.rampantd_pid() is not None:
         die(f"channel {env.channel} is in use")
     env.fake.mkdir(parents=True)
     t0 = time.monotonic()
@@ -433,26 +433,26 @@ def make_fixture(env: Env, seed: int) -> dict:
     (state / "flood.py").write_text(FLOOD)
     (state / "flood").mkdir()
 
-    env.chasm("ctl", "start")
+    env.rampant("ctl", "start")
     for name in names:
-        env.chasm("ctl", "project", "add", str(state / name))
+        env.rampant("ctl", "project", "add", str(state / name))
     t_git = time.monotonic()
 
     locked = 0
 
     def start_agent(cwd: str, n: int) -> str:
         nonlocal locked
-        # chasmd can refuse a new session with "database is locked" while
+        # rampantd can refuse a new session with "database is locked" while
         # other runs are being sealed; a refused one starts nothing.
         for _ in range(20):
-            p = subprocess.run([str(env.bin / "chasm"), "ctl", "session", "new", "--cwd", cwd],
+            p = subprocess.run([str(env.bin / "rampant"), "ctl", "session", "new", "--cwd", cwd],
                                env=env.env, capture_output=True, text=True, timeout=120)
             if p.returncode == 0 or "database is locked" not in p.stderr:
                 break
             locked += 1
             time.sleep(0.2)
         if p.returncode != 0:
-            die(f"chasm ctl session new --cwd {cwd} failed: {p.stderr.strip()}")
+            die(f"rampant ctl session new --cwd {cwd} failed: {p.stderr.strip()}")
         out = p.stdout
         m = re.search(r"^session=(\S+)", out, re.M)
         if not m:
@@ -524,7 +524,7 @@ def make_fixture(env: Env, seed: int) -> dict:
             name = f"idle-{k}"
             cmd = "while :; do sleep 3600; done"
         wt = term_wts[k]
-        out = env.chasm("terminal", "create", "--command", cmd, "--name", name,
+        out = env.rampant("terminal", "create", "--command", cmd, "--name", name,
                        "--worktree", wt, "--json")
         info = json.loads(out)
         info.update(name=name, flood=flood, worktree=wt)
@@ -559,8 +559,8 @@ def pid_alive(pid: int, name: str) -> bool:
 
 
 def teardown(env: Env, app: "App | None" = None) -> None:
-    """Stops the fixture's app, agents, chasmd and shims, and deletes the
-    channel's directories and the fixture. Keeps them if chasmd won't stop."""
+    """Stops the fixture's app, agents, rampantd and shims, and deletes the
+    channel's directories and the fixture. Keeps them if rampantd won't stop."""
     if app:
         app.quit()
     if not (env.state / "fake").exists():
@@ -582,11 +582,11 @@ def teardown(env: Env, app: "App | None" = None) -> None:
         shims = env.shim_pids()
     except SystemExit:
         return
-    if env.chasmd_pid() is not None:
-        p = subprocess.run([str(env.bin / "chasm"), "ctl", "stop"], env=env.env,
+    if env.rampantd_pid() is not None:
+        p = subprocess.run([str(env.bin / "rampant"), "ctl", "stop"], env=env.env,
                            capture_output=True, text=True, timeout=60)
         if p.returncode != 0:
-            log(f"chasmd did not stop; keeping {env.state}")
+            log(f"rampantd did not stop; keeping {env.state}")
             return
     for pid in shims:
         try:
@@ -604,18 +604,18 @@ def teardown(env: Env, app: "App | None" = None) -> None:
 
 
 class App:
-    """chasm-app with frame measurement and dev control, its stderr read
+    """rampant-app with frame measurement and dev control, its stderr read
     into timestamped lines."""
 
     def __init__(self, env: Env, log_path: Path, **extra: str):
         self.env = env
-        e = dict(env.env, CHASM_DEV_CONTROL="1", ZED_MEASUREMENTS="1", **extra)
+        e = dict(env.env, RAMPANT_DEV_CONTROL="1", ZED_MEASUREMENTS="1", **extra)
         self.log = log_path.open("a")
         self.lines: list[tuple[float, str]] = []
         self.cond = threading.Condition()
         self.t_spawn = time.monotonic()
         self.proc = subprocess.Popen(
-            [str(env.bin / "chasm-app")], env=e, stdin=subprocess.DEVNULL,
+            [str(env.bin / "rampant-app")], env=e, stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, bufsize=1,
         )
         self.pid = self.proc.pid
@@ -645,7 +645,7 @@ class App:
                 after = len(self.lines)
                 left = deadline - time.monotonic()
                 if left <= 0 or self.proc.poll() is not None:
-                    die(f"chasm-app printed no line matching {pattern!r}")
+                    die(f"rampant-app printed no line matching {pattern!r}")
                 self.cond.wait(left)
 
     def control(self, line: str, timeout: float = 120, check: bool = True) -> str:
@@ -675,9 +675,9 @@ class App:
             lines = list(self.lines)
         start = end = None
         for i, (_, line) in enumerate(lines):
-            if line == f"chasm-app: mark {label}-start":
+            if line == f"rampant-app: mark {label}-start":
                 start, end = i, None
-            elif line == f"chasm-app: mark {label}-end" and start is not None:
+            elif line == f"rampant-app: mark {label}-end" and start is not None:
                 end = i
         if start is None or end is None:
             die(f"no marks for {label}")
@@ -753,10 +753,10 @@ def proc_stats(pids: list[int]) -> dict[int, tuple[float, int]]:
 
 
 class Usage:
-    """CPU and RSS of the app, chasmd and the shims over an interval."""
+    """CPU and RSS of the app, rampantd and the shims over an interval."""
 
     def __init__(self, env: Env, app: App):
-        self.groups = {"app": [app.pid], "chasmd": [env.chasmd_pid() or 0], "shims": env.shim_pids()}
+        self.groups = {"app": [app.pid], "rampantd": [env.rampantd_pid() or 0], "shims": env.shim_pids()}
         self.t0 = time.monotonic()
         self.s0 = proc_stats([p for ps in self.groups.values() for p in ps])
 
@@ -884,7 +884,7 @@ class Bench:
     def show(self, binding: dict) -> None:
         """Selects the tab showing `binding` ({"Agent": {"session": ..}} or
         {"Terminal": {"terminal": ..}}) and its worktree."""
-        layout = json.loads(self.env.chasm("ctl", "layout", "show"))
+        layout = json.loads(self.env.rampant("ctl", "layout", "show"))
 
         def holds(node: dict) -> bool:
             if "Leaf" in node:
@@ -899,8 +899,8 @@ class Bench:
                 if holds(window["root"]):
                     path = wl["worktree"]["path"]
                     # The worktree's active tab, then the worktree.
-                    self.env.chasm("ctl", "layout", "select", path, "--window", window["id"])
-                    self.env.chasm("ctl", "layout", "select", path)
+                    self.env.rampant("ctl", "layout", "select", path, "--window", window["id"])
+                    self.env.rampant("ctl", "layout", "select", path)
                     return
         die(f"no tab shows {binding}")
 
@@ -943,7 +943,7 @@ class Bench:
         wall = time.monotonic() - t0
         app.control(f"mark {mark}-end")
         # The answer can come before the reader has the line.
-        app.wait_line(rf"^chasm-app: mark {re.escape(mark)}-end$", after, timeout=10)
+        app.wait_line(rf"^rampant-app: mark {re.escape(mark)}-end$", after, timeout=10)
         sampler.wait()
         result = {"frames": frame_stats(app.frames(mark), wall), **extra}
         if cursor:
@@ -1084,7 +1084,7 @@ class Bench:
         streamer = live[5]["session"]
 
         def stream() -> dict:
-            env.chasm("ctl", "act", "send", streamer, f"stream {STREAM_ITEMS} {STREAM_PAUSE_MS}")
+            env.rampant("ctl", "act", "send", streamer, f"stream {STREAM_ITEMS} {STREAM_PAUSE_MS}")
             t0 = time.monotonic()
             self.wait_turn(streamer, True, 15)
             self.wait_turn(streamer, False, 300)
@@ -1132,7 +1132,7 @@ class Bench:
         if not self.selected("idle-working", "active-working"):
             return
         for s in workers:
-            env.chasm("ctl", "act", "send", s["session"], "work")
+            env.rampant("ctl", "act", "send", s["session"], "work")
 
         def working():
             at(quiet, w - 20, 0)()
@@ -1157,14 +1157,14 @@ class Bench:
                           usage=True, sample=self.sample_pids)
         finally:
             for s in workers:
-                env.chasm("ctl", "stop-run", s["session"], check=False)
+                env.rampant("ctl", "stop-run", s["session"], check=False)
             app.control("back")
 
     def wait_turn(self, session: str, running: bool, timeout: float) -> None:
         """Waits until SESSION's turn is running, or no longer is."""
         deadline = time.monotonic() + timeout
         while True:
-            live = json.loads(self.env.chasm("ctl", "live", session))
+            live = json.loads(self.env.rampant("ctl", "live", session))
             if ("Running" in json.dumps(live["turn"])) == running:
                 return
             if time.monotonic() > deadline:
@@ -1177,8 +1177,8 @@ class Bench:
         deadline = time.monotonic() + timeout
         while True:
             items = sum(line.startswith("#") for line in
-                        self.env.chasm("ctl", "timeline", session).splitlines())
-            if items >= n and "Idle" in self.env.chasm("ctl", "live", session):
+                        self.env.rampant("ctl", "timeline", session).splitlines())
+            if items >= n and "Idle" in self.env.rampant("ctl", "live", session):
                 return
             if time.monotonic() > deadline:
                 die(f"{session} has {items} of {n} timeline items")
@@ -1196,7 +1196,7 @@ class Bench:
         that ran a long, tool-heavy turn."""
         self.show(binding)
         for _ in range(panes):
-            layout = json.loads(self.env.chasm("ctl", "layout", "show"))
+            layout = json.loads(self.env.rampant("ctl", "layout", "show"))
             found = None
             for row in layout["rows"]:
                 wl = row.get("WorktreeLayout")
@@ -1209,13 +1209,13 @@ class Bench:
             path, window, leaves = found
             if len(leaves) >= panes:
                 pane = next(p for p, b in leaves if b == binding)
-                self.env.chasm("ctl", "layout", "select", path, "--window", window["id"],
+                self.env.rampant("ctl", "layout", "select", path, "--window", window["id"],
                               "--pane", str(pane))
                 self.settle(2)
                 return
-            self.env.chasm("ctl", "layout", "split", path, "--window", window["id"],
+            self.env.rampant("ctl", "layout", "split", path, "--window", window["id"],
                           "--pane", str(leaves[-1][0]), "--new-agent")
-            layout = json.loads(self.env.chasm("ctl", "layout", "show"))
+            layout = json.loads(self.env.rampant("ctl", "layout", "show"))
             shown = {b["Agent"]["session"] for _, b in leaves if "Agent" in b}
             for row in layout["rows"]:
                 for w in (row.get("WorktreeLayout") or {}).get("windows", []):
@@ -1224,7 +1224,7 @@ class Bench:
                     for _, b in leaves_of(w["root"]):
                         new = b.get("Agent", {}).get("session")
                         if new and new not in shown:
-                            self.env.chasm("ctl", "act", "send", new, "long")
+                            self.env.rampant("ctl", "act", "send", new, "long")
                             self.wait_items(new, 30, 60)
         die(f"could not split {binding}'s tab")
 
@@ -1247,7 +1247,7 @@ class Bench:
 
     def sample_pids(self, shim: int | None = None) -> dict[str, int]:
         assert self.app
-        pids = {"app": self.app.pid, "chasmd": self.env.chasmd_pid() or 0}
+        pids = {"app": self.app.pid, "rampantd": self.env.rampantd_pid() or 0}
         if shim:
             pids["shim"] = shim
         return pids
@@ -1256,7 +1256,7 @@ class Bench:
         tail = f"/sessions/{terminal['terminal']}/runs/{terminal['run']}"
         out = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True).stdout
         for line in out.splitlines():
-            if "/chasm-shim " in line and line.rstrip().endswith(tail):
+            if "/rampant-shim " in line and line.rstrip().endswith(tail):
                 return int(line.split()[0])
         log(f"no shim found for {terminal['name']}")
         return None
@@ -1305,7 +1305,7 @@ class Bench:
     def start_app(self) -> float:
         """Starts the app and returns seconds to its ready line."""
         self.app = App(self.env, self.out / "app.log")
-        _, t = self.app.wait_line(r"^chasm-app: ready on channel ")
+        _, t = self.app.wait_line(r"^rampant-app: ready on channel ")
         return t - self.app.t_spawn
 
     def run_startup(self, n: int) -> None:
@@ -1324,35 +1324,35 @@ class Bench:
         assert app
         times = []
         for _ in range(n):
-            old = self.env.chasmd_pid()
+            old = self.env.rampantd_pid()
             after = len(app.lines)
             t0 = time.monotonic()
-            self.env.chasm("ctl", "stop")
-            _, t = app.wait_line(r"^chasm-app: ready on channel ", after=after, timeout=60)
+            self.env.rampant("ctl", "stop")
+            _, t = app.wait_line(r"^rampant-app: ready on channel ", after=after, timeout=60)
             times.append(t - t0)
-            new = self.env.chasmd_pid()
+            new = self.env.rampantd_pid()
             if new is None or new == old:
-                die(f"chasmd {old} was not replaced (now {new})")
+                die(f"rampantd {old} was not replaced (now {new})")
             time.sleep(2)
         self.results["lifecycle"]["reconnect_ready_ms"] = summary_ms(times)
         log(f"reconnect: {self.results['lifecycle']['reconnect_ready_ms']}")
 
     def run_rebuild(self, n: int) -> None:
-        """Cold cache: chasmd starts with no cache.sqlite and projects every
+        """Cold cache: rampantd starts with no cache.sqlite and projects every
         ended session again. Done when each has a checkpoint at its run's
-        end. The app is closed, so it doesn't start chasmd itself."""
+        end. The app is closed, so it doesn't start rampantd itself."""
         env = self.env
         expected = {s["session"] for s in self.m["ended"]} | {self.m["code"]["session"]}
         ready, done = [], []
         for i in range(n):
-            env.chasm("ctl", "stop")
+            env.rampant("ctl", "stop")
             for suffix in ("", "-wal", "-shm"):
                 (env.data_dir / f"cache.sqlite{suffix}").unlink(missing_ok=True)
             t0 = time.monotonic()
-            env.chasm("ctl", "start")
+            env.rampant("ctl", "start")
             t1 = time.monotonic()
             sampler = Sampler(self.sample_dir if i == 0 else None, "rebuild",
-                              {"chasmd": env.chasmd_pid() or 0}, 8)
+                              {"rampantd": env.rampantd_pid() or 0}, 8)
             while True:
                 if caught_up(env.data_dir / "cache.sqlite", expected):
                     break
@@ -1405,7 +1405,7 @@ def summary_ms(seconds: list[float]) -> dict:
 
 
 def others(channel: str, own: set[int] = frozenset()) -> dict:
-    """chasm processes of other channels and checkouts, which share the
+    """rampant processes of other channels and checkouts, which share the
     machine: their count and summed CPU (ps's decaying average, % of a
     core) by binary."""
     out = subprocess.run(["ps", "-axo", "pid=,%cpu=,command="], capture_output=True,
@@ -1414,7 +1414,7 @@ def others(channel: str, own: set[int] = frozenset()) -> dict:
     for line in out.splitlines():
         pid, cpu, command = line.split(None, 2)
         exe = command.split(" ", 1)[0].rsplit("/", 1)[-1]
-        if (exe not in ("chasm-app", "chasmd", "chasm-shim") or int(pid) in own
+        if (exe not in ("rampant-app", "rampantd", "rampant-shim") or int(pid) in own
                 or f"/{channel}/" in command):
             continue
         c = counts.setdefault(exe, {"count": 0, "cpu_pct": 0.0})
@@ -1447,7 +1447,7 @@ def cmd_run(args) -> None:
         build(args.profile)
     out = Path(args.out or ROOT / "target" / "bench" / time.strftime("%Y%m%d-%H%M%S"))
     out.mkdir(parents=True, exist_ok=True)
-    state = Path(tempfile.mkdtemp(prefix="chasm-bench-")).resolve()
+    state = Path(tempfile.mkdtemp(prefix="rampant-bench-")).resolve()
     os.umask(0o077)
     env = Env(state, args.profile)
     bench = None
@@ -1455,7 +1455,7 @@ def cmd_run(args) -> None:
                      "window_size": list(SIZE), "quick": args.quick, "sample": args.sample,
                      "machine": machine(), "started": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
                      "loadavg_start": [round(x, 2) for x in os.getloadavg()],
-                     "other_chasm_start": others(env.channel)}
+                     "other_rampant_start": others(env.channel)}
     try:
         log(f"fixture in {state}, channel {env.channel}")
         manifest = make_fixture(env, args.seed)
@@ -1468,7 +1468,7 @@ def cmd_run(args) -> None:
             "terminals": len(manifest["terminals"]),
         }
         results["fixture"]["big_items"] = [
-            sum(line.startswith("#") for line in env.chasm("ctl", "timeline", s["session"]).splitlines())
+            sum(line.startswith("#") for line in env.rampant("ctl", "timeline", s["session"]).splitlines())
             for s in manifest["ended"][:BIG_SESSIONS]
         ]
         log(f"fixture: {json.dumps(results['fixture'])}")
@@ -1483,8 +1483,8 @@ def cmd_run(args) -> None:
             bench.run_reconnect(n)
         results |= bench.results
         results["loadavg_end"] = [round(x, 2) for x in os.getloadavg()]
-        results["other_chasm_end"] = others(
-            env.channel, {bench.app.pid if bench.app else 0, env.chasmd_pid() or 0})
+        results["other_rampant_end"] = others(
+            env.channel, {bench.app.pid if bench.app else 0, env.rampantd_pid() or 0})
         path = out / "bench.json"
         path.write_text(json.dumps(results, indent=1) + "\n")
         log(f"wrote {path}")
@@ -1493,7 +1493,7 @@ def cmd_run(args) -> None:
         if args.keep:
             log(f"kept the fixture in {state} on channel {env.channel}; "
                 f"remove it with: scripts/bench down {state}")
-            # `down` stops chasmd, which the app would start again.
+            # `down` stops rampantd, which the app would start again.
             if bench and bench.app:
                 bench.app.quit()
         else:
@@ -1503,7 +1503,7 @@ def cmd_run(args) -> None:
 # ---------------------------------------------------------------------------
 # Headless daemon scenarios
 
-# The zsh git wrapper `daemon` puts first on chasmd's PATH while counting:
+# The zsh git wrapper `daemon` puts first on rampantd's PATH while counting:
 # it logs each call's start and end (epoch seconds), working directory and
 # arguments, then exits with git's status.
 GIT_WRAPPER = r'''#!/bin/zsh -f
@@ -1574,9 +1574,9 @@ def bsd_syscalls(pid: int) -> int | None:
 
 
 class DaemonBench:
-    """chasmd alone on the fixture, without the app: startup and its git
+    """rampantd alone on the fixture, without the app: startup and its git
     calls, session launches, a stream's cost, cache rebuild, idle CPU and
-    common `chasm ctl` commands."""
+    common `rampant ctl` commands."""
 
     def __init__(self, env: Env, manifest: dict, out: Path, sample: bool):
         self.env, self.m, self.out = env, manifest, out
@@ -1595,13 +1595,13 @@ class DaemonBench:
         self.wrapped_path = f"{wrap}:{self.plain_path}"
 
     def restart(self, counting: bool) -> float:
-        """Restarts chasmd, its git calls logged if `counting`; returns
+        """Restarts rampantd, its git calls logged if `counting`; returns
         seconds `ctl start` took."""
         env = self.env
-        env.chasm("ctl", "stop")
+        env.rampant("ctl", "stop")
         env.env["PATH"] = self.wrapped_path if counting else self.plain_path
         t0 = time.monotonic()
-        env.chasm("ctl", "start")
+        env.rampant("ctl", "start")
         return time.monotonic() - t0
 
     def quiet(self, settle: float = 3.0, timeout: float = 120) -> None:
@@ -1617,7 +1617,7 @@ class DaemonBench:
         log("git calls did not settle")
 
     def run_startup(self, n: int) -> None:
-        """chasmd started on the warm fixture: `ctl start`'s time and the
+        """rampantd started on the warm fixture: `ctl start`'s time and the
         git calls of its catalog and diff stats until they stop."""
         runs = []
         for _ in range(n):
@@ -1646,12 +1646,12 @@ class DaemonBench:
         log(f"startup: {json.dumps(self.r['startup'])}")
 
     def new_session(self, cwd: str) -> subprocess.CompletedProcess:
-        return subprocess.run([str(self.env.bin / "chasm"), "ctl", "session", "new", "--cwd", cwd],
+        return subprocess.run([str(self.env.bin / "rampant"), "ctl", "session", "new", "--cwd", cwd],
                               env=self.env.env, capture_output=True, text=True, timeout=120)
 
     def run_launch(self, n: int) -> None:
-        """`chasm ctl session new` one at a time in linked worktrees on a
-        quiet chasmd: its time, and the git calls made while it ran."""
+        """`rampant ctl session new` one at a time in linked worktrees on a
+        quiet rampantd: its time, and the git calls made while it ran."""
         linked = [w["path"] for w in self.m["worktrees"] if w["branch"] != "main"]
         self.restart(counting=True)
         self.quiet()
@@ -1678,7 +1678,7 @@ class DaemonBench:
         log(f"launch: {json.dumps(self.r['launch'])}")
 
     def run_concurrent(self) -> None:
-        """Sessions launched at once while stops land: how many chasmd
+        """Sessions launched at once while stops land: how many rampantd
         refused with "database is locked"."""
         linked = [w["path"] for w in self.m["worktrees"] if w["branch"] != "main"]
         self.restart(counting=False)
@@ -1707,7 +1707,7 @@ class DaemonBench:
         stop_failed: list[str] = []
 
         def stop(session: str, run: str) -> None:
-            p = subprocess.run([str(self.env.bin / "chasm"), "ctl", "stop-run", session, run],
+            p = subprocess.run([str(self.env.bin / "rampant"), "ctl", "stop-run", session, run],
                                env=self.env.env, capture_output=True, text=True, timeout=60)
             if p.returncode != 0:
                 with lock:
@@ -1728,14 +1728,14 @@ class DaemonBench:
 
     def run_stream(self, watch: bool) -> None:
         """One live session streams a long reply in small deltas, nobody
-        subscribed (or a `ctl watch` of its timeline): chasmd's CPU and BSD
+        subscribed (or a `ctl watch` of its timeline): rampantd's CPU and BSD
         system calls over it, and per output line."""
         env = self.env
         session = self.m["live"][0]["session"]
-        pid = env.chasmd_pid() or 0
+        pid = env.rampantd_pid() or 0
         watcher = None
         if watch:
-            watcher = subprocess.Popen([str(env.bin / "chasm"), "ctl", "watch", f"timeline:{session}"],
+            watcher = subprocess.Popen([str(env.bin / "rampant"), "ctl", "watch", f"timeline:{session}"],
                                        env=env.env, stdout=subprocess.DEVNULL,
                                        stderr=subprocess.DEVNULL)
             time.sleep(1.0)
@@ -1744,13 +1744,13 @@ class DaemonBench:
         s0, c0 = proc_stats([pid]).get(pid, (0.0, 0))[0], bsd_syscalls(pid)
         t0 = time.monotonic()
         sampler = Sampler(self.sample_dir, f"stream{'-watched' if watch else ''}",
-                          {"chasmd": pid}, DAEMON_STREAM_ITEMS * DAEMON_STREAM_PAUSE_MS * 11 / 1000)
-        env.chasm("ctl", "act", "send", session,
+                          {"rampantd": pid}, DAEMON_STREAM_ITEMS * DAEMON_STREAM_PAUSE_MS * 11 / 1000)
+        env.rampant("ctl", "act", "send", session,
                  f"stream {DAEMON_STREAM_ITEMS} {DAEMON_STREAM_PAUSE_MS}")
         deadline = time.monotonic() + 300
         seen_running = False
         while time.monotonic() < deadline:
-            running = "Running" in json.dumps(json.loads(env.chasm("ctl", "live", session))["turn"])
+            running = "Running" in json.dumps(json.loads(env.rampant("ctl", "live", session))["turn"])
             seen_running |= running
             if seen_running and not running:
                 break
@@ -1775,21 +1775,21 @@ class DaemonBench:
         log(f"{key}: {json.dumps(self.r[key])}")
 
     def run_rebuild(self, n: int) -> None:
-        """Cold cache: chasmd starts without cache.sqlite and projects every
+        """Cold cache: rampantd starts without cache.sqlite and projects every
         ended session again, until each has a checkpoint at its run's end."""
         env = self.env
         env.env["PATH"] = self.plain_path
         expected = {s["session"] for s in self.m["ended"]} | {self.m["code"]["session"]}
         done, cpu = [], []
         for i in range(n):
-            env.chasm("ctl", "stop")
+            env.rampant("ctl", "stop")
             for suffix in ("", "-wal", "-shm"):
                 (env.data_dir / f"cache.sqlite{suffix}").unlink(missing_ok=True)
             t0 = time.monotonic()
-            env.chasm("ctl", "start")
-            pid = env.chasmd_pid() or 0
+            env.rampant("ctl", "start")
+            pid = env.rampantd_pid() or 0
             sampler = Sampler(self.sample_dir if i == 0 else None, "daemon-rebuild",
-                              {"chasmd": pid}, 8)
+                              {"rampantd": pid}, 8)
             while not caught_up(env.data_dir / "cache.sqlite", expected):
                 if time.monotonic() - t0 > 300:
                     die("the cache was not rebuilt within 300 s")
@@ -1798,11 +1798,11 @@ class DaemonBench:
             cpu.append(proc_stats([pid]).get(pid, (0.0, 0))[0])
             sampler.wait()
         self.r["rebuild"] = {"caught_up_ms": summary_ms(done),
-                             "chasmd_cpu_s": round(statistics.median(cpu), 2)}
+                             "rampantd_cpu_s": round(statistics.median(cpu), 2)}
         log(f"rebuild: {json.dumps(self.r['rebuild'])}")
 
     def run_cli(self, n: int) -> None:
-        """Common `chasm ctl` commands on a quiet chasmd: wall time of each,
+        """Common `rampant ctl` commands on a quiet rampantd: wall time of each,
         the commands interleaved, stdout to /dev/null."""
         env = self.env
         env.env["PATH"] = self.plain_path
@@ -1822,12 +1822,12 @@ class DaemonBench:
         for i in range(n + 1):
             for name, args in commands.items():
                 t0 = time.monotonic()
-                p = subprocess.run([str(env.bin / "chasm"), "ctl", *args], env=env.env,
+                p = subprocess.run([str(env.bin / "rampant"), "ctl", *args], env=env.env,
                                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                                    text=True, timeout=120)
                 t = time.monotonic() - t0
                 if p.returncode != 0:
-                    die(f"chasm ctl {' '.join(args)} failed: {p.stderr.strip()}")
+                    die(f"rampant ctl {' '.join(args)} failed: {p.stderr.strip()}")
                 if i:  # the first round warms up
                     times[name].append(t)
         self.r["cli"] = {name: {"median_ms": round(statistics.median(t) * 1000, 2),
@@ -1836,13 +1836,13 @@ class DaemonBench:
         log(f"cli: {json.dumps(self.r['cli'])}")
 
     def run_idle(self, seconds: float) -> None:
-        """chasmd with nothing to do, its live agents waiting for prompts."""
+        """rampantd with nothing to do, its live agents waiting for prompts."""
         env = self.env
         env.env["PATH"] = self.plain_path
-        env.chasm("ctl", "stop")
-        env.chasm("ctl", "start")
+        env.rampant("ctl", "stop")
+        env.rampant("ctl", "start")
         time.sleep(10)
-        pid = env.chasmd_pid() or 0
+        pid = env.rampantd_pid() or 0
         s0, c0 = proc_stats([pid])[pid][0], bsd_syscalls(pid)
         time.sleep(seconds)
         s1, c1 = proc_stats([pid])[pid][0], bsd_syscalls(pid)
@@ -1859,13 +1859,13 @@ def cmd_daemon(args) -> None:
         build(args.profile, app=False)
     out = Path(args.out or ROOT / "target" / "bench" / ("daemon-" + time.strftime("%Y%m%d-%H%M%S")))
     out.mkdir(parents=True, exist_ok=True)
-    state = Path(tempfile.mkdtemp(prefix="chasm-bench-")).resolve()
+    state = Path(tempfile.mkdtemp(prefix="rampant-bench-")).resolve()
     os.umask(0o077)
     env = Env(state, args.profile, Path(args.bin).resolve() if args.bin else None)
     results: dict = {"format": FORMAT, "profile": args.profile, "seed": args.seed,
                      "quick": args.quick, "sample": args.sample, "machine": machine(), "started": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
                      "loadavg_start": [round(x, 2) for x in os.getloadavg()],
-                     "other_chasm_start": others(env.channel)}
+                     "other_rampant_start": others(env.channel)}
     try:
         log(f"fixture in {state}, channel {env.channel}")
         manifest = make_fixture(env, args.seed)
@@ -1915,7 +1915,7 @@ REWIND_EXIT_MS = 500
 
 
 def rewind_script(sid: str, cwd: Path, rng: random.Random, run: int, first: bool) -> str:
-    """A run of the session: each turn takes a prompt chasm sends, prints
+    """A run of the session: each turn takes a prompt rampant sends, prints
     many tool calls, changes a file and appends the prompt and its reply to
     the transcript as claude does."""
     script = Script(sid, str(cwd), rng)
@@ -2012,20 +2012,20 @@ class RewindBench(Bench):
                         f"FAKE_CLAUDE_DIR={env.fake} {env.bin / 'fake-claude'} \"$@\" <&0 &\n"
                         f"wait $!\n")
         fake.chmod(0o755)
-        env.chasm("ctl", "start")
-        env.chasm("ctl", "project", "add", str(repo))
-        out = env.chasm("ctl", "session", "new", "--cwd", str(repo))
+        env.rampant("ctl", "start")
+        env.rampant("ctl", "project", "add", str(repo))
+        out = env.rampant("ctl", "session", "new", "--cwd", str(repo))
         self.session = re.search(r"^session=(\S+)", out, re.M).group(1)
         for run in range(REWIND_RUNS):
             for turn in range(REWIND_TURNS):
-                env.chasm("ctl", "act", "send", self.session, f"Prompt {run}-{turn}")
+                env.rampant("ctl", "act", "send", self.session, f"Prompt {run}-{turn}")
                 self.wait_last(run + 1, turn + 1)
         runs = env.data_dir / "sessions" / self.session
         self.results["fixture"] = {
             "transcript_mb": round(transcript.stat().st_size / 1e6, 1),
             "runs_mb": round(sum(p.stat().st_size for p in runs.rglob("out.bin*")) / 1e6, 1),
             "items": sum(line.startswith("#") for line in
-                         env.chasm("ctl", "timeline", self.session).splitlines()),
+                         env.rampant("ctl", "timeline", self.session).splitlines()),
         }
         log(f"fixture: {json.dumps(self.results['fixture'])}")
 
@@ -2035,7 +2035,7 @@ class RewindBench(Bench):
         ends = n == REWIND_TURNS and run < REWIND_RUNS
         deadline = time.monotonic() + timeout
         while True:
-            live = json.loads(self.env.chasm("ctl", "live", self.session))
+            live = json.loads(self.env.rampant("ctl", "live", self.session))
             last = live.get("last_turn") or {}
             if "Idle" in json.dumps(live["turn"]) and last == {"run": run, "n": n} and (
                     not ends or "Ended" in live["run"]):
@@ -2045,7 +2045,7 @@ class RewindBench(Bench):
             time.sleep(0.02)
 
     def db(self, sql: str, *args) -> list:
-        with sqlite3.connect(f"file:{self.env.data_dir / 'chasm.sqlite'}?mode=ro", uri=True,
+        with sqlite3.connect(f"file:{self.env.data_dir / 'rampant.sqlite'}?mode=ro", uri=True,
                              timeout=5) as db:
             return db.execute(sql, args).fetchall()
 
@@ -2117,8 +2117,8 @@ class RewindBench(Bench):
         return time.monotonic()
 
     def run_rewinds(self, n: int) -> None:
-        self.app = App(self.env, self.out / "app.log", CHASM_DEV_TARGETS="1")
-        self.app.wait_line(r"^chasm-app: ready on channel ")
+        self.app = App(self.env, self.out / "app.log", RAMPANT_DEV_TARGETS="1")
+        self.app.wait_line(r"^rampant-app: ready on channel ")
         self.app.control("size 1360x860")
         self.show_session(self.session)
         time.sleep(2)
@@ -2140,12 +2140,12 @@ def cmd_rewind(args) -> None:
         build(args.profile, features="dev-control,demo-capture")
     out = Path(args.out or ROOT / "target" / "bench" / ("rewind-" + time.strftime("%Y%m%d-%H%M%S")))
     out.mkdir(parents=True, exist_ok=True)
-    state = Path(tempfile.mkdtemp(prefix="chasm-bench-")).resolve()
+    state = Path(tempfile.mkdtemp(prefix="rampant-bench-")).resolve()
     os.umask(0o077)
     env = Env(state, args.profile, Path(args.bin).resolve() if args.bin else None)
     # The machine's own config, its profiles among it, stays out of it.
     (state / "config").write_text("")
-    env.env["CHASM_CONFIG"] = str(state / "config")
+    env.env["RAMPANT_CONFIG"] = str(state / "config")
     bench = RewindBench(env, {}, out, False, True)
     try:
         t0 = time.monotonic()
@@ -2156,9 +2156,9 @@ def cmd_rewind(args) -> None:
         path.write_text(json.dumps(bench.results, indent=1) + "\n")
         print(path)
     finally:
-        log_file = env.data_dir / "chasmd.log"
+        log_file = env.data_dir / "rampantd.log"
         if log_file.exists():
-            shutil.copy(log_file, out / "chasmd.log")
+            shutil.copy(log_file, out / "rampantd.log")
         if args.keep:
             log(f"kept the fixture in {state}")
         else:
@@ -2233,7 +2233,7 @@ def flat(results: dict) -> dict[str, float]:
     if "launch" in d:
         out["launch.catalog_git.calls"] = d["launch"]["catalog_git_calls"]["median"]
     if "idle" in d:
-        out["idle.chasmd.cpu_pct"] = d["idle"]["cpu_pct"]
+        out["idle.rampantd.cpu_pct"] = d["idle"]["cpu_pct"]
     for step in ("stream", "stream_watched"):
         # None when the stream printed nothing or `top` gave no count: then
         # the metric is missing, which fails the comparison.
@@ -2326,7 +2326,7 @@ def cmd_report(args) -> None:
     for name in names("scenarios"):
         if not any("usage" in r["scenarios"].get(name, {}) for r in runs):
             continue
-        for group in ("app", "chasmd", "shims"):
+        for group in ("app", "rampantd", "shims"):
             cells = []
             for r in runs:
                 if "usage" not in r["scenarios"].get(name, {}):
@@ -2490,9 +2490,9 @@ def main() -> None:
     r.add_argument("--only", metavar="NAMES",
                    help="run only these window scenarios (comma-separated), skipping "
                         "rebuild and reconnect; startup runs once")
-    r.add_argument("--keep", action="store_true", help="leave the fixture and chasmd running")
+    r.add_argument("--keep", action="store_true", help="leave the fixture and rampantd running")
     r.set_defaults(func=cmd_run)
-    dm = sub.add_parser("daemon", help="chasmd alone, without the app: startup and its git "
+    dm = sub.add_parser("daemon", help="rampantd alone, without the app: startup and its git "
                         "calls, session launches, a stream, cache rebuild and idle CPU")
     dm.add_argument("--seed", type=int, default=1)
     dm.add_argument("--out", help="directory for bench.json (target/bench/daemon-<time>)")
@@ -2501,8 +2501,8 @@ def main() -> None:
     dm.add_argument("--quick", action="store_true", help="one repetition, fewer launches")
     dm.add_argument("--only", metavar="NAMES", help="run only these of rebuild, startup, idle, "
                     "stream, launch, concurrent and cli (comma-separated)")
-    dm.add_argument("--keep", action="store_true", help="leave the fixture and chasmd running")
-    dm.add_argument("--bin", metavar="DIR", help="run the chasm binaries in DIR instead of "
+    dm.add_argument("--keep", action="store_true", help="leave the fixture and rampantd running")
+    dm.add_argument("--bin", metavar="DIR", help="run the rampant binaries in DIR instead of "
                     "target/<profile>, such as another checkout's, to compare builds")
     dm.set_defaults(func=cmd_daemon)
     rw = sub.add_parser("rewind", help="rewind a long session in the app: opening the dock, the "
@@ -2511,7 +2511,7 @@ def main() -> None:
     rw.add_argument("--count", type=int, default=4, help="rewinds to measure (4)")
     rw.add_argument("--out", help="directory for bench.json and logs (target/bench/rewind-<time>)")
     rw.add_argument("--no-build", dest="build", action="store_false")
-    rw.add_argument("--keep", action="store_true", help="leave the fixture and chasmd running")
+    rw.add_argument("--keep", action="store_true", help="leave the fixture and rampantd running")
     rw.add_argument("--bin", metavar="DIR", help="run the binaries in DIR instead of "
                     "target/<profile>")
     rw.set_defaults(func=cmd_rewind)

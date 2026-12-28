@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate THIRD_PARTY_LICENSES, the notices of the crates chasm ships, with
+"""Generate THIRD_PARTY_LICENSES, the notices of the crates rampant ships, with
 cargo-about into target/third-party-licenses, and print its path.
 
 Every distribution carries the file: scripts/assemble-bundle puts it in a
@@ -11,7 +11,7 @@ vendored packages in Cargo.lock, the cargo-about version and the config and
 template in scripts/lib/third-party-licenses. A hash of them sits beside it
 in THIRD_PARTY_LICENSES.inputs.
 
-A release build (CHASM_RELEASE=1, or --required) fails when the file can't
+A release build (RAMPANT_RELEASE=1, or --required) fails when the file can't
 be generated, such as when cargo-about is missing. Any other build warns,
 removes an out-of-date copy and prints nothing, so the distribution goes
 without the file.
@@ -84,9 +84,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--required", action="store_true",
-                        help="fail if the file can't be generated (implied by CHASM_RELEASE=1)")
+                        help="fail if the file can't be generated (implied by RAMPANT_RELEASE=1)")
     args = parser.parse_args()
-    required = args.required or os.environ.get("CHASM_RELEASE") == "1"
+    required = args.required or os.environ.get("RAMPANT_RELEASE") == "1"
 
     target = Path(os.environ.get("CARGO_TARGET_DIR") or ROOT / "target")
     out_dir = (ROOT / target) / "third-party-licenses"

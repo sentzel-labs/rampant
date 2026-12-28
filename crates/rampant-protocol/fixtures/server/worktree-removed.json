@@ -1,0 +1,12 @@
+{
+  "WorktreeRemoved": {
+    "worktree": {
+      "project": "p-rampant",
+      "path": "/Users/me/code/rampant__worktrees/fix-rounding"
+    },
+    "branch": "fix-rounding",
+    "pr": 482,
+    "pr_url": "https://github.com/me/rampant/pull/482",
+    "snapshot": "refs/rampant/removed/01JEB6Q9X1Y2Z3A4B5C6D7E8FB"
+  }
+}
