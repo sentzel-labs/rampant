@@ -856,12 +856,12 @@ mod tests {
                 [
                     (LineId::Primary(10), 9..20),
                     (LineId::Primary(11), 0..20),
-                    (LineId::Primary(12), 0..12)
+                    (LineId::Primary(12), 0..14)
                 ]
             );
         }
         assert_eq!(at(&rows, 10, 2), None);
-        assert_eq!(at(&rows, 12, 13), None);
+        assert_eq!(at(&rows, 12, 15), None);
     }
 
     #[test]
