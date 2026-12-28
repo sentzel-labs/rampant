@@ -155,8 +155,6 @@ impl SyncHub {
         let channel = paths.channel.to_string();
         let stages = Stages::new(&paths.data_dir);
         let connector = ChannelConnector::new(paths, true);
-        #[cfg(feature = "demo-capture")]
-        let connector = crate::launch_demo::Held::new(connector);
         Self::start(HostId::Local, channel, connector, false, Some(stages), cx)
     }
 
@@ -278,8 +276,6 @@ impl SyncHub {
                 .spawn(move || {
                     while let Some(event) = events.recv() {
                         if let Some(stages) = &mut stages {
-                            #[cfg(feature = "demo-capture")]
-                            crate::launch_demo::hold_event(&event);
                             stages.note(&event);
                         }
                         if tx.send_blocking(event).is_err() {

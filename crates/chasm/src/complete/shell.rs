@@ -423,8 +423,8 @@ mod tests {
         );
         // Only what is before the cursor counts.
         assert_eq!(
-            join("chasm docs work", 13, words(&["chasm", "docs", "work"])),
-            ["chasm", "docs", "wo"]
+            join("chasm skill work", 14, words(&["chasm", "skill", "work"])),
+            ["chasm", "skill", "wo"]
         );
     }
 

@@ -127,6 +127,6 @@ mod tests {
         assert_eq!(waits.all("agents").collect::<Vec<_>>(), ["one", "two"]);
         // An unfinished option has no value yet.
         assert_eq!(line("chasm agent new --harness").value("harness"), None);
-        assert_eq!(line("chasm docs -- --x").value("page"), Some("--x"));
+        assert_eq!(line("chasm skill -- --x").value("topic"), Some("--x"));
     }
 }

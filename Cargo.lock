@@ -949,7 +949,6 @@ dependencies = [
  "chasm-config",
  "chasm-core",
  "chasm-device-build",
- "chasm-docs",
  "chasm-doctor",
  "chasm-fake",
  "chasm-model",
@@ -1361,14 +1360,6 @@ dependencies = [
  "objc2 0.6.5",
  "objc2-foundation 0.3.2",
  "thiserror 2.0.21",
-]
-
-[[package]]
-name = "chasm-docs"
-version = "0.1.11"
-dependencies = [
- "serde",
- "serde_yaml_ng",
 ]
 
 [[package]]

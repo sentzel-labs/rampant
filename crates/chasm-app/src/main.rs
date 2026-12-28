@@ -35,8 +35,6 @@ mod instance;
 mod kept;
 mod keymap;
 mod last_place;
-#[cfg(feature = "demo-capture")]
-mod launch_demo;
 mod launch_env;
 mod links;
 #[cfg(target_os = "linux")]
@@ -246,8 +244,6 @@ fn run_shell(links: Vec<String>) -> Result<()> {
     let open_shell = move |cx: &mut App| -> Result<_> {
         // First, so a banner click that launched the app reaches it.
         chasm_ui::notify::init(cx);
-        #[cfg(feature = "demo-capture")]
-        launch_demo::hold_still();
         chasm_ui::theme::init(cx);
         init_window_appearance(cx);
         cx.set_global(chasm_ui::spin::WindowShown(crate::dev_control::shown));
@@ -437,8 +433,6 @@ fn open_window(
         })
     })?;
     notifications::Notifier::attach(window, cx);
-    #[cfg(feature = "demo-capture")]
-    launch_demo::record(window.into(), cx);
     Ok(window)
 }
 

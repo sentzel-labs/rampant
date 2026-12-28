@@ -17,8 +17,7 @@
 //!
 //! The built-in tables hold both the prefix keys and direct keys, which work
 //! side by side; `prefix_key: none` leaves only the direct ones. Keys that
-//! operate the focused text field, list or dialog are fixed: see
-//! `chasm docs keys`.
+//! operate the focused text field, list or dialog are fixed.
 //!
 //! A key after the prefix may be a sequence of two, written with a space:
 //! `a c` is `a`, then `c`. The first key then waits for the second, and a

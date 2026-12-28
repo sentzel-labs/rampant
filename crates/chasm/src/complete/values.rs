@@ -177,7 +177,6 @@ impl Ask<'_> {
                 .collect(),
             Values::Terminal => self.terminals()?,
             Values::Pane | Values::Window | Values::Divider => self.layout(values)?,
-            Values::DocsPage => self.docs(),
             Values::Release => {
                 let (oldest, newest) = (
                     semver::Version::new(0, 0, 0),
@@ -603,21 +602,6 @@ impl Ask<'_> {
             _ => None,
         })?;
         Some(places(&layout, &rows, values, self.line.value("window")))
-    }
-
-    /// The docs' pages, or a page's sections once a `#` is typed.
-    fn docs(&self) -> Found {
-        let pages = chasm_docs::PAGES.iter();
-        match self.typed.split_once('#') {
-            None => pages
-                .map(|p| (p.slug.to_owned(), p.title.to_owned()))
-                .collect(),
-            Some((slug, _)) => pages
-                .filter(|p| p.slug == slug)
-                .flat_map(|p| p.sections())
-                .map(|(anchor, heading)| (format!("{slug}#{anchor}"), heading))
-                .collect(),
-        }
     }
 
     /// What the live state of the session given to `chasm ctl act` names.

@@ -4,9 +4,6 @@ You run inside Chasm, which manages coding agents and their worktrees.
 Every `chasm` command takes `--help`; most take `--json` (one object, or one
 per line for lists).
 
-For Chasm's own features and configuration, run `chasm docs` for the index
-and `chasm docs <page>` to read one.
-
 ## Agents
 
 ```sh
@@ -161,8 +158,7 @@ state, disk space, a job's progress), run `chasm skill statusbar` first.
 
 ### Colour theme
 
-To make or convert a colour theme when the user asks for one, run
-`chasm docs themes` for the file format and write
+To make or convert a colour theme when the user asks for one, write
 `themes/<name>.yaml` beside the file `chasm config path` prints. Run
 `chasm config check` and fix what it reports. Chasm picks up the file and
 later edits at once. Tell the user its name in **Select theme…**; set

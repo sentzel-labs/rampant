@@ -11,19 +11,17 @@
 # the checks would test something the merge doesn't carry.
 #
 # What the branch changes, as `git diff --name-only TARGET...HEAD`, decides:
-# - Only prototype/ and Markdown outside crates/, vendor/ and docs/ (Rust
-#   embeds Markdown there with include_str!, and chasm-docs compiles in all of
-#   docs/): nothing runs.
+# - Only Markdown outside crates/ and vendor/ (Rust embeds Markdown there
+#   with include_str!): nothing runs.
 # - Anything else runs one of three checkle groups:
 #   - `gate-app`, when only GPUI crates change (scripts/lib/gpui-packages):
 #     the read-only checks and those of `just check-app`. No default member
 #     can depend on a GPUI crate, so their lints and tests can't change.
 #   - `check`, as `just check`, when nothing that changes can reach a GPUI
 #     crate. A crate reaches one if it is in its dependency graph (normal,
-#     build and dev dependencies), which cargo metadata says. docs/ counts as
-#     crates/chasm-docs. Of scripts/, only what checks the GPUI crates alone
-#     counts: `check` itself runs every other script the two share. .github/
-#     and hooks/ don't count. Any other path does, as the lockfile,
+#     build and dev dependencies), which cargo metadata says. Of scripts/,
+#     only what checks the GPUI crates alone counts: `check` itself runs
+#     every other script the two share. .github/ and hooks/ don't count. Any other path does, as the lockfile,
 #     toolchain, assets and check configuration are shared.
 #   - `gate`, both at once, otherwise.
 #
@@ -66,8 +64,7 @@ fi
 # Whether a change can't affect the code or its checks.
 inert() {
   case $1 in
-    prototype/*) return 0 ;;
-    crates/* | vendor/* | docs/* | CHANGELOG.md) return 1 ;;
+    crates/* | vendor/* | CHANGELOG.md) return 1 ;;
     *.md | *.mdx) return 0 ;;
   esac
   return 1
@@ -78,7 +75,7 @@ for path in "${changed[@]}"; do
   inert "$path" || live+=("$path")
 done
 if ((${#live[@]} == 0)); then
-  say "only prototype/ and Markdown docs change (${#changed[@]} files); nothing to check"
+  say "only Markdown docs change (${#changed[@]} files); nothing to check"
   exit 0
 fi
 
@@ -142,7 +139,6 @@ listed() { # NAME LIST: whether a line of LIST is NAME
 reaches_app() {
   case $1 in
     crates/* | vendor/*) listed "$(cut -d/ -f1-2 <<<"$1")" "$(printf '%s\n' "${reaching[@]}")" ;;
-    docs/*) listed crates/chasm-docs "$(printf '%s\n' "${reaching[@]}")" ;;
     scripts/with-gpui-packages | scripts/clippy-darwin | scripts/lib/*) return 0 ;;
     scripts/* | .github/* | hooks/*) return 1 ;;
     *) return 0 ;;

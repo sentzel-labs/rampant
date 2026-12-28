@@ -4,7 +4,7 @@ A new worktree has only the files in git. Ignored files such as `.env.local` and
 
 `.env` files hold secrets. Go by their names only. Never open, print, search or diff them, and don't run commands that show their values. To check a copy, use `cmp -s`, which prints nothing.
 
-1. Read the format: `chasm docs 'configuration#project-configuration-chasmyaml'` and `chasm docs 'worktrees#reusing-installed-dependencies-and-build-output'`.
+1. Read the project's `.chasm.yaml`, if it has one, and run `chasm config show --project` to see the settings in force and where each comes from.
 2. Look at the project. Find the ignored files it needs to run (`git status --short --ignored` lists names) and how its dependencies are installed.
 3. Write `.chasm.yaml` with only what a new worktree needs to run: `files` for the ignored files, `post_create` hooks for the dependencies. Leave out panes, merge checks and other settings I didn't ask for.
 4. Run `chasm config show --project`. It fails if the file has a mistake, and names the file beside each setting it takes from it.

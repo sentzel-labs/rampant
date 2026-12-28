@@ -80,10 +80,7 @@ crate chasm-protocol
 crate chasm-app chasm-protocol
 crate chasm-daemon chasm-protocol
 crate chasm-lone
-crate chasm-docs
-mkdir prototype docs dev assets .github
-echo x >prototype/a.js
-echo x >docs/a.md
+mkdir dev assets .github
 echo x >dev/a.md
 cargo generate-lockfile --offline -q
 git add -A
@@ -132,19 +129,8 @@ CHASM_TARGET_BRANCH=release CHASM_WORKTREE="$repo" gate "native target wins" 0 "
 branch dev-docs
 change dev/a.md
 change README.md
-change prototype/a.js
-gate "dev docs, other Markdown and prototype only skips" 0 "" "nothing to check"
+gate "dev docs and other Markdown only skips" 0 "" "nothing to check"
 probes ""
-
-branch docs
-change docs/a.md
-change docs/sidebar.yaml
-gate "docs/ is checked without the app" 0 "check" "no change can affect a GPUI crate"
-
-branch docs-and-app
-change docs/a.md
-change crates/chasm-app/src/lib.rs
-gate "docs/ with an app crate runs both" 0 "gate" "crates/chasm-app/src/lib.rs can affect the GPUI crates"
 
 branch crate-docs
 change crates/chasm-lone/NOTES.md

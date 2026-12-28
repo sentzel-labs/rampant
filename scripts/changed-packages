@@ -45,12 +45,8 @@ base=$(git merge-base HEAD "$ref")
       fi
       ;;
     CHANGELOG.md)
-      # chasm-update embeds the changelog; chasm-docs and chasm print it.
-      printf '%s\n' chasm-update chasm-docs chasm
-      ;;
-    docs/*)
-      # chasm-docs compiles the docs in, and chasm prints them.
-      printf '%s\n' chasm-docs chasm
+      # chasm-update embeds the changelog, and chasm prints it.
+      printf '%s\n' chasm-update chasm
       ;;
   esac
 done | sort -u | {

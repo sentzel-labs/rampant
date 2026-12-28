@@ -9,8 +9,8 @@ For the GPUI crates: `chasm-app`, `chasm-editor`, `chasm-markup-view`, `chasm-te
 
 ## Styling
 
-- `chasm_ui::tokens` (`crates/chasm-ui/src/tokens.rs`) holds the prototype CSS's design tokens: colours, font families, text roles, radii, spacing, heights, icon sizes and timings. chasm-app reaches them through `style`. Take colours, fonts, radii and icon sizes from it rather than writing literals, adding a token when the prototype has a new value; use its spacing and heights where a surface follows the prototype's steps.
-- Style text by role with `.ty(style::ty::ROLE)` (`ROLE.mono()` for mono), never `.text_size`, `.font_family` or `.font_features`: a role sets the size, a whole-pixel line height, the family and its figures or ligatures. `scripts/check-text-roles`, part of `just check`, enforces this. Pick the role by what the text is, not by the prototype's pixel size; `tokens::ty` lists the roles and what each is for. Editors take `design_size()` and `design_line()`.
+- `chasm_ui::tokens` (`crates/chasm-ui/src/tokens.rs`) holds the app's design tokens: colours, font families, text roles, radii, spacing, heights, icon sizes and timings. chasm-app reaches them through `style`. Take colours, fonts, radii and icon sizes from it rather than writing literals, adding a token when a design needs a new value; use its spacing and heights rather than ad hoc sizes.
+- Style text by role with `.ty(style::ty::ROLE)` (`ROLE.mono()` for mono), never `.text_size`, `.font_family` or `.font_features`: a role sets the size, a whole-pixel line height, the family and its figures or ligatures. `scripts/check-text-roles`, part of `just check`, enforces this. Pick the role by what the text is, not by a pixel size; `tokens::ty` lists the roles and what each is for. Editors take `design_size()` and `design_line()`.
 - Text of different roles in a row shares a baseline through `.ty_beside(role, base, cx)` in a row that centres its children, never `.items_baseline()`: GPUI's text reports no baseline, so `items_baseline` lines up the bottoms of the children's lines and smaller text sits low. `scripts/check-text-roles` rejects `items_baseline`.
 - One line of text beside another role's in a row takes `.beside(role, base)` last in its chain where the two must meet to the device pixel, such as a verb and the command after it. `.ty_beside`'s move is rounded apart from the text and can leave a pixel between them at some text sizes; `.beside` needs `base` to be the row's tallest text, whose line height it takes.
 - Tooltips go through chasm-app's `tooltip` module. A control that does what a command does names it with `tooltip::command(label, cmd, cx)`, which draws the key the keymap in force gives it as caps after the label; don't write a key into the label.
@@ -236,20 +236,9 @@ holds the active profile's rows, is written at most every 5 s and on quitting,
 and is ignored if another version of the app wrote it. Bump `VERSION` in
 `afterimage.rs` when its form changes.
 
-`scripts/launch-demo STATE OUT CASE...` records launches at real speed. Builds
-with the `demo-capture` feature also read `CHASM_DEMO_LAUNCH_SLOW`, which holds
-back the stages of connecting, and `CHASM_DEMO_STILL`, which reduces motion:
-see `launch_demo.rs`.
-
 ## Toasts and banners
 
 Say that a routine action went as asked (removed, merged, rebased, copied) with a toast, `Shell::toast` (`crates/chasm-app/src/toast.rs`): one line at the main area's bottom right, with at most one action, which goes by itself after 5 s, 8 s with an action, and holds while the pointer is on it. It never takes focus. A failure, a refusal or something that needs the user stays a banner (`Notice` in `shell.rs`) until dismissed, as do the connection, config and crash banners.
-
-## The prototype
-
-`prototype/` holds the HTML prototype, the behaviour and look reference for the app. It has no build: `python3 -m http.server 8123 --directory prototype` serves it with live reload. Checks skip it.
-
-`scripts/proto-shot` renders the prototype in headless Chrome to a PNG, for side-by-side comparison with `scripts/demo-app shot`; see its `--help`. `bun scripts/demo/agents/proto.ts HTML OUTDIR [SCENE...]` renders the native subagents prototype, HTML, in the state of each agents scene that `scripts/demo-app shoot` captures.
 
 ## Running the app
 

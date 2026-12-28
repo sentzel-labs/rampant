@@ -63,7 +63,6 @@ pub enum Values {
     Pane,
     Window,
     Divider,
-    DocsPage,
     Release,
     DevServer,
     Topic,
@@ -179,7 +178,6 @@ pub fn values(path: &[&str], arg: &Arg) -> Option<Values> {
         (["statusbar", _], "item") => StatusItem,
         (["statusbar", "click"], "id") => StatusPiece,
 
-        (["docs"], "page") => DocsPage,
         (["changelog"], "since") => Release,
         (["browser", "open"], "url") => DevServer,
 

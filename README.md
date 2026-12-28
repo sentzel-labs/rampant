@@ -8,11 +8,6 @@ Chasm is the spiritual successor to [workmux](https://github.com/raine/workmux).
 
 It's built to replace tmux without breaking muscle memory. There are prefix-based shortcuts, splits, popups (YES!), and sessions that stay alive when you close the window. I killed my tmux server on December 11, 2026 and have been using Chasm as a daily driver since.
 
-<p align="center">
-  <img src="assets/screenshot-2026-12-25.webp" alt="Chasm screenshot" />
-  <br /><sub><a href="#screenshots">More screenshots below ↓</a></sub>
-</p>
-
 ## What it does
 
 - Runs Claude Code, Codex, Antigravity, Pi, and OpenCode in the same native chat UI, with session rewind (including files), fork, `/side` chats, cross-harness handoff, and image markup.
@@ -47,24 +42,7 @@ curl -fsSL https://raw.githubusercontent.com/raine/chasm/main/install.sh | bash
 irm https://raw.githubusercontent.com/raine/chasm/main/install.ps1 | iex
 ```
 
-Chasm updates itself after that. See [Install](https://chasm.build/getting-started/#install-chasm) for where files go, the packages Linux needs, and why Windows may warn about the executables.
-
-## Docs
-
-Read the full documentation at **[chasm.build](https://chasm.build)**, or point your agent to `chasm docs`:
-
-- [Getting started](https://chasm.build/getting-started/): install, open your first project, and start a chat and terminal split
-- [Keyboard shortcuts](https://chasm.build/keyboard-shortcuts/): tmux-style prefix keys, direct shortcuts, and command palette
-- [Agents](https://chasm.build/agents/): harnesses, prompts, approvals, rewind, fork, and side chats
-- [Coordinating agents](https://chasm.build/coordinating-agents/): leads and workers, and answering workers from one chat
-- [Changes](https://chasm.build/changes/): reviewing diffs, commenting on lines, and rebasing, merging, or pushing
-- [Browser preview](https://chasm.build/browser-preview/): local and server pages beside a chat, with annotations
-- [Worktrees](https://chasm.build/worktrees/): parallel branches, PR checkouts, serialized rebase/merge, cleanup, and 30-day snapshots
-- [Terminals](https://chasm.build/terminals/): GPU terminals, nested splits, overlay popups, and persistent sessions
-- [Servers](https://chasm.build/servers/): agents on a Linux server over SSH, copying projects, files, ports, and connection problems
-- [Profiles & history](https://chasm.build/profiles-and-history/): isolated work/personal accounts, usage meters, and session search
-- [Configuration](https://chasm.build/configuration/): `config.yaml` and `.chasm.yaml` reference
-- [Shell completion](https://chasm.build/shell-completion/): `Tab` for commands, agents, branches and worktrees in zsh, bash and fish
+Chasm updates itself after that.
 
 ## Performance
 
@@ -157,71 +135,6 @@ Chasm covers most of the day-to-day workflow of [Orca](https://github.com/stably
 - **Sessions get lost, and keeping them open eats RAM.** In tmux, an agent session is just a process sitting in a pane somewhere. You have to choose between leaving idle agents eating memory so you don't lose them, or closing panes and having to dig them back up later with each CLI's resume command or [claude-history](https://github.com/raine/claude-history). In Chasm, sessions are first-class. Transcripts live in SQLite, stay searchable and easy to reopen, and the harness CLI only runs when you actually use it.
 - **Every harness has its own TUI.** Switching between Claude Code, Codex, etc. in tmux means having to deal with different terminal interfaces, shortcuts, and tooling. Chasm has them behind a consistent chat UI with shared commands, shortcuts, and skills, so switching harnesses feels like switching models rather than switching apps. Pi was partially a solution to this, but who wants to run a harness within a harness.
 - **Everything beyond panes is a hack.** Tmux only gives you terminal panes, so even a [project sidebar](https://workmux.dev/guide/sidebar/) means running a separate TUI process in a split inside every single window. In a native GUI, a sidebar, diff panel, search, and notifications are just part of the app.
-
-## Screenshots
-
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="assets/readme/subagents.webp" alt="Lead agent chat split beside a live background subagent pane showing progress, tokens, and tool calls" />
-      <br /><sub><strong>Native subagents.</strong> Hand work to background subagents, inspect their live progress and tool calls in a side pane, and keep chatting with the lead.</sub>
-    </td>
-    <td width="50%" valign="top">
-      <img src="assets/readme/browser.webp" alt="Live agent chat split beside a localhost browser preview with a spotlighted region annotation and note card" />
-      <br /><sub><strong>Browser preview &amp; annotations.</strong> Open a local dev server beside your chat, mark any region on the page, and send a note straight to the agent.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="assets/readme/rewind.webp" alt="Rewind panel stepping back through earlier prompts with dimmed turns and rollback preview" />
-      <br /><sub><strong>Rewind (<code>Esc Esc</code>).</strong> Step back to any earlier prompt, preview dimmed turns and file rollbacks, and undo until you send the next message.</sub>
-    </td>
-    <td width="50%" valign="top">
-      <img src="assets/readme/window-switcher.webp" alt="Window switcher overlay listing projects, worktrees, PR badges, and live tabs" />
-      <br /><sub><strong>Window switcher (<code>⌘P</code> / <code>Ctrl+Shift+Space</code>).</strong> Jump to any project, worktree, branch, or tab across profiles without touching the mouse.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="assets/readme/processes.webp" alt="Processes popover showing Chasm memory breakdown, idle agent cleanup, and per-worktree usage" />
-      <br /><sub><strong>Processes &amp; memory breakdown.</strong> Memory and CPU per agent and terminal, grouped by worktree, with one-click stop for idle agents.</sub>
-    </td>
-    <td width="50%" valign="middle">
-      <img src="assets/readme/usage.webp" alt="Status bar usage meter and hover popover showing 5-hour and weekly pace" />
-      <br /><sub><strong>Usage limits &amp; pace.</strong> 5-hour and weekly limits with a marker for elapsed time so you can see your pace.</sub>
-    </td>
-  </tr>
-</table>
-
-<p align="center">
-  <img src="docs/src/assets/screenshots/status-bar-loop.webp" width="620" alt="Four rows of custom status bar items, including CPU graphs, disk space, network traffic, battery, timers, world clocks, deploy steps, music, and weather" />
-  <br /><sub><strong>Custom status bar.</strong> Put anything you want to keep an eye on in the status bar: a build server's CPU, deploys, disk space, the weather. Agents can write the widgets for you. <a href="https://chasm.build/status-bar/">See how.</a></sub>
-</p>
-
-<p align="center">
-  <img src="docs/src/assets/screenshots/status-bar-server.webp" width="332" alt="Custom status bar widget for a build server with its hover card open, showing its CPU history, the load of each thread, temperatures, memory, swap and GPU, and the jobs running on it" />
-  <br /><sub><strong>Example of a custom widget.</strong> A build server's CPU and job slots in the status bar, with temperatures, memory and each job's CPU use in the hover card.</sub>
-</p>
-
-<p align="center">
-  <img src="assets/readme/open-branch.webp" width="680" alt="Open branch or PR picker listing local branches, remote branches, and pull requests with check status and review badges" />
-  <br /><sub><strong>Open branch or PR (<code>⇧⌘N</code> / <code>&lt;prefix&gt; g</code>).</strong> Pick any local branch, remote branch, or pull request to open in its own worktree with an agent or just a shell.</sub>
-</p>
-
-<p align="center">
-  <img src="assets/readme/quick-search.webp" width="680" alt="Quick search overlay filtering past sessions across harnesses with highlighted snippets" />
-  <br /><sub><strong>Quick search (<code>⌘K</code> / <code>Ctrl+K</code>).</strong> Full-text search across every session from any harness or profile.</sub>
-</p>
-
-<p align="center">
-  <img src="assets/readme/session-ref.webp" width="680" alt="Composer with a Cmd-clicked session reference chip inserted inline" />
-  <br /><sub><strong>Cross-session references.</strong> <code>⌘</code>-click (<code>Ctrl</code>-click) any session in the sidebar to drop a live reference chip into your prompt.</sub>
-</p>
-
-<p align="center">
-  <img src="assets/readme/themes.webp" alt="Chasm workspace sliced across five dark and light themes: Catppuccin Mocha, Tokyo Night Day, Gruvbox Dark, Rosé Pine Dawn, and Dracula" />
-  <br /><sub><strong>100+ built-in themes.</strong> Catppuccin, Tokyo Night, Gruvbox, Rosé Pine, Dracula, Kanagawa, Nord, Solarized, and more — dark, light, or automatic with your OS. <a href="https://chasm.build/themes/">Or make your own.</a></sub>
-</p>
 
 ## Credits
 
