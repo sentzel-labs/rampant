@@ -1,8 +1,8 @@
 //! A session menu's Stop turn and Fork on a session no pane shows: the
 //! session shows, then its chat takes the command or it gives up.
 
-use rampant_protocol::Action;
 use gpui::{TestAppContext, VisualTestContext};
+use rampant_protocol::Action;
 
 use super::subagent_tests::shown;
 use super::tests::{acted, id, serve_chats_with};

@@ -388,7 +388,10 @@ fn snoozes_hold_their_baseline_and_deadlines_across_a_restart() {
     };
     for (session, snooze) in [(a, snooze_a), (c, snooze_c)] {
         let undo = Action::UndoSnooze { session, snooze };
-        assert_eq!(act(&mut app, rampant_client::new_action_id(), undo).0, stale);
+        assert_eq!(
+            act(&mut app, rampant_client::new_action_id(), undo).0,
+            stale
+        );
     }
     let undo = Action::UndoSnooze {
         session: b,
@@ -400,7 +403,10 @@ fn snoozes_hold_their_baseline_and_deadlines_across_a_restart() {
     let row = summary(&app, handle, b);
     assert!(row.disposition.is_none() && row.effective_attention.is_some());
     // Twice is stale too.
-    assert_eq!(act(&mut app, rampant_client::new_action_id(), undo).0, stale);
+    assert_eq!(
+        act(&mut app, rampant_client::new_action_id(), undo).0,
+        stale
+    );
     // Wake on an awake session does nothing.
     let (result, edges) = act(
         &mut app,

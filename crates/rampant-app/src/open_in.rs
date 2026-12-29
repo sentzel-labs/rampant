@@ -594,7 +594,10 @@ pub fn resolve(env: &EditorEnv, probe: &impl Probe) -> Result<Opener, String> {
             },
         }));
     }
-    Err("No editor found: set editor in Rampant's config.yaml, or install Zed or VS Code".to_owned())
+    Err(
+        "No editor found: set editor in Rampant's config.yaml, or install Zed or VS Code"
+            .to_owned(),
+    )
 }
 
 /// Whether `program` with `args` edits in its terminal: a terminal editor,
@@ -789,8 +792,8 @@ pub fn launch(argv: &[OsString]) -> Result<(), String> {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    let mut child =
-        rampant_core::spawn::spawn(&mut command).map_err(|e| format!("{name} didn't start: {e}"))?;
+    let mut child = rampant_core::spawn::spawn(&mut command)
+        .map_err(|e| format!("{name} didn't start: {e}"))?;
     let deadline = Instant::now() + LAUNCH_WAIT;
     loop {
         match child.try_wait() {

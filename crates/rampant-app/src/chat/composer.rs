@@ -34,17 +34,17 @@
 use rampant_ui::tip::Beside as _;
 use std::path::{Path, PathBuf};
 
+use gpui::{
+    AnimationExt as _, AnyElement, App, Context, Div, Entity, Focusable, FollowMode, FontWeight,
+    HighlightStyle, Hsla, KeyBinding, MouseButton, ScrollHandle, SharedString, StyledText, Task,
+    Window, actions, div, font, prelude::*, px,
+};
 use rampant_editor::{Editor, EditorEvent, EditorStyle};
 use rampant_model::{ApprovalMode, Attachment, Harness};
 use rampant_protocol::{
     Action, FetchBody, FetchReq, GithubReference, LiveSnapshot, ProjectId, SendMode,
 };
 use rampant_ui::menu::{MenuItem, MenuTrigger as _, anchored_menu, menu_panel};
-use gpui::{
-    AnimationExt as _, AnyElement, App, Context, Div, Entity, Focusable, FollowMode, FontWeight,
-    HighlightStyle, Hsla, KeyBinding, MouseButton, ScrollHandle, SharedString, StyledText, Task,
-    Window, actions, div, font, prelude::*, px,
-};
 
 use super::completion::{self, Choice, Entry, Kind, Trigger};
 use super::file_mention;
@@ -2897,8 +2897,8 @@ impl ChatView {
         // GPUI rounds measured editor heights up to a device pixel, but
         // fixed heights to the nearest one. Match the editor so switching
         // panes keeps the bottom of the transcript in place.
-        let style =
-            rampant_ui::theme::zoom_editor(editor_style(), rampant_ui::theme::zoom(cx)).snapped(window);
+        let style = rampant_ui::theme::zoom_editor(editor_style(), rampant_ui::theme::zoom(cx))
+            .snapped(window);
         let height = style.line_height * MIN_ROWS as f32 + style.padding_top + style.padding_bottom;
         let scale = window.scale_factor();
         let body = div().h((height * scale).ceil() / scale).overflow_hidden();
@@ -3382,12 +3382,13 @@ pub(super) fn waiting_box(text: AnyElement, files: Option<String>, focused: bool
         .text_color(style::faint())
         .children(files.map(SharedString::from));
     composer_box(text, foot).when(focused, |b| {
-        b.border_color(style::accent()).child(rampant_ui::focus_ring(
-            style::radius::R10,
-            px(1.),
-            px(3.),
-            style::ring().into(),
-        ))
+        b.border_color(style::accent())
+            .child(rampant_ui::focus_ring(
+                style::radius::R10,
+                px(1.),
+                px(3.),
+                style::ring().into(),
+            ))
     })
 }
 

@@ -5,12 +5,12 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use rampant_model::SessionId;
-use rampant_protocol::{AttentionReason, PeekPreview, SessionStatus};
 use gpui::{
     App, Context, Div, FontWeight, InteractiveElement as _, ParentElement as _, SharedString,
     Stateful, StatefulInteractiveElement as _, Styled as _, div, prelude::*,
 };
+use rampant_model::SessionId;
+use rampant_protocol::{AttentionReason, PeekPreview, SessionStatus};
 
 use super::bar::{Asked, StatusBar};
 use crate::hosts::{HostId, Hosted};

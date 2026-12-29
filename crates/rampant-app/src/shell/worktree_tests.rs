@@ -1,6 +1,6 @@
+use gpui::{TestAppContext, VisualTestContext};
 use rampant_protocol::layout::{Placed, WorkspaceSelection, WorktreeLayout};
 use rampant_protocol::{DaemonRow, SessionStatus};
-use gpui::{TestAppContext, VisualTestContext};
 
 use super::sidebar_view::tests::{index_events, mount};
 use super::tests::{ack, id, last_acted, serve_chats, workspace_events_for_profile};

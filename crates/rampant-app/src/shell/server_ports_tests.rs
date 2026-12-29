@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use rampant_client::tunnel::ForwardError;
 use gpui::{Entity, TestAppContext, VisualTestContext};
+use rampant_client::tunnel::ForwardError;
 
 use super::*;
 use crate::hosts::{HostRegistry, ServerRecord};

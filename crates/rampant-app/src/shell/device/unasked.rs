@@ -9,9 +9,9 @@
 
 use std::collections::{HashMap, HashSet};
 
+use gpui::{App, Context, Window};
 use rampant_protocol::layout::{Axis, Node};
 use rampant_protocol::{DeviceRow, DevicesSnapshot, WorktreeRef};
-use gpui::{App, Context, Window};
 
 use super::super::Shell;
 use super::super::browser::Beside;

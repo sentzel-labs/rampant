@@ -168,7 +168,10 @@ fn retry_quota_compaction_and_shell_wake() {
     );
     assert_eq!(replies(&events, "Done.").len(), 3);
     let state = reduce(&events[..events.len() - 1]);
-    assert!(matches!(state.live().turn, rampant_model::TurnState::Idle {}));
+    assert!(matches!(
+        state.live().turn,
+        rampant_model::TurnState::Idle {}
+    ));
     assert!(state.live().provider_retry.is_none());
     assert_eq!(
         state.live().context.as_ref().and_then(|c| c.tokens),
@@ -185,7 +188,10 @@ fn child_shell_approval_after_parent_turn_is_one_scoped_step() {
     };
     assert_eq!(task.step_count(), Some(1));
     assert_eq!(task.status, rampant_model::TaskStatus::Completed);
-    assert!(matches!(state.live().turn, rampant_model::TurnState::Idle {}));
+    assert!(matches!(
+        state.live().turn,
+        rampant_model::TurnState::Idle {}
+    ));
     assert!(state.live().open_requests.is_empty());
     let mut approvals = 0;
     let mut results = 0;
@@ -401,7 +407,10 @@ fn consecutive_wake_messages_have_distinct_items() {
     assert!(replies(&events, "Done.Done.").is_empty());
     assert_eq!(replies(&events, "Done.").len(), 4);
     let live = reduce(&events[..events.len() - 2]);
-    assert!(matches!(live.live().turn, rampant_model::TurnState::Idle {}));
+    assert!(matches!(
+        live.live().turn,
+        rampant_model::TurnState::Idle {}
+    ));
 }
 
 #[test]

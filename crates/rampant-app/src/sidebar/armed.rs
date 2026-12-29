@@ -1,8 +1,8 @@
 //! The clock on the line of a session with something armed that can wake
 //! its agent without the user, and the words of its tooltip.
 
-use rampant_protocol::{Armed, lower_first};
 use gpui::{Div, SharedString, Stateful, prelude::*};
+use rampant_protocol::{Armed, lower_first};
 
 use super::focus::AgentLine;
 use crate::chat::heartbeats::clock;
@@ -60,8 +60,8 @@ pub(super) fn words(armed: &Armed, now_ms: i64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use rampant_protocol::HeartbeatCadence;
     use chrono::{Local, TimeZone};
+    use rampant_protocol::HeartbeatCadence;
 
     use super::*;
 

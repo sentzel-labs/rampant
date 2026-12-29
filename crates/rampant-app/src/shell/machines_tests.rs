@@ -2,6 +2,7 @@
 
 use std::cell::Cell;
 
+use gpui::{TestAppContext, VisualTestContext};
 use rampant_client::{ConnState, Event};
 use rampant_core::channel::{Channel, ChannelPaths};
 use rampant_protocol::layout::{WorkspaceSelection, WorktreeLayout};
@@ -9,7 +10,6 @@ use rampant_protocol::{
     AttentionRank, AttentionReason, DaemonPhase, EffectiveAttention, FetchBody, FetchReq,
     ServerMsg, SessionStatus, SubId, TopicSnapshot,
 };
-use gpui::{TestAppContext, VisualTestContext};
 
 use super::*;
 use crate::hosts::{ServerId, ServerRecord};

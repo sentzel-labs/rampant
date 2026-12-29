@@ -6,14 +6,14 @@
 
 use std::hash::Hash;
 
-use rampant_model::{FileStat, Item, ItemBody, MoreFiles, SubagentOutcome, SubagentPhase};
-use rampant_protocol::TimelineRow;
-use rampant_ui::fade::Hover;
-use rampant_ui::tip::Beside as _;
 use gpui::{
     AnimationExt as _, AnyElement, Context, Div, ElementId, FontWeight, SharedString, div,
     prelude::*,
 };
+use rampant_model::{FileStat, Item, ItemBody, MoreFiles, SubagentOutcome, SubagentPhase};
+use rampant_protocol::TimelineRow;
+use rampant_ui::fade::Hover;
+use rampant_ui::tip::Beside as _;
 
 use super::ChatView;
 use super::model::RowKey;

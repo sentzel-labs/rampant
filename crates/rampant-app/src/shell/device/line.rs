@@ -3,8 +3,8 @@
 
 use std::time::{Duration, Instant};
 
-use rampant_device_protocol::Actor;
 use gpui::{Context, Task};
+use rampant_device_protocol::Actor;
 
 use super::DevicePane;
 use super::follow::{Deeds, Look, Say, Shape};

@@ -329,9 +329,9 @@ impl Shell {
 
 #[cfg(test)]
 pub(super) mod tests {
+    use gpui::{TestAppContext, VisualTestContext};
     use rampant_protocol::layout::{Node, Ratio, WorkspaceSelection, WorktreeLayout};
     use rampant_protocol::{Disposition, Row, SessionStatus};
-    use gpui::{TestAppContext, VisualTestContext};
 
     use super::super::sidebar_view::tests::{index_events, mount, rows};
     use super::super::tests::{ack, id, last_acted, serve_chats, workspace_events};

@@ -8,10 +8,10 @@
 //! `agents.order` lists only the agents offered, so the list shows those
 //! in its order, then the others, switched off, in the built-in order.
 
+use gpui::{AnyElement, ClickEvent, Context, Div, FontWeight, SharedString, div, prelude::*};
 use rampant_model::Harness;
 use rampant_protocol::{HarnessRow, Row as IndexRow};
 use rampant_ui::fade::Hover;
-use gpui::{AnyElement, ClickEvent, Context, Div, FontWeight, SharedString, div, prelude::*};
 
 use super::{
     Away, PendingWrite, SettingsPage, lock_reason, mode_label, own_mode, problem, target, toggle,

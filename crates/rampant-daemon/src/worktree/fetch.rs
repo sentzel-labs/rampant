@@ -64,13 +64,15 @@ pub(crate) fn fetch(
         }
         FetchReq::RemovedWorktrees { landed, .. } => {
             expire(shared, &tools, &project.root).map_err(internal)?;
-            let listed = rampant_worktree::snapshot::list(&tools, &project.root).map_err(internal)?;
+            let listed =
+                rampant_worktree::snapshot::list(&tools, &project.root).map_err(internal)?;
             // Read after the list: a removal whose snapshot is listed
             // started before it, so it is here unless it has ended.
             let running = running_removals(shared, &project.root).map_err(internal)?;
             // One that ended meanwhile without removing its worktree
             // deleted its snapshot first: what is still there is kept.
-            let still = rampant_worktree::snapshot::list(&tools, &project.root).map_err(internal)?;
+            let still =
+                rampant_worktree::snapshot::list(&tools, &project.root).map_err(internal)?;
             let listed: Vec<_> = (listed.into_iter())
                 .filter(|s| !taken_by(&running, s) && still.contains(s))
                 .collect();
@@ -137,7 +139,8 @@ pub(crate) fn fetch(
             let found = rampant_worktree::list::checkouts(&tools, &project, *ask_remotes)
                 .map_err(internal)?;
             Ok(FetchBody::CheckoutBranches {
-                github: rampant_worktree::pr::base(&tools, shared.settings.hosts(), &project).is_ok(),
+                github: rampant_worktree::pr::base(&tools, shared.settings.hosts(), &project)
+                    .is_ok(),
                 base: rampant_worktree::create::base(&tools, &project),
                 branches: (found.branches.into_iter())
                     .map(|b| rampant_protocol::CheckoutBranch {

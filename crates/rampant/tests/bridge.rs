@@ -31,7 +31,9 @@ use rampant_client::{Client, Config, Event, IdentityMismatch};
 use rampant_core::channel::{Channel, ChannelPaths};
 use rampant_core::daemon::{self, DaemonLock};
 use rampant_model::{ActionId, RunSeq, TerminalId};
-use rampant_protocol::{Action, ClientKind, ClientMsg, FetchId, PROTOCOL, Refusal, ServerMsg, wire};
+use rampant_protocol::{
+    Action, ClientKind, ClientMsg, FetchId, PROTOCOL, Refusal, ServerMsg, wire,
+};
 use support::{Rampant, rampant_bin};
 
 fn spawn_bridge(rampant: &Rampant, extra_args: &[&str]) -> Child {
@@ -460,7 +462,8 @@ fn bridge_heartbeat_expiry_releases_ui_lock() {
         rampant.home.path(),
         uid,
     );
-    let answer = rampant_client::greet(&paths, &hello_msg(&rampant.channel, ClientKind::App)).unwrap();
+    let answer =
+        rampant_client::greet(&paths, &hello_msg(&rampant.channel, ClientKind::App)).unwrap();
     assert!(
         matches!(answer, ServerMsg::Welcome { .. }),
         "ui.lock was not released after bridge expiry: {answer:?}"
@@ -546,7 +549,8 @@ fn bridge_stalled_stdout_expires_and_releases_ui_lock() {
         rampant.home.path(),
         uid,
     );
-    let answer = rampant_client::greet(&paths, &hello_msg(&rampant.channel, ClientKind::App)).unwrap();
+    let answer =
+        rampant_client::greet(&paths, &hello_msg(&rampant.channel, ClientKind::App)).unwrap();
     assert!(matches!(answer, ServerMsg::Welcome { .. }), "{answer:?}");
 }
 
@@ -675,8 +679,9 @@ fn bridge_terminal_stream_attaches_to_live_pty_shim() {
         features: rampant_shim_protocol::Features::EMPTY,
     };
     rampant_shim_protocol::write_msg(&mut writer, &hello).unwrap();
-    let ack: rampant_shim_protocol::Event =
-        rampant_shim_protocol::read_msg(&mut reader).unwrap().unwrap();
+    let ack: rampant_shim_protocol::Event = rampant_shim_protocol::read_msg(&mut reader)
+        .unwrap()
+        .unwrap();
     assert!(
         matches!(
             ack,

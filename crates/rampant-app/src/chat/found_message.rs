@@ -13,9 +13,9 @@ use crate::chat::viewer::ImageHost as _;
 use std::rc::Rc;
 use std::time::Duration;
 
+use gpui::{Context, Focusable as _, Task, Window};
 use rampant_model::{ItemId, ScopeId};
 use rampant_protocol::{FetchBody, FetchId, FetchReq, Harness, HistoryHit, TimelinePos};
-use gpui::{Context, Focusable as _, Task, Window};
 
 use super::model::RowKey;
 use super::{ChatView, Mode};
@@ -251,9 +251,9 @@ impl ChatView {
 
 #[cfg(test)]
 mod tests {
+    use gpui::{Entity, TestAppContext, VisualTestContext};
     use rampant_model::{ItemBody, ItemStatus, RunSeq, TurnId};
     use rampant_protocol::{FetchError, TimelineRow};
-    use gpui::{Entity, TestAppContext, VisualTestContext};
 
     use super::super::find::tests::{add_page_at, command, frames, in_view, prompt, serve, turns};
     use super::super::tests::{live, mount_split, reply, serve_live};

@@ -4,12 +4,14 @@
 //! oracle; and pinned cases for navigation, cycling, resizing, swapping,
 //! rotating and closing.
 
+use proptest::prelude::*;
 use rampant_protocol::layout::{
     Axis, Binding, Direction, LayoutError, LayoutRev, MAX_DEPTH, MAX_NAME, MAX_PANES, MAX_WINDOWS,
     Node, Ratio, Rect, Side, WorktreeLayout, validate_workspace,
 };
-use rampant_protocol::{DividerId, PaneId, ProjectId, SessionId, TerminalId, WindowId, WorktreeRef};
-use proptest::prelude::*;
+use rampant_protocol::{
+    DividerId, PaneId, ProjectId, SessionId, TerminalId, WindowId, WorktreeRef,
+};
 use ulid::Ulid;
 
 fn worktree(n: usize) -> WorktreeRef {

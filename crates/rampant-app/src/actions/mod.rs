@@ -20,12 +20,12 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use gpui::{App, AppContext as _, Context, Entity, Task, Window};
 use rampant_model::{
     ActionId, Attachment, Harness, MAX_ATTACHMENTS, OpenRequest, RequestId, SessionId, TaskId,
     TurnId,
 };
 use rampant_protocol::{ActResult, Action, Draft, Rejection, SendMode, WorktreeRef};
-use gpui::{App, AppContext as _, Context, Entity, Task, Window};
 
 use crate::chat::attachments;
 use crate::chat::attachments::importing::{self, Files, Imports, Waiting};

@@ -228,7 +228,9 @@ pub(crate) fn incompatible(why: &Incompatible) -> String {
 fn replace_older(paths: &ChannelPaths) -> Result<()> {
     match rampant_client::shutdown_older(paths, &config(paths).hello()) {
         Ok(Upgrade::Welcomed | Upgrade::Asked) => Ok(()),
-        Ok(Upgrade::Refused(reason)) => bail!("rampantd refused to stop for this build: {reason:?}"),
+        Ok(Upgrade::Refused(reason)) => {
+            bail!("rampantd refused to stop for this build: {reason:?}")
+        }
         Err(e) if gone(&e) => Ok(()),
         Err(e) => Err(e).context("cannot reach rampantd"),
     }

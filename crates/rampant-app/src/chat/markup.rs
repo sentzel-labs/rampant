@@ -15,9 +15,6 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use rampant_editor::Editor;
-use rampant_model::{Attachment, BlobId};
-use rampant_ui::{fade::Hover, tip::Beside as _};
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, CursorStyle, Entity, EventEmitter, FocusHandle,
     Focusable, KeyBinding, KeyDownEvent, KeyUpEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
@@ -25,6 +22,9 @@ use gpui::{
     SharedString, Subscription, Task, Window, actions, anchored, deferred, div, img, point,
     prelude::*, px, rgb, size,
 };
+use rampant_editor::Editor;
+use rampant_model::{Attachment, BlobId};
+use rampant_ui::{fade::Hover, tip::Beside as _};
 
 use self::marks::{Mark, Marks, Metrics, P, Rect, Shape, Tool};
 use self::raster::Preview;
@@ -84,7 +84,11 @@ const REDO_KEY: &str = rampant_editor::by_platform!("⇧⌘Z", "Ctrl+Shift+Z");
 pub fn init(cx: &mut App) {
     let canvas = Some(CANVAS);
     cx.bind_keys([
-        KeyBinding::new(rampant_editor::secondary!("enter"), MarkupDone, Some(CONTEXT)),
+        KeyBinding::new(
+            rampant_editor::secondary!("enter"),
+            MarkupDone,
+            Some(CONTEXT),
+        ),
         KeyBinding::new("escape", MarkupCancel, canvas),
         KeyBinding::new("v", PickMoveTool, canvas),
         KeyBinding::new("a", PickArrowTool, canvas),

@@ -1,9 +1,9 @@
 //! The agent pane: what it lists of an agent's scope, how it says where
 //! the agent is, and how it keeps an agent through its end.
 
+use gpui::{Entity, Focusable as _, TestAppContext, VisualTestContext, px};
 use rampant_model::{ItemBody, ScopeId, TaskId};
 use rampant_protocol::TimelineRow;
-use gpui::{Entity, Focusable as _, TestAppContext, VisualTestContext, px};
 use serde_json::json;
 
 use super::super::ChatView;
@@ -407,7 +407,10 @@ fn every_surface_opens_the_same_agent(cx: &mut TestAppContext) {
 
 /// One foreground agent, finished: its result, cut short in the timeline,
 /// is its report, and it has no report item.
-fn foreground(preview: &str, full: &str) -> (Scene, rampant_model::ItemId, rampant_model::SpoolPos) {
+fn foreground(
+    preview: &str,
+    full: &str,
+) -> (Scene, rampant_model::ItemId, rampant_model::SpoolPos) {
     let mut scene = one(State::Finished);
     // A foreground agent's stats ride on its launch, not a report item.
     let stats = (scene.rows.iter())

@@ -9,16 +9,16 @@
 
 use std::ops::Range;
 
-use rampant_config::ThemeId;
-use rampant_editor::{Editor, EditorEvent};
-use rampant_ui::scheme::{self, ColorScheme};
-use rampant_ui::theme;
 use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable as _,
     FontWeight, KeyBinding, MouseButton, Pixels, ScrollStrategy, SharedString, Subscription,
     UniformListScrollHandle, Window, actions, div, prelude::*, px, uniform_list,
 };
 use markup::Document;
+use rampant_config::ThemeId;
+use rampant_editor::{Editor, EditorEvent};
+use rampant_ui::scheme::{self, ColorScheme};
+use rampant_ui::theme;
 
 use crate::chat::diff::{Hunk, Prepared, Sign, draw_row};
 use crate::chat::ui::{self, Tone, button};

@@ -5,8 +5,8 @@
 //! (`jdinhify/vscode-theme-gruvbox`) where the two differ: functions are aqua,
 //! the language's own functions orange, and fields blue.
 
-use rampant_config::ThemeId;
 use gpui::Rgba;
+use rampant_config::ThemeId;
 
 use super::{
     AccentSet, BLACK, PresetPalette, SurfaceRamp, TerminalSpec, TextRamp, WHITE, ansi, build_preset,

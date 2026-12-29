@@ -1,6 +1,11 @@
 //! How each kind of row draws, after the HTML prototype's chat column.
 
 use crate::style::Pressable;
+use gpui::{
+    AnimationExt, AnyElement, App, ClickEvent, Context, Div, ElementId, FontWeight, HighlightStyle,
+    Rgba, ScrollEvent, ScrollHandle, SharedString, Stateful, StyledText, WeakEntity, Window, div,
+    prelude::*, px, relative,
+};
 use rampant_model::{
     InterruptReason, Item, ItemBody, ItemStatus, Notice, PermissionRule, Request, ResetCause,
     Resolution, RunOutcome, ScopeId, TodoStatus, ToolKind, ToolOutcome, ToolResult,
@@ -8,11 +13,6 @@ use rampant_model::{
 use rampant_protocol::TimelineRow;
 use rampant_ui::fade::Hover;
 use rampant_ui::tip::Beside as _;
-use gpui::{
-    AnimationExt, AnyElement, App, ClickEvent, Context, Div, ElementId, FontWeight, HighlightStyle,
-    Rgba, ScrollEvent, ScrollHandle, SharedString, Stateful, StyledText, WeakEntity, Window, div,
-    prelude::*, px, relative,
-};
 
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};

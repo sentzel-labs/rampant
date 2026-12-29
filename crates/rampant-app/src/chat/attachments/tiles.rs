@@ -3,12 +3,12 @@
 //! pasted text's first lines over a foot with its length. What has no
 //! picture to show stays a one-line chip, after the tiles.
 
-use rampant_model::Attachment;
-use rampant_ui::fade::{self, Hover};
 use gpui::{
     AnyElement, App, Div, ObjectFit, SharedString, Stateful, Window, div, img, linear_color_stop,
     linear_gradient, prelude::*,
 };
+use rampant_model::Attachment;
+use rampant_ui::fade::{self, Hover};
 
 use super::{Pasted, images, video};
 use crate::icons::{Icon, icon, status_icon};

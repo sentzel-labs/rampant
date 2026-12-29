@@ -4,8 +4,8 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_channel::Sender;
-use rampant_device_protocol::FrameService;
 use gpui::{App, Bounds, Pixels, Window};
+use rampant_device_protocol::FrameService;
 
 use super::fitting::Fitting;
 #[cfg(target_os = "macos")]

@@ -1607,7 +1607,10 @@ fn decide(
                     ..
                 } = &mut result
                 && let Some(t) = &mut row.terminal
-                && matches!(t.lifecycle, rampant_protocol::TerminalLifecycle::Starting {})
+                && matches!(
+                    t.lifecycle,
+                    rampant_protocol::TerminalLifecycle::Starting {}
+                )
                 && let Some(live) = st.runs.get(&(t.terminal.to_string(), t.run.to_string()))
                 && let Some(state) =
                     crate::publish::global::terminals::lifecycle(&live.state, &live.detail)

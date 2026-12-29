@@ -15,16 +15,16 @@ use rampant_ui::float::Floats as _;
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
+use gpui::{
+    App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, KeyBinding,
+    KeyDownEvent, Pixels, Rems, ScrollHandle, SharedString, Window, actions, div, prelude::*, px,
+};
 use rampant_client::View;
 use rampant_protocol::{
     ActResult, Action, CleanupCandidate, CleanupReason, Created, FetchBody, FetchId, FetchReq,
     Hold, Key, ProjectId, Rejection, RemovalPolicy, RemovedBranch, Row as IndexRow, Topic,
     WorktreeFailure, WorktreeInspection, WorktreeOpRow, WorktreeProcess, WorktreeRef, WorktreeSize,
     WorktreeStage,
-};
-use gpui::{
-    App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, KeyBinding,
-    KeyDownEvent, Pixels, Rems, ScrollHandle, SharedString, Window, actions, div, prelude::*, px,
 };
 
 use crate::actions::draft::describe;
@@ -243,7 +243,8 @@ impl Row {
         let Some(check) = self.inspection.ready() else {
             return false;
         };
-        let known = |m: &rampant_protocol::MergeEvidence| m.pr.is_some() || m.in_base == Some(false);
+        let known =
+            |m: &rampant_protocol::MergeEvidence| m.pr.is_some() || m.in_base == Some(false);
         !self.published() && (check.unpushed_count > 0 || check.merge.as_ref().is_some_and(known))
     }
 
@@ -2437,8 +2438,11 @@ impl Render for Cleanup {
                                     .child(body),
                             )
                             .child(
-                                rampant_ui::scroll_edges::scroll_edges("cleanup-edges", &self.scroll)
-                                    .vertical(),
+                                rampant_ui::scroll_edges::scroll_edges(
+                                    "cleanup-edges",
+                                    &self.scroll,
+                                )
+                                .vertical(),
                             ),
                     )
                     .child(
@@ -2489,8 +2493,8 @@ mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    use rampant_model::ActionId;
     use gpui::{TestAppContext, VisualTestContext};
+    use rampant_model::ActionId;
 
     use super::*;
 

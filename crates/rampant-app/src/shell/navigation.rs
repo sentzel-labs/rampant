@@ -1,8 +1,8 @@
 //! Back and Forward within one window, across its machines and profiles.
 
+use gpui::{App, Context};
 use rampant_client::{View, WorkspaceView};
 use rampant_model::SessionId;
-use gpui::{App, Context};
 
 use super::{Shell, WindowEvent};
 use crate::hosts::HostId;

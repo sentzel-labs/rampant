@@ -1,9 +1,9 @@
 //! What builds of different ages say to each other.
 
+use ciborium::Value;
 use rampant_device_protocol::journal::{Cursor, EndReason, Entry, Kinds, Record};
 use rampant_device_protocol::*;
 use rampant_shim_protocol::{encode_msg, framing};
-use ciborium::Value;
 use serde::Serialize;
 
 fn actor() -> Actor {

@@ -7,13 +7,13 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Result, bail};
+use clap::Subcommand;
 use rampant_core::channel::ChannelPaths;
 use rampant_model::SessionId;
 use rampant_protocol::{
     ActResult, Action, BusyReason, CleanupCandidate, CleanupReason, Created, FetchBody, FetchError,
     FetchReq, Hold, Rejection, RemovedBranch, WorktreeInspection, WorktreeRef, WorktreeSize,
 };
-use clap::Subcommand;
 
 use crate::act::{self, WorktreeArgs};
 use crate::rampantd::Rampantd;
@@ -629,7 +629,13 @@ fn merge(paths: &ChannelPaths, args: MergeArgs, remove: Option<(bool, bool)>) ->
     };
     // This process would otherwise be found working in the worktree.
     std::env::set_current_dir(&catalog.project.root)?;
-    remove_merged(&mut rampantd, worktree, from, delete_branch, allow_processes)
+    remove_merged(
+        &mut rampantd,
+        worktree,
+        from,
+        delete_branch,
+        allow_processes,
+    )
 }
 
 /// Removes the merged `worktree` as `rampant worktree remove -f` does, or has
@@ -802,7 +808,10 @@ fn clean(
         None => return Ok(false),
     };
     for (project, why) in &failed {
-        eprintln!("rampant: {}: worktrees couldn't be listed: {why}", project.0);
+        eprintln!(
+            "rampant: {}: worktrees couldn't be listed: {why}",
+            project.0
+        );
     }
     let mut ok = failed.is_empty();
     let rows: Vec<CleanupCandidate> = rows

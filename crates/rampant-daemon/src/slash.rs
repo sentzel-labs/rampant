@@ -621,7 +621,8 @@ pub(crate) fn same_model(models: &[ModelOption], a: &str, b: &str) -> bool {
             .unwrap_or(m)
     };
     a == b
-        || rampant_model::model_short_name(resolved(a)) == rampant_model::model_short_name(resolved(b))
+        || rampant_model::model_short_name(resolved(a))
+            == rampant_model::model_short_name(resolved(b))
 }
 
 /// The most commands a list keeps.

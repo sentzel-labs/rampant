@@ -3,8 +3,8 @@
 
 use std::sync::Arc;
 
-use rampant_device_capture::{Orientation, Outline};
 use gpui::{Bounds, PathBuilder, Pixels, Point, Rgba, SharedString, Window, point, px};
+use rampant_device_capture::{Orientation, Outline};
 
 use super::geometry::{BEZEL, Placed, Shape};
 

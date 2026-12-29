@@ -2,8 +2,8 @@
 //! and, for code and the terminal, the assignments of GitHub's VS Code theme
 //! (`primer/github-vscode-theme`, MIT).
 
-use rampant_config::ThemeId;
 use gpui::Rgba;
+use rampant_config::ThemeId;
 
 use super::{
     AccentSet, BLACK, PresetPalette, SurfaceRamp, TerminalSpec, TextRamp, WHITE, ansi, build_preset,

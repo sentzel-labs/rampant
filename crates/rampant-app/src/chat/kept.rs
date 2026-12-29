@@ -3,8 +3,8 @@
 
 use std::collections::HashMap;
 
-use rampant_model::RequestId;
 use gpui::{App, Context};
+use rampant_model::RequestId;
 use serde::{Deserialize, Serialize};
 
 use super::ChatView;

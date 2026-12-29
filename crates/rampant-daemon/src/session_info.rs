@@ -7,10 +7,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
+use memchr::memmem;
 use rampant_core::channel::ChannelPaths;
 use rampant_model::{Harness, LiveState, RunSeq, SessionId};
 use rampant_protocol::{FetchError, INFO_RUNS, RunInfo, SessionInfo};
-use memchr::memmem;
 use rusqlite::{Connection, OptionalExtension};
 
 use crate::Shared;

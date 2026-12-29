@@ -24,8 +24,8 @@
 //! isn't down belongs to the one character key that is down and was
 //! pressed with Shift the other way, when there is just one.
 
-use rampant_shim_protocol::{InputEvent, Key, KeyKind, Mods};
 use gpui::{App, KeyBinding, Keystroke, Modifiers, actions};
+use rampant_shim_protocol::{InputEvent, Key, KeyKind, Mods};
 
 use crate::pointer::Copy;
 

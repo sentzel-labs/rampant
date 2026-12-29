@@ -827,7 +827,8 @@ fn recover_dead(
                 match (child, &exit) {
                     (None, _) => {
                         abandon(dir)?;
-                        signaled = signal_unrecorded(dir, rampant_core::os::Signal::Terminate.raw());
+                        signaled =
+                            signal_unrecorded(dir, rampant_core::os::Signal::Terminate.raw());
                         End::SpawnFailed
                     }
                     (Some(child), None) => {

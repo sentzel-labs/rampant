@@ -1,8 +1,8 @@
 //! Snazzy (`sindresorhus/hyper-snazzy`, MIT), with the code colours of
 //! `alexanderbast/vscode-snazzy` (MIT).
 
-use rampant_config::ThemeId;
 use gpui::Rgba;
+use rampant_config::ThemeId;
 
 use super::{
     AccentSet, PresetPalette, SurfaceRamp, TerminalSpec, TextRamp, WHITE, ansi, build_preset,

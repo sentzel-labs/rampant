@@ -2,10 +2,10 @@
 //! offers: rebase, merge, its menu, and naming a branch for a detached
 //! HEAD.
 
+use gpui::{Div, FontWeight, Stateful, Subscription};
 use rampant_editor::EditorEvent;
 use rampant_protocol::{Checks, PrState, Review};
 use rampant_ui::menu::{MenuItem, MenuTrigger as _, anchored_menu, menu_panel};
-use gpui::{Div, FontWeight, Stateful, Subscription};
 
 use super::*;
 use crate::changes::timeline::{bar_button, dirty, own_total};

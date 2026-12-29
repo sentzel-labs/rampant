@@ -10,11 +10,13 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use rampant_editor::{Editor, EditorEvent};
-use rampant_protocol::{FetchBody, FetchError, FetchId, FetchReq, Harness, HistoryHit, WorktreeRef};
 use gpui::{
     App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, MouseButton,
     ScrollHandle, SharedString, Subscription, Task, Window, div, prelude::*, px,
+};
+use rampant_editor::{Editor, EditorEvent};
+use rampant_protocol::{
+    FetchBody, FetchError, FetchId, FetchReq, Harness, HistoryHit, WorktreeRef,
 };
 
 use crate::chooser::{self, Confirm, Dismiss, Next, Previous, key_hint, query_style};

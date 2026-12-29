@@ -7,11 +7,11 @@
 
 use std::time::Duration;
 
-use rampant_model::{StepCounts, StepKind, StepMark};
 use gpui::{
     AnyElement, App, ElementId, Hsla, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, px, size,
 };
+use rampant_model::{StepCounts, StepKind, StepMark};
 
 use super::{COMPACT_TICKS, Tape};
 use crate::style;
@@ -170,12 +170,12 @@ pub fn tape_tip(counts: &StepCounts, total: u32) -> String {
 mod tests {
     use std::cell::Cell;
 
-    use rampant_model::{StepCounts, StepKind, StepMark};
-    use rampant_ui::spin::{SPIN_FRAME, layer_paints};
     use gpui::{
         AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled, TestAppContext,
         VisualTestContext, Window, div,
     };
+    use rampant_model::{StepCounts, StepKind, StepMark};
+    use rampant_ui::spin::{SPIN_FRAME, layer_paints};
 
     use super::{TapeForm, step_tape};
     use crate::icons::{Spinners, spin_scope};

@@ -229,7 +229,12 @@ pub fn spawn_rampantd(paths: &ChannelPaths) -> io::Result<Child> {
     let result = crate::spawn::spawn(&mut command);
     #[cfg(windows)]
     let result = crate::spawn::detached(&mut command);
-    result.map_err(|e| io::Error::new(e.kind(), format!("cannot start {}: {e}", rampantd.display())))
+    result.map_err(|e| {
+        io::Error::new(
+            e.kind(),
+            format!("cannot start {}: {e}", rampantd.display()),
+        )
+    })
 }
 
 #[cfg(test)]

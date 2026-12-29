@@ -119,10 +119,10 @@ mod work {
     use std::time::{Duration, Instant};
 
     use async_channel::Sender;
+    use gpui::RenderImage;
     use rampant_core::channel::ChannelPaths;
     use rampant_device_capture::{Past, Player};
     use rampant_device_protocol::run::{self, Kept};
-    use gpui::RenderImage;
 
     use super::super::reader::Glance;
     use super::super::story::{Place, Story};

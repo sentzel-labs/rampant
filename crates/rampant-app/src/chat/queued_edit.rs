@@ -7,12 +7,12 @@
 //! where it was. What a send does meanwhile is a state of
 //! [`super::follow_up::OnSend`].
 
-use rampant_model::ActionId;
-use rampant_protocol::{ActResult, Action, LiveSnapshot, QueuedPrompt};
 use gpui::{
     AnyElement, App, Context, Div, EventEmitter, Focusable as _, FontWeight, SharedString, Window,
     div, prelude::*,
 };
+use rampant_model::ActionId;
+use rampant_protocol::{ActResult, Action, LiveSnapshot, QueuedPrompt};
 
 use super::ChatView;
 use super::ui::{Cap, kbd};

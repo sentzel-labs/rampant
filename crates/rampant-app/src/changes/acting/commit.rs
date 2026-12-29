@@ -2,9 +2,9 @@
 //! uncommitted. What was asked is the app's to remember
 //! (`crate::actions::commit`): a click in one window shows in the others.
 
+use gpui::{Div, Stateful, Subscription};
 use rampant_model::SessionId;
 use rampant_protocol::Topic;
-use gpui::{Div, Stateful, Subscription};
 
 use super::bar::small_button;
 use super::*;

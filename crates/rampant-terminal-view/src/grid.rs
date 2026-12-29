@@ -12,11 +12,11 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use compact_str::CompactString;
+use gpui::Hsla;
 #[cfg(test)]
 use rampant_shim_protocol::Screen;
 use rampant_shim_protocol::{Cell, Rgb, Row, RowShift, Width};
-use compact_str::CompactString;
-use gpui::Hsla;
 
 use crate::theme::{DIM, TerminalTheme, hsla, mix};
 use crate::viewport::LineId;

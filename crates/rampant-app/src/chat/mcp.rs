@@ -2,11 +2,11 @@
 use super::{ChatView, Mode, heartbeats::button, ui::spinner};
 use crate::icons::{Icon, icon};
 use crate::style::{self, Typed as _};
+use gpui::{AnyElement, Context, SharedString, Task, Window, div, prelude::*};
 use rampant_model::{Harness, RunSeq, RunState};
 use rampant_protocol::{BrowserAuth, FetchBody, FetchId, FetchReq, McpKey, McpServer, McpStatus};
 use rampant_ui::menu::anchored_menu;
 use rampant_ui::tip::Beside as _;
-use gpui::{AnyElement, Context, SharedString, Task, Window, div, prelude::*};
 use std::time::{Duration, Instant};
 
 #[derive(Default)]

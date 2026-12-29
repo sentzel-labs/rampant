@@ -22,9 +22,9 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use gpui::{App, Context, SharedString, Window};
 use rampant_protocol::{FileFact, SessionId, TerminalId, WorktreeRef};
 use rampant_terminal_view::{LinkRouter, LinkTarget};
-use gpui::{App, Context, SharedString, Window};
 
 use super::*;
 use crate::chat::PathProbe;

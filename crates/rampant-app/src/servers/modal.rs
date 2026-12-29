@@ -4,12 +4,12 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use rampant_client::ssh::HostIdentity;
-use rampant_editor::{Editor, EditorEvent};
 use gpui::{
     App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, ScrollHandle,
     SharedString, Subscription, Task, Window, div, prelude::*,
 };
+use rampant_client::ssh::HostIdentity;
+use rampant_editor::{Editor, EditorEvent};
 
 use super::field_style;
 use super::machine::SetupMachine;

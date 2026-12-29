@@ -30,16 +30,16 @@ use std::ops::{ControlFlow, Range};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use rampant_client::TimelineView;
-use rampant_editor::{Editor, EditorEvent};
-use rampant_model::{ItemBody, ItemId, ItemStatus, ScopeId};
-use rampant_protocol::{FetchBody, FetchId, FetchReq, PageCursor, PromptSummary};
 use gpui::{
     App, Bounds, ClickEvent, Context, DispatchPhase, Entity, FocusHandle, Focusable,
     HighlightStyle, KeyBinding, ListOffset, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, Pixels, Rems, Rgba, ScrollHandle, SharedString, StyledText, Subscription, Task,
     Window, actions, canvas, div, prelude::*, px,
 };
+use rampant_client::TimelineView;
+use rampant_editor::{Editor, EditorEvent};
+use rampant_model::{ItemBody, ItemId, ItemStatus, ScopeId};
+use rampant_protocol::{FetchBody, FetchId, FetchReq, PageCursor, PromptSummary};
 
 use super::ChatView;
 use super::markdown::{Parsed, TextPart};
@@ -1461,7 +1461,9 @@ impl Line {
 /// A prompt another agent sent without the header that names it.
 fn without_header<'a>(text: &'a str, source: Option<&rampant_model::PromptSource>) -> &'a str {
     match source {
-        Some(rampant_model::PromptSource::Agent { .. }) => rampant_model::without_agent_header(text),
+        Some(rampant_model::PromptSource::Agent { .. }) => {
+            rampant_model::without_agent_header(text)
+        }
         _ => text,
     }
 }
@@ -1523,9 +1525,9 @@ mod tests {
         assert_eq!(count_label(28, 28, false), "28");
     }
 
+    use gpui::{Modifiers, MouseButton, Point, TestAppContext, VisualTestContext};
     use rampant_model::ItemStatus;
     use rampant_protocol::{ItemRev, TimelineRow};
-    use gpui::{Modifiers, MouseButton, Point, TestAppContext, VisualTestContext};
 
     use super::super::find::tests::{frames, in_view, prompt, serve};
     use super::super::tests::{live, mount_split, reply, serve_live, session};
@@ -1946,7 +1948,10 @@ mod tests {
         assert!(open(&chat, cx), "didn't open after 200ms");
         frames(cx);
         let list = cx.debug_bounds("minimap-list").expect("the list shows");
-        assert_eq!(list.size.width, LIST_WIDTH.to_pixels(rampant_ui::tokens::REM));
+        assert_eq!(
+            list.size.width,
+            LIST_WIDTH.to_pixels(rampant_ui::tokens::REM)
+        );
         assert!(list.size.height <= px(LIST_HEIGHT));
         assert!(list.right() <= rail.left());
 

@@ -5,10 +5,10 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use anyhow::{Context, Result, bail};
+use clap::Subcommand;
 use rampant_client::ctl::{self, Response};
 use rampant_core::channel::ChannelPaths;
 use rampant_run::session_dir;
-use clap::Subcommand;
 
 use crate::daemon::{
     ask, crashes, print_outbox, request, restart, start, status, stop, tail, upgrade,

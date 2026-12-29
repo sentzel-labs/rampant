@@ -4,11 +4,11 @@
 
 use std::collections::{HashMap, HashSet};
 
+use gpui::{AnyElement, AppContext as _, Context, Div, Entity, IntoElement as _, Window, div};
 use rampant_device_protocol::Orientation;
 use rampant_model::SessionId;
 use rampant_protocol::layout::Direction;
 use rampant_protocol::{DeviceCommand, DevicesSnapshot, SessionStatus, WorktreeRef};
-use gpui::{AnyElement, AppContext as _, Context, Div, Entity, IntoElement as _, Window, div};
 
 use super::super::Shell;
 use super::super::browser::Beside;

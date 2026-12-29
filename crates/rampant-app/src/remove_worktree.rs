@@ -17,6 +17,10 @@
 use rampant_ui::fade::Hover;
 use std::collections::HashMap;
 
+use gpui::{
+    App, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyBinding, ScrollHandle,
+    SharedString, Window, actions, div, prelude::*,
+};
 use rampant_client::View;
 use rampant_model::{ActionId, SessionId};
 use rampant_protocol::{
@@ -24,10 +28,6 @@ use rampant_protocol::{
     ProjectId, Rejection, RemovedBranch, RemovedWorktree, Row, Topic, WorktreeAgentState,
     WorktreeFailure, WorktreeInspection, WorktreeOpRow, WorktreeProcess, WorktreeRef,
     WorktreeStage,
-};
-use gpui::{
-    App, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyBinding, ScrollHandle,
-    SharedString, Window, actions, div, prelude::*,
 };
 
 use crate::actions::draft::describe;
@@ -1932,8 +1932,8 @@ fn removed_ago(ms: i64, now_ms: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rampant_protocol::RemovalPolicy;
     use gpui::{TestAppContext, VisualTestContext};
+    use rampant_protocol::RemovalPolicy;
 
     #[test]
     fn recovery_requires_the_original_path_and_a_snapshot_after_the_session() {

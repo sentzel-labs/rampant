@@ -1,6 +1,7 @@
 //! Scripts use pane IDs. Only the CLI deals in layout and selection revisions.
 use crate::{Split, terminal};
 use anyhow::{Context, Result, bail, ensure};
+use clap::{Args, Subcommand};
 use rampant_client::ctl::{Request, Response};
 use rampant_core::channel::ChannelPaths;
 use rampant_model::{Harness, PaneId, SessionId, TerminalId, WindowId};
@@ -12,7 +13,6 @@ use rampant_protocol::layout::{
 use rampant_protocol::pane::Token;
 use rampant_protocol::pane::{Row, Snapshot};
 use rampant_protocol::{ActResult, Action, Created, TerminalLifecycle as Life};
-use clap::{Args, Subcommand};
 use serde_json::json;
 use std::path::PathBuf;
 use std::process::ExitCode;

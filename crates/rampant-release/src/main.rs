@@ -252,7 +252,11 @@ fn write_manifest(args: &ManifestArgs) -> Result<(), String> {
         None,
         &secret,
         json.as_bytes(),
-        Some(&format!("rampant {} {}", manifest.tag(), manifest::MANIFEST)),
+        Some(&format!(
+            "rampant {} {}",
+            manifest.tag(),
+            manifest::MANIFEST
+        )),
         None,
     )
     .map_err(|e| format!("signing: {e}"))?

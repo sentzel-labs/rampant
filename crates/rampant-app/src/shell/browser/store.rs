@@ -93,7 +93,9 @@ impl Store {
         }
         // What a store without its record holds, no one can tell.
         let stale = dir.exists();
-        rampant_core::os::private_dir().recursive(true).create(&dir)?;
+        rampant_core::os::private_dir()
+            .recursive(true)
+            .create(&dir)?;
         let id = format!("{:032x}", ulid::Ulid::generate().0);
         let store = Self {
             id: [&id[..8], &id[8..12], &id[12..16], &id[16..20], &id[20..]].join("-"),

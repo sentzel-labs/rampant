@@ -1208,7 +1208,9 @@ fn search_after(app: &mut App, query: &str, marker: &str) -> Vec<rampant_protoco
             profile: None,
         }) {
             Ok(rampant_protocol::FetchBody::SearchHistory { hits, .. }) => hits,
-            Err(rampant_protocol::FetchError::Internal { message }) if message == "disconnected" => {
+            Err(rampant_protocol::FetchError::Internal { message })
+                if message == "disconnected" =>
+            {
                 Vec::new()
             }
             other => panic!("{other:?}"),

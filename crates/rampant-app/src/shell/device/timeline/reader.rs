@@ -10,10 +10,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use async_channel::{Receiver, Sender};
+use gpui::SharedString;
 use rampant_device_capture::Index;
 use rampant_device_protocol::journal::{Cursor, Entry, JournalReader, Kinds, LogLevel};
 use rampant_device_protocol::run::{JOURNAL_DIR, MEDIA_DIR};
-use gpui::SharedString;
 
 use super::super::is_plain;
 use super::story::{LATE, Named, SECOND, Scribe, Story};

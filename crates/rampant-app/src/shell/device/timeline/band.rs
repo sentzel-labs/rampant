@@ -3,13 +3,13 @@
 
 use std::sync::Arc;
 
-use rampant_device_protocol::Actor;
-use rampant_ui::tip::Beside as _;
 use gpui::{
     Bounds, ClickEvent, Context, Div, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
     PinchEvent, Pixels, Rgba, ScrollDelta, ScrollEvent, SharedString, Stateful, Window, canvas,
     div, fill, point, prelude::*, px, size,
 };
+use rampant_device_protocol::Actor;
+use rampant_ui::tip::Beside as _;
 
 use super::super::DevicePane;
 use super::super::lease::Card;

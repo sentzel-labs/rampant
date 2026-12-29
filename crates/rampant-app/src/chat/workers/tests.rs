@@ -1,11 +1,11 @@
 use std::cell::Cell;
 
+use gpui::{Bounds, Modifiers, MouseButton, TestAppContext, VisualTestContext, px};
 use rampant_client::Event;
 use rampant_model::{
-    RampantSource, OpenRequest, PermissionRule, PromptSource, Question, RequestId, RunSeq,
+    OpenRequest, PermissionRule, PromptSource, Question, RampantSource, RequestId, RunSeq,
 };
 use rampant_protocol::{Disposition, EffectiveAttention, Op, ServerMsg, SessionStatus, SubId};
-use gpui::{Bounds, Modifiers, MouseButton, TestAppContext, VisualTestContext, px};
 
 use super::*;
 use crate::chat::ChatView;

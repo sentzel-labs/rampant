@@ -8,12 +8,12 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use async_channel::Sender;
-use rampant_device_capture::Orientation as Turned;
-use rampant_device_protocol::{Actor, Orientation, Request, run};
 use gpui::{
     AppContext as _, Bounds, Context, KeyDownEvent, Pixels, SharedString, Task,
     UniformListScrollHandle, px,
 };
+use rampant_device_capture::Orientation as Turned;
+use rampant_device_protocol::{Actor, Orientation, Request, run};
 
 use super::super::follow;
 use super::super::geometry::{Shape, is_landscape};

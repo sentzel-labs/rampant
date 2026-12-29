@@ -173,7 +173,10 @@ fn opting_out_during_capabilities_cancels_the_post() {
 #[test]
 fn the_desktop_entry_is_the_posting_channels() {
     assert_eq!(desktop_entry("rampant:v1:stable:s"), "com.sentzel.rampant");
-    assert_eq!(desktop_entry("rampant:v1:dev-x:s"), "com.sentzel.rampant.dev-x");
+    assert_eq!(
+        desktop_entry("rampant:v1:dev-x:s"),
+        "com.sentzel.rampant.dev-x"
+    );
     assert_eq!(desktop_entry("other"), "com.sentzel.rampant");
 }
 

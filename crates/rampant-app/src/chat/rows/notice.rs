@@ -522,7 +522,10 @@ pub(in crate::chat::rows) fn notice_text(notice: &Notice) -> (String, Rgba) {
             if *warn { style::wait() } else { style::faint() },
         ),
         Notice::ModelChanged { model } => (
-            format!("Model changed to {}", rampant_model::model_short_name(model)),
+            format!(
+                "Model changed to {}",
+                rampant_model::model_short_name(model)
+            ),
             style::faint(),
         ),
         Notice::Goal { objective, status } => crate::chat::goal::notice_text(objective, *status),
@@ -556,7 +559,10 @@ pub(in crate::chat::rows) fn notice_text(notice: &Notice) -> (String, Rgba) {
         ),
         Notice::Moved {
             from, to, changes, ..
-        } => (rampant_model::moved_text(from, to, *changes), style::faint()),
+        } => (
+            rampant_model::moved_text(from, to, *changes),
+            style::faint(),
+        ),
         Notice::Imported { omitted, .. } => (
             match omitted {
                 0 => "Earlier, outside Rampant".to_owned(),
@@ -782,7 +788,11 @@ pub(in crate::chat::rows) fn rewound(
 /// says how the harness's terminal signs in. Claude, unless rampantd finds it
 /// signed out (`signed_in` is false), isn't said to have no account: one of
 /// its processes can refuse a prompt for want of a login the profile has.
-fn signed_out_text(harness: rampant_model::Harness, signed_in: bool, how: &str) -> (String, String) {
+fn signed_out_text(
+    harness: rampant_model::Harness,
+    signed_in: bool,
+    how: &str,
+) -> (String, String) {
     let name = harness.display_name();
     if signed_in && harness == rampant_model::Harness::Claude {
         return (

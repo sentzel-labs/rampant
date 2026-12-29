@@ -8,12 +8,12 @@
 //! shapes. Glyphs a fallback font draws, emoji, private-use icons and
 //! glyphs wider than their cells are clipped to their cells.
 
-use rampant_shim_protocol::{CursorShape, Rgb, Width};
 use gpui::{
     App, Bounds, ContentMask, Element, ElementId, Entity, GlobalElementId, Hitbox, HitboxBehavior,
     Hsla, InspectorElementId, IntoElement, LayoutId, Pixels, StrikethroughStyle, Style,
     UnderlineStyle, Window, fill, outline, point, px, relative, size,
 };
+use rampant_shim_protocol::{CursorShape, Rgb, Width};
 
 use std::time::Instant;
 
@@ -591,8 +591,8 @@ mod tests {
 
     #[gpui::test]
     fn osc12_block_cursor_override_preserves_text_contrast(cx: &mut TestAppContext) {
-        use rampant_shim_protocol::{Cell, Color, Cursor, DefaultColors, Frame, Row, Screen};
         use gpui::AppContext as _;
+        use rampant_shim_protocol::{Cell, Color, Cursor, DefaultColors, Frame, Row, Screen};
 
         let make_screen = |override_cursor: Option<Rgb>| {
             let cell = Cell {

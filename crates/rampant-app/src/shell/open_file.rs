@@ -3,8 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
-use rampant_protocol::WorktreeRef;
 use gpui::{AppContext, Context, Window};
+use rampant_protocol::WorktreeRef;
 
 use super::Shell;
 use super::keys::Open;

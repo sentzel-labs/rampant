@@ -9,8 +9,8 @@ use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use rampant_core::app_instance::Admission;
 use gpui::{App, AppContext as _, Context, Entity, Global};
+use rampant_core::app_instance::Admission;
 
 /// The most requests that may wait at once.
 pub const MAX_WAITING: usize = 256;

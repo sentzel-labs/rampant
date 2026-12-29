@@ -4,8 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use rampant_protocol::{ChangeScope, ProjectKind, Row};
 use gpui::App;
+use rampant_protocol::{ChangeScope, ProjectKind, Row};
 
 use crate::hosts::HostRegistry;
 use crate::transfer::TransferOrigin;

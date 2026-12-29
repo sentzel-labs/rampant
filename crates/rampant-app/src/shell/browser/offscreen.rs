@@ -8,11 +8,11 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use rampant_protocol::PageSize;
 use gpui::{
     App, Context, DispatchPhase, FocusHandle, KeyDownEvent, KeyUpEvent, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, RenderImage, ScrollEvent, Window, img,
 };
+use rampant_protocol::PageSize;
 
 use super::capture::{self, Frame};
 use super::store::Store;

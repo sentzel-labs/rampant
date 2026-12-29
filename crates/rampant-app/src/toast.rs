@@ -9,8 +9,8 @@
 
 use std::time::{Duration, Instant};
 
-use rampant_ui::tokens::motion;
 use gpui::{ElementId, SharedString, Stateful, div, prelude::*};
+use rampant_ui::tokens::motion;
 
 use crate::{
     icons::{Icon, icon},

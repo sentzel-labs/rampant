@@ -763,7 +763,8 @@ mod macos {
         let updater = setup.feed.updater(setup.data.path(), "0.2.0", 100);
         let offer = check(&updater).unwrap().unwrap();
         let download = updater.download(&offer, &mut |_| {}, &no_cancel())?;
-        let target = Target::of_executable(&setup.installed.join("Contents/MacOS/rampant")).unwrap();
+        let target =
+            Target::of_executable(&setup.installed.join("Contents/MacOS/rampant")).unwrap();
         updater.install(&download, &target, &no_cancel())
     }
 
@@ -978,9 +979,10 @@ mod linux {
         }
 
         fn version(&self) -> String {
-            let out =
-                rampant_core::spawn::output(Command::new(self.tree().join("rampant")).arg("--version"))
-                    .unwrap();
+            let out = rampant_core::spawn::output(
+                Command::new(self.tree().join("rampant")).arg("--version"),
+            )
+            .unwrap();
             String::from_utf8(out.stdout).unwrap()
         }
     }
@@ -1103,8 +1105,9 @@ mod linux {
         let stage = tempfile::tempdir().unwrap();
         let path = stage.path().join("a.tar.gz");
         fs::write(&path, archive("0.3.0", None)).unwrap();
-        let root = rampant_update::archive::extract(&path, stage.path(), "rampant-linux", &no_cancel())
-            .unwrap();
+        let root =
+            rampant_update::archive::extract(&path, stage.path(), "rampant-linux", &no_cancel())
+                .unwrap();
         fs::remove_file(root.join("README.md")).unwrap();
         let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(
             Vec::new(),

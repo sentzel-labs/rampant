@@ -2,13 +2,13 @@
 //! it that picks whose projects and sessions the window shows. Neither
 //! shows with fewer than two profiles.
 
-use rampant_protocol::{Availability, ProfileRow};
-use rampant_ui::float::Floats as _;
-use rampant_ui::tip::Beside as _;
 use gpui::{
     App, ClickEvent, Context, Div, EventEmitter, FocusHandle, Focusable, FontWeight, KeyDownEvent,
     MouseButton, Pixels, Rgba, SharedString, Stateful, Window, div, prelude::*, px,
 };
+use rampant_protocol::{Availability, ProfileRow};
+use rampant_ui::float::Floats as _;
+use rampant_ui::tip::Beside as _;
 
 use crate::icons::{Icon, icon};
 use crate::paths::tilde;

@@ -1363,12 +1363,12 @@ pub fn diff(old: &[Row], new: &[Row]) -> Patch {
 
 #[cfg(test)]
 mod tests {
+    use gpui::{ListAlignment, ListOffset, ListState, px};
     use rampant_client::{Event, Store, TopicHandle, View};
     use rampant_model::{Item, ItemStatus, TaskId};
     use rampant_protocol::{
         ItemRev, Op, PageCursor, Row as WireRow, ServerMsg, SubId, Topic, TopicSnapshot,
     };
-    use gpui::{ListAlignment, ListOffset, ListState, px};
 
     use super::*;
 

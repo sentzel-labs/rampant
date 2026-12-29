@@ -9,12 +9,12 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use rampant_model::ItemId;
-use rampant_protocol::{FetchBody, FetchError, FetchReq};
 use gpui::{
     AnyElement, App, Context, Div, MouseButton, RenderImage, Stateful, Task, WeakEntity, Window,
     div, prelude::*,
 };
+use rampant_model::ItemId;
+use rampant_protocol::{FetchBody, FetchError, FetchReq};
 
 use super::ChatView;
 use super::attachments::{MediaRead, MediaReadQueue, cropped, images::local, thumbnail_size};

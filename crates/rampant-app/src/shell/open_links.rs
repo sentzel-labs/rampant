@@ -9,10 +9,10 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use gpui::{AppContext as _, Context, Task, Window};
 use rampant_model::link::{Link, LinkError};
 use rampant_model::{SessionId, SessionMention};
 use rampant_protocol::{ActResult, Action, Created, ProjectId, ProjectKind, WorktreeRef};
-use gpui::{AppContext as _, Context, Task, Window};
 
 use super::{PendingSheet, Selection, Shell, describe, profiles};
 use crate::open_links::{Queue, Request, Target, take_turned_away};
@@ -805,10 +805,10 @@ mod tests {
 
 #[cfg(test)]
 mod shell_tests {
+    use gpui::{Entity, TestAppContext, VisualTestContext};
     use rampant_model::link::{Link, STABLE_SCHEME, open_link};
     use rampant_protocol::layout::{LayoutAction, LayoutRev, WorkspaceSelection};
     use rampant_protocol::{DaemonPhase, DaemonRow, Disposition, Row, SessionStatus, Topic};
-    use gpui::{Entity, TestAppContext, VisualTestContext};
 
     use super::super::sidebar_view::tests::{index_events, mount};
     use super::super::tests::{ack, acted, last_acted, workspace_events_for_profile};
@@ -958,7 +958,11 @@ mod shell_tests {
         let other = format!("rampant-preview://session/{}", id(1));
         open(
             cx,
-            vec![session_link(9, None), link("rampant://nowhere"), link(other)],
+            vec![
+                session_link(9, None),
+                link("rampant://nowhere"),
+                link(other),
+            ],
         );
         assert_eq!(
             hint(&shell, cx).as_deref(),

@@ -323,7 +323,11 @@ impl Hide {
             let read = || {
                 let mut unlisted = side_chat_runs(rampant)?;
                 unlisted.extend(left_behind(rampant)?);
-                Ok((rampant_runs(rampant)?, unlisted, crate::moves::places(rampant)?))
+                Ok((
+                    rampant_runs(rampant)?,
+                    unlisted,
+                    crate::moves::places(rampant)?,
+                ))
             };
             match read() {
                 Ok((runs, side_chats, places)) => {
@@ -331,7 +335,9 @@ impl Hide {
                     match index.keep(&new) {
                         Ok(_) => self.kept.extend(new),
                         Err(e) => {
-                            eprintln!("rampantd: cannot keep rampant's sessions in the history: {e}")
+                            eprintln!(
+                                "rampantd: cannot keep rampant's sessions in the history: {e}"
+                            )
                         }
                     }
                     if self.side_chats.as_ref() != Some(&side_chats) {

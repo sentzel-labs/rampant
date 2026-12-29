@@ -208,9 +208,9 @@ impl ProjectGroup {
     pub fn no_git(&self) -> Option<String> {
         match self.kind {
             ProjectKind::Git => None,
-            ProjectKind::Home => {
-                Some("Home is a folder, not a git repository: Rampant never sets up git there".into())
-            }
+            ProjectKind::Home => Some(
+                "Home is a folder, not a git repository: Rampant never sets up git there".into(),
+            ),
             ProjectKind::Folder => Some(format!(
                 "{} is a folder, not a git repository: worktrees need git",
                 self.name

@@ -13,7 +13,7 @@ use rampant_client::View;
 use rampant_daemon::outbox;
 use rampant_fake::claude;
 use rampant_model::{
-    Attachment, RampantSource, Item, ItemBody, PromptSource, RequestId, Resolution, RunSeq,
+    Attachment, Item, ItemBody, PromptSource, RampantSource, RequestId, Resolution, RunSeq,
     SessionId, TurnState,
 };
 use rampant_protocol::{
@@ -1037,7 +1037,8 @@ fn search_history(app: &mut App, query: &str, at_least: usize) -> Vec<HistoryHit
             }
             Ok(FetchBody::SearchHistory { .. }) => {}
             // Sent before the client connected.
-            Err(rampant_protocol::FetchError::Internal { message }) if message == "disconnected" => {}
+            Err(rampant_protocol::FetchError::Internal { message })
+                if message == "disconnected" => {}
             other => panic!("{other:?}"),
         }
         assert!(
@@ -1191,7 +1192,9 @@ fn a_new_session_resumes_a_claude_session_search_found() {
             .into_iter()
             .filter_map(|(_, item)| match item.body {
                 rampant_model::ItemBody::UserMessage { text, .. } => Some(format!("user: {text}")),
-                rampant_model::ItemBody::AssistantText { text, .. } => Some(format!("agent: {text}")),
+                rampant_model::ItemBody::AssistantText { text, .. } => {
+                    Some(format!("agent: {text}"))
+                }
                 rampant_model::ItemBody::Notice {
                     notice: rampant_model::Notice::Imported { .. },
                 } => Some("note".to_owned()),
@@ -5195,7 +5198,8 @@ fn a_send_to_an_ended_session_resumes_it_after_a_crash() {
     // The restarted rampantd dies as it is about to resume for the prompt, so
     // the mark the send leaves is what the next rampantd finds, however the
     // two are scheduled.
-    live.vars.push(("RAMPANT_TEST_KILL_AT", "resume-for-prompt"));
+    live.vars
+        .push(("RAMPANT_TEST_KILL_AT", "resume-for-prompt"));
     live.start();
     let app = App::new(&live);
     app.client.act_with_id(
@@ -5628,7 +5632,8 @@ fn a_harness_that_cannot_start_gets_no_session() {
             let Some(View::Index(rows)) = app.store.get(index).map(|t| &t.view) else {
                 return false;
             };
-            let Some(rampant_protocol::Row::Daemon(d)) = rows.get(&rampant_protocol::Key::Daemon {})
+            let Some(rampant_protocol::Row::Daemon(d)) =
+                rows.get(&rampant_protocol::Key::Daemon {})
             else {
                 return false;
             };
@@ -6110,7 +6115,10 @@ fn queued_prompts_move_and_go_out_in_their_new_order() {
 }
 
 /// The project's row in the index, once published.
-fn project_row(app: &App, handle: rampant_client::TopicHandle) -> Option<rampant_protocol::ProjectRow> {
+fn project_row(
+    app: &App,
+    handle: rampant_client::TopicHandle,
+) -> Option<rampant_protocol::ProjectRow> {
     match &app.store.get(handle)?.view {
         View::Index(rows) => rows.values().find_map(|row| match row {
             rampant_protocol::Row::Project(p) => Some(p.clone()),
@@ -7581,7 +7589,8 @@ fn an_old_notes_draft_and_stash_come_back_as_its_comment() {
     };
     let old = rampant_model::browser_note::wire("tighten card", &[crop(Some(layout))]).into_owned();
     let stored = || {
-        let db = rusqlite::Connection::open(live.env.paths.data_dir.join("rampant.sqlite")).unwrap();
+        let db =
+            rusqlite::Connection::open(live.env.paths.data_dir.join("rampant.sqlite")).unwrap();
         db.query_row(
             "SELECT text FROM drafts WHERE session_id = ?1",
             [session.to_string()],
@@ -8215,7 +8224,8 @@ fn turns_a_rate_limit_failed_are_continued_once_it_resets() {
             state.turn == TurnState::Idle {}
                 && state.rate_limit_rejection.is_some()
                 && state.last_turn_end.is_some_and(|end| {
-                    end.turn.n == n && matches!(end.outcome, rampant_model::TurnOutcome::Error { .. })
+                    end.turn.n == n
+                        && matches!(end.outcome, rampant_model::TurnOutcome::Error { .. })
                 })
         });
     };
@@ -9356,8 +9366,9 @@ fn arm_and_wake(
 /// reported.
 #[test]
 fn a_wake_up_armed_in_a_reported_turn_reports_the_turn_it_wakes() {
-    let [first, second, last] =
-        arm_and_wake(true, |at_ms| rampant_protocol::HeartbeatCadence::At { at_ms });
+    let [first, second, last] = arm_and_wake(true, |at_ms| {
+        rampant_protocol::HeartbeatCadence::At { at_ms }
+    });
     assert_eq!((first, second), (Vec::new(), Vec::new()));
     assert!(
         matches!(&last[..], [key] if key.starts_with("end:") && key.ends_with(":1.3")),

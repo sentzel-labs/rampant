@@ -677,7 +677,8 @@ impl<W: Write> Agent<'_, W> {
     fn record(&mut self, frame: &Value) {
         let mut frame = frame.clone();
         let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
-        frame["timestamp"] = rampant_core::crash::iso_time(now.as_secs(), now.subsec_millis()).into();
+        frame["timestamp"] =
+            rampant_core::crash::iso_time(now.as_secs(), now.subsec_millis()).into();
         frame["parentUuid"] = self.last.clone().map_or(Value::Null, Value::String);
         if let Some(uuid) = frame["uuid"].as_str() {
             self.last = Some(uuid.to_owned());

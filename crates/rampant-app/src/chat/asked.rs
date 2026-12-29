@@ -344,8 +344,8 @@ mod tests {
         find,
         tests::{ask_id, asked, live, mount_split, reply, serve_live, serve_timeline},
     };
-    use rampant_model::{ItemBody, ItemStatus, OpenRequest};
     use gpui::{Modifiers, TestAppContext};
+    use rampant_model::{ItemBody, ItemStatus, OpenRequest};
 
     const SMALL: &str = "{\n  \"name\": \"2026-10_INV-025.pdf\",\n  \"size\": 51128\n}";
     const LARGE: &str =

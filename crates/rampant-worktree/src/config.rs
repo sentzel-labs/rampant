@@ -262,7 +262,10 @@ pub fn resolve(
     }
     fallback(main, defaults)
 }
-fn fallback(root: &Path, defaults: &rampant_config::worktree::Defaults) -> Result<Selected, String> {
+fn fallback(
+    root: &Path,
+    defaults: &rampant_config::worktree::Defaults,
+) -> Result<Selected, String> {
     if let Some(selected) = read_native(root, root, defaults)? {
         return Ok(selected);
     }

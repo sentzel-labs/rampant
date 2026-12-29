@@ -15,14 +15,14 @@ use std::path::Path;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use rampant_catalog::Tools;
-use rampant_protocol::{FetchBody, FetchReq, HistoryCommit, MAX_NAMED_COMMITS, WorktreeRef};
-use rampant_ui::inline_text::{Link, LinkAction};
-use rampant_worktree::history::{self, Commit};
 use gpui::{
     App, AppContext as _, Context, Entity, Global, Pixels, Point, SharedString, Task, WeakEntity,
 };
 use markup::file_links::{SHORT_HASH, is_commit_hash};
+use rampant_catalog::Tools;
+use rampant_protocol::{FetchBody, FetchReq, HistoryCommit, MAX_NAMED_COMMITS, WorktreeRef};
+use rampant_ui::inline_text::{Link, LinkAction};
+use rampant_worktree::history::{self, Commit};
 
 use super::ChatView;
 use crate::changes::CommitMenu;

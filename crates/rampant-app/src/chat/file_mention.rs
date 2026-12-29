@@ -16,8 +16,8 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use rampant_ui::inline_text::{self, Link, LinkAction, Segment};
 use gpui::{App, Hsla, SharedString, px};
+use rampant_ui::inline_text::{self, Link, LinkAction, Segment};
 
 use crate::icons::Icon;
 use crate::style;

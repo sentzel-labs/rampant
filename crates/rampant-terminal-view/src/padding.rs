@@ -12,8 +12,8 @@
 //! the terminal's background don't spread into it. Only the edge cells of
 //! the prepared rows are read.
 
-use rampant_config::PaddingColor;
 use gpui::Hsla;
+use rampant_config::PaddingColor;
 
 use crate::grid::{PreparedRow, Span};
 

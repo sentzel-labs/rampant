@@ -65,8 +65,9 @@ impl HarnessDriver for OpenCode {
             return Ok(());
         };
         let mut config = match env.get(CONFIG).filter(|s| !s.trim().is_empty()) {
-            Some(s) => serde_json::from_str::<serde_json::Map<String, Value>>(s)
-                .map_err(|_| format!("{CONFIG} must be a JSON object to add Rampant instructions"))?,
+            Some(s) => serde_json::from_str::<serde_json::Map<String, Value>>(s).map_err(|_| {
+                format!("{CONFIG} must be a JSON object to add Rampant instructions")
+            })?,
             None => serde_json::Map::new(),
         };
         let mut append = |key: &str, value: Value| -> Result<(), String> {

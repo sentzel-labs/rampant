@@ -1,9 +1,9 @@
 //! What is typed for a chat or terminal asked for of a server, which takes
 //! a while to open it.
 
+use gpui::{TestAppContext, VisualTestContext};
 use rampant_protocol::SessionStatus;
 use rampant_protocol::layout::{Axis, Placed, Side, WorktreeLayout};
-use gpui::{TestAppContext, VisualTestContext};
 
 use super::opening::Stage;
 use super::sidebar_view::tests::index_events;

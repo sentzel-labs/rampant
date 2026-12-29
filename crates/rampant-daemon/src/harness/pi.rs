@@ -457,7 +457,8 @@ fn is_elsewhere(file: &Path, cwd: &Path) -> bool {
         return false;
     }
     let header: Value = serde_json::from_str(&header).unwrap_or_default();
-    let real = |path: &Path| rampant_core::os::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+    let real =
+        |path: &Path| rampant_core::os::canonicalize(path).unwrap_or_else(|_| path.to_owned());
     header["cwd"]
         .as_str()
         .is_some_and(|dir| real(Path::new(dir)) != real(cwd))

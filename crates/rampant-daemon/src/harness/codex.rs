@@ -27,13 +27,13 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
+use memchr::memmem;
 use rampant_codex::wire;
 use rampant_model::PromptContent;
 use rampant_model::{
     ActionId, AgentMode, AlwaysOffer, Handshake, LiveState, Request, RunHandshake, RunMapper,
     RunSeq, TaskId, TurnCause,
 };
-use memchr::memmem;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 

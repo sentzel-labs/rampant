@@ -1,7 +1,7 @@
 //! Oxocarbon (`nyoom-engineering/oxocarbon.nvim`, MIT).
 
-use rampant_config::ThemeId;
 use gpui::Rgba;
+use rampant_config::ThemeId;
 
 use super::{AccentSet, PresetPalette, SurfaceRamp, TerminalSpec, TextRamp, ansi, build_preset};
 use crate::scheme::{ColorScheme, SyntaxScheme, mix, rgb};

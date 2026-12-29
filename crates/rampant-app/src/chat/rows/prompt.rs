@@ -286,9 +286,8 @@ impl ChatView {
                     rampant_model::RampantSource::RateLimit {} => Icon::Refresh,
                     rampant_model::RampantSource::Heartbeat { once: true, .. } => Icon::Clock,
                     rampant_model::RampantSource::Heartbeat { .. } => Icon::Loop,
-                    rampant_model::RampantSource::Ci {} | rampant_model::RampantSource::Report { .. } => {
-                        Icon::Agent
-                    }
+                    rampant_model::RampantSource::Ci {}
+                    | rampant_model::RampantSource::Report { .. } => Icon::Agent,
                     rampant_model::RampantSource::Moved { .. } => Icon::Branch,
                     rampant_model::RampantSource::Watch {} => Icon::Search,
                     rampant_model::RampantSource::Device {} => Icon::Device,
@@ -662,8 +661,9 @@ impl ChatView {
             ItemBody::UserMessage { attachments, .. } => attachments.as_slice(),
             _ => &[],
         };
-        let source = rampant_model::async_questions::display(text)
-            .unwrap_or_else(|| rampant_model::browser_note::shown_with(text, attachments).to_owned());
+        let source = rampant_model::async_questions::display(text).unwrap_or_else(|| {
+            rampant_model::browser_note::shown_with(text, attachments).to_owned()
+        });
         let copy = copy_action_button("copy-prompt", copied, since)
             .tooltip_beside(move |_, cx| {
                 crate::tooltip::text(if copied { "Copied" } else { "Copy prompt" }, cx)
@@ -882,7 +882,9 @@ pub(in crate::chat) fn bubble_text<'a>(
         Some(rampant_model::PromptSource::Rampant {
             reason: rampant_model::RampantSource::Heartbeat { .. },
         }) => crate::chat::heartbeats::wake_parts(text).1,
-        Some(rampant_model::PromptSource::Agent { .. }) => rampant_model::without_agent_header(text),
+        Some(rampant_model::PromptSource::Agent { .. }) => {
+            rampant_model::without_agent_header(text)
+        }
         _ => text,
     }
 }
@@ -1035,7 +1037,11 @@ pub(crate) fn remote_attachment_summary(
 
 /// What stands for `attachment` `i` of the prompt on row `ix` when its file
 /// isn't on this machine.
-fn unavailable_attachment(attachment: &rampant_model::Attachment, ix: usize, i: usize) -> AnyElement {
+fn unavailable_attachment(
+    attachment: &rampant_model::Attachment,
+    ix: usize,
+    i: usize,
+) -> AnyElement {
     let (label, remote_path) = remote_attachment_summary(attachment);
     let glyph = match attachment {
         rampant_model::Attachment::Image { .. } => Icon::Image,

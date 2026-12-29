@@ -1,7 +1,7 @@
 //! Ayu (`ayu-theme/vscode-ayu`, MIT).
 
-use rampant_config::ThemeId;
 use gpui::Rgba;
+use rampant_config::ThemeId;
 
 use super::{
     AccentSet, BLACK, PresetPalette, SurfaceRamp, TerminalSpec, TextRamp, WHITE, ansi, build_preset,

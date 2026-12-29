@@ -30,6 +30,11 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::Instant;
 
+use gpui::{
+    App, AppContext as _, Context, Entity, EntityId, Global, PromptLevel, Subscription, Task,
+    WindowHandle, WindowId, actions,
+};
+use policy::{Banner, Policy, SoundGate};
 use rampant_client::View;
 use rampant_config::{BannerScope, NotificationSounds};
 use rampant_core::channel::ChannelPaths;
@@ -37,11 +42,6 @@ use rampant_model::TerminalId;
 use rampant_protocol::{FetchBody, FetchReq, Key, PeekPreview, ProjectId, Row, Topic};
 use rampant_ui::notify::{self, Content, PostOutcome, Status, Tag};
 use rampant_ui::sound;
-use gpui::{
-    App, AppContext as _, Context, Entity, EntityId, Global, PromptLevel, Subscription, Task,
-    WindowHandle, WindowId, actions,
-};
-use policy::{Banner, Policy, SoundGate};
 
 use crate::hosts::{HostChange, HostHandle, HostId, HostRegistry, Hosted, ServerId};
 use crate::shell::{Root, Shell};

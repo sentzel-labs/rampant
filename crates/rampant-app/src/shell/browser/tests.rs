@@ -1,8 +1,8 @@
 use super::*;
+use gpui::{Modifiers, TestAppContext, point, size};
 use rampant_client::ConnState;
 use rampant_client::Event;
 use rampant_core::channel::Channel;
-use gpui::{Modifiers, TestAppContext, point, size};
 
 #[gpui::test]
 fn browser_split_places_the_page_on_the_requested_side(cx: &mut TestAppContext) {
@@ -648,9 +648,9 @@ mod in_the_shell {
     use super::*;
     use crate::shell::sidebar_view::tests::{index_events, mount, rows};
     use crate::shell::tests::{id, serve_chats, workspace_events};
+    use gpui::{MouseMoveEvent, VisualTestContext};
     use rampant_protocol::layout::{Node, WorkspaceSelection, WorktreeLayout};
     use rampant_protocol::{ProjectId, Row, Topic};
-    use gpui::{MouseMoveEvent, VisualTestContext};
 
     /// `annotate-page`'s built-in key.
     const ANNOTATE: &str = rampant_editor::by_platform!("cmd-shift-m", "ctrl-shift-m");

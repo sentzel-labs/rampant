@@ -25,7 +25,9 @@ use std::{
 };
 
 use rampant_core::channel::{Channel, ChannelPaths};
-use rampant_shim_protocol::{Event, Features, Refusal, Request, Role, ShimKind, read_msg, write_msg};
+use rampant_shim_protocol::{
+    Event, Features, Refusal, Request, Role, ShimKind, read_msg, write_msg,
+};
 
 use rampant_run::host::{self, BoundSocket};
 use rampant_run::procs;

@@ -6,11 +6,11 @@
 
 use std::collections::HashSet;
 
+use gpui::{AnyElement, ClipboardItem, Context, Div, SharedString, Window, div, prelude::*};
 use rampant_client::View;
 use rampant_model::Harness;
 use rampant_protocol::{Action, Availability, Row, SessionStatus};
 use rampant_ui::tip::Beside as _;
-use gpui::{AnyElement, ClipboardItem, Context, Div, SharedString, Window, div, prelude::*};
 
 use super::facts::Facts;
 use super::ui::text_button;

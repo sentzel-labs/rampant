@@ -2,9 +2,9 @@
 //! callouts, in the transcript: a quiet line under the comment's bubble that
 //! says how much went with it, and opens to list what the agent received.
 
+use gpui::{AnyElement, ClickEvent, Context, SharedString, div, prelude::*};
 use rampant_model::browser_note::Kind;
 use rampant_ui::selectable::Select;
-use gpui::{AnyElement, ClickEvent, Context, SharedString, div, prelude::*};
 use serde_json::Value;
 
 use super::ChatView;
@@ -446,8 +446,8 @@ mod tests {
         find::tests::frames,
         tests::{live, mount_split, reply as row, serve_live, serve_timeline},
     };
-    use rampant_model::{ItemBody, ItemStatus};
     use gpui::{Modifiers, TestAppContext};
+    use rampant_model::{ItemBody, ItemStatus};
 
     const LAYOUT: &str = r#"{"viewport":[692.0,926.0],"region":[76.1,68.7,297.1,250.5],"elements":[{"selector":"ul > li:nth-child(1)","bounds":[110,173.44,472,71],"display":"flex","padding":"16px 0px","fontSize":"16px","direction":"row"},{"bounds":[0,0,1,1]}]}"#;
 

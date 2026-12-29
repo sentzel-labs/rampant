@@ -34,11 +34,11 @@ use std::sync::{Arc, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use chrono::{DateTime, Local, TimeZone};
 use rampant_model::{
-    ActionId, RampantSource, LiveState, PromptSource, RunState, SessionId, TurnId, TurnState,
+    ActionId, LiveState, PromptSource, RampantSource, RunState, SessionId, TurnId, TurnState,
 };
 use rampant_protocol::{Heartbeat, HeartbeatCadence, HeartbeatEnd, Repeat, WakeState};
-use chrono::{DateTime, Local, TimeZone};
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 
 use crate::command::{Writable, writable};

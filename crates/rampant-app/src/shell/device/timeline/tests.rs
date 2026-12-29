@@ -1,8 +1,8 @@
 //! Looking back in the pane, over a story made up for it.
 
+use gpui::{Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px};
 use rampant_device_protocol::journal::{ActionNote, ControlCause, Entry, GapCause, MediaEntry};
 use rampant_device_protocol::{Aim, Doing, Expected, Point, Screen, Step, StepPart, TouchPhase};
-use gpui::{Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px};
 
 use super::super::follow::Shape;
 use super::super::link::Target;

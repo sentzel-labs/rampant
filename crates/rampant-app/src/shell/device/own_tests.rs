@@ -2,6 +2,7 @@
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
+use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
 use rampant_client::Event;
 use rampant_protocol::{
     ActResult, Action, Created, DeviceAsk, DeviceBaseRow, DeviceBaseState, DeviceCommand,
@@ -9,7 +10,6 @@ use rampant_protocol::{
     DeviceRow, DeviceRun, DeviceStep, DeviceSystem, DeviceWait, DevicesSnapshot, Rejection,
     ServerMsg, SessionStatus, SubId, Topic, TopicSnapshot, WorktreeRef,
 };
-use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
 
 use super::super::sidebar_view::tests::index_events;
 use super::super::tests::{ack, id, last_acted};

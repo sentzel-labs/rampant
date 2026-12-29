@@ -18,17 +18,17 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use gpui::{
+    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, KeyBinding,
+    MouseButton, MouseDownEvent, ScrollStrategy, SharedString, Subscription, Task,
+    UniformListScrollHandle, Window, actions, div, prelude::*, px, uniform_list,
+};
 use rampant_editor::{Editor, EditorEvent};
 use rampant_protocol::ProjectId;
 use rampant_ui::find_bar;
 use rampant_ui::inline_text::InlineText;
 use rampant_ui::selectable::{self, FoundRanges, Key, Pos, Select, TextSelection};
 use rampant_ui::tip::Beside as _;
-use gpui::{
-    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, KeyBinding,
-    MouseButton, MouseDownEvent, ScrollStrategy, SharedString, Subscription, Task,
-    UniformListScrollHandle, Window, actions, div, prelude::*, px, uniform_list,
-};
 
 use crate::chat::diff::{Hunk, Prepared, Sign};
 use crate::chooser::{self, Complete, Confirm, ConfirmOther, Dismiss, Next, Previous, key_hint};

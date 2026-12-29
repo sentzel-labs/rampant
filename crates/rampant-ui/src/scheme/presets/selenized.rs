@@ -3,8 +3,8 @@
 //! Colours are those of upstream's `the-values.md`, which its ports round
 //! differently. Its VS Code theme says what each colours in code.
 
-use rampant_config::ThemeId;
 use gpui::Rgba;
+use rampant_config::ThemeId;
 
 use super::{
     AccentSet, BLACK, PresetPalette, SurfaceRamp, TerminalSpec, TextRamp, WHITE, ansi, build_preset,

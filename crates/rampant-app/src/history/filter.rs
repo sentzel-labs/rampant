@@ -7,8 +7,8 @@
 
 use std::collections::HashMap;
 
-use rampant_protocol::{Harness, HistoryFilter, HistoryHit, HistoryScope, ProjectId, WorktreeRef};
 use chrono::{DateTime, Datelike, Local, NaiveDate, TimeZone};
+use rampant_protocol::{Harness, HistoryFilter, HistoryHit, HistoryScope, ProjectId, WorktreeRef};
 
 use crate::hosts::{HostId, Hosted};
 use crate::search;

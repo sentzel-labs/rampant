@@ -10,13 +10,13 @@
 
 use std::collections::{HashMap, HashSet};
 
-use rampant_client::{TimelineView, View};
-use rampant_model::{ItemBody, ItemId, ToolKind, ToolOutcome, TurnId};
-use rampant_protocol::{ActResult, Action, StatusItemAct, StatusItemRow, StatusItemState, Topic};
 use gpui::{
     AnyElement, App, Context, Entity, EntityId, FontWeight, IntoElement, RenderOnce, SharedString,
     Subscription, WeakEntity, Window, div, prelude::*,
 };
+use rampant_client::{TimelineView, View};
+use rampant_model::{ItemBody, ItemId, ToolKind, ToolOutcome, TurnId};
+use rampant_protocol::{ActResult, Action, StatusItemAct, StatusItemRow, StatusItemState, Topic};
 
 use super::ChatView;
 use crate::dev_control::maybe_target;
@@ -330,11 +330,13 @@ impl ChatView {
 
 #[cfg(test)]
 mod tests {
+    use gpui::{Modifiers, TestAppContext, VisualTestContext};
     use rampant_client::Event;
     use rampant_model::ToolResult;
     use rampant_model::status_bar::read;
-    use rampant_protocol::{Rejection, Row as WireRow, ServerMsg, SubId, TimelineRow, TopicSnapshot};
-    use gpui::{Modifiers, TestAppContext, VisualTestContext};
+    use rampant_protocol::{
+        Rejection, Row as WireRow, ServerMsg, SubId, TimelineRow, TopicSnapshot,
+    };
 
     use super::super::find::tests::frames;
     use super::super::model::{Row, RowKey};

@@ -10,6 +10,7 @@
 use std::cmp::Reverse;
 use std::collections::HashMap;
 
+use chrono::{Local, TimeZone};
 use rampant_core::fuzzy::{Fit, find};
 use rampant_model::config::GithubLevel;
 use rampant_model::{GithubMention, SessionId, WorktreeMention};
@@ -17,7 +18,6 @@ use rampant_protocol::{
     Checks, Disposition, GithubReference, Key, PrState, ProjectId, ProjectKind, ProjectRow, Row,
     WorktreeRow,
 };
-use chrono::{Local, TimeZone};
 
 use super::completion::{Choice, Entry, Heading};
 use crate::paths::basename;

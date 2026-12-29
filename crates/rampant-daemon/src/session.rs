@@ -472,7 +472,12 @@ impl Engine {
             .is_some_and(|(tx, _)| tx.send(msg).is_ok())
     }
 
-    pub(crate) fn mcp(&self, session: &str, run: RunSeq, servers: Vec<rampant_protocol::McpServer>) {
+    pub(crate) fn mcp(
+        &self,
+        session: &str,
+        run: RunSeq,
+        servers: Vec<rampant_protocol::McpServer>,
+    ) {
         self.tell(session, Msg::Mcp(run, servers));
     }
 
@@ -1904,7 +1909,9 @@ impl Actor {
         });
         match recorded {
             Ok(_) => self.provider = Some(sid),
-            Err(e) => eprintln!("rampantd: cannot record session {session}'s provider session: {e}"),
+            Err(e) => {
+                eprintln!("rampantd: cannot record session {session}'s provider session: {e}")
+            }
         }
     }
 
@@ -2004,7 +2011,10 @@ impl Actor {
         let mut projector = match restored {
             Some(Ok(projector)) => projector,
             Some(Err(e)) => {
-                eprintln!("rampantd: session {}: {e}; projecting it again", self.session);
+                eprintln!(
+                    "rampantd: session {}: {e}; projecting it again",
+                    self.session
+                );
                 self.engine
                     .writer
                     .clear(&self.session)

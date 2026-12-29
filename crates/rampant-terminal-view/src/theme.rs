@@ -2,9 +2,9 @@
 
 use std::collections::BTreeMap;
 
+use gpui::{Hsla, Rgba};
 use rampant_shim_protocol::{Color, NamedColor, Rgb};
 use rampant_ui::scheme::{ColorScheme, TerminalScheme};
-use gpui::{Hsla, Rgba};
 
 /// How much dim text and the `Dim*` named colours keep of their colour.
 pub(crate) const DIM: f32 = 0.66;

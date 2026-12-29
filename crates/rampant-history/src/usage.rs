@@ -27,8 +27,8 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use rampant_model::parse_time;
 use memchr::memmem;
+use rampant_model::parse_time;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};

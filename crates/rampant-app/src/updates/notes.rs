@@ -2,13 +2,13 @@
 //! newest first, each group's name in a gutter beside its entries, and
 //! the entries' Markdown (`**bold**`, `` `code` ``, `[text](url)`) inline.
 
-use rampant_ui::inline_text::{Chip, InlineText, Link, Segment};
-use rampant_update::ReleaseNotes;
-use rampant_update::changelog::Kind;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     FontWeight, Hsla, InteractiveElement as _, ParentElement, SharedString, Styled, div, px,
 };
+use rampant_ui::inline_text::{Chip, InlineText, Link, Segment};
+use rampant_update::ReleaseNotes;
+use rampant_update::changelog::Kind;
 
 use crate::style;
 use crate::style::Typed as _;

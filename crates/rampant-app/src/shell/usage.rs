@@ -1,8 +1,8 @@
 //! The usage page in the main area, and opening the chats it lists.
 
+use gpui::{Context, Entity, Focusable as _, Subscription, Window, prelude::*};
 use rampant_model::SessionMention;
 use rampant_protocol::{FetchBody, FetchId, FetchReq, Harness};
-use gpui::{Context, Entity, Focusable as _, Subscription, Window, prelude::*};
 
 use super::Shell;
 use crate::hosts::HostRegistry;

@@ -10,6 +10,10 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
+use gpui::{
+    AnyElement, App, ClickEvent, Context, Div, FontWeight, SharedString, Task, WeakEntity, div,
+    prelude::*,
+};
 use rampant_model::{Harness, ModelOption, short_paths};
 use rampant_protocol::{
     Action, FetchBody, FetchReq, LiveSnapshot, Repeat, WatchDetail, WatchEnd, WatchId,
@@ -18,10 +22,6 @@ use rampant_protocol::{
 };
 use rampant_ui::menu::anchored_menu;
 use rampant_ui::tip::Beside as _;
-use gpui::{
-    AnyElement, App, ClickEvent, Context, Div, FontWeight, SharedString, Task, WeakEntity, div,
-    prelude::*,
-};
 
 use super::ChatView;
 use super::findings::runs;

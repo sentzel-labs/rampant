@@ -1,8 +1,8 @@
 //! `rampant agent move`.
 
 use anyhow::{Result, bail};
-use rampant_protocol::{ActResult, Action, Created, MoveTarget, Row};
 use clap::Args;
+use rampant_protocol::{ActResult, Action, Created, MoveTarget, Row};
 
 use super::address::{Agent, handle};
 use super::{Ctx, me, rejection};

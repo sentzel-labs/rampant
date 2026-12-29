@@ -688,7 +688,11 @@ fn browser_waits_hold_up_nothing_and_end_with_their_caller() {
         .collect();
 
     let mut caller = connect(ClientKind::Ctl);
-    ask(&mut caller, 1, rampant_protocol::BrowserCommand::Snapshot {});
+    ask(
+        &mut caller,
+        1,
+        rampant_protocol::BrowserCommand::Snapshot {},
+    );
     let call = asked(&mut app);
     let reply = rampant_protocol::BrowserReply {
         text: "heading".into(),
@@ -1327,7 +1331,8 @@ fn ui_lock_retries_dying_app_refuses_second_live_app_and_leaves_ctl_free() {
     assert!(matches!(app1.recv(), Some(ServerMsg::Welcome { .. })));
 
     // CLI client connects and queries status while app1 holds ui.lock.
-    let status = rampant_client::ctl::request(paths, &rampant_client::ctl::Request::Status).unwrap();
+    let status =
+        rampant_client::ctl::request(paths, &rampant_client::ctl::Request::Status).unwrap();
     assert!(matches!(status, rampant_client::ctl::Response::Status(_)));
 
     // A second live app gets an explicit UiLocked conflict.

@@ -15,13 +15,13 @@ pub mod tape;
 #[cfg(test)]
 pub(crate) mod fixtures;
 
+use gpui::{AnyElement, IntoElement as _, Styled as _};
 use rampant_model::{
     ChildWork, Harness, Item, ItemBody, ItemId, LiveState, RunState, StepCounts, StepKind,
     StepMark, SubagentPhase, SubagentStats, TaskId, TaskKind, TaskState, TaskStatus,
 };
 use rampant_protocol::TimelineRow;
 use rampant_protocol::{Action, SessionId};
-use gpui::{AnyElement, IntoElement as _, Styled as _};
 
 pub use status::{Crew, Status};
 pub use tape::{TapeForm, step_tape};
@@ -506,7 +506,10 @@ pub fn model_name_in(
     match harness {
         Harness::Agy => model_variant(model, options).0,
         h if h.caps().reported_models => rampant_model::ModelOption::find(options, model)
-            .map_or_else(|| rampant_model::model_short_name(model), |o| o.name.clone()),
+            .map_or_else(
+                || rampant_model::model_short_name(model),
+                |o| o.name.clone(),
+            ),
         _ => rampant_model::model_short_name(model),
     }
 }

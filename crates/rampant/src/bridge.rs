@@ -36,6 +36,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use clap::Args;
 use rampant_client::bridge::{
     ATTACHMENT_TIMEOUT, BRIDGE_PROTOCOL, BRIDGE_READY_MAGIC, BULK_ACK_INTERVAL, BridgeErrorCode,
     BridgeFrame, BridgeHandshake, BridgeMode, BridgeReady, BridgeStatus, BridgeTiming, BulkAck,
@@ -62,7 +63,6 @@ use rampant_protocol::{ClientKind, ClientMsg, FetchId, PROTOCOL, Refusal, Server
 use rampant_run::session_dir::{self, ExitInfo, Intent};
 use rampant_shim_protocol::ShimKind;
 use rampant_shim_protocol::framing::write_frame;
-use clap::Args;
 use sha2::{Digest, Sha256};
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);

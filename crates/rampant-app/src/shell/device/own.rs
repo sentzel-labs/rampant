@@ -10,13 +10,13 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
+use gpui::{App, ClickEvent, Context, Div, SharedString, Stateful, Window, div, prelude::*};
 use rampant_client::View;
 use rampant_model::SessionId;
 use rampant_protocol::{
     ActResult, Action, Created, DeviceBaseState, DeviceCall, DeviceCommand, DeviceControl,
     DeviceProblem, DevicesSnapshot, Rejection, SessionStatus, WorktreeRef,
 };
-use gpui::{App, ClickEvent, Context, Div, SharedString, Stateful, Window, div, prelude::*};
 
 use super::super::PendingSheet;
 use super::super::Shell;

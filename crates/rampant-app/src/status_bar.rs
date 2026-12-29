@@ -8,6 +8,11 @@ pub mod bar;
 pub mod pieces;
 pub(crate) mod preview;
 
+use gpui::{
+    App, AppContext, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    Render, Rgba, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div,
+    prelude::FluentBuilder as _, px, relative,
+};
 use rampant_client::ConnState;
 use rampant_config::UsageMeters;
 use rampant_model::config::{BarEntry, BarLayout, BarPart, BarSide};
@@ -15,11 +20,6 @@ use rampant_model::{Harness, PlanSpan, PlanWindow};
 use rampant_protocol::{Account, DaemonPhase, HarnessUsage, PullRequest, WorktreeRef};
 use rampant_ui::float::Floats as _;
 use rampant_ui::tip::Beside as _;
-use gpui::{
-    App, AppContext, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    Render, Rgba, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder as _, px, relative,
-};
 
 pub use self::bar::StatusBar;
 use crate::sidebar::{self, SidebarModel};
@@ -857,7 +857,12 @@ impl Render for UsageTip {
             .border_1()
             .border_color(style::edge())
             .bg(style::panel2())
-            .shadow(vec![rampant_ui::shadow(style::shadow().into(), 12., 32., 0.)])
+            .shadow(vec![rampant_ui::shadow(
+                style::shadow().into(),
+                12.,
+                32.,
+                0.,
+            )])
             .floats()
             .ty(style::ty::LABEL)
             .text_color(style::muted())

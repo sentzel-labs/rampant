@@ -1,7 +1,7 @@
 //! The device's log around the moment looked at.
 
-use rampant_device_protocol::journal::LogLevel;
 use gpui::{AnyElement, ClickEvent, Context, Div, IntoElement as _, div, prelude::*, uniform_list};
+use rampant_device_protocol::journal::LogLevel;
 
 use super::super::DevicePane;
 use super::pane::time_of_day;

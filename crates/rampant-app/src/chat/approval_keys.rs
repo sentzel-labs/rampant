@@ -8,9 +8,9 @@
 
 use std::time::{Duration, Instant};
 
+use gpui::{App, Context, Pixels, ScrollHandle, SharedString, px};
 use rampant_model::{OpenRequest, Request, RequestId};
 use rampant_protocol::Action;
-use gpui::{App, Context, Pixels, ScrollHandle, SharedString, px};
 
 use super::ChatView;
 use super::dock::Outcome;

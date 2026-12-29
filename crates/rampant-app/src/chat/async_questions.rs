@@ -3,6 +3,10 @@
 
 use std::collections::HashMap;
 
+use gpui::{
+    App, Context, Div, Focusable as _, FontWeight, KeyBinding, Rgba, SharedString, Window, actions,
+    div, prelude::*, px,
+};
 use rampant_client::TimelineView;
 use rampant_editor::{EditorEvent, EditorStyle};
 use rampant_model::async_questions::{replies, reply};
@@ -10,10 +14,6 @@ use rampant_model::{AsyncQuestion, ItemBody, ItemId, ScopeId};
 use rampant_protocol::SendMode;
 use rampant_ui::inline_text::{InlineText, Segment};
 use rampant_ui::selectable::Select;
-use gpui::{
-    App, Context, Div, Focusable as _, FontWeight, KeyBinding, Rgba, SharedString, Window, actions,
-    div, prelude::*, px,
-};
 
 use super::dock::{key_hint, key_hint_after};
 use super::model::{Row, RowKey, rehash};
@@ -129,7 +129,8 @@ impl ChatView {
                         &text,
                         |_| EditorStyle {
                             grow_rows: Some((1, 5)),
-                            ..rampant_ui::theme::Palette::current().inline_editor_style(style::ty::UI)
+                            ..rampant_ui::theme::Palette::current()
+                                .inline_editor_style(style::ty::UI)
                         },
                         cx,
                     )
@@ -698,11 +699,11 @@ mod tests {
         find::tests::frames,
         tests::{live, mount_split, reply as row, scope_delta, serve_live, serve_timeline},
     };
-    use rampant_model::ItemStatus;
     use gpui::{
         Entity, InputEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
         TestAppContext, VisualTestContext, point,
     };
+    use rampant_model::ItemStatus;
 
     #[test]
     fn a_title_leads_with_its_heading_and_question() {

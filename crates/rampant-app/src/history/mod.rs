@@ -33,6 +33,13 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Duration;
 
+use gpui::{
+    AnyElement, App, ClipboardItem, Context, ElementId, Entity, EventEmitter, FocusHandle,
+    Focusable, FontWeight, KeyBinding, ListAlignment, ListOffset, ListState, MouseButton,
+    MouseDownEvent, Pixels, Point, SharedString, Subscription, Task, Window, actions, div, list,
+    prelude::*, px,
+};
+use markup::Document;
 use rampant_editor::{DeleteToLineStart, Editor, EditorEvent};
 use rampant_markup_view::SelectBody;
 use rampant_model::ItemStatus;
@@ -43,13 +50,6 @@ use rampant_protocol::{
 use rampant_ui::bounce::{Bounce, ListBounce};
 use rampant_ui::menu::{MenuItem, MenuTrigger as _, anchored_menu, menu_panel};
 use rampant_ui::selectable::{self, Scroller, Select, TextSelection};
-use gpui::{
-    AnyElement, App, ClipboardItem, Context, ElementId, Entity, EventEmitter, FocusHandle,
-    Focusable, FontWeight, KeyBinding, ListAlignment, ListOffset, ListState, MouseButton,
-    MouseDownEvent, Pixels, Point, SharedString, Subscription, Task, Window, actions, div, list,
-    prelude::*, px,
-};
-use markup::Document;
 
 use crate::chat::{
     Bubble, calls_sentence, ellipsis, fold_header, folded_prompt, prompt_bubble,
@@ -2884,8 +2884,8 @@ fn why(e: &FetchError) -> String {
 mod tests {
     use std::cell::RefCell;
 
-    use rampant_protocol::{HistoryCursor, HistoryFilter, HistorySnippet};
     use gpui::{TestAppContext, VisualTestContext};
+    use rampant_protocol::{HistoryCursor, HistoryFilter, HistorySnippet};
 
     use super::*;
     use crate::sync::SyncHub;

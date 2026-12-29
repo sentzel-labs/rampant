@@ -31,15 +31,15 @@
 use std::ops::Range;
 use std::time::Duration;
 
-use rampant_shim_protocol::{Button, InputEvent, Modes, MouseKind};
-use rampant_ui::tokens::ty::{self, Typed};
-use rampant_ui::tokens::{border, color};
 use gpui::{
     App, Context, CursorStyle, DispatchPhase, Div, Entity, Focusable, Hitbox, InteractiveElement,
     Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels,
     Point, ScrollDelta, ScrollEvent, SharedString, Styled, Task, TouchPhase, Window, actions, div,
     point, px,
 };
+use rampant_shim_protocol::{Button, InputEvent, Modes, MouseKind};
+use rampant_ui::tokens::ty::{self, Typed};
+use rampant_ui::tokens::{border, color};
 
 use crate::geometry::CellGeometry;
 use crate::keyboard::{KEY_CONTEXT, mods};
@@ -827,10 +827,10 @@ impl TerminalView {
 
 #[cfg(test)]
 mod tests {
+    use gpui::{AppContext as _, Bounds, ClipboardItem, TestAppContext, size};
     use rampant_shim::frames::{ClientFrames, Snapshot};
     use rampant_shim::vt::Core;
     use rampant_shim_protocol::Features;
-    use gpui::{AppContext as _, Bounds, ClipboardItem, TestAppContext, size};
 
     use super::*;
     use crate::geometry::FontMetrics;

@@ -20,6 +20,11 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use gpui::{
+    AnyElement, App, ClickEvent, Context, Div, Entity, EventEmitter, FontWeight, MouseButton,
+    Pixels, Point, Rgba, ScrollHandle, SharedString, Stateful, Subscription, Task, Window, div,
+    prelude::*, relative,
+};
 use rampant_client::View;
 use rampant_model::{ActionId, Harness, Request, RequestId, Resolution, SessionId};
 use rampant_protocol::{
@@ -27,11 +32,6 @@ use rampant_protocol::{
     Rejection, RequestOutcome, Row, SessionSummary, Topic, WorktreeRef,
 };
 use rampant_ui::tokens::motion;
-use gpui::{
-    AnyElement, App, ClickEvent, Context, Div, Entity, EventEmitter, FontWeight, MouseButton,
-    Pixels, Point, Rgba, ScrollHandle, SharedString, Stateful, Subscription, Task, Window, div,
-    prelude::*, relative,
-};
 
 use super::approval_keys::SETTLE;
 use super::rows::ellipsis;

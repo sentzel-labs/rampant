@@ -9,13 +9,13 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use rampant_model::SessionId;
-use rampant_protocol::{
-    AttentionReason, FetchBody, FetchError, FetchId, FetchReq, PeekPreview, WorktreeRef,
-};
 use gpui::{
     AnyElement, App, Context, Div, Entity, FontWeight, MouseMoveEvent, Pixels, Point, SharedString,
     Stateful, Task, WeakEntity, anchored, deferred, div, point, prelude::*, px,
+};
+use rampant_model::SessionId;
+use rampant_protocol::{
+    AttentionReason, FetchBody, FetchError, FetchId, FetchReq, PeekPreview, WorktreeRef,
 };
 
 use rampant_ui::float::Floats as _;
@@ -812,8 +812,8 @@ fn card(shown: &Shown, row: &AgentRow, now_ms: i64, idle_stop: super::IdleStop) 
 
 #[cfg(test)]
 mod tests {
-    use rampant_protocol::Excerpt;
     use gpui::{IntoElement, Render};
+    use rampant_protocol::Excerpt;
 
     use super::*;
 

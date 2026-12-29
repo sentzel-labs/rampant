@@ -11,15 +11,15 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use gpui::{
+    App, AppContext, ClickEvent, Context, Entity, Focusable, InteractiveElement, IntoElement,
+    KeyBinding, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, actions,
+};
 use rampant_client::terminal::{FindMatch, FindQuery, Found, MAX_FIND_QUERY, SendError, Viewer};
 use rampant_editor::{Editor, EditorEvent};
 use rampant_ui::find_bar;
 use rampant_ui::tip::Beside as _;
 use rampant_ui::tokens::{r, space};
-use gpui::{
-    App, AppContext, ClickEvent, Context, Entity, Focusable, InteractiveElement, IntoElement,
-    KeyBinding, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, actions,
-};
 
 use crate::pane::TerminalPane;
 use crate::view::Hits;

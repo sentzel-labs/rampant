@@ -8,10 +8,10 @@
 
 use std::rc::Rc;
 
+use gpui::{App, Context, Task, Window};
 use rampant_model::{SessionId, TerminalId, TerminalSource};
 use rampant_protocol::layout::Node;
 use rampant_terminal_view::Missing;
-use gpui::{App, Context, Task, Window};
 
 use super::{AgentIntent, Shell};
 use crate::chat::attachments::SelectedText;

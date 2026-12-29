@@ -245,11 +245,11 @@ impl AssetSource for Assets {
 pub(crate) mod tests {
     use std::cell::Cell;
 
-    use rampant_ui::spin::SPIN_FRAME;
     use gpui::{
         Context, Entity, Render, TestAppContext, VisualTestContext, Window, WindowVisibility, div,
         px, relative, size,
     };
+    use rampant_ui::spin::SPIN_FRAME;
 
     use super::*;
 

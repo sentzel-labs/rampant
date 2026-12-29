@@ -12,18 +12,18 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use rampant_model::{ActionId, DividerId, PaneId, RunSeq, TerminalId, WindowId};
-use rampant_protocol::layout::{
-    Axis, Binding, LayoutAction, LayoutRev, Node, PlaceResource, Placement, Ratio, Side,
-    Window as LayoutWindow,
-};
-use rampant_protocol::{Action, Rejection, TerminalLifecycle, WorktreeOpState, WorktreeRef};
 use gpui::{
     AnimationExt, AnyElement, Bounds, ClickEvent, Context, CursorStyle, Div, DragMoveEvent,
     EmptyView, Entity, EntityId, FocusHandle, Focusable, FontWeight, KeyDownEvent, MouseButton,
     MouseDownEvent, Pixels, Point, SharedString, SpringAnimation, Stateful, Window, div,
     prelude::*, px, relative,
 };
+use rampant_model::{ActionId, DividerId, PaneId, RunSeq, TerminalId, WindowId};
+use rampant_protocol::layout::{
+    Axis, Binding, LayoutAction, LayoutRev, Node, PlaceResource, Placement, Ratio, Side,
+    Window as LayoutWindow,
+};
+use rampant_protocol::{Action, Rejection, TerminalLifecycle, WorktreeOpState, WorktreeRef};
 
 use super::opening::Stage;
 use super::{Notice, Shell, placeholder, read_only};
@@ -2318,7 +2318,11 @@ impl Shell {
 
     /// The button that lists `parent`'s side chats whose panes were
     /// closed, to show one again: "Side chats (n)", while there are any.
-    fn side_chats_button(&self, parent: rampant_model::SessionId, cx: &Context<Self>) -> Option<Div> {
+    fn side_chats_button(
+        &self,
+        parent: rampant_model::SessionId,
+        cx: &Context<Self>,
+    ) -> Option<Div> {
         let n = self.closed_side_chats(parent, cx).len();
         if n == 0 {
             return None;

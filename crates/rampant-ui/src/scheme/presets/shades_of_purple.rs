@@ -1,7 +1,7 @@
 //! Shades of Purple (`ahmadawais/shades-of-purple-vscode`, MIT).
 
-use rampant_config::ThemeId;
 use gpui::Rgba;
+use rampant_config::ThemeId;
 
 use super::{
     AccentSet, PresetPalette, SurfaceRamp, TerminalSpec, TextRamp, WHITE, ansi, build_preset,

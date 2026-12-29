@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use gpui::{App, Context, Entity, WeakEntity};
 use rampant_client::ssh::{
     SshConfig, download_transfer_bundle_with_cancel, upload_transfer_bundle_with_cancel,
 };
@@ -22,7 +23,6 @@ use rampant_protocol::{
     ActResult, Action, Created, FetchBody, FetchError, FetchReq, ProjectId, Rejection,
     TransferAction, TransferCreated, TransferFetch, TransferFetchBody, TransferId,
 };
-use gpui::{App, Context, Entity, WeakEntity};
 
 use crate::hosts::{HostId, HostRegistry, ServerId};
 use crate::remote_launch::RemoteLaunchCoordinator;

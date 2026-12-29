@@ -1,8 +1,8 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use rampant_update::{Error, Target};
 use gpui::{KeyBinding, TestAppContext, VisualTestContext};
+use rampant_update::{Error, Target};
 
 use super::sheet::{Closed, UpdateSheet};
 use super::*;

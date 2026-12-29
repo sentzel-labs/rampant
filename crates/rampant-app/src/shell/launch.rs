@@ -2,9 +2,9 @@
 //! content if that can't come. What a launch that goes well shows is in
 //! [`super::dimmed`].
 
+use gpui::{ClickEvent, Context, Div, Rgba, SharedString, Stateful, div, prelude::*, px};
 use rampant_client::{ConnState, Incompatible};
 use rampant_protocol::{DaemonPhase, Refusal};
-use gpui::{ClickEvent, Context, Div, Rgba, SharedString, Stateful, div, prelude::*, px};
 
 use super::{Shell, button};
 use crate::hosts::HostStatus;
@@ -265,9 +265,9 @@ fn ends(detail: &str) -> SharedString {
 mod tests {
     use std::time::Duration;
 
+    use gpui::{Entity, TestAppContext, VisualTestContext};
     use rampant_client::Event;
     use rampant_protocol::Topic;
-    use gpui::{Entity, TestAppContext, VisualTestContext};
 
     use super::*;
     use crate::shell::sidebar_view::tests::{index_events, mount_launching};

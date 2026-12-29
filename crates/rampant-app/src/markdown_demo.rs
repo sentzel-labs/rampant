@@ -5,13 +5,13 @@ use std::path::Path;
 
 use crate::titlebar;
 use anyhow::{Context as _, Result};
-use rampant_markup_view::MarkupStyle;
-use rampant_ui::theme;
 use gpui::{
     App, Bounds, Context, SharedString, Window, WindowBounds, WindowOptions, div, prelude::*, px,
     size,
 };
 use markup::Document;
+use rampant_markup_view::MarkupStyle;
+use rampant_ui::theme;
 
 struct MarkdownDemo {
     doc: Document,

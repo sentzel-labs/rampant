@@ -1,10 +1,10 @@
 //! `rampant agent remove`.
 
 use anyhow::{Result, bail};
+use clap::Args;
 use rampant_protocol::{
     ActResult, Action, Created, FetchBody, FetchError, FetchReq, Rejection, WorktreeRef,
 };
-use clap::Args;
 
 use super::{Ctx, address, rejection, review};
 
@@ -105,7 +105,9 @@ pub(super) fn run(ctx: &mut Ctx<'_>, worktree: WorktreeRef, opts: RemoveOpts) ->
                 Some(Created::Removed {
                     snapshot, branch, ..
                 }) => {
-                    println!("removed {name}; restore it with: rampant worktree restore {snapshot}");
+                    println!(
+                        "removed {name}; restore it with: rampant worktree restore {snapshot}"
+                    );
                     if let rampant_protocol::RemovedBranch::NotDeleted { name, reason } = branch {
                         println!("its branch {name} wasn't deleted: {reason}");
                     }

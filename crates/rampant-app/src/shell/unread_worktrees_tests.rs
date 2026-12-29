@@ -1,10 +1,10 @@
 //! What the window keeps while a rampantd that started has yet to read its
 //! projects' worktrees, and what it leaves once they are known to be gone.
 
+use gpui::{TestAppContext, VisualTestContext};
 use rampant_client::Event;
 use rampant_protocol::layout::{WorkspaceSelection, WorktreeLayout};
 use rampant_protocol::{FetchReq, Op, ServerMsg, SessionStatus, SubId, TerminalKind};
-use gpui::{TestAppContext, VisualTestContext};
 
 use super::sidebar_view::tests::{index_events, mount};
 use super::tests::{ack, acted, id, serve_chats, workspace_events};
@@ -159,7 +159,9 @@ fn shown(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> (Option<WorktreeR
 }
 
 #[gpui::test]
-fn a_restarted_rampantd_that_has_yet_to_read_worktrees_keeps_the_selection(cx: &mut TestAppContext) {
+fn a_restarted_rampantd_that_has_yet_to_read_worktrees_keeps_the_selection(
+    cx: &mut TestAppContext,
+) {
     let (shell, cx) = mount(cx);
     let branch = at("p", "/branch");
     connect(cx, full(true), &branch);

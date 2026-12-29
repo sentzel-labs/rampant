@@ -6,8 +6,8 @@
 //! iris dark enough to read is hardly told from muted text. Additions are foam
 //! upstream, so foam is the green that means working too, and pine means done.
 
-use rampant_config::ThemeId;
 use gpui::Rgba;
+use rampant_config::ThemeId;
 
 use super::{
     AccentSet, BLACK, PresetPalette, SurfaceRamp, TerminalSpec, TextRamp, WHITE, ansi, build_preset,

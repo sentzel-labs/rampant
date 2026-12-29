@@ -6,8 +6,8 @@
 use std::time::Duration;
 
 use super::*;
-use rampant_protocol::AttentionReason;
 use gpui::Task;
+use rampant_protocol::AttentionReason;
 
 /// How long the mark is left out: past this the chat's word didn't get
 /// through, and the turn shows unread as rampantd has it.
@@ -98,8 +98,8 @@ pub(super) fn without_mark(row: &Row, turns: &[(SessionId, String)]) -> Option<R
 
 #[cfg(test)]
 mod tests {
-    use rampant_protocol::{AttentionReason, EffectiveAttention, Row, SessionStatus, Topic};
     use gpui::{Entity, TestAppContext, VisualTestContext};
+    use rampant_protocol::{AttentionReason, EffectiveAttention, Row, SessionStatus, Topic};
 
     use super::*;
     use crate::shell::sidebar_view::tests::{index_events, mount};

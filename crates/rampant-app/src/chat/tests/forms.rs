@@ -386,7 +386,10 @@ fn close_request(cx: &mut VisualTestContext, draft: &str, sub: u64) {
 /// else", in place of the pick.
 #[gpui::test]
 fn something_else_brings_back_the_answer_a_pick_replaced(cx: &mut TestAppContext) {
-    for harness in [rampant_model::Harness::Claude, rampant_model::Harness::Codex] {
+    for harness in [
+        rampant_model::Harness::Claude,
+        rampant_model::Harness::Codex,
+    ] {
         let live = asking(&[(2, false), (2, false)]);
         let (chat, cx) = asked_of(cx, harness, live, "");
         cx.simulate_keystrokes("escape 3");
@@ -409,7 +412,12 @@ fn something_else_brings_back_the_answer_a_pick_replaced(cx: &mut TestAppContext
 #[gpui::test]
 fn a_pick_that_answers_stashes_the_answer_it_replaced(cx: &mut TestAppContext) {
     for click in [true, false] {
-        let (chat, cx) = asked_of(cx, rampant_model::Harness::Claude, asking(&[(2, false)]), "");
+        let (chat, cx) = asked_of(
+            cx,
+            rampant_model::Harness::Claude,
+            asking(&[(2, false)]),
+            "",
+        );
         cx.simulate_keystrokes("escape 3");
         cx.simulate_input("mine");
         if click {

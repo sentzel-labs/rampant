@@ -5,15 +5,15 @@ use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use rampant_client::terminal::{Damage, FindMatch, HistoryPage, Status, Updates, Viewer};
-use rampant_shim_protocol::{
-    DefaultColors, Frame, InputEvent, OutOfSync, Rgb, Row, RowShift, Screen,
-};
 use gpui::{
     App, Bounds, ClipboardItem, Context, Edges, EventEmitter, FocusHandle, Focusable, Font,
     FontFallbacks, FontFeatures, FontStyle, FontWeight, Hsla, InteractiveElement, IntoElement,
     LineLayout, ParentElement, Pixels, Point, Rems, Render, ShapedGlyph, ShapedRun, SharedString,
     Styled, TextRun, Window, WindowTextSystem, div, point, px,
+};
+use rampant_client::terminal::{Damage, FindMatch, HistoryPage, Status, Updates, Viewer};
+use rampant_shim_protocol::{
+    DefaultColors, Frame, InputEvent, OutOfSync, Rgb, Row, RowShift, Screen,
 };
 
 use crate::element::{TerminalElement, font_metrics};
@@ -1156,10 +1156,10 @@ fn is_private_use(c: char) -> bool {
 
 #[cfg(all(test, any(target_os = "linux", target_os = "freebsd")))]
 mod tests {
+    use gpui::{AppContext as _, TestAppContext};
     use rampant_shim::frames::{ClientFrames, Snapshot};
     use rampant_shim::vt::Core;
     use rampant_shim_protocol::{Cell, Color, Features, Width};
-    use gpui::{AppContext as _, TestAppContext};
 
     use super::*;
     use crate::selection::Mode;

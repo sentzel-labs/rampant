@@ -170,7 +170,10 @@ fn development_builds_unpublished_releases_and_architectures_explain_themselves(
     let cache = tempfile::tempdir().unwrap();
 
     let err = resolve(&feed.resolver("0.3.0+abcdef", cache.path())).unwrap_err();
-    assert!(err.to_string().contains("RAMPANT_HEADLESS_ARCHIVE"), "{err}");
+    assert!(
+        err.to_string().contains("RAMPANT_HEADLESS_ARCHIVE"),
+        "{err}"
+    );
 
     let err = resolve(&feed.resolver("0.9.0", cache.path())).unwrap_err();
     assert!(err.to_string().contains("no published release"), "{err}");

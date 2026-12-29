@@ -6,12 +6,12 @@ use std::os::fd::{AsRawFd, BorrowedFd};
 use std::path::Path;
 
 use block2::RcBlock;
-use rampant_device_simulator::send::{self, Failure};
-use rampant_device_simulator::{CoreSimulator, Error, screens};
 use objc2::msg_send;
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::AnyObject;
 use objc2_foundation::{NSBundle, NSDictionary, NSNumber, NSSize, NSString};
+use rampant_device_simulator::send::{self, Failure};
+use rampant_device_simulator::{CoreSimulator, Error, screens};
 
 use super::error::{Result, SimulatorError};
 use crate::geometry::Size;

@@ -69,17 +69,17 @@ use rampant_ui::tip::Beside as _;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
-use rampant_editor::{Editor, EditorStyle};
-use rampant_model::{ActionId, SessionId};
-use rampant_protocol::{
-    ActResult, ChangeScope, ChangedFile, Changes, Created, FetchBody, FetchId, FetchReq, FilePatch,
-    PatchEnds, TurnSummary, WorktreeRef,
-};
 use gpui::{
     AnyElement, App, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable,
     KeyBinding, ListAlignment, ListOffset, ListState, MouseButton, MouseDownEvent, Pixels,
     ScrollEvent, SharedString, StyledText, Task, Window, actions, div, list, prelude::*, px,
     relative, uniform_list,
+};
+use rampant_editor::{Editor, EditorStyle};
+use rampant_model::{ActionId, SessionId};
+use rampant_protocol::{
+    ActResult, ChangeScope, ChangedFile, Changes, Created, FetchBody, FetchId, FetchReq, FilePatch,
+    PatchEnds, TurnSummary, WorktreeRef,
 };
 
 use self::comments::Comment;

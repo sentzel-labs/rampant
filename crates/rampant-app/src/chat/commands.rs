@@ -3,8 +3,8 @@
 //! stopping its turn, focusing its composer, attaching files to it and
 //! opening the composer's menus. Each says why it can't, in a sentence a palette row shows.
 
-use rampant_model::{Harness, ItemBody, ItemId, ItemStatus, ScopeId, TurnState};
 use gpui::{App, Context, Focusable as _, Window};
+use rampant_model::{Harness, ItemBody, ItemId, ItemStatus, ScopeId, TurnState};
 
 use super::composer::Turn;
 use super::rewind::Prompt;

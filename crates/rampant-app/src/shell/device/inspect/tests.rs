@@ -1,11 +1,11 @@
 //! Inspecting, against a shim over a scripted device.
 
+use gpui::{Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext};
 use rampant_client::{ConnState, Event};
 use rampant_core::channel::{Channel, ChannelPaths};
 use rampant_device_protocol::{Button, InputEvent, Point as DevicePoint};
 use rampant_model::{ActionId, SessionId};
 use rampant_protocol::{ActResult, Action, DevicePart, DeviceSource, SendMode, SourceCertainty};
-use gpui::{Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext};
 
 use super::super::tests::{Shim, go_live, mount, wait};
 use super::*;

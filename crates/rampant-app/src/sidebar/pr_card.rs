@@ -15,11 +15,11 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
-use rampant_protocol::{Checks, PrCheck, PrState, PullRequest, Review};
 use gpui::{
     Anchor, AnyElement, App, Bounds, Div, FontWeight, Pixels, Rgba, SharedString, Stateful, Task,
     Window, WindowId, anchored, canvas, deferred, div, point, prelude::*, px,
 };
+use rampant_protocol::{Checks, PrCheck, PrState, PullRequest, Review};
 
 use crate::icons::{Icon, icon};
 use crate::style::{self, Typed as _};

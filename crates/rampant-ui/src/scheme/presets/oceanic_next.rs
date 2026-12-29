@@ -1,7 +1,7 @@
 //! Oceanic Next (`voronianski/oceanic-next-color-scheme`, MIT).
 
-use rampant_config::ThemeId;
 use gpui::Rgba;
+use rampant_config::ThemeId;
 
 use super::{
     AccentSet, BLACK, PresetPalette, SurfaceRamp, TerminalSpec, TextRamp, ansi, build_preset,

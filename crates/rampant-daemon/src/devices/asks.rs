@@ -8,7 +8,7 @@ use std::sync::{Arc, Weak};
 use std::thread;
 
 use rampant_device_protocol::Actor;
-use rampant_model::{ActionId, RampantSource, PromptSource, SessionId};
+use rampant_model::{ActionId, PromptSource, RampantSource, SessionId};
 use rampant_protocol::{DeviceOutcome, DeviceProblem, DeviceReport, SendMode, WorktreeRef};
 use rusqlite::TransactionBehavior;
 

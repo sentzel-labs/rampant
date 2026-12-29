@@ -13,9 +13,9 @@ use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use common::*;
 use rampant_device_protocol::run::{self, BackendIntent, Limits};
 use rampant_device_protocol::*;
-use common::*;
 
 /// The processes that read the log of simulator `udid`.
 fn log_readers(udid: &str) -> Vec<String> {

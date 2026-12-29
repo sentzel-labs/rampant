@@ -512,9 +512,9 @@ impl Shell {
 
 #[cfg(test)]
 mod tests {
+    use gpui::{TestAppContext, VisualTestContext};
     use rampant_protocol::layout::{LayoutRev, WorkspaceSelection};
     use rampant_protocol::{DaemonPhase, DaemonRow, FetchBody, FetchError, FetchReq, TerminalRow};
-    use gpui::{TestAppContext, VisualTestContext};
 
     use super::super::sidebar_view::tests::{index_events, mount};
     use super::super::tests::{ack, acted, id, workspace_events_for_profile};

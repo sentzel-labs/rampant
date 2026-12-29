@@ -183,9 +183,10 @@ impl Ask<'_> {
                     semver::Version::new(u64::MAX, 0, 0),
                 );
                 let embedded = rampant_update::changelog::EMBEDDED;
-                (rampant_update::changelog::releases_between(embedded, &oldest, &newest).into_iter())
-                    .map(|r| (r.version.to_string(), r.date.unwrap_or_default()))
-                    .collect()
+                (rampant_update::changelog::releases_between(embedded, &oldest, &newest)
+                    .into_iter())
+                .map(|r| (r.version.to_string(), r.date.unwrap_or_default()))
+                .collect()
             }
             // From the folder: asking rampantd would start the programs.
             Values::StatusItem => crate::statusbar::programs()?,

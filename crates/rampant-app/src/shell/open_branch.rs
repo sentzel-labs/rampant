@@ -404,12 +404,12 @@ impl Shell {
 
 #[cfg(test)]
 mod tests {
+    use gpui::{TestAppContext, VisualTestContext};
     use rampant_protocol::layout::{LayoutRev, WorkspaceSelection};
     use rampant_protocol::{
         CheckoutBranch, FetchError, FetchId, Key, OpenPullRequest, ProjectKind, ServerMsg,
         TopicSnapshot, WorktreeFailure, WorktreeOpState, WorktreeStage,
     };
-    use gpui::{TestAppContext, VisualTestContext};
 
     use super::super::sidebar_view::tests::{index_events, mount};
     use super::super::tests::{ack, id, index_delta, last_acted, workspace_events};

@@ -32,10 +32,10 @@
 use std::collections::BTreeMap;
 use std::io;
 
+use memchr::memmem;
 use rampant_model::{Harness, RunSeq};
 use rampant_protocol::ChatUsage;
 use rampant_run::lines::{LineSplitter, Record};
-use memchr::memmem;
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

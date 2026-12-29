@@ -1661,7 +1661,10 @@ fn card_of(
                 .flex()
                 .flex_col()
                 .children(bands)
-                .child(rampant_ui::scroll_edges::scroll_edges("prefix-edges", scroll)),
+                .child(rampant_ui::scroll_edges::scroll_edges(
+                    "prefix-edges",
+                    scroll,
+                )),
         )
         .children(note.map(|note| {
             div()

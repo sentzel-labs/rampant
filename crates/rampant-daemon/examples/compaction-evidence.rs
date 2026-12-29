@@ -218,8 +218,10 @@ fn main() -> Result<()> {
         Some(dir) => std::path::PathBuf::from(dir),
         None => ChannelPaths::for_channel(Channel::parse("stable")?)?.data_dir,
     };
-    let db =
-        Connection::open_with_flags(root.join("rampant.sqlite"), OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let db = Connection::open_with_flags(
+        root.join("rampant.sqlite"),
+        OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )?;
     let mut sessions =
         db.prepare("SELECT session_id, harness FROM sessions WHERE current_run IS NOT NULL")?;
     let mut prompts =

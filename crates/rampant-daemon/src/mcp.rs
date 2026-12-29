@@ -123,7 +123,8 @@ impl Controls {
                     Err(mpsc::RecvTimeoutError::Disconnected) => break None,
                     Err(mpsc::RecvTimeoutError::Timeout) => {
                         if disconnected() || std::time::Instant::now() >= deadline {
-                            let revoke = json!({"id":id,"rampant_interaction":handle,"revoke":true});
+                            let revoke =
+                                json!({"id":id,"rampant_interaction":handle,"revoke":true});
                             link.writer().send(&Request::Private(PrivateLine(
                                 revoke.to_string().into_bytes(),
                             )));

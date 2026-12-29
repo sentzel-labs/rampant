@@ -2,13 +2,13 @@
 //! it. Dismissing it hides those problems; a reading with other problems
 //! shows it again, as does a reading with none followed by the same ones.
 
-use rampant_client::View;
-use rampant_config::{Diagnostic, Severity};
-use rampant_protocol::AppConfig;
 use gpui::{
     AnyElement, App, ClickEvent, Context, InteractiveElement, IntoElement, ParentElement,
     SharedString, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder,
 };
+use rampant_client::View;
+use rampant_config::{Diagnostic, Severity};
+use rampant_protocol::AppConfig;
 
 use super::{Shell, button, strip};
 use crate::style;

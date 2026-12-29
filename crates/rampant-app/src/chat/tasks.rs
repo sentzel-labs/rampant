@@ -7,11 +7,11 @@ use rampant_ui::tip::Beside as _;
 use std::f32::consts::FRAC_PI_2;
 use std::time::{Duration, Instant};
 
-use rampant_model::{LiveState, LiveTodo, TodoStatus, TurnState};
 use gpui::{
     Animation, AnimationExt, AnyElement, Context, Div, ElementId, FontWeight, SharedString,
     Transformation, div, prelude::*, radians,
 };
+use rampant_model::{LiveState, LiveTodo, TodoStatus, TurnState};
 
 use super::ChatView;
 use super::dock::duration;

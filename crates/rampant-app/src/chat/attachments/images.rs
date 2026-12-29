@@ -10,9 +10,9 @@ use std::{
     },
 };
 
-use rampant_model::{Attachment, BlobId};
 use gpui::{App, Global, Image, ImageFormat, RenderImage, Task, Window, prelude::*};
 use image::{AnimationDecoder, codecs::gif::GifDecoder, codecs::webp::WebPDecoder};
+use rampant_model::{Attachment, BlobId};
 
 use super::{
     paths,

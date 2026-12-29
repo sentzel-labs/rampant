@@ -4,14 +4,14 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use rampant_model::{PaneId, WindowId};
-use rampant_protocol::{AttentionRank, WorktreeRef};
-use rampant_ui::fade::Hover;
-use rampant_ui::tip::Beside as _;
 use gpui::{
     AnyElement, App, ClickEvent, Div, DragMoveEvent, FontWeight, KeyBinding, MouseButton,
     MouseDownEvent, SharedString, Stateful, Window, actions, div, prelude::*, px,
 };
+use rampant_model::{PaneId, WindowId};
+use rampant_protocol::{AttentionRank, WorktreeRef};
+use rampant_ui::fade::Hover;
+use rampant_ui::tip::Beside as _;
 
 use crate::icons::{Icon, icon};
 use crate::prefix::Cmd;

@@ -27,6 +27,11 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use gpui::{
+    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, KeyBinding,
+    MouseButton, MouseDownEvent, Pixels, Point, SharedString, Subscription, Task, Window, actions,
+    div, prelude::*,
+};
 use rampant_client::WorkspaceView;
 use rampant_editor::{Editor, EditorEvent, EditorStyle};
 use rampant_model::WindowId;
@@ -36,11 +41,6 @@ use rampant_protocol::{
 };
 use rampant_ui::in_view::in_view;
 use rampant_ui::reveal::Reveal;
-use gpui::{
-    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, KeyBinding,
-    MouseButton, MouseDownEvent, Pixels, Point, SharedString, Subscription, Task, Window, actions,
-    div, prelude::*,
-};
 
 use crate::icons::{Icon, status_icon};
 use crate::root_sheet::{RootSheet, RootSheetEvent};
@@ -1026,7 +1026,14 @@ fn remote_query_dir(trimmed: &str) -> &str {
 /// **requested** directory so errors and symlinked canonical paths never loop.
 struct RemoteBrowseCache {
     requested: String,
-    result: Result<(String, Option<String>, Vec<rampant_protocol::DirectoryEntry>), String>,
+    result: Result<
+        (
+            String,
+            Option<String>,
+            Vec<rampant_protocol::DirectoryEntry>,
+        ),
+        String,
+    >,
 }
 
 /// What the server says of the path typed, or until it answers, what its
@@ -1036,7 +1043,11 @@ struct RemoteBrowseCache {
 fn remote_expected(
     query: &str,
     validated: Option<&(String, rampant_protocol::CheckoutValidation)>,
-    browsed: Option<&(String, Option<String>, Vec<rampant_protocol::DirectoryEntry>)>,
+    browsed: Option<&(
+        String,
+        Option<String>,
+        Vec<rampant_protocol::DirectoryEntry>,
+    )>,
 ) -> Option<(String, rampant_protocol::CheckoutValidation)> {
     use rampant_protocol::CheckoutValidation::{self, Missing};
     let query = query.trim();
@@ -1073,7 +1084,11 @@ pub(crate) fn remote_path_rows(
     host_name: &str,
     query: &str,
     validated: Option<&(String, rampant_protocol::CheckoutValidation)>,
-    browsed: Option<&(String, Option<String>, Vec<rampant_protocol::DirectoryEntry>)>,
+    browsed: Option<&(
+        String,
+        Option<String>,
+        Vec<rampant_protocol::DirectoryEntry>,
+    )>,
 ) -> Vec<Row> {
     use rampant_protocol::CheckoutValidation;
     let query = query.trim();
@@ -1203,7 +1218,11 @@ fn remote_folder_row(host_name: &str, dir: &str, entry: &rampant_protocol::Direc
 fn remote_create_row(
     host_name: &str,
     path: &str,
-    browsed: Option<&(String, Option<String>, Vec<rampant_protocol::DirectoryEntry>)>,
+    browsed: Option<&(
+        String,
+        Option<String>,
+        Vec<rampant_protocol::DirectoryEntry>,
+    )>,
 ) -> Option<Row> {
     let (_, name) = path.rsplit_once('/').filter(|(_, n)| !n.is_empty())?;
     let (dir, ..) = browsed?;
@@ -1241,7 +1260,11 @@ fn remote_create_row(
 
 fn remote_complete_from_entries(
     query: &str,
-    browsed: Option<&(String, Option<String>, Vec<rampant_protocol::DirectoryEntry>)>,
+    browsed: Option<&(
+        String,
+        Option<String>,
+        Vec<rampant_protocol::DirectoryEntry>,
+    )>,
 ) -> Option<String> {
     let query = query.trim_start();
     if !query.starts_with('/') {
@@ -1741,7 +1764,11 @@ impl RemoteBrowse {
     fn listing(
         &self,
         dir: &str,
-    ) -> Option<(String, Option<String>, Vec<rampant_protocol::DirectoryEntry>)> {
+    ) -> Option<(
+        String,
+        Option<String>,
+        Vec<rampant_protocol::DirectoryEntry>,
+    )> {
         let dir = dir.trim_end_matches('/');
         let cache = [&self.browsed, &self.earlier]
             .into_iter()

@@ -11,8 +11,8 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use rampant_protocol::{LaunchRequestId, ProjectId, TransferId, WorktreeRef};
 use gpui::{App, BorrowAppContext as _, Global};
+use rampant_protocol::{LaunchRequestId, ProjectId, TransferId, WorktreeRef};
 use serde_json::{Value, json};
 
 use crate::hosts::{HostId, ServerId};

@@ -130,7 +130,11 @@ fn a_watch_whose_spec_fails_to_load_can_still_be_stopped(cx: &mut TestAppContext
     let asked = watch_fetches(cx);
     let hub = cx.update(|_, cx| SyncHub::global(cx));
     hub.update(cx, |hub, cx| {
-        hub.answer(asked[0].0, Err(rampant_protocol::FetchError::NotFound {}), cx)
+        hub.answer(
+            asked[0].0,
+            Err(rampant_protocol::FetchError::NotFound {}),
+            cx,
+        )
     });
     find::tests::frames(cx);
     click(cx, "watch-card-w1-stop");

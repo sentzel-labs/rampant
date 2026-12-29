@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use rampant_client::ctl::{Request as Ctl, Response};
-use rampant_model::{RampantSource, ItemBody, PromptSource, SessionId, TurnState};
+use rampant_model::{ItemBody, PromptSource, RampantSource, SessionId, TurnState};
 use rampant_protocol::{
     ActResult, Action, CiCommand, CiTarget, Created, FetchBody, FetchError, FetchReq, SendMode,
     Topic,

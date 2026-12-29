@@ -145,7 +145,10 @@ pub fn run(paths: &ChannelPaths, args: Args) -> Result<()> {
         ActResult::Rejected { reason } => {
             let mut message = match &chosen {
                 Some(c)
-                    if matches!(reason, rampant_protocol::Rejection::HarnessUnavailable { .. }) =>
+                    if matches!(
+                        reason,
+                        rampant_protocol::Rejection::HarnessUnavailable { .. }
+                    ) =>
                 {
                     c.unavailable(crate::fmt::rejection(&reason))
                 }

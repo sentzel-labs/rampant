@@ -11,11 +11,11 @@
 
 use std::path::PathBuf;
 
-use rampant_editor::{Editor, EditorEvent};
 use gpui::{
     App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, MouseButton,
     MouseDownEvent, SharedString, Subscription, Task, Window, div, prelude::*, px,
 };
+use rampant_editor::{Editor, EditorEvent};
 
 use crate::chooser::{self, Confirm, ConfirmOther, Dismiss, Next, Previous, key_hint};
 use crate::file_search::{self, Query};

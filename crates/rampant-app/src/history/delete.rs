@@ -2,13 +2,13 @@
 //! Trash and what leaves rampant, from rampantd's plan, before the user
 //! confirms; or why it can't be deleted now.
 
-use rampant_model::{ActionId, Harness};
-use rampant_protocol::{
-    ActResult, Action, FetchBody, FetchId, FetchReq, HistoryDeletion, HistoryHit,
-};
 use gpui::{
     App, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyBinding, Window, actions, div,
     prelude::*, px,
+};
+use rampant_model::{ActionId, Harness};
+use rampant_protocol::{
+    ActResult, Action, FetchBody, FetchId, FetchReq, HistoryDeletion, HistoryHit,
 };
 
 use crate::actions::draft::describe;

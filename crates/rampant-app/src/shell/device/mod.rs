@@ -54,6 +54,10 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use gpui::{
+    App, ClipboardItem, Context, EventEmitter, FocusHandle, KeyBinding, KeyDownEvent, KeyUpEvent,
+    ModifiersChangedEvent, RenderImage, SharedString, Subscription, Task, Window, actions,
+};
 use rampant_core::channel::ChannelPaths;
 use rampant_device_protocol::{
     Actor, Availability, Button, Capabilities, DeviceState, InputEvent, MAX_TEXT, Orientation,
@@ -61,10 +65,6 @@ use rampant_device_protocol::{
 };
 use rampant_model::SessionId;
 use rampant_protocol::WorktreeRef;
-use gpui::{
-    App, ClipboardItem, Context, EventEmitter, FocusHandle, KeyBinding, KeyDownEvent, KeyUpEvent,
-    ModifiersChangedEvent, RenderImage, SharedString, Subscription, Task, Window, actions,
-};
 
 pub(super) use beside::Devices;
 use fitting::Fitting;

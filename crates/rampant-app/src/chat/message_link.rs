@@ -9,12 +9,12 @@
 //! counts them, those on pages not loaded yet included. Until those are
 //! listed, a row has no number and its menu doesn't open.
 
-use rampant_model::{ActionId, ItemBody, ScopeId, SessionMention};
-use rampant_ui::menu::{MenuItem, anchored_menu, menu_panel};
 use gpui::{
     AnyElement, App, ClipboardItem, Context, MouseButton, MouseDownEvent, Pixels, Point,
     SharedString, Window, div, prelude::*,
 };
+use rampant_model::{ActionId, ItemBody, ScopeId, SessionMention};
+use rampant_ui::menu::{MenuItem, anchored_menu, menu_panel};
 
 use super::ChatView;
 use super::model::RowKey;
@@ -303,9 +303,9 @@ impl From<u32> for TurnAt {
 
 #[cfg(test)]
 mod tests {
-    use rampant_model::{RampantSource, ItemBody, ItemId, ItemStatus, PromptSource};
-    use rampant_protocol::{FetchBody, PromptSummary, TimelinePos, TimelineRow};
     use gpui::{Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext};
+    use rampant_model::{ItemBody, ItemId, ItemStatus, PromptSource, RampantSource};
+    use rampant_protocol::{FetchBody, PromptSummary, TimelinePos, TimelineRow};
 
     use super::super::find::tests::{frames, in_view, prompt, serve, turns};
     use super::super::tests::{live, mount_split, reply, serve_live, session};

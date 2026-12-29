@@ -239,13 +239,13 @@ impl Shell {
 mod tests {
     use std::cell::Cell;
 
+    use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext, point, px, size};
     use rampant_client::Event;
     use rampant_config::BarLayout;
     use rampant_model::status_bar::read;
     use rampant_protocol::{
         Op, ServerMsg, StatusItemRow, StatusItemState, SubId, Topic, TopicSnapshot,
     };
-    use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext, point, px, size};
 
     use super::super::sidebar_view::tests::{index_events, mount};
     use super::*;

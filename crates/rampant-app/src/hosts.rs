@@ -19,6 +19,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::remote_launch::LaunchChoice;
+use gpui::{
+    App, AppContext as _, Context, Entity, EventEmitter, Global, Subscription, Task, Window,
+};
 use rampant_client::ssh::{
     AliasOutcome, AliasRegistry, HostIdentity, SshConfig, SshConnector, SshHandle, SshOptions,
     SshTransport,
@@ -28,9 +31,6 @@ use rampant_client::{ConnState, Connector, IdentityMismatch, Incompatible};
 use rampant_core::channel::ChannelPaths;
 use rampant_model::ActionId;
 use rampant_protocol::{LaunchRequestId, Refusal};
-use gpui::{
-    App, AppContext as _, Context, Entity, EventEmitter, Global, Subscription, Task, Window,
-};
 use serde_json::{Value, json};
 
 use crate::actions::Actions;
@@ -3048,8 +3048,10 @@ mod tests {
                             },
                             Topic::Workspace {} => {
                                 let mut layout = WorktreeLayout::new(wt_ref.clone(), LayoutRev(1));
-                                let win_id = rampant_model::WindowId(rampant_client::new_action_id().0);
-                                let pane_id = rampant_model::PaneId(rampant_client::new_action_id().0);
+                                let win_id =
+                                    rampant_model::WindowId(rampant_client::new_action_id().0);
+                                let pane_id =
+                                    rampant_model::PaneId(rampant_client::new_action_id().0);
                                 layout.windows.push(LayoutWindow {
                                     id: win_id,
                                     name: None,
@@ -3496,7 +3498,8 @@ mod tests {
 
         let local = reg.read_with(vcx, |r, _| r.local());
         let local_session: rampant_model::SessionId = "01JEB6Q8Z3M4N5P6Q7R8S9T010".parse().unwrap();
-        let remote_session: rampant_model::SessionId = "01JEB6Q8Z3M4N5P6Q7R8S9T011".parse().unwrap();
+        let remote_session: rampant_model::SessionId =
+            "01JEB6Q8Z3M4N5P6Q7R8S9T011".parse().unwrap();
         let empty = Draft {
             text: String::new(),
             attachments: Vec::new(),

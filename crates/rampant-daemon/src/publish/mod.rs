@@ -652,7 +652,10 @@ fn open_questions(live: &LiveState, control: &Control) -> Vec<rampant_model::Pen
     let unwritten = control.unwritten.iter().map(String::as_str);
     // Only Codex asks inline questions.
     for text in unwritten.chain(queued) {
-        if rampant_model::Harness::Codex.context_command(text).is_none() {
+        if rampant_model::Harness::Codex
+            .context_command(text)
+            .is_none()
+        {
             rampant_model::async_questions::settle(&mut open, text);
         }
     }
@@ -788,7 +791,10 @@ fn causes(session: &SessionId, live: &LiveState) -> Vec<Cause> {
 
 /// Whether the session's latest turn, `last`, is after the latest the
 /// user has seen.
-pub(crate) fn unseen(last: Option<rampant_model::TurnId>, seen: Option<rampant_model::TurnId>) -> bool {
+pub(crate) fn unseen(
+    last: Option<rampant_model::TurnId>,
+    seen: Option<rampant_model::TurnId>,
+) -> bool {
     last.is_some_and(|last| seen.is_none_or(|seen| last > seen))
 }
 
@@ -814,9 +820,11 @@ fn request_reason(req: &rampant_model::Request) -> AttentionReason {
         rampant_model::Request::Interactive {} | rampant_model::Request::Question { .. } => {
             AttentionReason::Question {}
         }
-        rampant_model::Request::Unsupported { subtype, .. } => AttentionReason::UnsupportedRequest {
-            subtype: subtype.clone(),
-        },
+        rampant_model::Request::Unsupported { subtype, .. } => {
+            AttentionReason::UnsupportedRequest {
+                subtype: subtype.clone(),
+            }
+        }
     }
 }
 
@@ -1690,7 +1698,8 @@ fn handle_fetch(shared: &Arc<Shared>, conn: &Arc<Conn>, req: FetchId, what: Fetc
             let job_shared = shared.clone();
             let client = conn.clone();
             let expires = std::time::SystemTime::now() + crate::mcp::RPC_TIMEOUT;
-            let disconnect = if matches!(decision, rampant_protocol::interaction::Decision::Inspect) {
+            let disconnect = if matches!(decision, rampant_protocol::interaction::Decision::Inspect)
+            {
                 Disconnect::Skip
             } else {
                 Disconnect::Complete

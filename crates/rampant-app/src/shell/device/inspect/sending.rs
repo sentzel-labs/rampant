@@ -2,11 +2,11 @@
 //! may close while the picture is made. The user has sent the note all the
 //! same, so it goes on without the pane, to the chat it was written for.
 
+use gpui::{App, AppContext as _, Context, Entity, SharedString, Subscription, Window};
+use image::ImageFormat;
 use rampant_editor::Editor;
 use rampant_model::{ActionId, Attachment, SessionId};
 use rampant_protocol::{ActResult, SendMode};
-use gpui::{App, AppContext as _, Context, Entity, SharedString, Subscription, Window};
-use image::ImageFormat;
 
 use super::note;
 use crate::actions::draft::describe;

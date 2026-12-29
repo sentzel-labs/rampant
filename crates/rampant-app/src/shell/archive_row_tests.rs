@@ -2,12 +2,12 @@
 //! is gone, one update from rampantd at a time, and the same of a terminal's
 //! Close.
 
-use rampant_protocol::layout::{WorkspaceSelection, WorktreeLayout};
-use rampant_protocol::{Disposition, Op, SessionStatus, TerminalKind};
 use gpui::{
     Bounds, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, TestAppContext,
     VisualTestContext, point, px,
 };
+use rampant_protocol::layout::{WorkspaceSelection, WorktreeLayout};
+use rampant_protocol::{Disposition, Op, SessionStatus, TerminalKind};
 
 use super::sidebar_view::tests::{index_events, mount};
 use super::tests::{ack, acted, id, index_delta, serve_chats, workspace_events};

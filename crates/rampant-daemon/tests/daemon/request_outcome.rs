@@ -1,7 +1,9 @@
 //! What a lead's chat is told of a worker's request: which one a report is
 //! on, and who answered it where.
 
-use rampant_model::{RampantSource, ItemBody, PromptSource, Request, RequestId, Resolution, SessionId};
+use rampant_model::{
+    ItemBody, PromptSource, RampantSource, Request, RequestId, Resolution, SessionId,
+};
 use rampant_protocol::{
     ActResult, Action, AnsweredBy, FetchBody, FetchError, FetchReq, Rejection, RequestOutcome,
 };

@@ -29,18 +29,18 @@ use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
-use rampant_model::{ItemBody, ItemId, ScopeId, SpoolPos, SubagentPhase, TaskId};
-use rampant_ui::fade::Hover;
-use rampant_ui::menu::{MenuItem, anchored_menu, menu_panel};
-use rampant_ui::reveal::Reveal;
-use rampant_ui::selectable::{Scroller, TextSelection};
-use rampant_ui::tip::Beside as _;
 use gpui::{
     AnimationExt as _, AnyElement, App, Context, Div, DragMoveEvent, ElementId, EmptyView, Entity,
     EntityId, Focusable as _, FollowMode, Global, ListAlignment, ListOffset, ListState,
     MouseButton, MouseDownEvent, MouseUpEvent, Pixels, Point, SharedString, Stateful, Window,
     canvas, div, list, prelude::*, px, relative,
 };
+use rampant_model::{ItemBody, ItemId, ScopeId, SpoolPos, SubagentPhase, TaskId};
+use rampant_ui::fade::Hover;
+use rampant_ui::menu::{MenuItem, anchored_menu, menu_panel};
+use rampant_ui::reveal::Reveal;
+use rampant_ui::selectable::{Scroller, TextSelection};
+use rampant_ui::tip::Beside as _;
 
 use super::ChatView;
 use super::model::{self, Row};

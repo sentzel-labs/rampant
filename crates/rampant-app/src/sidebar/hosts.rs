@@ -6,14 +6,14 @@
 
 use std::rc::Rc;
 
-use rampant_protocol::RemoteActivityKind;
-use rampant_ui::fade::Hover;
-use rampant_ui::tip::Beside as _;
 use chrono::TimeZone as _;
 use gpui::{
     AnyElement, App, ClickEvent, Div, FontWeight, MouseButton, Point, SharedString, Stateful,
     Window, div, prelude::*,
 };
+use rampant_protocol::RemoteActivityKind;
+use rampant_ui::fade::Hover;
+use rampant_ui::tip::Beside as _;
 
 use crate::hosts::{
     HostEntry, HostId, HostStatus, RemoteUpdate, RemoteUpdatePhase, ServerId, UpdateHint,

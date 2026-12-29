@@ -3,8 +3,8 @@
 
 use super::*;
 use crate::keymap::{Leader, Step};
-use rampant_ui::float::Floats as _;
 use gpui::Keystroke;
+use rampant_ui::float::Floats as _;
 
 impl Shell {
     pub(super) fn arm_prefix(&mut self, window: &mut Window, cx: &mut Context<Self>) {

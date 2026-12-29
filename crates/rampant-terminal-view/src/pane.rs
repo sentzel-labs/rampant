@@ -25,6 +25,11 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use gpui::{
+    App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement,
+    IntoElement, KeyDownEvent, KeyUpEvent, ParentElement, Pixels, Point, Render, SharedString,
+    StatefulInteractiveElement, Styled, Task, Window, div,
+};
 use rampant_client::ssh::{RemoteTerminalConnector, SshConfig};
 use rampant_client::terminal::{
     SendError, ShimSocket, Status, Target as TerminalTarget, Viewer, fit,
@@ -36,11 +41,6 @@ use rampant_shim_protocol::{
 };
 use rampant_ui::tokens::ty::{self, Typed};
 use rampant_ui::tokens::{border, color, radius, space};
-use gpui::{
-    App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement,
-    IntoElement, KeyDownEvent, KeyUpEvent, ParentElement, Pixels, Point, Render, SharedString,
-    StatefulInteractiveElement, Styled, Task, Window, div,
-};
 
 use crate::element::TerminalElement;
 use crate::find::FindBar;

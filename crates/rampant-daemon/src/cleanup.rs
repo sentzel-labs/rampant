@@ -235,7 +235,10 @@ pub(crate) fn operation(shared: &Shared, path: &Path, except: Option<ActionId>) 
     shared
         .with_db(|db| crate::worktree::op_holds(&shared.worktree_ops, db, path, except))
         .unwrap_or_else(|e| {
-            eprintln!("rampantd: cannot read operations on {}: {e}", path.display());
+            eprintln!(
+                "rampantd: cannot read operations on {}: {e}",
+                path.display()
+            );
             // Unknown holds: nothing is removed on a guess.
             true
         })
@@ -603,7 +606,8 @@ pub(crate) fn size(
     let tools = crate::worktree::tools(shared).map_err(internal)?;
     let listed =
         rampant_catalog::list_worktrees(&tools, &project).map_err(|e| internal(e.to_string()))?;
-    let checkout = |w: &rampant_catalog::Worktree| w.path == key.1 && !w.bare && w.prunable.is_none();
+    let checkout =
+        |w: &rampant_catalog::Worktree| w.path == key.1 && !w.bare && w.prunable.is_none();
     if !listed.iter().any(checkout) {
         return Err(FetchError::NotFound {});
     }

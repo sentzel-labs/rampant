@@ -418,12 +418,19 @@ mod tests {
             ["rampant", "add", ""]
         );
         assert_eq!(
-            joined("rampant add --base=", &["rampant", "add", "--base", "=", ""]),
+            joined(
+                "rampant add --base=",
+                &["rampant", "add", "--base", "=", ""]
+            ),
             ["rampant", "add", "--base="]
         );
         // Only what is before the cursor counts.
         assert_eq!(
-            join("rampant skill work", 16, words(&["rampant", "skill", "work"])),
+            join(
+                "rampant skill work",
+                16,
+                words(&["rampant", "skill", "work"])
+            ),
             ["rampant", "skill", "wo"]
         );
     }

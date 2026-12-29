@@ -1588,7 +1588,9 @@ pub(crate) fn put_back(
             Ok(Some(PutBack { step, unchanged }))
         }
         Err(Unrestored::AsWere(message)) => {
-            eprintln!("rampantd: session {id}: undo {action}: cannot put the files back: {message}");
+            eprintln!(
+                "rampantd: session {id}: undo {action}: cannot put the files back: {message}"
+            );
             // They are as they were: nothing to keep, and the step ends.
             let gone = crate::worktree::tools(shared).and_then(|tools| {
                 Ok(checkpoint::delete(

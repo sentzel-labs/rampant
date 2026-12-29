@@ -115,7 +115,8 @@ mod tests {
     fn only_an_installed_app_drops_what_a_terminal_passes_on() {
         let own = || Channel::parse("own").unwrap();
         let var = |key: &str| {
-            matches!(key, "RAMPANT_CHANNEL" | "RAMPANT_SESSION" | "RAMPANTD_BIN").then(|| "x".into())
+            matches!(key, "RAMPANT_CHANNEL" | "RAMPANT_SESSION" | "RAMPANTD_BIN")
+                .then(|| "x".into())
         };
         let dropped = [CHANNEL_ENV, SESSION_ENV, RAMPANTD_BIN_ENV].map(|key| (key, None));
         assert_eq!(changes(Ok(Some(own())), var), dropped);

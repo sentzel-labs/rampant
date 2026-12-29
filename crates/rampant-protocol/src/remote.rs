@@ -1,7 +1,9 @@
 //! Wire types for remote server identity, durable launches, activity
 //! summaries, and remote directory/checkout browsing.
 
-use rampant_model::{ActionId, AgentMode, ApprovalMode, Attachment, Harness, InstanceId, SessionId};
+use rampant_model::{
+    ActionId, AgentMode, ApprovalMode, Attachment, Harness, InstanceId, SessionId,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::index::{DaemonPhase, ProjectId, ProjectKind, WorktreeRef};

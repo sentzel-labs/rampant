@@ -3,13 +3,13 @@
 //! takes every key while open: esc puts the update off, ⌘R restarts, and
 //! j/k, the arrows, space, the page keys and g/G scroll the notes.
 
-use rampant_ui::inline_text::{InlineText, Link, Segment};
-use rampant_update::{NotUpdatable, ReleaseNotes, changelog};
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, KeyBinding,
     Rgba, ScrollHandle, SharedString, Subscription, Window, actions, div, point, prelude::*, px,
 };
+use rampant_ui::inline_text::{InlineText, Link, Segment};
+use rampant_update::{NotUpdatable, ReleaseNotes, changelog};
 use semver::Version;
 
 use super::{Check, Mode, Phase, Updates, notes};

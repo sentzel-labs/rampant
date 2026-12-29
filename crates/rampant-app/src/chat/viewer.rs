@@ -11,15 +11,15 @@
 
 use std::{path::PathBuf, sync::Arc};
 
-use rampant_core::revision::{self, Unread};
-use rampant_model::{Attachment, ItemBody};
-use rampant_ui::{fade::Hover, tip::Beside as _};
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, CursorStyle, FocusHandle, KeyBinding,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, PinchEvent, Pixels,
     Point, RenderImage, ScrollDelta, ScrollEvent, SharedString, Subscription, Task, Window,
     actions, anchored, deferred, div, img, point, prelude::*, px, size,
 };
+use rampant_core::revision::{self, Unread};
+use rampant_model::{Attachment, ItemBody};
+use rampant_ui::{fade::Hover, tip::Beside as _};
 
 use super::ChatView;
 use super::attachments::images::local::Decoded;
@@ -1722,9 +1722,9 @@ const CAPTION_W: gpui::Rems = style::r(260.);
 mod tests {
     use std::io::Cursor;
 
+    use gpui::TestAppContext;
     use rampant_core::channel::{Channel, ChannelPaths};
     use rampant_model::Attachment;
-    use gpui::TestAppContext;
 
     use gpui::{Bounds, Entity, Modifiers, MouseButton, VisualTestContext, point, px, size};
 
@@ -2339,7 +2339,11 @@ mod tests {
             chat.set_checkout_missing(false, cx);
             assert!(chat.can_mark_local(cx));
             chat.actions.update(cx, |a, cx| {
-                a.set_attachments(chat.session, vec![image; rampant_model::MAX_ATTACHMENTS], cx)
+                a.set_attachments(
+                    chat.session,
+                    vec![image; rampant_model::MAX_ATTACHMENTS],
+                    cx,
+                )
             });
         });
         frames(cx);

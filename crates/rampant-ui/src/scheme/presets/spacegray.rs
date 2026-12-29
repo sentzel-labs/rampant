@@ -1,8 +1,8 @@
 //! Spacegray, whose code colours are Base16 Ocean (`kkga/spacegray`, MIT). The
 //! terminal has them in the order `chriskempson/base16-shell` does.
 
-use rampant_config::ThemeId;
 use gpui::Rgba;
+use rampant_config::ThemeId;
 
 use super::{AccentSet, PresetPalette, SurfaceRamp, TerminalSpec, TextRamp, ansi, build_preset};
 use crate::scheme::{ColorScheme, SyntaxScheme, mix, rgb};

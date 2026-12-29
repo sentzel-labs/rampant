@@ -79,8 +79,8 @@ impl ChatView {
 
 #[cfg(test)]
 mod tests {
-    use rampant_model::{ItemBody, ItemStatus};
     use gpui::{Entity, Focusable as _, TestAppContext, VisualTestContext};
+    use rampant_model::{ItemBody, ItemStatus};
 
     use super::super::tests::{live, mount_split, reply, serve_live, serve_timeline};
     use super::*;

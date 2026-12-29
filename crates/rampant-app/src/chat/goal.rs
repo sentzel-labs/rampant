@@ -9,10 +9,10 @@
 //! goal shows above the composer, after orca's goal banner, with what it
 //! has spent and the changes it takes, until it is met.
 
+use gpui::{AnyElement, Context, FontWeight, Rgba, SharedString, div, prelude::*};
 use rampant_model::{AgentCommand, CommandKind, Goal, GoalChange, GoalStatus, Harness, LiveState};
 use rampant_protocol::{ActResult, Action};
 use rampant_ui::tip::Beside as _;
-use gpui::{AnyElement, Context, FontWeight, Rgba, SharedString, div, prelude::*};
 
 use super::ChatView;
 use super::dock::duration;

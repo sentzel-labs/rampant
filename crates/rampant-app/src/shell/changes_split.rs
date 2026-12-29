@@ -8,8 +8,8 @@
 //! room too narrow for the share each side keeps its least, and the
 //! share is kept for when there is room again.
 
-use rampant_protocol::layout::{Direction, Ratio};
 use gpui::{DragMoveEvent, EmptyView};
+use rampant_protocol::layout::{Direction, Ratio};
 
 use super::*;
 use crate::display_blob;

@@ -362,7 +362,10 @@ pub(crate) fn managed_env(
         .and_then(Path::parent)
         .and_then(Path::to_str)
     {
-        env.insert(rampant_core::channel::LOCAL_APP_DATA_ENV.into(), base.into());
+        env.insert(
+            rampant_core::channel::LOCAL_APP_DATA_ENV.into(),
+            base.into(),
+        );
     }
     #[cfg(target_os = "linux")]
     for (key, root) in paths.channel_env() {
@@ -564,7 +567,10 @@ pub(crate) fn new_session(
 /// Of a project that doesn't answer, the one that last did.
 pub(crate) fn worktree_of(shared: &Shared, cwd: &Path, profile: &str) -> Option<WorktreeRef> {
     crate::layout::last_owner_of_dir(shared, cwd, profile).unwrap_or_else(|e| {
-        eprintln!("rampantd: cannot find the worktree of {}: {e}", cwd.display());
+        eprintln!(
+            "rampantd: cannot find the worktree of {}: {e}",
+            cwd.display()
+        );
         None
     })
 }

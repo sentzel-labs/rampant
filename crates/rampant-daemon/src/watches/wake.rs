@@ -14,7 +14,7 @@
 //! ([`drop_stale`]). An archived session, or one that can't run now, gets
 //! none: its findings wait for the user's next message.
 
-use rampant_model::{ActionId, RampantSource, LiveState, PromptSource, SessionId};
+use rampant_model::{ActionId, LiveState, PromptSource, RampantSource, SessionId};
 use rampant_protocol::SendMode;
 use rusqlite::{Connection, params};
 

@@ -14,9 +14,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use gpui::{App, AppContext as _, Context, Entity, Global, SharedString, Task, actions};
 use rampant_update::state::{CHECK_INTERVAL, FIRST_BACKOFF};
 use rampant_update::{Download, Error, NotUpdatable, Offer, Progress, StateDir, Target, Updater};
-use gpui::{App, AppContext as _, Context, Entity, Global, SharedString, Task, actions};
 use semver::Version;
 
 use crate::actions::Actions;
@@ -201,7 +201,8 @@ fn checks_on() -> bool {
     if std::env::var_os(NO_CHECK_ENV).is_some_and(|v| !v.is_empty()) {
         return false;
     }
-    let (Some(path), Some(home)) = (rampant_config::path_from_process(), std::env::home_dir()) else {
+    let (Some(path), Some(home)) = (rampant_config::path_from_process(), std::env::home_dir())
+    else {
         return true;
     };
     let Ok(text) = std::fs::read_to_string(path) else {
@@ -507,7 +508,9 @@ impl Updates {
                 "New version ready · Restart".into(),
                 Tone::Accent,
                 Glyph::Update,
-                Some(format!("Rampant {id} is installed. Click to restart into it")),
+                Some(format!(
+                    "Rampant {id} is installed. Click to restart into it"
+                )),
                 true,
             ));
         }
@@ -754,7 +757,11 @@ impl Updates {
     }
 
     /// A check's outcome.
-    pub fn checked(&mut self, found: rampant_update::Result<Option<Offer>>, cx: &mut Context<Self>) {
+    pub fn checked(
+        &mut self,
+        found: rampant_update::Result<Option<Offer>>,
+        cx: &mut Context<Self>,
+    ) {
         let manual = matches!(self.check, Check::Running { manual: true });
         self.check = Check::Idle;
         // However the state file fares, the next check waits: the

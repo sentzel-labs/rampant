@@ -12,10 +12,10 @@
 use std::collections::HashMap;
 use std::path::Path;
 
+use gpui::{App, AppContext as _, Context, Entity, Global};
 use rampant_model::{SessionId, SessionMention};
 use rampant_protocol::{Disposition, FetchBody, FetchReq, Key, PromptSummary, Row, TimelinePos};
 use rampant_ui::inline_text::{self, Segment};
-use gpui::{App, AppContext as _, Context, Entity, Global};
 
 use super::facts::{Facts, Place};
 use super::file_mention::{self, Look, shorten_middle};

@@ -575,7 +575,10 @@ mod tests {
             ("CLAUDE_CONFIG_DIR".to_owned(), "/custom/claude".to_owned()),
             ("PI_CODING_AGENT_DIR".to_owned(), "".to_owned()),
             ("CODEX_HOME".to_owned(), "/custom/codex".to_owned()),
-            ("RAMPANT_AGY_STORE".to_owned(), "/custom/agy-store".to_owned()),
+            (
+                "RAMPANT_AGY_STORE".to_owned(),
+                "/custom/agy-store".to_owned(),
+            ),
         ]);
         assert_eq!(
             Harness::Claude.config_dir_from_env(&env, home),

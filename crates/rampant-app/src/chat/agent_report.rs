@@ -9,7 +9,7 @@
 //! is searched: going to a match in it opens the card. Copy copies the
 //! whole report whichever way it shows.
 
-use rampant_model::{RampantSource, PromptSource, RequestId, SessionId};
+use rampant_model::{PromptSource, RampantSource, RequestId, SessionId};
 
 use super::subagent_cards::gist;
 

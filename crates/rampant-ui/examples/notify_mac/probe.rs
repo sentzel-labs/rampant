@@ -2,12 +2,12 @@
 
 use std::io::Write as _;
 
-use rampant_core::channel::Channel;
-use rampant_ui::notify::{self, Content, Tag};
 use gpui::{
     App, Bounds, Context, Div, ElementId, Hsla, SharedString, Stateful, Window, WindowBounds,
     WindowOptions, div, prelude::*, px, rgb, size,
 };
+use rampant_core::channel::Channel;
+use rampant_ui::notify::{self, Content, Tag};
 
 pub fn main() {
     let channel = Channel::current().map_or_else(|e| format!("({e})"), |c| c.to_string());

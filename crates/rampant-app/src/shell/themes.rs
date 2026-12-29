@@ -3,10 +3,10 @@
 
 use std::collections::HashMap;
 
+use gpui::{App, Context, Modifiers, Task, Window, prelude::*};
 use rampant_config::{ThemeId, ThemeSetting};
 use rampant_protocol::{ActResult, Action, ActionId};
 use rampant_ui::theme;
-use gpui::{App, Context, Modifiers, Task, Window, prelude::*};
 
 use super::Shell;
 use crate::prefix::Held;
@@ -161,9 +161,9 @@ fn set_saving(target: Target, id: Option<ThemeId>, cx: &mut App) {
 
 #[cfg(test)]
 mod tests {
+    use gpui::{Entity, TestAppContext, VisualTestContext};
     use rampant_client::Event;
     use rampant_protocol::{Action, Rejection};
-    use gpui::{Entity, TestAppContext, VisualTestContext};
 
     use super::*;
     use crate::chooser::{Complete, Confirm, Dismiss, Next, Previous};

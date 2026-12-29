@@ -15,14 +15,14 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
+use gpui::{
+    AnyElement, Bounds, ClipboardItem, Context, Entity, Focusable, KeyDownEvent, MouseButton,
+    MouseDownEvent, Pixels, Point, Task, Window, div, point, prelude::*,
+};
 use rampant_model::{ItemBody, ItemStatus, ScopeId};
 use rampant_ui::menu::{MenuItem, anchored_menu, menu_panel};
 use rampant_ui::selectable::{
     Key, SelectionChanged, SelectionFinished, SelectionStarted, TextSelection,
-};
-use gpui::{
-    AnyElement, Bounds, ClipboardItem, Context, Entity, Focusable, KeyDownEvent, MouseButton,
-    MouseDownEvent, Pixels, Point, Task, Window, div, point, prelude::*,
 };
 
 use super::ChatView;
@@ -499,9 +499,9 @@ fn place(
 
 #[cfg(test)]
 mod tests {
+    use gpui::{TestAppContext, VisualTestContext, bounds, px, size};
     use rampant_model::ItemStatus;
     use rampant_ui::selectable::Pos;
-    use gpui::{TestAppContext, VisualTestContext, bounds, px, size};
 
     use super::super::find::tests::{frames, prompt, serve};
     use super::super::tests::{live, mount_split, reply, serve_live};

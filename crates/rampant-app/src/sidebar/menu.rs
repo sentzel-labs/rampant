@@ -9,6 +9,8 @@
 
 use std::path::Path;
 
+use chrono::{DateTime, Datelike, Duration, NaiveTime, TimeZone};
+use gpui::{AnyElement, App, ClickEvent, Pixels, Point, Rgba, SharedString, Window, prelude::*};
 use rampant_model::config::{GithubAction, GithubLevel};
 use rampant_model::{Harness, RunSeq, SessionId};
 use rampant_protocol::{
@@ -16,8 +18,6 @@ use rampant_protocol::{
     ProjectKind, RunStop, SessionStatus, SnoozeUntil, StopState, WorktreeRef,
 };
 use rampant_ui::menu::{Leads, MenuItem, anchored_menu, menu_panel};
-use chrono::{DateTime, Datelike, Duration, NaiveTime, TimeZone};
-use gpui::{AnyElement, App, ClickEvent, Pixels, Point, Rgba, SharedString, Window, prelude::*};
 
 use super::model::{AgentRow, ProjectGroup};
 use super::project_icon::Automatic;
@@ -984,10 +984,12 @@ pub fn chosen_menu<Tz: TimeZone>(
 /// turn completed, nothing of it runs, waits on the user or is armed to wake
 /// it, and it can be archived. Not one set aside.
 pub fn finished(row: &AgentRow, cx: MenuCtx) -> bool {
-    let done = row
-        .effective
-        .as_ref()
-        .is_none_or(|e| matches!(e.reason, rampant_protocol::AttentionReason::TurnCompleted {}));
+    let done = row.effective.as_ref().is_none_or(|e| {
+        matches!(
+            e.reason,
+            rampant_protocol::AttentionReason::TurnCompleted {}
+        )
+    });
     row.disposition.is_none()
         && row.completed
         && done
@@ -1564,7 +1566,11 @@ pub fn process_menu(
     if job.runaway.is_some() {
         items.push(match can_act {
             true => item("Don't flag it", Some("until it restarts".into()), pick),
-            false => disabled("Don't flag it", Some("rampantd isn't available".into()), pick),
+            false => disabled(
+                "Don't flag it",
+                Some("rampantd isn't available".into()),
+                pick,
+            ),
         });
     }
     if crate::resources::stoppable(job) {
@@ -2529,9 +2535,9 @@ pub fn toast(
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use chrono::{FixedOffset, TimeZone};
     use rampant_protocol::AttentionReason;
     use rampant_protocol::Disposition;
-    use chrono::{FixedOffset, TimeZone};
 
     use super::*;
 

@@ -14,11 +14,11 @@
 
 use std::rc::Rc;
 
+use gpui::{App, Context, SharedString, WeakEntity, Window};
 use rampant_markup_view::ExplicitLink;
 use rampant_protocol::{BrowserUrl, SessionId};
 use rampant_terminal_view::LinkTarget;
 use rampant_ui::inline_text::{Link, LinkAction};
-use gpui::{App, Context, SharedString, WeakEntity, Window};
 
 use super::terminal_links::{LinkRoute, Place, route_for_host};
 use super::*;

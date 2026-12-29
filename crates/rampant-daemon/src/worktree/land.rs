@@ -242,7 +242,8 @@ pub(super) fn unlock(shared: &Shared, worktree: &rampant_protocol::WorktreeRef) 
         let project = project_of(shared, &worktree.project)?.ok_or("no such project")?;
         let tools = crate::profile::of_project(shared, &worktree.project)
             .and_then(|profile| tools_for(shared, &profile))?;
-        let unlocked = rampant_worktree::remove::unlock(&tools, &project, Path::new(&worktree.path));
+        let unlocked =
+            rampant_worktree::remove::unlock(&tools, &project, Path::new(&worktree.path));
         refresh(shared, &project.root);
         unlocked
     })();

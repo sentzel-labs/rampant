@@ -13,12 +13,12 @@
 
 use std::path::Path;
 
+use gpui::{ClipboardItem, Context, FocusHandle, Focusable as _, WeakEntity, Window};
 use rampant_client::terminal::Status;
 use rampant_config::{Dir, Paste};
 use rampant_model::{ActionId, RunSeq, TerminalId};
 use rampant_protocol::TerminalLifecycle;
 use rampant_protocol::{ActResult, Action, Created, FetchBody, FetchReq};
-use gpui::{ClipboardItem, Context, FocusHandle, Focusable as _, WeakEntity, Window};
 
 use super::{Notice, Popup, PopupOf, Shell};
 use crate::chat::ChatView;
@@ -97,8 +97,8 @@ pub(super) fn cell(window: &gpui::Window, cx: &gpui::App) -> (f32, f32) {
     let font = rampant_terminal_view::TerminalFont::from_theme(cx);
     let metrics = rampant_terminal_view::font_metrics(&font, window);
     let bounds = gpui::Bounds::default();
-    let cell =
-        rampant_terminal_view::CellGeometry::new(metrics, bounds, window.scale_factor()).cell_size();
+    let cell = rampant_terminal_view::CellGeometry::new(metrics, bounds, window.scale_factor())
+        .cell_size();
     (f32::from(cell.width), f32::from(cell.height))
 }
 

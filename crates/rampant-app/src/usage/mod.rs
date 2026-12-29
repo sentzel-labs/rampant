@@ -19,14 +19,14 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
-use rampant_protocol::{
-    FetchBody, FetchError, FetchId, FetchReq, Harness, HarnessUsage, Key, Row, UsageQuery,
-    UsageRange, UsageReport,
-};
 use chrono::{Datelike as _, Local};
 use gpui::{
     App, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyBinding, ScrollHandle,
     SharedString, Task, Window, actions,
+};
+use rampant_protocol::{
+    FetchBody, FetchError, FetchId, FetchReq, Harness, HarnessUsage, Key, Row, UsageQuery,
+    UsageRange, UsageReport,
 };
 
 use crate::chooser::{Confirm, Dismiss, Next, Previous};

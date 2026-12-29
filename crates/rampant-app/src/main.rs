@@ -94,8 +94,8 @@ mod workspace;
 use std::path::PathBuf;
 
 use anyhow::{Result, bail};
-use rampant_core::channel::ChannelPaths;
 use gpui::{App, SharedString, WindowBounds, WindowOptions, prelude::*};
+use rampant_core::channel::ChannelPaths;
 
 /// Environment variables a coding agent's tools set, as
 /// scripts/agent-visible-guard lists them.
@@ -468,9 +468,9 @@ mod tests {
     fn window_appearance_tracks_resolved_polarity_without_redundant_writes(
         cx: &mut gpui::TestAppContext,
     ) {
+        use gpui::WindowAppearance;
         use rampant_config::{ThemeId, ThemeSetting};
         use rampant_ui::theme;
-        use gpui::WindowAppearance;
         use std::cell::RefCell;
         use std::rc::Rc;
 

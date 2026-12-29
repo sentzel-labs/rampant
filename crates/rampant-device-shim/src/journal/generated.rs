@@ -4,9 +4,9 @@
 //! Texts are plain words with secrets among them. The letters of the secrets
 //! are in nothing else, so one of them in a record is a part of a secret.
 
+use proptest::prelude::*;
 use rampant_device_protocol::journal::*;
 use rampant_device_protocol::*;
-use proptest::prelude::*;
 
 use super::tests::{open, records};
 use super::*;

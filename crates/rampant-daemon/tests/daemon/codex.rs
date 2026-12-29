@@ -521,7 +521,9 @@ fn close_plan(
     session: SessionId,
 ) -> rampant_protocol::ProjectClosePlan {
     use rampant_client::View;
-    use rampant_protocol::{ProjectCloseActivity, ProjectClosePlan, ProjectCloseTab, SessionStatus};
+    use rampant_protocol::{
+        ProjectCloseActivity, ProjectClosePlan, ProjectCloseTab, SessionStatus,
+    };
 
     let summary = app.summary(index, session).unwrap();
     let View::Workspace(view) = &app.store.get(workspace).unwrap().view else {

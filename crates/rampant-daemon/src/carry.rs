@@ -21,7 +21,9 @@
 //! With no rewind, a handed over session is owed the handover's, and a
 //! side chat the text made for its first prompt ([`crate::side_chat`]).
 
-use rampant_model::envelope::{EARLIER_CLOSE as CLOSE, EARLIER_CLOSE_ESCAPED, EARLIER_OPEN as OPEN};
+use rampant_model::envelope::{
+    EARLIER_CLOSE as CLOSE, EARLIER_CLOSE_ESCAPED, EARLIER_OPEN as OPEN,
+};
 use rampant_model::{
     ActionId, Attachment, Harness, Item, ItemBody, ItemStatus, ScopeId, ToolOutcome,
 };

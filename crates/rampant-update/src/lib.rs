@@ -130,8 +130,9 @@ impl Updater {
                 rampant_build::BUILD_ID
             ))
         })?;
-        let platform = manifest::platform()
-            .ok_or_else(|| Error::Install("rampant publishes no release for this platform".into()))?;
+        let platform = manifest::platform().ok_or_else(|| {
+            Error::Install("rampant publishes no release for this platform".into())
+        })?;
         Ok(Self {
             feed: Feed::for_process()?,
             trust: Trust::for_process(),

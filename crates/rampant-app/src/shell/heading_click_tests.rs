@@ -1,14 +1,14 @@
 //! What a click on a project's heading does, on the heading itself and on
 //! the buttons in it.
 
+use gpui::{
+    Modifiers, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, TestAppContext,
+    VisualTestContext, point, px,
+};
 use rampant_model::config::GithubLevel;
 use rampant_protocol::{
     AttentionRank, AttentionReason, EffectiveAttention, ProjectGithub, Row, ServerMsg,
     SessionStatus, TopicSnapshot,
-};
-use gpui::{
-    Modifiers, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, TestAppContext,
-    VisualTestContext, point, px,
 };
 
 use super::sidebar_view::tests::{index_events, mount};

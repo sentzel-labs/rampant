@@ -93,7 +93,7 @@ use std::time::Duration;
 
 use rampant_model::reducer::{ItemChange, ItemSeq};
 use rampant_model::{
-    ActionId, RampantSource, ItemBody, LiveState, PromptSource, Request, RequestId, Resolution,
+    ActionId, ItemBody, LiveState, PromptSource, RampantSource, Request, RequestId, Resolution,
     RunState, ScopeId, SessionId, TaskKind, TaskState, TaskStatus, TurnEnd, TurnId, TurnOutcome,
     TurnState,
 };
@@ -134,7 +134,8 @@ fn wake_grace() -> i64 {
 /// [`WORK_WAIT`], or what a test shortens it to, in milliseconds.
 fn work_wait() -> i64 {
     static WAIT: std::sync::OnceLock<Duration> = std::sync::OnceLock::new();
-    let wait = WAIT.get_or_init(|| crate::test_time::or_env("RAMPANT_TEST_WORK_WAIT_MS", WORK_WAIT));
+    let wait =
+        WAIT.get_or_init(|| crate::test_time::or_env("RAMPANT_TEST_WORK_WAIT_MS", WORK_WAIT));
     wait.as_millis() as i64
 }
 

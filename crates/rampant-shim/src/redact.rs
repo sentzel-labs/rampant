@@ -2,9 +2,9 @@
 
 use std::sync::LazyLock;
 
+use memchr::memmem;
 use rampant_run::lines::{LineSplitter, Record};
 use rampant_run::session_dir::Redaction;
-use memchr::memmem;
 use serde_json::{Map, Value};
 
 type PrivateReply = (Option<String>, rampant_shim_protocol::PrivateLine);
@@ -612,7 +612,10 @@ mod tests {
                 lines[end]["rampant_interaction"]
             );
         }
-        assert_ne!(lines[1]["rampant_interaction"], lines[3]["rampant_interaction"]);
+        assert_ne!(
+            lines[1]["rampant_interaction"],
+            lines[3]["rampant_interaction"]
+        );
         assert!(r.interactions.pending.is_empty());
     }
 

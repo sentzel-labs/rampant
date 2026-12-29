@@ -29,7 +29,9 @@ struct State {
 impl MediaStore {
     /// `instance` keeps the names apart from those of earlier shims.
     pub fn new(dir: PathBuf, max_bytes: u64, instance: u32) -> io::Result<Self> {
-        rampant_core::os::private_dir().recursive(true).create(&dir)?;
+        rampant_core::os::private_dir()
+            .recursive(true)
+            .create(&dir)?;
         Ok(Self {
             dir,
             max_bytes,

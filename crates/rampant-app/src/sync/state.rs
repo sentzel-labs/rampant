@@ -1224,7 +1224,10 @@ pub(crate) mod tests {
     #[test]
     fn acks_are_kept_in_order() {
         let mut state = connected();
-        let (a, b) = (rampant_client::new_action_id(), rampant_client::new_action_id());
+        let (a, b) = (
+            rampant_client::new_action_id(),
+            rampant_client::new_action_id(),
+        );
         let done = ActResult::Done {
             created: None,
             draft_rev: None,

@@ -12,9 +12,9 @@ use std::rc::Rc;
 use crate::menu::{MenuItem, menu_panel};
 use crate::scheme::{self, ColorScheme, TerminalScheme};
 use crate::system;
-use rampant_config::{SpinnerColor, SpinnerStyle, ThemeId, ThemeSetting};
 use editor::{ContextMenuItem, Editor, EditorStyle};
 use gpui::{AnyElement, App, Context, Global, Hsla, IntoElement, Window};
+use rampant_config::{SpinnerColor, SpinnerStyle, ThemeId, ThemeSetting};
 
 pub struct Theme {
     /// Whether the OS appearance is dark.

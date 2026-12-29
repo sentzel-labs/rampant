@@ -6,17 +6,17 @@ use rampant_ui::float::Floats as _;
 use std::cell::Cell;
 use std::rc::Rc;
 
+use gpui::{
+    AnyElement, App, ClickEvent, Context, Div, EntityId, FontWeight, IntoElement, ParentElement,
+    Pixels, Render, Rgba, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div,
+    prelude::*,
+};
 use rampant_config::OutsideProcesses;
 use rampant_model::{RunSeq, SessionId};
 use rampant_protocol::{
     Job, JobOwner, JobRole, JobsSnapshot, RunawayKind, SessionStatus, WorktreeRef,
 };
 use rampant_ui::tip::Beside as _;
-use gpui::{
-    AnyElement, App, ClickEvent, Context, Div, EntityId, FontWeight, IntoElement, ParentElement,
-    Pixels, Render, Rgba, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div,
-    prelude::*,
-};
 
 use super::{Chip, cpu};
 use crate::fmt::gib;

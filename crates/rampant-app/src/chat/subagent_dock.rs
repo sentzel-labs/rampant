@@ -2,9 +2,9 @@
 //! haven't ended, one row each, under a header that counts them and folds
 //! the list. A row opens its agent in the pane.
 
+use gpui::{AnyElement, Context, Rgba, SharedString, div, prelude::*};
 use rampant_model::{OpenRequest, Request, RequestId, SubagentPhase};
 use rampant_ui::fade::Hover;
-use gpui::{AnyElement, Context, Rgba, SharedString, div, prelude::*};
 
 use super::ChatView;
 use super::ui;
@@ -397,9 +397,9 @@ impl ChatView {
 
 #[cfg(test)]
 mod tests {
+    use gpui::{Entity, TestAppContext, VisualTestContext};
     use rampant_model::{Harness, ItemBody, Request, SubagentPhase};
     use rampant_protocol::Action;
-    use gpui::{Entity, TestAppContext, VisualTestContext};
 
     use super::super::ChatView;
     use super::super::find::tests::frames;

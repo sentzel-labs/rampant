@@ -4,11 +4,11 @@
 //! and what it is for; opened, what its workers may do and the system
 //! prompt they start with.
 
+use gpui::{AnyElement, Context, Div, FontWeight, SharedString, div, prelude::*};
 use rampant_model::ItemBody;
 use rampant_protocol::TimelineRow;
 use rampant_ui::fade::Hover;
 use rampant_ui::selectable::Select;
-use gpui::{AnyElement, Context, Div, FontWeight, SharedString, div, prelude::*};
 
 use super::ChatView;
 use super::model::RowKey;

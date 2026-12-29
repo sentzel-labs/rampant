@@ -249,7 +249,11 @@ impl Fixture {
     fn snapshot_refs(&self) -> Vec<String> {
         git(
             &self.root,
-            &["for-each-ref", "--format=%(refname)", "refs/rampant/removed/"],
+            &[
+                "for-each-ref",
+                "--format=%(refname)",
+                "refs/rampant/removed/",
+            ],
         )
         .lines()
         .map(str::to_owned)
@@ -332,7 +336,10 @@ fn indexed(app: &App, index: TopicHandle, path: &str) -> bool {
         .any(|r| matches!(r, Row::Worktree(w) if w.path == path))
 }
 
-pub(crate) fn inspect(app: &mut App, worktree: WorktreeRef) -> rampant_protocol::WorktreeInspection {
+pub(crate) fn inspect(
+    app: &mut App,
+    worktree: WorktreeRef,
+) -> rampant_protocol::WorktreeInspection {
     match app.fetch(FetchReq::InspectWorktree { worktree }) {
         Ok(FetchBody::InspectWorktree { inspection }) => *inspection,
         other => panic!("{other:?}"),
@@ -1028,7 +1035,10 @@ const LEAVING_HOOKS: &str = r#"post_create:
 
 #[test]
 fn a_restart_stops_what_an_exited_hook_left_running() {
-    let hooks = LEAVING_HOOKS.replace("$FAKE", rampant_fake::claude::fake_claude().to_str().unwrap());
+    let hooks = LEAVING_HOOKS.replace(
+        "$FAKE",
+        rampant_fake::claude::fake_claude().to_str().unwrap(),
+    );
     let mut fx = Fixture::with_hooks(30_000, &hooks, "", &[]);
     let fake = fx.dir.join("fake");
     fs::create_dir(&fake).unwrap();
@@ -2121,7 +2131,10 @@ fn stopping_before_the_files_are_there_undoes_it_and_keeps_the_prompt() {
     assert_eq!(fx.worktrees(), 1);
     assert!(!fx.path("topic").exists());
     assert_eq!(git(&fx.root, &["branch", "--list", "topic"]), "");
-    assert_eq!(git(&fx.root, &["branch", "--list", "rampant-opening-*"]), "");
+    assert_eq!(
+        git(&fx.root, &["branch", "--list", "rampant-opening-*"]),
+        ""
+    );
     // What was asked of its agent isn't lost.
     assert!(archived(&fx, session));
     assert_eq!(fx.run_of(session), None);
@@ -2623,7 +2636,10 @@ fn processes_rampant_did_not_start_are_left_running_only_when_allowed() {
         policy: RemovalPolicy::Manual { allow_processes },
     };
     let (changes, shown) = changed(app.act(remove(shown.token.unwrap(), false)));
-    assert_eq!(changes, ["processes rampant didn't start are running in it"]);
+    assert_eq!(
+        changes,
+        ["processes rampant didn't start are running in it"]
+    );
     assert!(wt.exists());
     removed(&app.act(remove(shown.token.unwrap(), true)));
     assert!(!wt.exists());
@@ -4191,7 +4207,10 @@ fn a_merge_that_landed_without_its_command_is_told_with_the_next_prompt() {
     assert!(note.contains("the worktree wasn't removed"), "{note}");
     assert!(fx.path("one").exists());
 
-    assert!(!received().contains("rampant-note"), "no turn starts for it");
+    assert!(
+        !received().contains("rampant-note"),
+        "no turn starts for it"
+    );
     let sent = observer.act(Action::Send {
         attachments: Vec::new(),
         session: agent,

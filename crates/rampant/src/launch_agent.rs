@@ -32,10 +32,10 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
+use clap::Subcommand;
 use rampant_config::CONFIG_ENV;
 use rampant_core::channel::{CHANNEL_ENV, ChannelPaths};
 use rampant_core::daemon::{self, DaemonLock, LAUNCH_AGENT_ENV};
-use clap::Subcommand;
 
 #[derive(Subcommand)]
 pub enum LaunchAgent {

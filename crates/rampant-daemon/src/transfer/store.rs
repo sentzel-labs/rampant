@@ -388,7 +388,8 @@ pub(super) fn suggest_pairings(
                 .collect::<rusqlite::Result<Vec<_>>>()
         })
         .map_err(|e| e.to_string())?;
-    let tools = crate::worktree::tools(shared).unwrap_or_else(|_| rampant_catalog::Tools::inherit());
+    let tools =
+        crate::worktree::tools(shared).unwrap_or_else(|_| rampant_catalog::Tools::inherit());
     let mut out = Vec::new();
     for (project_id, root) in projects {
         if let Some(origin) = wt::origin_url(&tools, Path::new(&root))

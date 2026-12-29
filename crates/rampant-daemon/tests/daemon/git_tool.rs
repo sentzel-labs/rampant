@@ -1280,7 +1280,10 @@ fn old_copies_are_pruned_but_never_changes_still_aside() {
         *id = ActionId(ulid::Ulid::from_parts(old as u64, id.0.random()));
     };
     change(&fx.top);
-    let (mut discard, mut rebase) = (rampant_client::new_action_id(), rampant_client::new_action_id());
+    let (mut discard, mut rebase) = (
+        rampant_client::new_action_id(),
+        rampant_client::new_action_id(),
+    );
     let recent = rampant_client::new_action_id();
     month_ago(&mut discard);
     month_ago(&mut rebase);
@@ -1301,7 +1304,11 @@ fn old_copies_are_pruned_but_never_changes_still_aside() {
     fx.live.ctl(Ctl::Prune);
     let refs = git(
         &fx.root,
-        &["for-each-ref", "--format=%(refname)", "refs/rampant/changes"],
+        &[
+            "for-each-ref",
+            "--format=%(refname)",
+            "refs/rampant/changes",
+        ],
     );
     let mut refs: Vec<&str> = refs.lines().collect();
     refs.sort();

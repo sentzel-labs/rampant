@@ -1,7 +1,7 @@
 //! A reading position belongs to the window, independently of MarkSeen.
+use gpui::{App, Context, Window};
 use rampant_model::{ItemBody, ItemId, ScopeId};
 use rampant_protocol::{TimelinePos, TimelineRow};
-use gpui::{App, Context, Window};
 
 use super::{ChatView, Mode, RowKey};
 

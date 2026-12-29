@@ -1,7 +1,7 @@
 //! The panel driven as a view, its fetches answered by hand.
 
-use rampant_protocol::{FetchError, ProjectId};
 use gpui::{TestAppContext, VisualTestContext};
+use rampant_protocol::{FetchError, ProjectId};
 
 use super::*;
 use crate::sync::{Fetched, SyncHub};

@@ -1825,7 +1825,9 @@ fn resume_ended(
                     false
                 }
                 Err(e) => {
-                    eprintln!("rampantd: session {session}: resuming for a sent prompt failed: {e}");
+                    eprintln!(
+                        "rampantd: session {session}: resuming for a sent prompt failed: {e}"
+                    );
                     false
                 }
             };
@@ -2018,8 +2020,13 @@ fn prepare(
         if harness != rampant_model::Harness::Codex {
             return Err("queued goal requires Codex".into());
         }
-        let payload =
-            rampant_codex::wire::initial_goal(prompt.action, thread, objective, turn.has_goal, mode);
+        let payload = rampant_codex::wire::initial_goal(
+            prompt.action,
+            thread,
+            objective,
+            turn.has_goal,
+            mode,
+        );
         return Ok(Some(Prepared {
             prompt,
             intent,

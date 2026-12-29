@@ -1,8 +1,8 @@
 //! What the app says of a session's usage limit, the same in its row, its
 //! header, its hover card, its banner and above its composer.
 
-use rampant_protocol::{AttentionReason, EffectiveAttention, SessionSummary, UsageLimit};
 use gpui::Rgba;
+use rampant_protocol::{AttentionReason, EffectiveAttention, SessionSummary, UsageLimit};
 
 use crate::style;
 

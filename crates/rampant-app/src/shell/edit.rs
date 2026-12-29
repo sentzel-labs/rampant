@@ -16,10 +16,10 @@
 
 use std::path::{Path, PathBuf};
 
+use gpui::{App, AppContext, Context, Window};
 use rampant_config::Place;
 use rampant_protocol::WorktreeRef;
 use rampant_protocol::layout::{Axis, LayoutAction, PlaceResource, Placement, Side};
-use gpui::{App, AppContext, Context, Window};
 
 use super::Shell;
 use super::command_popup::PopupCommand;
@@ -238,8 +238,10 @@ impl Shell {
             match terminal_in {
                 Some(worktree) => {
                     if self.diagnostics.is_some() && !self.hub.read(cx).state().can_act() {
-                        return self
-                            .hint("Reconnect to rampantd before opening a terminal editor.", cx);
+                        return self.hint(
+                            "Reconnect to rampantd before opening a terminal editor.",
+                            cx,
+                        );
                     }
                     // A page would cover the terminal the editor opens in.
                     self.close_page(cx);

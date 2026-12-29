@@ -1,8 +1,8 @@
 //! The themes VS Code comes with (`microsoft/vscode`, MIT): Dark and Light
 //! Modern, Monokai, Quiet Light, Kimbie Dark and Abyss.
 
-use rampant_config::ThemeId;
 use gpui::Rgba;
+use rampant_config::ThemeId;
 
 use super::{
     AccentSet, BLACK, PresetPalette, SurfaceRamp, TerminalSpec, TextRamp, WHITE, ansi, build_preset,

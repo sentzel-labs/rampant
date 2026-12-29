@@ -31,13 +31,13 @@ use crate::actions::Busy;
 use crate::chat::attachments::{self, Pending};
 pub(super) use appearance::PageAppearance;
 use capture::{Crop, Frame};
-use rampant_protocol::SendMode;
-use rampant_protocol::layout::Direction;
 #[cfg(test)]
 use divider::split_layout;
 pub(super) use divider::{Beside, Divider};
 use gpui::{Bounds, EventEmitter, Size};
 use host::Host;
+use rampant_protocol::SendMode;
+use rampant_protocol::layout::Direction;
 use std::cell::Cell;
 pub(super) use view::{SEND_KEY, comment_field, note_shadows, trouble, veil};
 
@@ -1303,7 +1303,8 @@ impl Browser {
     fn choose_files(&mut self, id: u32, multiple: bool, directories: bool, cx: &mut Context<Self>) {
         if self.agent_acting() || crate::dev_control::enabled() {
             if self.agent_acting() {
-                self.notice = Some("Rampant cancelled the page's file chooser for the agent.".into());
+                self.notice =
+                    Some("Rampant cancelled the page's file chooser for the agent.".into());
                 self.tell_agent("the page asked for a file; Rampant cancelled the chooser.".into());
                 cx.notify();
             }

@@ -9,11 +9,11 @@ use std::io::Write;
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
 
+use gpui::App;
 use rampant_client::read_file::{self, Facts, Listing};
 use rampant_client::send_file::{Transfer, send_file};
 use rampant_client::ssh::{SshError, put_attachment, put_picture};
 use rampant_client::tunnel::{ForwardError, Forwarded, PortForwarder};
-use gpui::App;
 use serde_json::json;
 
 use crate::hosts::{HostId, HostRegistry};

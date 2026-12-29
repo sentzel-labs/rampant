@@ -4,10 +4,10 @@
 //! [`Shell::blocked`] is the one place that says why a command can't run:
 //! a key shows its reason as a hint, and the palette shows it on the row.
 
+use gpui::{App, AppContext as _, Context, Modifiers, SharedString, Window};
 use rampant_client::View;
 use rampant_model::PaneId;
 use rampant_protocol::layout::{Binding, Direction, Node};
-use gpui::{App, AppContext as _, Context, Modifiers, SharedString, Window};
 
 use super::Shell;
 use super::chosen::{ActsOn, CHOSEN_HIDDEN};
@@ -965,9 +965,9 @@ pub(super) fn swap_with(root: &Node, pane: PaneId, cmd: Cmd) -> Option<PaneId> {
 
 #[cfg(test)]
 mod tests {
+    use gpui::TestAppContext;
     use rampant_protocol::Action;
     use rampant_protocol::layout::{Axis, LayoutAction, LayoutRev, Side, WorktreeLayout};
-    use gpui::TestAppContext;
 
     use super::super::tests::{id, last_acted, serve_chats};
     use super::super::worktree_tests::{Start, repo, shown, workspace};

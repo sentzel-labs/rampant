@@ -18,6 +18,10 @@ mod env_hint;
 
 pub use env_hint::SetUpWorktrees;
 
+use gpui::{
+    AnyElement, App, Context, Entity, EventEmitter, Focusable, KeyBinding, ScrollHandle,
+    SharedString, Window, actions, anchored, deferred, div, prelude::*, px,
+};
 use rampant_core::fuzzy::{self, Rank};
 use rampant_editor::{Editor, EditorEvent, EditorStyle};
 use rampant_model::{ActionId, Harness, SessionId};
@@ -28,10 +32,6 @@ use rampant_protocol::{
 use rampant_ui::float::Floats as _;
 use rampant_ui::menu::MenuTrigger as _;
 use rampant_ui::tip::Beside as _;
-use gpui::{
-    AnyElement, App, Context, Entity, EventEmitter, Focusable, KeyBinding, ScrollHandle,
-    SharedString, Window, actions, anchored, deferred, div, prelude::*, px,
-};
 
 use super::facts::{Place, ProjectWorktree};
 use super::ui::text_button;
@@ -1409,10 +1409,9 @@ impl ChatView {
                         if let Some(sid) = session {
                             cx.emit(LocalDraftSwitched::Session(sid));
                         } else {
-                            cx.emit(LocalDraftSwitched::Worktree(rampant_protocol::WorktreeRef {
-                                project,
-                                path,
-                            }));
+                            cx.emit(LocalDraftSwitched::Worktree(
+                                rampant_protocol::WorktreeRef { project, path },
+                            ));
                         }
                     }
                     rampant_protocol::ActResult::Done { .. } => {
@@ -3985,19 +3984,22 @@ mod tests {
 
         // Pending approval -> host is fixed even if blank flag were still true.
         let mut approval = live(1, "");
-        approval.state.open_requests.push(rampant_model::OpenRequest {
-            id: rampant_model::RequestId {
-                run: rampant_model::RunSeq(1),
-                provider: "req-1".into(),
-            },
-            req: rampant_model::Request::Unsupported {
-                subtype: "approval".into(),
-                raw: rampant_model::RawJson(
-                    serde_json::value::RawValue::from_string("null".into()).unwrap(),
-                ),
-            },
-            opened_ms: 0,
-        });
+        approval
+            .state
+            .open_requests
+            .push(rampant_model::OpenRequest {
+                id: rampant_model::RequestId {
+                    run: rampant_model::RunSeq(1),
+                    provider: "req-1".into(),
+                },
+                req: rampant_model::Request::Unsupported {
+                    subtype: "approval".into(),
+                    raw: rampant_model::RawJson(
+                        serde_json::value::RawValue::from_string("null".into()).unwrap(),
+                    ),
+                },
+                opened_ms: 0,
+            });
         serve_live(cx, vec![(1, approval)], 1);
         chat.update(cx, |chat, cx| {
             if let Some(f) = &mut chat.facts {
@@ -4923,9 +4925,11 @@ mod tests {
     #[gpui::test]
     fn a_draft_for_a_server_shows_what_it_starts_with_there(cx: &mut gpui::TestAppContext) {
         use crate::sync::SyncHub;
-        use rampant_model::AgentMode;
-        use rampant_protocol::{FetchBody, Op, Preset, Row, ServerMsg, StartDefaults, SubId, Topic};
         use gpui::VisualTestContext;
+        use rampant_model::AgentMode;
+        use rampant_protocol::{
+            FetchBody, Op, Preset, Row, ServerMsg, StartDefaults, SubId, Topic,
+        };
         let (chat, local, build, cx) = beside_a_server(cx);
         let set = |v: &str| Some(Preset::Set { value: v.into() });
         let mut row = crate::chat::settings::tests::indexed("", "");
@@ -4936,18 +4940,19 @@ mod tests {
             effort: set("low"),
             ..StartDefaults::default()
         });
-        let serve = |seq: u64, row: rampant_protocol::SessionSummary, cx: &mut VisualTestContext| {
-            local.update(cx, |hub, cx| {
-                let handle = hub.handle(&Topic::Index {}).unwrap();
-                let msg = ServerMsg::Delta {
-                    sub: SubId(1),
-                    seq,
-                    ops: vec![Op::Upsert(Box::new(Row::Session(row)))],
-                };
-                hub.apply_events(vec![rampant_client::Event::Topic { handle, msg }], cx);
-            });
-            cx.run_until_parked();
-        };
+        let serve =
+            |seq: u64, row: rampant_protocol::SessionSummary, cx: &mut VisualTestContext| {
+                local.update(cx, |hub, cx| {
+                    let handle = hub.handle(&Topic::Index {}).unwrap();
+                    let msg = ServerMsg::Delta {
+                        sub: SubId(1),
+                        seq,
+                        ops: vec![Op::Upsert(Box::new(Row::Session(row)))],
+                    };
+                    hub.apply_events(vec![rampant_client::Event::Topic { handle, msg }], cx);
+                });
+                cx.run_until_parked();
+            };
         serve(1, row.clone(), cx);
         let shown = |cx: &mut VisualTestContext| {
             chat.read_with(cx, |c, cx| {

@@ -8,7 +8,9 @@ use std::fs;
 use std::path::Path;
 
 use rampant_fake::agy::{self as scenario, SCENARIOS};
-use rampant_fake::golden::{self, Decoded, Played, Run, at_label, check_recordings, check_scenarios};
+use rampant_fake::golden::{
+    self, Decoded, Played, Run, at_label, check_recordings, check_scenarios,
+};
 use rampant_model::{
     AlwaysOffer, CanonicalEvent, ItemBody, Request, Resolution, RunOutcome, RunSeq, ToolKind,
     ToolOutcome, TurnCause, TurnOutcome,

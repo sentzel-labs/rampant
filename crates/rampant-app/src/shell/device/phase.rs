@@ -1,8 +1,8 @@
 //! What the pane says a device is at, from all it hears of it.
 
+use gpui::SharedString;
 use rampant_device_protocol::journal::EndReason;
 use rampant_device_protocol::{Availability, DeviceState, Power};
-use gpui::SharedString;
 
 use super::lease::{Card, Lease, NO_SCREEN, Offer};
 use crate::fmt::capitalised;

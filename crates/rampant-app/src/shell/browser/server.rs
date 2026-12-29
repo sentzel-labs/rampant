@@ -5,9 +5,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use rampant_client::tunnel::{ForwardError, Forwarded};
 use futures_lite::future;
 use gpui::Task;
+use rampant_client::tunnel::{ForwardError, Forwarded};
 
 use super::*;
 use crate::hosts::{HostRegistry, HostStatus};

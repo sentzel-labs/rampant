@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
-use rampant_markup_view::{Preview as Shown, RenderPreview};
 use gpui::{App, ObjectFit, RenderImage, SharedString, Window, div, img, prelude::*};
+use rampant_markup_view::{Preview as Shown, RenderPreview};
 
 use super::super::{MediaRead, MediaReadQueue, thumbnail_size, video_card};
 use crate::chat::ChatView;

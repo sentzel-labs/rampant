@@ -13,11 +13,11 @@ use std::hash::{Hash, Hasher};
 use std::ops::Range;
 use std::rc::Rc;
 
+use markup::fences::{Fence, OpenBlock, columns, nested};
+use markup::{Block, Document};
 use rampant_markup_view::Part;
 use rampant_model::ItemId;
 use rampant_protocol::ItemRev;
-use markup::fences::{Fence, OpenBlock, columns, nested};
-use markup::{Block, Document};
 
 /// Items kept before the least recently used are dropped, unless the
 /// transcript shows them.

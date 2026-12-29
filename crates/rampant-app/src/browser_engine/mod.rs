@@ -27,8 +27,8 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
-use rampant_protocol::BrowserUrl;
 use protocol::{Command as Cmd, Message};
+use rampant_protocol::BrowserUrl;
 use store::Store;
 
 /// The status of a page on its way, as `helper.c` and `WebView.m` send it.

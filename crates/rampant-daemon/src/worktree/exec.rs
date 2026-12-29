@@ -373,7 +373,9 @@ pub(super) fn steps(
                         refresh(shared, &plan.main_root);
                     }
                 }
-                if *step == rampant_worktree::Step::Worktree && op.request.agent && session.is_none()
+                if *step == rampant_worktree::Step::Worktree
+                    && op.request.agent
+                    && session.is_none()
                 {
                     match attach(shared, op, plan, progress) {
                         Ok(made) => {

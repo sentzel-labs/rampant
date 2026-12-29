@@ -43,14 +43,19 @@ fn run() -> Result<()> {
     let paths = ChannelPaths::current().map_err(|e| e.to_string())?;
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (terminal, run) = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        ["spawn"] => (spawn(&paths, "target/debug/rampant-shim".into())?, RunSeq(1)),
+        ["spawn"] => (
+            spawn(&paths, "target/debug/rampant-shim".into())?,
+            RunSeq(1),
+        ),
         ["spawn", shim] => (spawn(&paths, shim.into())?, RunSeq(1)),
         ["attach", id] => (id.parse()?, RunSeq(1)),
         ["attach", id, run] => (
             id.parse()?,
             RunSeq(run.parse().map_err(|e| format!("run {run:?}: {e}"))?),
         ),
-        _ => return Err("usage: terminal_viewer (spawn [rampant-shim] | attach <id> [run])".into()),
+        _ => {
+            return Err("usage: terminal_viewer (spawn [rampant-shim] | attach <id> [run])".into());
+        }
     };
     println!(
         "channel {}, terminal {terminal}, run {run}",

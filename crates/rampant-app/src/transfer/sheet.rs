@@ -7,15 +7,15 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
+use gpui::{
+    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, KeyBinding,
+    SharedString, Subscription, Window, div, prelude::*,
+};
 use rampant_editor::{Editor, EditorEvent, EditorStyle};
 use rampant_model::Attachment;
 use rampant_protocol::{
     LaunchRequestId, MAX_TRANSFER_BUNDLE_BYTES, TransferFileEntry, TransferMode, TransferPreview,
     WorktreeRef,
-};
-use gpui::{
-    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, KeyBinding,
-    SharedString, Subscription, Window, div, prelude::*,
 };
 
 use crate::chooser::Dismiss;

@@ -358,8 +358,8 @@ mod tests {
     use crate::prefix::Cmd;
     use crate::shell::sidebar_view::tests::{index_events, mount, rows};
     use crate::sidebar::model::tests::{project, worktree};
-    use rampant_protocol::{FetchBody, FetchReq};
     use gpui::{TestAppContext, VisualTestContext};
+    use rampant_protocol::{FetchBody, FetchReq};
 
     fn shared_rows() -> Vec<Row> {
         let mut rows = rows(2, 0);

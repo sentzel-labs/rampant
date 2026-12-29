@@ -249,7 +249,8 @@ fn a_starting_daemon_is_retried_steadily_and_told_once() {
     wait_for("twenty attempts", || stamps.lock().unwrap().len() >= 20);
     let gaps = gaps(&stamps);
     assert!(
-        gaps.iter().all(|gap| *gap >= rampant_client::STARTING_RETRY),
+        gaps.iter()
+            .all(|gap| *gap >= rampant_client::STARTING_RETRY),
         "{gaps:?}"
     );
     let told: Vec<_> = std::iter::from_fn(|| events.try_recv()).collect();

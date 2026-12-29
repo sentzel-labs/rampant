@@ -1,8 +1,8 @@
 //! Resolve a chat file menu against the same turn listings as Changes.
 
+use gpui::Context;
 use rampant_model::{ActionId, SessionId};
 use rampant_protocol::{ChangeScope, Changes, FetchBody, FetchReq, WorktreeRef};
-use gpui::Context;
 
 use super::{MenuTarget, Shell};
 use crate::file_actions::FileTarget;

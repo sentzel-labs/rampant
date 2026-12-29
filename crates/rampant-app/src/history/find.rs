@@ -17,16 +17,16 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::Rc;
 
-use rampant_editor::{Editor, EditorEvent};
-use rampant_model::ItemStatus;
-use rampant_protocol::HistoryHit;
-use rampant_ui::find_bar::{self, query_style};
-use rampant_ui::selectable::{FoundParagraphs, Pos};
 use gpui::{
     AnyElement, App, Context, Entity, Focusable as _, ListOffset, Subscription, Window, actions,
     canvas, div, prelude::*, px,
 };
 use markup::Document;
+use rampant_editor::{Editor, EditorEvent};
+use rampant_model::ItemStatus;
+use rampant_protocol::HistoryHit;
+use rampant_ui::find_bar::{self, query_style};
+use rampant_ui::selectable::{FoundParagraphs, Pos};
 
 use super::{HistoryBrowser, Preview, Shown};
 use crate::chat::find::matches;

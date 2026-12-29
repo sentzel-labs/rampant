@@ -970,7 +970,9 @@ mod tests {
             (commands.iter())
                 .filter(|c| c.kind == CommandKind::Skill)
                 .map(|c| c.name.clone())
-                .filter(|n| ["proj", "mine", "rampant", "rampant-coordinator"].contains(&n.as_str()))
+                .filter(|n| {
+                    ["proj", "mine", "rampant", "rampant-coordinator"].contains(&n.as_str())
+                })
                 .collect()
         };
         let want = ["mine", "proj", "rampant", "rampant-coordinator"];

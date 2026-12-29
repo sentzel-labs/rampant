@@ -675,8 +675,11 @@ fn a_rampantd_of_the_same_channel_under_another_home_refuses() {
     let env = Env::new();
     let first = env.daemon_unrecovered();
     let other_home = tempfile::tempdir().unwrap();
-    let other =
-        rampant_core::channel::ChannelPaths::new(env.paths.channel.clone(), other_home.path(), uid());
+    let other = rampant_core::channel::ChannelPaths::new(
+        env.paths.channel.clone(),
+        other_home.path(),
+        uid(),
+    );
     // The runtime directory doesn't depend on HOME: the same sockets.
     assert_eq!(other.runtime_dir, env.paths.runtime_dir);
     let Err(e) = rampant_daemon::Daemon::start(other) else {

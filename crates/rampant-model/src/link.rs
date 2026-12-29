@@ -73,7 +73,10 @@ impl fmt::Display for LinkError {
         match self {
             Self::TooLong => write!(f, "the link is too long"),
             Self::OtherScheme(scheme) => {
-                write!(f, "the link is for another Rampant installation ({scheme}:)")
+                write!(
+                    f,
+                    "the link is for another Rampant installation ({scheme}:)"
+                )
             }
             Self::Malformed(why) => write!(f, "not a Rampant link: {why}"),
             Self::Unrepresentable(why) => write!(f, "no link can name the path: {why}"),
@@ -316,7 +319,10 @@ mod tests {
         ] {
             let link = Link::Open(PathBuf::from(path));
             let text = link.format("rampant").unwrap();
-            assert!(!text["rampant://".len()..].contains(['/', ' ', '+', '#', '&']), "{text}");
+            assert!(
+                !text["rampant://".len()..].contains(['/', ' ', '+', '#', '&']),
+                "{text}"
+            );
             assert_eq!(Link::parse("rampant", &text), Ok(link), "{text}");
         }
         assert_eq!(

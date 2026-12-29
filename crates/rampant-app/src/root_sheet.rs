@@ -7,12 +7,12 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use rampant_editor::{Editor, EditorEvent, EditorStyle};
-use rampant_protocol::{ActResult, Action, FetchBody, FetchId, FetchReq, Rejection, RootPreview};
 use gpui::{
     App, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyBinding,
     SharedString, Subscription, Task, Window, actions, div, prelude::*,
 };
+use rampant_editor::{Editor, EditorEvent, EditorStyle};
+use rampant_protocol::{ActResult, Action, FetchBody, FetchId, FetchReq, Rejection, RootPreview};
 
 use crate::icons::{Icon, icon};
 use crate::sheet::{Look, button, button_off, inline_error, note, sheet};

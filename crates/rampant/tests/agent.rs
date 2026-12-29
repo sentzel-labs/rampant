@@ -118,7 +118,8 @@ fn read_with_a_turn_prints_that_turn_alone() {
 #[test]
 fn archive_and_undo_by_action_id_survive_a_restart() {
     let rampant = Rampant::start("archive", 0);
-    let json = |args: &[&str]| serde_json::from_str::<serde_json::Value>(&rampant.ok(args)).unwrap();
+    let json =
+        |args: &[&str]| serde_json::from_str::<serde_json::Value>(&rampant.ok(args)).unwrap();
     let new = json(&["ctl", "act", "new-session", "--cwd", "."]);
     let id = new["result"]["Done"]["created"]["Session"]["session"]
         .as_str()
@@ -379,7 +380,9 @@ fn a_turn_a_background_subagent_will_wake_is_reported_once_the_agent_is_done() {
 #[test]
 fn a_background_command_that_outlasts_its_wait_is_reported_across_a_restart() {
     let mut rampant = Rampant::prepare("report-outlasts", 2);
-    rampant.vars.push(("RAMPANT_TEST_WORK_WAIT_MS", "15000".into()));
+    rampant
+        .vars
+        .push(("RAMPANT_TEST_WORK_WAIT_MS", "15000".into()));
     rampant.up();
     rampant.ok(&["agent", "new", "--wait", "--timeout", "60s", "done boss"]);
     rampant.ok(&["agent", "new", "--wait", "--timeout", "60s", "done worker"]);
@@ -589,7 +592,10 @@ fn list_here_and_remove_follow_the_worktree() {
         .output()
         .unwrap();
     assert!(!String::from_utf8_lossy(&branches.stdout).contains("other"));
-    let live: Vec<String> = worktrees(&rampant, &[]).into_iter().map(|(a, _)| a).collect();
+    let live: Vec<String> = worktrees(&rampant, &[])
+        .into_iter()
+        .map(|(a, _)| a)
+        .collect();
     assert_eq!(live, ["proj"]);
     assert_eq!(worktrees(&rampant, &["--archived"]).len(), 2);
 }
@@ -1592,7 +1598,9 @@ const PAST_GRACE: std::time::Duration = std::time::Duration::from_secs(4);
 /// that turn ended, the merge still waiting for its verdict.
 fn landing(name: &str, from: usize, flags: &str) -> Rampant {
     let mut rampant = Rampant::prepare(name, 3);
-    rampant.vars.push(("RAMPANT_TEST_WAKE_GRACE_MS", "1500".into()));
+    rampant
+        .vars
+        .push(("RAMPANT_TEST_WAKE_GRACE_MS", "1500".into()));
     let fake = rampant.fake.path().display().to_string();
     let hooks = JUDGED_MERGE.replace("FAKE", &fake);
     let config = rampant_worktree::workmux::convert(&hooks, None).unwrap();
@@ -1794,7 +1802,8 @@ fn list_json(rampant: &Rampant, extra: &[&str]) -> Vec<serde_json::Value> {
 
 /// Reads `agent`'s JSON view including up to 20 turns.
 fn read_agent(rampant: &Rampant, address: &str) -> serde_json::Value {
-    serde_json::from_str(&rampant.ok(&["agent", "read", address, "--turns", "20", "--json"])).unwrap()
+    serde_json::from_str(&rampant.ok(&["agent", "read", address, "--turns", "20", "--json"]))
+        .unwrap()
 }
 
 /// Waits for `agent` and asserts the expected exit code, returning stdout.
@@ -1828,9 +1837,10 @@ fn a_coordinator_spawns_a_worker_through_its_inherited_cli_env() {
     let mut rampant = Rampant::prepare("coord-env", 2);
     let cli_env = fixture_cli(&mut rampant);
     write_config(&mut rampant, "agents:\n  default_harness: pi\n");
-    rampant
-        .vars
-        .push(("RAMPANT_PI_BIN", rampant.home.path().join("missing-pi").into()));
+    rampant.vars.push((
+        "RAMPANT_PI_BIN",
+        rampant.home.path().join("missing-pi").into(),
+    ));
     rampant.up();
 
     // No RAMPANT_SESSION is injected by the test; Rampant::command strips it.
@@ -1855,7 +1865,12 @@ fn a_coordinator_spawns_a_worker_through_its_inherited_cli_env() {
 
     let agents = list_json(&rampant, &[]);
     assert_eq!(agents.len(), 2, "{agents:?}");
-    assert_eq!(rampant.sessions().lines().count(), 2, "{}", rampant.sessions());
+    assert_eq!(
+        rampant.sessions().lines().count(),
+        2,
+        "{}",
+        rampant.sessions()
+    );
     let boss = agents.iter().find(|a| a["address"] == "proj").unwrap();
     let worker = agents.iter().find(|a| a["address"] == "worker").unwrap();
     let boss_id = boss["session"].as_str().unwrap();
@@ -1952,7 +1967,12 @@ fn a_worker_merge_wakes_an_idle_stopped_coordinator() {
     let worker_id = worker["session"].as_str().unwrap().to_owned();
     let worker_wt = std::path::PathBuf::from(worker["worktree"].as_str().unwrap());
     wait_agent(&rampant, "proj", 0);
-    assert_eq!(rampant.sessions().lines().count(), 2, "{}", rampant.sessions());
+    assert_eq!(
+        rampant.sessions().lines().count(),
+        2,
+        "{}",
+        rampant.sessions()
+    );
 
     // Capture the coordinator's live run before idle-stop.
     let before_info: serde_json::Value =
@@ -2661,9 +2681,10 @@ fn a_command_fails_at_once_with_a_hint_when_rampantd_is_not_running() {
 fn a_new_agent_takes_the_calling_session_s_harness_and_the_harness_s_own_model_and_effort() {
     let mut rampant = Rampant::prepare("inherit", 3);
     // These cases exercise an unavailable Pi, even on a developer's PATH.
-    rampant
-        .vars
-        .push(("RAMPANT_PI_BIN", rampant.home.path().join("missing-pi").into()));
+    rampant.vars.push((
+        "RAMPANT_PI_BIN",
+        rampant.home.path().join("missing-pi").into(),
+    ));
     rampant.up();
     let config = rampant.home.path().join("config.yaml");
     std::fs::write(&config, "agents:\n  default_harness: pi\n").unwrap();
@@ -2753,7 +2774,11 @@ fn a_new_agent_takes_the_calling_session_s_harness_and_the_harness_s_own_model_a
         Some(&parent),
     );
     assert!(!out.status.success(), "{}", text(&out));
-    assert!(text(&out).contains("rampant can't run pi"), "{}", text(&out));
+    assert!(
+        text(&out).contains("rampant can't run pi"),
+        "{}",
+        text(&out)
+    );
     assert!(!text(&out).contains("pass --harness"), "{}", text(&out));
 }
 

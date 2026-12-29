@@ -105,9 +105,10 @@ fn conpty_records_before_execution_and_drains_on_exit() {
     assert_eq!(exit.status, Some(0));
     assert!(exit.final_offset > 0);
     let frame = fs::read(dir.join(session_dir::LAST_FRAME)).unwrap();
-    let frame: rampant_shim_protocol::Frame = rampant_shim_protocol::read_msg(&mut frame.as_slice())
-        .unwrap()
-        .unwrap();
+    let frame: rampant_shim_protocol::Frame =
+        rampant_shim_protocol::read_msg(&mut frame.as_slice())
+            .unwrap()
+            .unwrap();
     assert!(frame.rows.iter().any(|(_, row)| {
         row.cells
             .iter()

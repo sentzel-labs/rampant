@@ -4,7 +4,7 @@
 use std::fmt::Write as _;
 
 use rampant_model::{
-    AlwaysOffer, RampantSource, Item, ItemBody, LiveState, OpenRequest, PromptSource, Request,
+    AlwaysOffer, Item, ItemBody, LiveState, OpenRequest, PromptSource, RampantSource, Request,
     RunState, SessionGrant, SubagentOutcome, ToolOutcome, TurnState,
 };
 use rampant_protocol::{
@@ -767,7 +767,11 @@ mod tests {
             run,
             reports: Vec::new(),
         };
-        prompt(n, "Heartbeat \"ci\"", Some(PromptSource::Rampant { reason }))
+        prompt(
+            n,
+            "Heartbeat \"ci\"",
+            Some(PromptSource::Rampant { reason }),
+        )
     }
 
     /// Consecutive wakes of a heartbeat read as one entry, which counts as
@@ -814,7 +818,9 @@ mod tests {
         );
         let each = shown(3, true);
         assert!(
-            each.starts_with("\nprompt (from rampant):\n  Heartbeat \"ci\"\nreply:\n  CI is green."),
+            each.starts_with(
+                "\nprompt (from rampant):\n  Heartbeat \"ci\"\nreply:\n  CI is green."
+            ),
             "{each}"
         );
         assert!(!each.contains("folded"), "{each}");

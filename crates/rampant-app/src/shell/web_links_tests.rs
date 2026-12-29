@@ -1,5 +1,5 @@
-use rampant_protocol::SessionStatus;
 use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext, point, px};
+use rampant_protocol::SessionStatus;
 
 use super::super::side_chat::tests::{PARENT, shown};
 use super::super::tests::id;
@@ -63,7 +63,10 @@ fn a_local_page_goes_to_the_chats_browser_and_shift_to_the_systems(cx: &mut Test
     let (shell, cx) = chats(cx, 1);
     let local = link(&shell, LinkFrom::Chat(id(PARENT)), LOCAL);
     let tip = tooltip(&local, cx);
-    assert!(tip.starts_with("Open in Rampant's browser beside "), "{tip}");
+    assert!(
+        tip.starts_with("Open in Rampant's browser beside "),
+        "{tip}"
+    );
     assert!(tip.contains(LOCAL), "{tip}");
     assert!(
         tip.ends_with("-click to open in the system browser"),

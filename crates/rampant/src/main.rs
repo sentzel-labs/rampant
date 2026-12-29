@@ -1,15 +1,14 @@
 use std::process::ExitCode;
 
 use anyhow::Result;
-use rampant_core::channel::ChannelPaths;
 use clap::{Parser, Subcommand};
+use rampant_core::channel::ChannelPaths;
 
 mod act;
 mod add;
 mod agent;
 mod bridge;
 mod browser;
-mod rampantd;
 mod closed_stdout;
 mod complete;
 mod config;
@@ -25,6 +24,7 @@ mod layout;
 mod open;
 mod pane;
 mod peek;
+mod rampantd;
 mod search;
 mod secret;
 mod statusbar;

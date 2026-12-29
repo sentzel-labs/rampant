@@ -1,8 +1,8 @@
 //! The direct keys work wherever the keyboard focus was, also when what
 //! had it isn't drawn: covered by the maximised changes panel, or gone.
 
-use rampant_protocol::SessionStatus;
 use gpui::{FocusHandle, TestAppContext, VisualTestContext};
+use rampant_protocol::SessionStatus;
 
 use super::subagent_tests::{show_loose, shown};
 use super::tests::id;

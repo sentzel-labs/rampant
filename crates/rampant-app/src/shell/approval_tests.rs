@@ -1,9 +1,9 @@
 //! The keys that answer an approval: which agent in view they go to, and
 //! that they answer from a composer and a terminal alike.
 
+use gpui::{KeyDownEvent, Keystroke, TestAppContext, VisualTestContext};
 use rampant_protocol::SessionStatus;
 use rampant_protocol::layout::{Axis, Binding, Node, Ratio, WorkspaceSelection, WorktreeLayout};
-use gpui::{KeyDownEvent, Keystroke, TestAppContext, VisualTestContext};
 
 use super::sidebar_view::tests::{index_events, mount};
 use super::tests::{acted, id, serve_chats, workspace_events};

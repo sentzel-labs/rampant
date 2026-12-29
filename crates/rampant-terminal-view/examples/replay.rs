@@ -4,12 +4,12 @@
 //!
 //! `cargo run -p rampant-terminal-view --example replay`
 
-use rampant_shim_protocol::{Frame, Screen};
-use rampant_terminal_view::{TerminalElement, TerminalFont, TerminalView};
 use gpui::{
     App, AppContext, Bounds, Context, Entity, Focusable, IntoElement, ParentElement, QuitMode,
     Render, Styled, Window, WindowBounds, WindowOptions, div, px, rgb, size,
 };
+use rampant_shim_protocol::{Frame, Screen};
+use rampant_terminal_view::{TerminalElement, TerminalFont, TerminalView};
 
 fn frames(jsonl: &str) -> Vec<Frame> {
     jsonl

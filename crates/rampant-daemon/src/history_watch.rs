@@ -113,7 +113,8 @@ impl Dirs {
             };
             match watcher.watch(dir, mode) {
                 Ok(()) => {
-                    let real = rampant_core::os::canonicalize(dir).unwrap_or_else(|_| dir.to_owned());
+                    let real =
+                        rampant_core::os::canonicalize(dir).unwrap_or_else(|_| dir.to_owned());
                     self.watched.insert(
                         dir.to_owned(),
                         Held {

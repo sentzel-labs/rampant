@@ -135,7 +135,8 @@ fn reports_offline_config_errors_and_recovery_without_local_details() {
     let other = c.home.path().join("secret-token.yaml");
     let json = report(
         &c,
-        c.command(&["doctor", "--json"]).env("RAMPANT_CONFIG", other),
+        c.command(&["doctor", "--json"])
+            .env("RAMPANT_CONFIG", other),
         0,
     );
     let data: Value = serde_json::from_str(&json).unwrap();

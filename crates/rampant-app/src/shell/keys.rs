@@ -5,6 +5,10 @@
 use std::collections::HashSet;
 use std::time::Duration;
 
+use gpui::{
+    AnyView, App, AppContext, Context, FocusHandle, Focusable, Modifiers, SharedString,
+    Subscription, Task, Window,
+};
 use rampant_client::View;
 use rampant_model::ActionId;
 use rampant_protocol::layout::{
@@ -13,10 +17,6 @@ use rampant_protocol::layout::{
 use rampant_protocol::{
     ActResult, Action, AttentionRank, Created, FetchBody, FetchReq, HistoryHit, Interaction,
     SessionStatus, WorktreeRef,
-};
-use gpui::{
-    AnyView, App, AppContext, Context, FocusHandle, Focusable, Modifiers, SharedString,
-    Subscription, Task, Window,
 };
 
 use super::opening::{ChatAhead, Spot};
@@ -2271,10 +2271,10 @@ impl Shell {
 #[cfg(test)]
 mod tests {
     const PREFIX_SPACE: &str = "ctrl-f space";
+    use gpui::{Entity, TestAppContext, VisualTestContext};
     use rampant_protocol::{
         AttentionRank, AttentionReason, DaemonPhase, DaemonRow, EffectiveAttention, Row, Topic,
     };
-    use gpui::{Entity, TestAppContext, VisualTestContext};
 
     use super::*;
     use crate::shell::sidebar_view::tests::{index_events, mount};

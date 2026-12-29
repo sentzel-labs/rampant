@@ -14,11 +14,11 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use gpui::{Context, Entity, MouseButton, SharedString, Stateful, Task, Window, div, prelude::*};
 use rampant_model::SessionId;
 use rampant_protocol::{
     CheckoutBranch, FetchBody, FetchReq, MoveOptions, MoveTarget, SessionStatus, WorktreeRef,
 };
-use gpui::{Context, Entity, MouseButton, SharedString, Stateful, Task, Window, div, prelude::*};
 
 use super::{BranchPicker, Known, Mode, Picked, PickerEvent, Row, Short as _, Shown, hint};
 use crate::chooser::{KEY_CONTEXT, key_hint, list_max_h};

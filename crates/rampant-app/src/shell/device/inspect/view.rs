@@ -1,12 +1,12 @@
 //! Drawing what is pointed at: its outline on the screen, the line under
 //! the device that says where it comes from, and the note's card.
 
-use rampant_protocol::{DeviceInspection, DevicePart, DevicePlace, DeviceSource};
-use rampant_ui::tip::Beside as _;
 use gpui::{
     BorderStyle, Bounds, ClickEvent, Context, Div, FontWeight, Pixels, Rgba, SharedString,
     Stateful, Window, canvas, div, fill, img, point, prelude::*, px, quad, transparent_black,
 };
+use rampant_protocol::{DeviceInspection, DevicePart, DevicePlace, DeviceSource};
+use rampant_ui::tip::Beside as _;
 
 use super::super::DevicePane;
 use super::super::geometry::Placed;

@@ -858,8 +858,8 @@ mod tests {
     use super::*;
     use crate::shell::sidebar_view::tests::mount;
     use crate::sidebar::model::tests::{project, worktree};
-    use rampant_protocol::layout::WorkspaceSelection;
     use gpui::{TestAppContext, VisualTestContext};
+    use rampant_protocol::layout::WorkspaceSelection;
 
     #[gpui::test]
     fn session_shortcuts_follow_the_selected_agent_and_active_keys(cx: &mut TestAppContext) {

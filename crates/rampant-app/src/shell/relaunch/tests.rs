@@ -1,5 +1,5 @@
-use rampant_core::channel::Channel;
 use gpui::{TestAppContext, VisualTestContext};
+use rampant_core::channel::Channel;
 
 use super::*;
 use crate::relaunch::controller_tests::{Fake, connect, newer, refuse};
@@ -63,7 +63,8 @@ fn a_name_being_typed_holds_the_restart_until_it_is_done(cx: &mut TestAppContext
     let fake = Fake::new();
     let (shell, cx) = mount(&fake, cx);
     shell.update_in(cx, |s, window, cx| {
-        let editor = cx.new(|cx| rampant_ui::theme::editor("half a na", |_| Default::default(), cx));
+        let editor =
+            cx.new(|cx| rampant_ui::theme::editor("half a na", |_| Default::default(), cx));
         let focus = editor.read(cx).focus_handle(cx);
         s.renaming = Some(rename::Renaming {
             target: rename::RenameTarget::Session("00000000000000000000000001".parse().unwrap()),
@@ -172,7 +173,8 @@ fn remote_shell_rename_holds_local_restart(cx: &mut TestAppContext) {
     let remote_host = HostId::Remote(ServerId::parse("srv-rename").unwrap());
     let remote_shell = cx.update(|_, cx| root.read(cx).shell_for(&remote_host).unwrap().clone());
     remote_shell.update_in(cx, |s, window, cx| {
-        let editor = cx.new(|cx| rampant_ui::theme::editor("new title", |_| Default::default(), cx));
+        let editor =
+            cx.new(|cx| rampant_ui::theme::editor("new title", |_| Default::default(), cx));
         let focus = editor.read(cx).focus_handle(cx);
         s.renaming = Some(rename::Renaming {
             target: rename::RenameTarget::Session("00000000000000000000000001".parse().unwrap()),

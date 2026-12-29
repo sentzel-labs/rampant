@@ -1,9 +1,9 @@
 use std::path::Path;
 use std::process::Command;
 
+use gpui::{Modifiers, TestAppContext, VisualTestContext, point, px};
 use rampant_model::ItemStatus;
 use rampant_protocol::ProjectId;
-use gpui::{Modifiers, TestAppContext, VisualTestContext, point, px};
 
 use super::super::tests::{facts, live, mount_split, reply, serve_live, serve_timeline};
 use super::*;

@@ -5,8 +5,8 @@
 //! where each is, and where the ones held at the list's ends are, follows
 //! from the scroll alone.
 
-use rampant_protocol::DiffStat;
 use gpui::{Div, MouseMoveEvent, MouseUpEvent, Stateful, point};
+use rampant_protocol::DiffStat;
 
 use super::*;
 use crate::icons::{Icon, covers_ink, icon, status_icon};

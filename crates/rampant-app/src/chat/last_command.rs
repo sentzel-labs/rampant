@@ -4,9 +4,9 @@
 //! reply. The earlier pages of the transcript load one after another until
 //! one has it.
 
+use gpui::{ClipboardItem, Context, EventEmitter};
 use rampant_model::{ItemBody, ItemStatus, ScopeId};
 use rampant_protocol::TimelinePos;
-use gpui::{ClipboardItem, Context, EventEmitter};
 
 use super::ChatView;
 

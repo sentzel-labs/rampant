@@ -10,11 +10,11 @@ use std::path::PathBuf;
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
+use memchr::memmem;
 use rampant_history::Adapter;
 use rampant_history::Parsed;
 use rampant_history::adapters::{Claude, LineState};
 use rampant_model::LiveState;
-use memchr::memmem;
 
 use crate::claude_jsonl;
 use crate::harness::Observer;

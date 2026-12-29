@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use rampant_model::{RampantSource, PromptSource, SessionId};
+use rampant_model::{PromptSource, RampantSource, SessionId};
 use rampant_protocol::{Key, Row};
 
 use super::agent_report::AgentReport;

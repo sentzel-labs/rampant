@@ -86,9 +86,10 @@ impl ChatView {
                     if after >= alphas.len() {
                         break;
                     }
-                    after += (rampant_markup_view::part_texts(parsed.block(part), part.part).iter())
-                        .map(|t| t.chars().count())
-                        .sum::<usize>();
+                    after += (rampant_markup_view::part_texts(parsed.block(part), part.part)
+                        .iter())
+                    .map(|t| t.chars().count())
+                    .sum::<usize>();
                 }
                 Fade { alphas, after: 0 }.before(after)
             });

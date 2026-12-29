@@ -147,8 +147,8 @@ pub(crate) fn starts_in(
                 .map(PathBuf::from);
             // As the run's start resolves it: a shell reports the path it
             // was given, which may be a link into another worktree.
-            let reopen =
-                reopen.map(|cwd| rampant_core::os::canonicalize(cwd).unwrap_or_else(|_| cwd.into()));
+            let reopen = reopen
+                .map(|cwd| rampant_core::os::canonicalize(cwd).unwrap_or_else(|_| cwd.into()));
             worktree.into_iter().chain(reopen).collect()
         }
         _ => Vec::new(),
@@ -1117,7 +1117,10 @@ pub(crate) fn changes_before_stop(
         return Err("it has no commit yet, so it couldn't be restored".into());
     }
     let Some(now_token) = &now.token else {
-        return Ok(rampant_worktree::remove::unkept(&now.submodules, &now.nested));
+        return Ok(rampant_worktree::remove::unkept(
+            &now.submodules,
+            &now.nested,
+        ));
     };
     let now_token = RemoveToken::decode(now_token)?;
     let mut changes = Vec::new();

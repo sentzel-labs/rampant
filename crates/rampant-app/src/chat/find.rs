@@ -24,14 +24,14 @@ use crate::chat::viewer::ImageHost as _;
 use std::collections::HashMap;
 use std::ops::Range;
 
-use rampant_editor::{Editor, EditorEvent};
-use rampant_model::{ItemBody, ItemId, ItemStatus, ScopeId, SpoolPos};
-use rampant_protocol::TimelineRow;
-use rampant_ui::selectable::{FoundParagraphs, FoundRanges, Key, Pos};
 use gpui::{
     App, ClickEvent, Context, Entity, FocusHandle, Focusable, Subscription, Window, actions, div,
     prelude::*,
 };
+use rampant_editor::{Editor, EditorEvent};
+use rampant_model::{ItemBody, ItemId, ItemStatus, ScopeId, SpoolPos};
+use rampant_protocol::TimelineRow;
+use rampant_ui::selectable::{FoundParagraphs, FoundRanges, Key, Pos};
 
 pub(super) use rampant_ui::find_bar::{self, query_style};
 
@@ -836,7 +836,8 @@ impl ChatView {
             }
             ItemBody::AsyncQuestions { context, questions } => {
                 let parsed = self.markdown.get(id, context, false);
-                let mut paras = RowText::numbered(0, rampant_markup_view::doc_texts(&parsed.settled));
+                let mut paras =
+                    RowText::numbered(0, rampant_markup_view::doc_texts(&parsed.settled));
                 let lines = questions
                     .iter()
                     .flat_map(|q| std::iter::once(&q.title).chain(&q.options));
@@ -848,7 +849,8 @@ impl ChatView {
             }
             ItemBody::Plan { markdown } => {
                 let parsed = self.markdown.get(id, markdown, streaming);
-                let mut paras = RowText::numbered(0, rampant_markup_view::doc_texts(&parsed.settled));
+                let mut paras =
+                    RowText::numbered(0, rampant_markup_view::doc_texts(&parsed.settled));
                 if let Some(tail) = &parsed.tail {
                     paras.extend(RowText::numbered(1, rampant_markup_view::doc_texts(tail)));
                 }
@@ -1082,9 +1084,9 @@ impl ChatView {
 
 #[cfg(test)]
 pub(super) mod tests {
+    use gpui::{Entity, TestAppContext, VisualTestContext};
     use rampant_model::{Item, ItemBody, ItemId, ItemStatus, ScopeId};
     use rampant_protocol::{ItemRev, PageCursor, TimelinePos, TimelineRow};
-    use gpui::{Entity, TestAppContext, VisualTestContext};
 
     use super::super::tests::{live, mount_split, reply, running_live, serve_live, session};
     use super::super::{ChatView, timeline};

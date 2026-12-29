@@ -3,8 +3,8 @@
 //! running it. A command that opens a menu opens it where the palette
 //! was, so the keys go on from there.
 
-use rampant_model::SessionId;
 use gpui::{App, Context, Point, Window, px};
+use rampant_model::SessionId;
 
 use super::chosen::ActsOn;
 use super::{OpenMenu, PendingSheet, Shell};
@@ -481,9 +481,9 @@ fn composer_menu(cmd: Cmd) -> ComposerMenu {
 
 #[cfg(test)]
 mod tests {
+    use gpui::{Entity, TestAppContext, VisualTestContext};
     use rampant_model::{Item, ItemBody, ItemStatus, ScopeId};
     use rampant_protocol::{ItemRev, ServerMsg, SessionStatus, SubId, TimelinePos, TimelineRow};
-    use gpui::{Entity, TestAppContext, VisualTestContext};
 
     use super::super::side_chat::tests::{PARENT, shown};
     use super::super::tests::id;

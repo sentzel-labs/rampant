@@ -2,12 +2,12 @@
 
 use std::time::Instant;
 
+use gpui::{Context, EventEmitter, Subscription};
 use rampant_client::View;
 use rampant_model::{ActionId, Attachment, SessionId};
 use rampant_protocol::{
     ActResult, Action, Created, Key, Rejection, Row, Topic, WorktreeOpRow, WorktreeStage,
 };
-use gpui::{Context, EventEmitter, Subscription};
 
 use super::{Actions, draft};
 use crate::sync::{Lease, SyncHub};

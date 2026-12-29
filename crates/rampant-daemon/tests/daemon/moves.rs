@@ -882,7 +882,7 @@ fn gone(app: &mut App, index: TopicHandle, op: ActionId) {
 
 /// How many prompts rampant sent for the agent to go on.
 fn sent_on(fx: &Fixture, session: SessionId) -> usize {
-    use rampant_model::{RampantSource, PromptSource};
+    use rampant_model::{PromptSource, RampantSource};
     (fx.live.timeline(&session.to_string()).into_iter())
         .filter(|(_, item)| {
             let moved = |reason: &RampantSource| matches!(reason, RampantSource::Moved { .. });

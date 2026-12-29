@@ -6,7 +6,9 @@
 
 use std::path::Path;
 
-use rampant_fake::golden::{self, Decoded, Played, Run, at_label, check_recordings, check_scenarios};
+use rampant_fake::golden::{
+    self, Decoded, Played, Run, at_label, check_recordings, check_scenarios,
+};
 use rampant_fake::pi::{self as scenario, SCENARIOS};
 use rampant_model::{
     CanonicalEvent, ItemBody, Notice, Request, Resolution, RunSeq, ToolKind, ToolOutcome,

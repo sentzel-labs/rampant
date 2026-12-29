@@ -30,12 +30,12 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::sync::LazyLock;
 
+use memchr::memmem;
 use rampant_model::{
     ActionId, AgentMode, Harness, Item, ItemBody, ItemId, ItemStatus, Notice, ScopeId, SessionId,
     TurnState,
 };
 use rampant_protocol::Rejection;
-use memchr::memmem;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::Shared;

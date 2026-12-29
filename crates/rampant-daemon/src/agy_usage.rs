@@ -538,7 +538,8 @@ fn stored_login(env: &BTreeMap<String, String>) -> Stored {
         // Only consult the host macOS login keychain when `HOME` matches the
         // OS user's own home directory; isolated homes (tests, demos) use
         // only their own file store.
-        if rampant_core::os::account_home().is_some_and(|real| norm_path(&home) == norm_path(&real)) {
+        if rampant_core::os::account_home().is_some_and(|real| norm_path(&home) == norm_path(&real))
+        {
             return match macos_keychain_presence() {
                 KeychainPresence::Present => match macos_keychain_read() {
                     Some(stored) => Stored::Login(stored),

@@ -4,10 +4,10 @@
 
 use std::rc::Rc;
 
+use gpui::{AppContext as _, Context, Entity, FocusHandle, Subscription, Window};
 use rampant_model::{ActionId, WindowId};
 use rampant_protocol::layout::LayoutAction;
 use rampant_protocol::{ActResult, Action, ProjectId, WorktreeRef};
-use gpui::{AppContext as _, Context, Entity, FocusHandle, Subscription, Window};
 
 use super::opening::{ChatAhead, Spot};
 use super::{Notice, Shell};
@@ -253,7 +253,10 @@ impl Shell {
             return false;
         }
         if !self.hub.read(cx).state().can_act() {
-            self.hint("rampantd isn't connected; the profile can't change now.", cx);
+            self.hint(
+                "rampantd isn't connected; the profile can't change now.",
+                cx,
+            );
             return false;
         }
         // Stored even while an earlier store is on its way: the next

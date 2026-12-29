@@ -8,13 +8,13 @@ use crate::{
     icons::Icon,
     style::{self, Typed as _},
 };
-use rampant_protocol::{
-    FetchBody, FetchId, FetchReq,
-    secret::{Answer, Label, Reply, Request},
-};
 use gpui::{
     AnyElement, App, Bounds, Context, ElementInputHandler, Entity, EntityInputHandler, FocusHandle,
     KeyDownEvent, MouseButton, Pixels, Point, UTF16Selection, Window, canvas, div, prelude::*,
+};
+use rampant_protocol::{
+    FetchBody, FetchId, FetchReq,
+    secret::{Answer, Label, Reply, Request},
 };
 use std::ops::Range;
 

@@ -13,7 +13,10 @@ fn command(home: &Path, args: &[&str]) -> Command {
     let mut cmd = Command::new(rampant_bin());
     cmd.args(args)
         .env("HOME", home)
-        .env("RAMPANT_CHANNEL", format!("test-bar-{}", std::process::id()))
+        .env(
+            "RAMPANT_CHANNEL",
+            format!("test-bar-{}", std::process::id()),
+        )
         .env("RAMPANT_CONFIG", home.join("conf/config.yaml"))
         .env_remove("RAMPANT_SESSION");
     cmd

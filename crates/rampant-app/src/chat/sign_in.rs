@@ -9,8 +9,8 @@
 //! doesn't run, so `/login` is Rampant's unless the agent lists a `login`
 //! command of its own.
 
-use rampant_model::{AgentCommand, CommandKind, Harness};
 use gpui::{App, Context, SharedString, Stateful, prelude::*};
+use rampant_model::{AgentCommand, CommandKind, Harness};
 
 use super::{ChatView, Mode, SignIn, ui};
 

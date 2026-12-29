@@ -307,9 +307,10 @@ impl Side {
                 .unwrap()
                 .worktree
                 .defaults;
-            self.tools.worktree = rampant_config::worktree::parse_project(&global.project, &personal)
-                .unwrap()
-                .defaults;
+            self.tools.worktree =
+                rampant_config::worktree::parse_project(&global.project, &personal)
+                    .unwrap()
+                    .defaults;
             fs::create_dir_all(self.root.join("xdg/workmux")).unwrap();
             fs::write(self.root.join("xdg/workmux/config.yaml"), text).unwrap();
         }

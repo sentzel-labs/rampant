@@ -6,9 +6,9 @@ use std::sync::Mutex;
 
 use anyhow::Result;
 use async_channel::{Receiver, Sender};
+use gpui::App;
 use rampant_core::app_instance::{self, Admission, Listener, Request};
 use rampant_core::channel::ChannelPaths;
-use gpui::App;
 
 use crate::app_window;
 

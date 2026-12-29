@@ -1,8 +1,8 @@
 //! The comments on a worktree's changes that aren't sent, kept while the
 //! app starts itself again ([`crate::kept`]).
 
-use rampant_protocol::WorktreeRef;
 use gpui::App;
+use rampant_protocol::WorktreeRef;
 use serde::{Deserialize, Serialize};
 
 use super::comments::Comment;

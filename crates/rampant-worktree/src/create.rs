@@ -801,7 +801,10 @@ fn claude_local(project: &Project, config: &Config) -> bool {
 
 /// Refuses a path that is a worktree already or a non-empty directory.
 /// workmux deletes a leftover directory there; rampant leaves it to the user.
-pub(crate) fn check_free(path: &Path, worktrees: &[rampant_catalog::Worktree]) -> Result<(), String> {
+pub(crate) fn check_free(
+    path: &Path,
+    worktrees: &[rampant_catalog::Worktree],
+) -> Result<(), String> {
     if worktrees.iter().any(|w| w.path == path) {
         return Err(format!("{} is a worktree already", path.display()));
     }
@@ -2003,7 +2006,8 @@ pub(crate) fn resolved(path: &Path) -> PathBuf {
             _ => return path.to_path_buf(),
         }
     }
-    let mut out = rampant_core::os::canonicalize(existing).unwrap_or_else(|_| existing.to_path_buf());
+    let mut out =
+        rampant_core::os::canonicalize(existing).unwrap_or_else(|_| existing.to_path_buf());
     out.extend(rest.iter().rev());
     out
 }

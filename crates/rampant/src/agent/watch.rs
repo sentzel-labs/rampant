@@ -4,14 +4,14 @@
 use std::path::PathBuf;
 
 use anyhow::{Result, anyhow, bail};
+use chrono::{Local, TimeZone};
+use clap::Subcommand;
 use rampant_model::{SessionId, short_paths};
 use rampant_protocol::{
     Action, Created, FetchBody, FetchError, FetchReq, FindingId, WatchDetail, WatchEnd,
     WatchFinding, WatchId, WatchLifetime, WatchProposal, WatchRunOutcome, WatchScope, WatchStage,
     WatchState, WatchSummary, WatchTrigger,
 };
-use chrono::{Local, TimeZone};
-use clap::Subcommand;
 
 use super::{Ctx, me};
 use rampant_core::clock::now_ms;

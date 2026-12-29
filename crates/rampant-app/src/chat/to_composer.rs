@@ -3,8 +3,8 @@
 //! Slack and t3code. The paste keys, pressed anywhere in the chat but an
 //! editor, paste into the composer.
 
-use rampant_editor::{Paste, PasteAsText};
 use gpui::{Action, Context, EntityInputHandler, Focusable, KeyDownEvent, Keystroke, Window};
+use rampant_editor::{Paste, PasteAsText};
 
 use super::{ChatView, Mode};
 
@@ -113,8 +113,8 @@ fn is_digit(text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use rampant_ui::selectable::Pos;
     use gpui::{Entity, TestAppContext, VisualTestContext};
+    use rampant_ui::selectable::Pos;
 
     use super::super::find;
     use super::super::tests::{asked, asking, chips, live, picks, store};

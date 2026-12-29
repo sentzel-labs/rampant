@@ -155,7 +155,11 @@ fn request_as(
         .optional()
         .map_err(sql)?;
     match current {
-        None => return Err(format!("{session} is not an agent session rampantd started")),
+        None => {
+            return Err(format!(
+                "{session} is not an agent session rampantd started"
+            ));
+        }
         Some(None) => return Err(format!("session {session} has no run yet")),
         Some(Some(current)) if current != run => {
             return Err(format!(
@@ -934,8 +938,10 @@ mod tests {
         let (dir, mut db) = db();
         // Committed after the request has read the session, a write from
         // another connection would leave it a stale snapshot to write from.
-        let writer =
-            crate::db::commit_after(&dir.path().join("rampant.sqlite"), Duration::from_millis(300));
+        let writer = crate::db::commit_after(
+            &dir.path().join("rampant.sqlite"),
+            Duration::from_millis(300),
+        );
         assert_eq!(
             commit_request(&mut db, "s", "2", 10),
             Ok(Requested::Accepted)

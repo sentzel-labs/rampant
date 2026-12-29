@@ -2607,7 +2607,11 @@ mod tests {
         };
         let watches = [
             watch("Crash reports", "Bug triage", "Active · every 15 minutes"),
-            watch("Releases", "Rampant", "Paused: a source is blocked (sign in)"),
+            watch(
+                "Releases",
+                "Rampant",
+                "Paused: a source is blocked (sign in)",
+            ),
         ];
         assert_eq!(watch_lines(&watches, ""), [0, 1]);
         assert_eq!(watch_lines(&watches, "crash"), [0]);

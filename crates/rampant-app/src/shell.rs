@@ -146,6 +146,12 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Duration;
 
+use gpui::{
+    AnyElement, App, ClickEvent, ClipboardItem, Context, Div, Entity, EntityId, FocusHandle,
+    Focusable, KeyBinding, KeyDownEvent, KeyUpEvent, ModifiersChangedEvent, MouseButton,
+    MouseDownEvent, Pixels, Point, Render, SharedString, StyleRefinement, Subscription, Task,
+    WeakEntity, Window, actions, div, prelude::*, px, relative,
+};
 use rampant_client::View;
 use rampant_client::terminal::Status;
 use rampant_config::Ui;
@@ -159,12 +165,6 @@ use rampant_protocol::{
 };
 use rampant_terminal_view::{TerminalPane, TerminalPaneEvent};
 use rampant_ui::tip::Beside as _;
-use gpui::{
-    AnyElement, App, ClickEvent, ClipboardItem, Context, Div, Entity, EntityId, FocusHandle,
-    Focusable, KeyBinding, KeyDownEvent, KeyUpEvent, ModifiersChangedEvent, MouseButton,
-    MouseDownEvent, Pixels, Point, Render, SharedString, StyleRefinement, Subscription, Task,
-    WeakEntity, Window, actions, div, prelude::*, px, relative,
-};
 
 use crate::actions::Actions;
 use crate::actions::draft::describe;
@@ -2354,7 +2354,8 @@ impl Shell {
             if cx.try_global::<browser::PageAppearance>() != Some(&self.page_appearance) {
                 cx.set_global(self.page_appearance);
             }
-            if cx.try_global::<rampant_terminal_view::TerminalSettings>() != Some(&terminal_settings)
+            if cx.try_global::<rampant_terminal_view::TerminalSettings>()
+                != Some(&terminal_settings)
             {
                 cx.set_global(terminal_settings);
             }
@@ -4165,7 +4166,9 @@ impl Shell {
             self.opened(
                 opens,
                 match resource {
-                    rampant_protocol::layout::Placed::Agent { session } => Selection::Agent(*session),
+                    rampant_protocol::layout::Placed::Agent { session } => {
+                        Selection::Agent(*session)
+                    }
                     rampant_protocol::layout::Placed::Terminal { terminal, .. } => {
                         Selection::Terminal(*terminal)
                     }
@@ -8053,9 +8056,9 @@ fn live_scope(
 pub(crate) mod tests {
     use super::{ActResult, Action, ActionId};
     use crate::sync::SyncHub;
+    use gpui::VisualTestContext;
     use rampant_client::Event;
     use rampant_protocol::{Row, ServerMsg, SubId, Topic, TopicSnapshot};
-    use gpui::VisualTestContext;
     use std::cell::Cell;
 
     #[cfg(target_os = "linux")]
@@ -8124,9 +8127,9 @@ pub(crate) mod tests {
         use crate::notifications::Notifier;
         use crate::shell::sidebar_view::tests::{index_events, mount};
         use crate::sidebar::model::tests::{id, session};
+        use gpui::AppContext as _;
         use rampant_core::channel::{Channel, ChannelPaths};
         use rampant_ui::notify::{self, Tag};
-        use gpui::AppContext as _;
 
         let (_, vcx) = mount(cx);
         let dir = tempfile::tempdir().unwrap();
@@ -8502,7 +8505,10 @@ pub(crate) mod tests {
     }
 
     /// [`serve_chats`], each session in the state `live`.
-    pub(super) fn serve_chats_with(cx: &mut VisualTestContext, live: rampant_protocol::LiveSnapshot) {
+    pub(super) fn serve_chats_with(
+        cx: &mut VisualTestContext,
+        live: rampant_protocol::LiveSnapshot,
+    ) {
         let hub = cx.update(|_, cx| SyncHub::global(cx));
         serve_chats_of(&hub, live, cx);
     }
@@ -8562,7 +8568,11 @@ pub(crate) mod tests {
     }
 
     /// Applies `ops` to the index, as rampantd's delta `seq` does.
-    pub(super) fn index_delta(cx: &mut VisualTestContext, seq: u64, ops: Vec<rampant_protocol::Op>) {
+    pub(super) fn index_delta(
+        cx: &mut VisualTestContext,
+        seq: u64,
+        ops: Vec<rampant_protocol::Op>,
+    ) {
         let hub = cx.update(|_, cx| SyncHub::global(cx));
         hub.update(cx, |hub, cx| {
             let handle = hub.handle(&Topic::Index {}).unwrap();

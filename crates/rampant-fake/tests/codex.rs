@@ -13,7 +13,8 @@ fn background_requests_are_answered_only_during_the_scripted_wait() {
 {"dir":"out","msg":{"id":"after","result":{"done":true}}}"#,
     )
     .unwrap();
-    let fake = rampant_fake::locate::own_bin("RAMPANT_FAKE_CODEX", env!("CARGO_BIN_EXE_fake-codex"));
+    let fake =
+        rampant_fake::locate::own_bin("RAMPANT_FAKE_CODEX", env!("CARGO_BIN_EXE_fake-codex"));
     let mut child = Command::new(fake)
         .env("FAKE_CODEX_DIR", dir.path())
         .stdin(Stdio::piped())

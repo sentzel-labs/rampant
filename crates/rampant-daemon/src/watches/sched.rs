@@ -340,7 +340,10 @@ fn commit<H: Host>(host: &H, claim: &Claim, outcome: Option<Outcome>, now: Now) 
     });
     match finished {
         Ok(finished) => host.committed(&db, claim, &finished),
-        Err(e) => eprintln!("rampantd: watch {}: cannot close its check: {e}", claim.watch),
+        Err(e) => eprintln!(
+            "rampantd: watch {}: cannot close its check: {e}",
+            claim.watch
+        ),
     }
 }
 

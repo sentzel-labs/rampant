@@ -206,7 +206,10 @@ pub fn thought_markup(syntax: bool, zoom: f32) -> rampant_markup_view::MarkupSty
 
 /// The layout and controls of the tables of a chat's replies, which
 /// `tables` keeps the room and the user's choices of, at `zoom`.
-pub fn table_tools(tables: rampant_markup_view::Tables, zoom: f32) -> rampant_markup_view::TableTools {
+pub fn table_tools(
+    tables: rampant_markup_view::Tables,
+    zoom: f32,
+) -> rampant_markup_view::TableTools {
     use crate::icons::Icon;
     rampant_markup_view::TableTools {
         tables,
@@ -361,9 +364,9 @@ impl GlyphTone {
 
 #[cfg(test)]
 mod tests {
+    use gpui::{Hsla, Rgba};
     use rampant_config::ThemeId;
     use rampant_ui::scheme;
-    use gpui::{Hsla, Rgba};
 
     use super::*;
 

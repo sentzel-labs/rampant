@@ -3,8 +3,8 @@
 //! Shades have the roles the guide at <https://stephango.com/flexoki> gives
 //! them (`bg-2`, `ui`, `tx-2`...); what it leaves open is as in the VS Code port.
 
-use rampant_config::ThemeId;
 use gpui::Rgba;
+use rampant_config::ThemeId;
 
 use super::{
     AccentSet, BLACK, PresetPalette, SurfaceRamp, TerminalSpec, TextRamp, WHITE, ansi, build_preset,

@@ -1,9 +1,9 @@
 //! Opening a native subagent in the chat's pane: what it holds, what it
 //! keeps through updates, and stopping one.
 
+use gpui::{AppContext as _, Entity, TestAppContext, VisualTestContext, px};
 use rampant_model::{ScopeId, SubagentPhase, TaskId};
 use rampant_protocol::Action;
-use gpui::{AppContext as _, Entity, TestAppContext, VisualTestContext, px};
 
 use super::ChatView;
 use super::tests::{live, mount, serve_live, serve_scope, serve_timeline, session};
@@ -162,8 +162,8 @@ fn an_agent_its_report_says_ended_is_not_offered_a_stop(cx: &mut TestAppContext)
 /// the transcript's viewport and scroll with them.
 #[gpui::test]
 fn the_dock_stays_while_another_pane_has_focus(cx: &mut TestAppContext) {
-    use rampant_model::{RunSeq, RunState, TaskKind, TaskState};
     use gpui::Focusable as _;
+    use rampant_model::{RunSeq, RunState, TaskKind, TaskState};
     let mut scene = one(State::Working);
     scene.live.run = RunState::Running { run: RunSeq(1) };
     scene.live.tasks.push(TaskState {

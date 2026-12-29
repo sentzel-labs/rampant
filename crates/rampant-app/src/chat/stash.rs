@@ -4,9 +4,9 @@
 //! answers a form or edits a queued prompt, the tab shows what is set
 //! aside for that instead.
 
+use gpui::{AnyElement, Context, Focusable as _, SharedString, div, prelude::*, relative};
 use rampant_model::ActionId;
 use rampant_ui::tip::Beside as _;
-use gpui::{AnyElement, Context, Focusable as _, SharedString, div, prelude::*, relative};
 
 use super::{ChatView, Mode, attachments};
 use crate::actions::Busy;

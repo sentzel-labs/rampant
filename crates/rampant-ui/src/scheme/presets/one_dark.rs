@@ -1,8 +1,8 @@
 //! One Dark, from Atom's `one-dark-syntax` and `one-dark-ui` and, where Atom
 //! leaves a choice, its VS Code port (`Binaryify/OneDark-Pro`). All are MIT.
 
-use rampant_config::ThemeId;
 use gpui::Rgba;
+use rampant_config::ThemeId;
 
 use super::{AccentSet, PresetPalette, SurfaceRamp, TerminalSpec, TextRamp, ansi, build_preset};
 use crate::scheme::{ColorScheme, SyntaxScheme, mix, rgb};

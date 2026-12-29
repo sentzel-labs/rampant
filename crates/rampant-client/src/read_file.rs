@@ -6,10 +6,10 @@ use std::io::{self, Read, Write};
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use rampant_core::files::Changed;
 use flate2::Compression;
 use flate2::read::ZlibDecoder;
 use flate2::write::ZlibEncoder;
+use rampant_core::files::Changed;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 

@@ -6,8 +6,8 @@ use super::*;
 use crate::chat::ui;
 use crate::dev_control::maybe_target;
 use crate::style::Pressable;
-use rampant_ui::fade::Hover;
 use gpui::{FontWeight, ScrollHandle, img};
+use rampant_ui::fade::Hover;
 
 /// The most notes one prompt takes: one crop each, within the prompt's
 /// attachments.

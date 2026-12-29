@@ -2,11 +2,11 @@
 //! link or a mention of the session leads. Nothing in it restores the
 //! session, lists it in the sidebar or sends it a message.
 
-use rampant_model::{SessionId, SessionMention};
 use gpui::{
     AnyElement, Context, Div, Entity, KeyDownEvent, SharedString, Subscription, Window, div,
     prelude::*,
 };
+use rampant_model::{SessionId, SessionMention};
 
 use super::Shell;
 use crate::chat::{self, ChatView};

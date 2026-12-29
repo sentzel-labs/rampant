@@ -1911,10 +1911,11 @@ mod tests {
 
     #[test]
     fn shutdown_for_upgrade_detection_handles_plain_and_escaped_json() {
-        let plain = rampant_protocol::wire::encode(&rampant_protocol::ClientMsg::ShutdownForUpgrade {
-            build_seq: 42,
-        })
-        .unwrap();
+        let plain =
+            rampant_protocol::wire::encode(&rampant_protocol::ClientMsg::ShutdownForUpgrade {
+                build_seq: 42,
+            })
+            .unwrap();
         // `wire::encode` prefixes the length/CRC header; pass just the JSON payload.
         assert!(is_shutdown_for_upgrade(&plain[HEADER_LEN..]));
 

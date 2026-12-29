@@ -950,8 +950,8 @@ mod tests {
     mod order {
         use std::collections::BTreeMap;
 
-        use rampant_model::{ActionId, Delta, ItemBody, ItemKind, ScopeId, TaskId, TurnCause};
         use proptest::prelude::*;
+        use rampant_model::{ActionId, Delta, ItemBody, ItemKind, ScopeId, TaskId, TurnCause};
         use rusqlite::Connection;
 
         use super::super::*;

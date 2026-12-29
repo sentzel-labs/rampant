@@ -10,6 +10,7 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result, anyhow, bail};
+use clap::{Args, Subcommand};
 use rampant_client::ctl::{self, Response};
 use rampant_core::channel::ChannelPaths;
 use rampant_core::clock::now_ms;
@@ -18,7 +19,6 @@ use rampant_protocol::{
     ActResult, Action, Created, FetchBody, FetchError, FetchReq, LiveSnapshot, Rejection, SendMode,
     TimelinePos, TimelineRow, Topic, TopicSnapshot, WorktreeRef,
 };
-use clap::{Args, Subcommand};
 
 pub mod address;
 mod create;
@@ -757,7 +757,9 @@ pub fn run(paths: &ChannelPaths, cmd: AgentCmd) -> Result<ExitCode> {
             };
             match ctx.rampantd.fetch(FetchReq::Ci { session, command })? {
                 Ok(FetchBody::Ci { text }) => println!("{text}"),
-                Err(rampant_protocol::FetchError::Internal { message }) => anyhow::bail!("{message}"),
+                Err(rampant_protocol::FetchError::Internal { message }) => {
+                    anyhow::bail!("{message}")
+                }
                 other => anyhow::bail!("unexpected CI response {other:?}"),
             }
         }
@@ -771,7 +773,10 @@ pub fn run(paths: &ChannelPaths, cmd: AgentCmd) -> Result<ExitCode> {
             let agent = ctx.resolve(&agent)?;
             let (id, req) = open_request(&mut ctx, &agent, request)?;
             if matches!(req, rampant_model::Request::Question { .. }) {
-                bail!("{} asks a question: `rampant agent answer` it", agent.address);
+                bail!(
+                    "{} asks a question: `rampant agent answer` it",
+                    agent.address
+                );
             }
             let session = agent.id();
             ctx.act(match always {

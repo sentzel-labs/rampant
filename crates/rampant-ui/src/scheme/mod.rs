@@ -14,8 +14,8 @@ pub mod presets;
 #[cfg(test)]
 mod tests;
 
-use rampant_config::{SpinnerColor, ThemeId};
 use gpui::Rgba;
+use rampant_config::{SpinnerColor, ThemeId};
 
 pub use catppuccin::{FRAPPE, LATTE, MACCHIATO, MOCHA};
 pub use contrast::contrast;

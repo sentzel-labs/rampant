@@ -38,7 +38,10 @@ fn installed_daemon_finds_new_companions_after_exchange() {
     )
     .unwrap();
     fs::copy(support::rampant_bin(), source.join("rampant")).unwrap();
-    for (key, name) in [("RAMPANTD_BIN", "rampantd"), ("RAMPANT_SHIM_BIN", "rampant-shim")] {
+    for (key, name) in [
+        ("RAMPANTD_BIN", "rampantd"),
+        ("RAMPANT_SHIM_BIN", "rampant-shim"),
+    ] {
         let (_, path) = fixture.vars.iter().find(|(k, _)| *k == key).unwrap();
         fs::copy(path, source.join(name)).unwrap();
     }
@@ -182,7 +185,10 @@ impl Server {
         fs::create_dir(&source).unwrap();
         fs::copy(root.join("scripts/install-linux"), source.join("install")).unwrap();
         fs::copy(support::rampant_bin(), source.join("rampant")).unwrap();
-        for (key, name) in [("RAMPANTD_BIN", "rampantd"), ("RAMPANT_SHIM_BIN", "rampant-shim")] {
+        for (key, name) in [
+            ("RAMPANTD_BIN", "rampantd"),
+            ("RAMPANT_SHIM_BIN", "rampant-shim"),
+        ] {
             let (_, path) = fixture.vars.iter().find(|(k, _)| *k == key).unwrap();
             fs::copy(path, source.join(name)).unwrap();
         }

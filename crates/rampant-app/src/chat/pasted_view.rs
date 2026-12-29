@@ -8,14 +8,14 @@
 use crate::chat::viewer::ImageHost as _;
 use std::rc::Rc;
 
-use rampant_model::Attachment;
-use rampant_ui::selectable::{self, Scroller, Select, TextSelection};
-use rampant_ui::tip::Beside as _;
 use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, FocusHandle, Focusable, KeyBinding,
     ListAlignment, ListState, MouseButton, SharedString, Subscription, Window, actions, div, list,
     prelude::*, px,
 };
+use rampant_model::Attachment;
+use rampant_ui::selectable::{self, Scroller, Select, TextSelection};
+use rampant_ui::tip::Beside as _;
 
 use super::attachments::{self, Pasted, TextPreview};
 use super::output::CopyOf;

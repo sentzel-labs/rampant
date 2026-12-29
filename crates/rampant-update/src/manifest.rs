@@ -354,10 +354,15 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         fs::write(dir.path().join("CHANGELOG.md"), "# Changelog\n").unwrap();
         fs::write(dir.path().join("rampant-0.3.0-linux-x86_64.tar.gz"), "abc").unwrap();
-        fs::write(dir.path().join("rampant-0.3.0-windows-x86_64.tar.gz"), "win").unwrap();
+        fs::write(
+            dir.path().join("rampant-0.3.0-windows-x86_64.tar.gz"),
+            "win",
+        )
+        .unwrap();
         fs::write(dir.path().join("rampant-0.2.0-macos-aarch64.tar.gz"), "old").unwrap();
         fs::write(
-            dir.path().join("rampant-0.3.0-linux-x86_64-headless.tar.gz"),
+            dir.path()
+                .join("rampant-0.3.0-linux-x86_64-headless.tar.gz"),
             "headless",
         )
         .unwrap();

@@ -1,7 +1,7 @@
 //! Official Nord palette (`nordtheme/nord`, MIT).
 
-use rampant_config::ThemeId;
 use gpui::Rgba;
+use rampant_config::ThemeId;
 
 use super::{
     AccentSet, BLACK, PresetPalette, SurfaceRamp, TerminalSpec, TextRamp, ansi, build_preset,

@@ -114,12 +114,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow, bail};
-use rampant_core::channel::ChannelPaths;
 use gpui::{
     AnyWindowHandle, App, AsyncApp, Bounds, Hitbox, KeyUpEvent, Keystroke, Modifiers, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Point, ScrollDelta,
     ScrollEvent, SharedString, Styled, TouchPhase, Window, point, px, size,
 };
+use rampant_core::channel::ChannelPaths;
 
 #[cfg_attr(target_os = "macos", path = "dev_control/appkit.rs")]
 #[cfg_attr(

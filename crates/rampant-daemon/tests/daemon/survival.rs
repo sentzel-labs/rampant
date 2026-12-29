@@ -49,7 +49,9 @@ use rampant_daemon::fold::fold;
 use rampant_daemon::outbox::{self, IntentId};
 use rampant_fake::claude;
 use rampant_run::sample;
-use rampant_run::session_dir::{self, CHILD, ChildInfo, EXIT, IN_LOG, INTENT, InRecord, Intent, OUT};
+use rampant_run::session_dir::{
+    self, CHILD, ChildInfo, EXIT, IN_LOG, INTENT, InRecord, Intent, OUT,
+};
 use rampant_shim_protocol::{InputEvent, Key, Mods, Request, Screen, ShimKind};
 use support::viewer::Viewer;
 use support::*;

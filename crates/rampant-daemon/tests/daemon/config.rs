@@ -69,7 +69,10 @@ fn saves_are_published_and_a_broken_one_keeps_the_last_good_config() {
     assert!(first.cursor_blink);
     assert!(!first.hide_older_codex_models);
     assert!(!first.hide_older_claude_models);
-    assert_eq!(first.outside_processes, rampant_config::OutsideProcesses::All);
+    assert_eq!(
+        first.outside_processes,
+        rampant_config::OutsideProcesses::All
+    );
     assert!(first.hide_project_chevrons);
     assert!(!first.project_icons);
     assert_eq!(first.project_icon_size, 22);

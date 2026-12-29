@@ -1042,13 +1042,15 @@ fn delay_recovered() {
 /// Debug builds only.
 #[cfg(windows)]
 fn kill_point(name: &str) {
-    if cfg!(debug_assertions) && std::env::var_os("RAMPANT_TEST_KILL_AT").is_some_and(|v| v == name) {
+    if cfg!(debug_assertions) && std::env::var_os("RAMPANT_TEST_KILL_AT").is_some_and(|v| v == name)
+    {
         std::process::exit(1)
     }
 }
 #[cfg(unix)]
 fn kill_point(name: &str) {
-    if cfg!(debug_assertions) && std::env::var_os("RAMPANT_TEST_KILL_AT").is_some_and(|v| v == name) {
+    if cfg!(debug_assertions) && std::env::var_os("RAMPANT_TEST_KILL_AT").is_some_and(|v| v == name)
+    {
         eprintln!("rampantd: killed at {name}");
         // SAFETY: a signal to this process.
         unsafe { libc::kill(libc::getpid(), libc::SIGKILL) };

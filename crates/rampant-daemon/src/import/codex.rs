@@ -15,8 +15,8 @@ use std::io::BufRead;
 use std::path::Path;
 use std::sync::LazyLock;
 
-use rampant_model::{Harness, Item};
 use memchr::memmem;
+use rampant_model::{Harness, Item};
 use serde_json::{Value, json};
 
 use super::{MAX_LINE, Read, Wire, cap, finish, replay, tail};

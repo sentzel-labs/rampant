@@ -90,10 +90,6 @@ mod watch;
 pub mod wire;
 
 pub use action::*;
-pub use rampant_model::{
-    self as model, ActionId, DividerId, Harness, InstanceId, PaneId, RunSeq, SessionId, TerminalId,
-    WindowId,
-};
 pub use device::*;
 pub use device_source::*;
 pub use device_use::*;
@@ -104,6 +100,10 @@ pub use index::*;
 pub use jobs::*;
 pub use live::*;
 pub use msg::*;
+pub use rampant_model::{
+    self as model, ActionId, DividerId, Harness, InstanceId, PaneId, RunSeq, SessionId, TerminalId,
+    WindowId,
+};
 pub use remote::*;
 pub use schedule::*;
 pub use session_info::*;

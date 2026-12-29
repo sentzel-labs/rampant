@@ -220,7 +220,10 @@ fn a_remote_out_of_reach_warns_and_uses_the_copy_fetched_before() {
 fn a_new_branch_starts_from_the_remotes_newer_base() {
     let rampant = Rampant::start("add-behind", 2);
     with_origin(&rampant);
-    git(&rampant.repo, &["branch", "-q", "-u", "origin/main", "main"]);
+    git(
+        &rampant.repo,
+        &["branch", "-q", "-u", "origin/main", "main"],
+    );
     let origin = rampant.home.path().join("origin.git");
     git(&origin, &["update-ref", "refs/heads/main", "topic"]);
     let tip = git(&origin, &["rev-parse", "main"]);

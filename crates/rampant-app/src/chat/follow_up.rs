@@ -17,8 +17,8 @@
 
 use std::time::Instant;
 
-use rampant_model::{Harness, LiveState, OpenRequest, Question, Request, RequestId};
 use gpui::{App, Context, SharedString, Task};
+use rampant_model::{Harness, LiveState, OpenRequest, Question, Request, RequestId};
 
 use super::ChatView;
 use super::approval_keys::SETTLE;

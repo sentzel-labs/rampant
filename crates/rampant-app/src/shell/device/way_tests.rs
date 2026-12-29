@@ -3,12 +3,12 @@
 
 use std::thread;
 
+use gpui::{Bounds, Entity, Modifiers, Pixels, TestAppContext, VisualTestContext, px, size};
 use rampant_device_protocol::{Features, write_gated};
 use rampant_protocol::{
     DeviceBaseState, DeviceLink, DevicePhase, DeviceProblem, DeviceRun, DeviceStep, DeviceWait,
     DevicesSnapshot,
 };
-use gpui::{Bounds, Entity, Modifiers, Pixels, TestAppContext, VisualTestContext, px, size};
 
 use super::lease::{self, Asked, Told};
 use super::link::Target;

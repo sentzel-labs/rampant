@@ -8,14 +8,14 @@
 
 use std::rc::Rc;
 
-pub use rampant_config::display_key;
-use rampant_config::{KeyBinding, canonical, parse_key};
-use rampant_protocol::layout::{Axis, Direction};
-use rampant_protocol::{Interaction, SendMode};
 use gpui::{
     Action, App, Global, KeyBinding as GpuiBinding, KeyBindingContextPredicate,
     KeybindingKeystroke, Keystroke, NoAction, OperatingSystem, SharedString,
 };
+pub use rampant_config::display_key;
+use rampant_config::{KeyBinding, canonical, parse_key};
+use rampant_protocol::layout::{Axis, Direction};
+use rampant_protocol::{Interaction, SendMode};
 
 use crate::prefix::{ArmPrefix, Cmd, Run};
 
@@ -993,7 +993,8 @@ mod tests {
             let alt = parse_key(key).is_ok_and(|k| k.alt && !k.ctrl);
             assert_eq!(rampant_config::terminal_direct(key), !alt, "{key}");
             assert!(
-                rampant_editor::action_for(&Keystroke::parse_with_os(key, KEY_OS).unwrap()).is_none(),
+                rampant_editor::action_for(&Keystroke::parse_with_os(key, KEY_OS).unwrap())
+                    .is_none(),
                 "{key}"
             );
             assert!(!parse_key(key).unwrap().cmd);
@@ -1421,7 +1422,9 @@ mod tests {
                 .acted()
                 .iter()
                 .filter_map(|(_, action)| match action {
-                    rampant_protocol::Action::Send { text, mode, .. } => Some((text.as_str(), *mode)),
+                    rampant_protocol::Action::Send { text, mode, .. } => {
+                        Some((text.as_str(), *mode))
+                    }
                     _ => None,
                 })
                 .collect();

@@ -4,13 +4,13 @@
 use std::rc::Rc;
 use std::time::Duration;
 
+use gpui::{TestAppContext, VisualTestContext};
 use rampant_client::{ConnState, Event};
 use rampant_core::channel::Channel;
 use rampant_protocol::{
     AttentionReason, EffectiveAttention, FetchError, ServerMsg, SessionStatus, SubId, TopicSnapshot,
 };
 use rampant_ui::notify::Given;
-use gpui::{TestAppContext, VisualTestContext};
 
 use super::*;
 use crate::hosts::ServerRecord;

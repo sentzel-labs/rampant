@@ -1,8 +1,8 @@
 //! Where the device's screen lies in the pane, and what a place in the pane
 //! is on the device.
 
-use rampant_device_protocol::{Edge, Orientation, Point as DevicePoint, Screen};
 use gpui::{Bounds, Pixels, Point, Size, point, px, size};
+use rampant_device_protocol::{Edge, Orientation, Point as DevicePoint, Screen};
 
 /// The device's frame around its screen, in pixels.
 pub(super) const BEZEL: Pixels = px(9.);

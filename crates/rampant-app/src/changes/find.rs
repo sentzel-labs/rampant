@@ -12,10 +12,10 @@
 //! goes to that line, marked, or a diff to the nearest line it has. ↵
 //! then closes the bar.
 
+use gpui::Subscription;
 use rampant_editor::{Editor, EditorEvent};
 use rampant_ui::find_bar;
 use rampant_ui::selectable::{FoundRanges, Key, Pos};
-use gpui::Subscription;
 
 use super::*;
 
@@ -117,7 +117,8 @@ impl ChangesView {
             return;
         }
         let find = self.find.get_or_insert_with(|| {
-            let editor = cx.new(|cx| rampant_ui::theme::editor("", |_| find_bar::query_style(), cx));
+            let editor =
+                cx.new(|cx| rampant_ui::theme::editor("", |_| find_bar::query_style(), cx));
             let edits = cx.subscribe(&editor, |this: &mut Self, _, event, cx| {
                 if matches!(event, EditorEvent::Edited) {
                     this.find_edited(cx);

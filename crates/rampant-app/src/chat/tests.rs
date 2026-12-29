@@ -600,7 +600,9 @@ fn menu(chat: &Entity<ChatView>, cx: &mut VisualTestContext) -> Vec<String> {
             .enumerate()
             .map(|(ix, e)| {
                 let name = match &e.choice {
-                    completion::Choice::Command(c) if c.kind == rampant_model::CommandKind::Agent => {
+                    completion::Choice::Command(c)
+                        if c.kind == rampant_model::CommandKind::Agent =>
+                    {
                         c.name.clone()
                     }
                     completion::Choice::Command(c) => format!("/{}", c.name),

@@ -12,8 +12,8 @@
 
 use std::{cell::RefCell, collections::HashMap, time::Instant};
 
-use rampant_model::SessionId;
 use gpui::{AnimationExt as _, AnyElement, ElementId, Rems, Rgba, div, prelude::*};
+use rampant_model::SessionId;
 
 use crate::hosts::HostId;
 use crate::icons::{Icon, status_icon};

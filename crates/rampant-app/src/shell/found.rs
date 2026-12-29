@@ -5,8 +5,8 @@
 
 use std::rc::Rc;
 
-use rampant_protocol::{Action, HistoryHit, SessionId};
 use gpui::{Context, Entity};
+use rampant_protocol::{Action, HistoryHit, SessionId};
 
 use super::Shell;
 use super::opening::{ChatAhead, Spot};
@@ -160,10 +160,10 @@ impl Shell {
 
 #[cfg(test)]
 mod tests {
+    use gpui::{TestAppContext, VisualTestContext};
     use rampant_protocol::{
         ActResult, Created, Disposition, FetchReq, Harness, HistorySnippet, Row, SessionStatus,
     };
-    use gpui::{TestAppContext, VisualTestContext};
 
     use super::super::tests::{ack, acted, id, index_delta, serve_chats};
     use super::super::worktree_tests::{Start, agent, shown};

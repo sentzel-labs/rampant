@@ -107,8 +107,10 @@ fn resume_replays_only_the_snapshot_before_the_import_note() {
     assert!(read(&path, "ses_main").unwrap().is_none());
     let db = rusqlite::Connection::open(&path).unwrap();
     assert!(read(&path, "ses_main").is_err());
-    db.execute_batch(include_str!("../../../rampant-history/fixtures/opencode.sql"))
-        .unwrap();
+    db.execute_batch(include_str!(
+        "../../../rampant-history/fixtures/opencode.sql"
+    ))
+    .unwrap();
     assert!(read(&path, "ses_child").unwrap().is_none());
     let items = read(&path, "ses_main").unwrap().unwrap();
     db.execute_batch(
@@ -170,8 +172,10 @@ fn resume_preserves_native_tool_details_and_exit_status() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("opencode.db");
     let db = rusqlite::Connection::open(&path).unwrap();
-    db.execute_batch(include_str!("../../../rampant-history/fixtures/opencode.sql"))
-        .unwrap();
+    db.execute_batch(include_str!(
+        "../../../rampant-history/fixtures/opencode.sql"
+    ))
+    .unwrap();
     db.execute_batch(r#"
         INSERT INTO session_part VALUES
         ('ses_main','b',5,'{"type":"tool","name":"read","state":{"status":"completed","input":{"path":"smoke.txt"}}}'),

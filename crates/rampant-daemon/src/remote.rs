@@ -297,7 +297,8 @@ pub(crate) fn remote_root(
 /// Whether this rampantd is a server's. Asked first as rampantd starts, before
 /// an update can replace the files that tell.
 pub(crate) fn on_server() -> bool {
-    static SERVER: LazyLock<bool> = LazyLock::new(|| rampant_core::remote::headless() == Some(true));
+    static SERVER: LazyLock<bool> =
+        LazyLock::new(|| rampant_core::remote::headless() == Some(true));
     *SERVER
 }
 

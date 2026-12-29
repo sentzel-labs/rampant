@@ -385,7 +385,8 @@ pub(super) fn plan(
         _ => unreachable!(),
     };
     // A plan that kept its temporary name renames it with the answer.
-    let renames = matches!(&plan, Plan::Create(p) if p.steps.contains(&rampant_worktree::Step::Name));
+    let renames =
+        matches!(&plan, Plan::Create(p) if p.steps.contains(&rampant_worktree::Step::Name));
     Ok(Planned::Op(
         profile.id,
         Box::new(Op {

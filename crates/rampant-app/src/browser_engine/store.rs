@@ -173,7 +173,9 @@ impl Keeper {
     fn spawn(&self) -> io::Result<Running> {
         let helper = helper_path()?;
         if let Some(dir) = &self.dir {
-            rampant_core::os::private_dir().recursive(true).create(dir)?;
+            rampant_core::os::private_dir()
+                .recursive(true)
+                .create(dir)?;
         }
         let dir = Runtime::create()?;
         // What the helper writes before it is ready, as the dynamic loader

@@ -12,8 +12,6 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
-use rampant_model::Harness;
-use rampant_model::status_bar::{Align, Art, Color, Hue, Paint, Piece, Shape, ThemeColor, words};
 use gpui::{
     AnyElement, App, Background, Context, Div, ElementId, EventEmitter, FontWeight, Hsla,
     InteractiveElement as _, IntoElement, ParentElement as _, Rems, Render, RenderImage, Rgba,
@@ -21,6 +19,8 @@ use gpui::{
     Window, div, img, linear_color_stop, linear_gradient, prelude::FluentBuilder as _, px,
     relative,
 };
+use rampant_model::Harness;
+use rampant_model::status_bar::{Align, Art, Color, Hue, Paint, Piece, Shape, ThemeColor, words};
 
 use self::paint::Grid;
 use self::svg::{Ask, Drawn, Fit, Ink};
@@ -1189,7 +1189,9 @@ mod tests {
         stage.show("");
         assert_eq!(stage.bounds().size.width, px(0.));
         for zoom in [0.75, 1., 2.] {
-            stage.cx.update(|_, cx| rampant_ui::theme::set_zoom(zoom, cx));
+            stage
+                .cx
+                .update(|_, cx| rampant_ui::theme::set_zoom(zoom, cx));
             for greedy in [
                 r#""81%""#.to_owned(),
                 r#"{"text": "tall", "size": 500}"#.to_owned(),

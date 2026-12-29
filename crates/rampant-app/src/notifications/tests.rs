@@ -4,13 +4,13 @@
 
 use std::time::Duration;
 
+use gpui::TestAppContext;
 use rampant_client::{ConnState, Event};
 use rampant_core::channel::{Channel, ChannelPaths};
 use rampant_protocol::{
     AppConfig, AttentionReason, DaemonPhase, EffectiveAttention, ServerMsg, SessionStatus, SubId,
     TopicSnapshot,
 };
-use gpui::TestAppContext;
 
 use super::*;
 use crate::sidebar::model::tests::{id, project, session, terminal};

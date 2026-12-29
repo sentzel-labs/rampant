@@ -3,12 +3,12 @@
 //! turn.
 
 use anyhow::{Result, anyhow, bail};
+use chrono::{DateTime, Local, NaiveDateTime, NaiveTime, TimeZone};
+use clap::{ArgGroup, Subcommand};
 use rampant_model::SessionId;
 use rampant_protocol::{
     Action, Created, FetchBody, FetchError, FetchReq, Heartbeat, HeartbeatCadence, HeartbeatEnd,
 };
-use chrono::{DateTime, Local, NaiveDateTime, NaiveTime, TimeZone};
-use clap::{ArgGroup, Subcommand};
 use std::path::PathBuf;
 use std::time::Duration;
 

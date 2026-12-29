@@ -352,7 +352,10 @@ fn pre_merge(
     let vars = [
         ("RAMPANT_HANDLE", handle),
         ("RAMPANT_WORKTREE", dir.as_os_str().to_owned()),
-        ("RAMPANT_PROJECT_ROOT", project.root.clone().into_os_string()),
+        (
+            "RAMPANT_PROJECT_ROOT",
+            project.root.clone().into_os_string(),
+        ),
         ("RAMPANT_CONFIG_DIR", cwd.clone().into_os_string()),
         ("RAMPANT_BRANCH", OsString::from(branch)),
         ("RAMPANT_TARGET_BRANCH", OsString::from(target)),

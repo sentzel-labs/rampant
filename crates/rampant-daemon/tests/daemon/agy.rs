@@ -29,7 +29,10 @@ fn scripts(name: &str) -> Vec<String> {
 
 /// The directory agy runs get rampant's skill from.
 fn guide_dir(live: &Live) -> PathBuf {
-    live.env.paths.data_dir.join(rampant_daemon::plugin::AGY.dir)
+    live.env
+        .paths
+        .data_dir
+        .join(rampant_daemon::plugin::AGY.dir)
 }
 
 fn project(live: &Live) -> PathBuf {

@@ -1,8 +1,8 @@
 //! Widgets the modal sheets share: the scrim and panel, titled blocks of
 //! rows, buttons and notes.
 
-use rampant_protocol::FetchError;
 use gpui::{AnimationExt, FocusHandle, FontWeight, SharedString, Window, div, prelude::*, px};
+use rampant_protocol::FetchError;
 
 use crate::icons::{Icon, icon};
 use crate::style;

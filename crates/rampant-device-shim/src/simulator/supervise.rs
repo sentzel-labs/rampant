@@ -14,7 +14,9 @@ use rampant_device_capture::{
 use rampant_device_input::capability::{self, Capability};
 use rampant_device_input::simulator::{self, developer_dir};
 use rampant_device_protocol::journal::{DeviceEntry, MediaEntry};
-use rampant_device_protocol::{Availability, Capabilities, FrameService, Orientation, Power, Screen};
+use rampant_device_protocol::{
+    Availability, Capabilities, FrameService, Orientation, Power, Screen,
+};
 use rampant_run::session_dir::new_run_token;
 
 use super::convert;

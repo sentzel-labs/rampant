@@ -366,7 +366,10 @@ fn fixtures_cover_every_variant() {
         ("Returned", variants::<rampant_protocol::Returned>()),
         ("GitRefused", variants::<rampant_protocol::GitRefused>()),
         ("PushRefused", variants::<rampant_protocol::PushRefused>()),
-        ("UpdateRefused", variants::<rampant_protocol::UpdateRefused>()),
+        (
+            "UpdateRefused",
+            variants::<rampant_protocol::UpdateRefused>(),
+        ),
         ("FilePatch", variants::<rampant_protocol::FilePatch>()),
         ("TurnOutcome", variants::<model::TurnOutcome>()),
         ("Handshake", variants::<model::Handshake>()),
@@ -418,16 +421,28 @@ fn fixtures_cover_every_variant() {
         ("Placed", variants::<Placed>()),
         ("Axis", variants::<Axis>()),
         ("Side", variants::<Side>()),
-        ("Direction", variants::<rampant_protocol::layout::Direction>()),
+        (
+            "Direction",
+            variants::<rampant_protocol::layout::Direction>(),
+        ),
         ("Binding", variants::<Binding>()),
         ("Node", variants::<Node>()),
         ("ProjectIcon", variants::<rampant_protocol::ProjectIcon>()),
         ("PrState", variants::<PrState>()),
         ("PrHead", variants::<rampant_protocol::PrHead>()),
-        ("RemovalPolicy", variants::<rampant_protocol::RemovalPolicy>()),
+        (
+            "RemovalPolicy",
+            variants::<rampant_protocol::RemovalPolicy>(),
+        ),
         ("Hold", variants::<rampant_protocol::Hold>()),
-        ("CleanupReason", variants::<rampant_protocol::CleanupReason>()),
-        ("RemovalReason", variants::<rampant_protocol::RemovalReason>()),
+        (
+            "CleanupReason",
+            variants::<rampant_protocol::CleanupReason>(),
+        ),
+        (
+            "RemovalReason",
+            variants::<rampant_protocol::RemovalReason>(),
+        ),
         ("Checks", variants::<Checks>()),
         ("Review", variants::<Review>()),
         ("PromptSource", variants::<model::PromptSource>()),
@@ -435,7 +450,10 @@ fn fixtures_cover_every_variant() {
         ("HeartbeatCadence", variants::<HeartbeatCadence>()),
         ("HeartbeatEnd", variants::<HeartbeatEnd>()),
         ("WatchTrigger", variants::<rampant_protocol::WatchTrigger>()),
-        ("WatchLifetime", variants::<rampant_protocol::WatchLifetime>()),
+        (
+            "WatchLifetime",
+            variants::<rampant_protocol::WatchLifetime>(),
+        ),
         ("WatchKeyRule", variants::<rampant_protocol::WatchKeyRule>()),
         // `Json`, the default, is never written.
         ("WatchOutput", &["Text"][..]),
@@ -457,18 +475,27 @@ fn fixtures_cover_every_variant() {
         ("DeviceWait", variants::<rampant_protocol::DeviceWait>()),
         ("DeviceStep", variants::<rampant_protocol::DeviceStep>()),
         ("DeviceLink", variants::<rampant_protocol::DeviceLink>()),
-        ("DeviceControl", variants::<rampant_protocol::DeviceControl>()),
+        (
+            "DeviceControl",
+            variants::<rampant_protocol::DeviceControl>(),
+        ),
         (
             "DeviceBaseState",
             variants::<rampant_protocol::DeviceBaseState>(),
         ),
-        ("DeviceCommand", variants::<rampant_protocol::DeviceCommand>()),
+        (
+            "DeviceCommand",
+            variants::<rampant_protocol::DeviceCommand>(),
+        ),
         ("DeviceVerb", variants::<rampant_protocol::DeviceVerb>()),
         ("DeviceInput", variants::<rampant_protocol::DeviceInput>()),
         ("DeviceSide", variants::<rampant_protocol::DeviceSide>()),
         ("DeviceTurn", variants::<rampant_protocol::DeviceTurn>()),
         ("DeviceExpect", variants::<rampant_protocol::DeviceExpect>()),
-        ("DeviceOutcome", variants::<rampant_protocol::DeviceOutcome>()),
+        (
+            "DeviceOutcome",
+            variants::<rampant_protocol::DeviceOutcome>(),
+        ),
         (
             "SourceCertainty",
             variants::<rampant_protocol::SourceCertainty>(),
@@ -478,7 +505,10 @@ fn fixtures_cover_every_variant() {
             "StatusItemState",
             variants::<rampant_protocol::StatusItemState>(),
         ),
-        ("StatusItemAct", variants::<rampant_protocol::StatusItemAct>()),
+        (
+            "StatusItemAct",
+            variants::<rampant_protocol::StatusItemAct>(),
+        ),
         ("BarMove", variants::<model::config::BarMove>()),
         ("BarSide", variants::<model::config::BarSide>()),
         ("Shape", variants::<model::status_bar::Shape>()),
@@ -528,7 +558,10 @@ fn fixtures_cover_every_variant() {
             "TransferCreated",
             variants::<rampant_protocol::TransferCreated>(),
         ),
-        ("TransferFetch", variants::<rampant_protocol::TransferFetch>()),
+        (
+            "TransferFetch",
+            variants::<rampant_protocol::TransferFetch>(),
+        ),
         (
             "TransferFetchBody",
             variants::<rampant_protocol::TransferFetchBody>(),
@@ -537,7 +570,10 @@ fn fixtures_cover_every_variant() {
             "TransferDirection",
             variants::<rampant_protocol::TransferDirection>(),
         ),
-        ("TransferState", variants::<rampant_protocol::TransferState>()),
+        (
+            "TransferState",
+            variants::<rampant_protocol::TransferState>(),
+        ),
         ("TransferMode", variants::<rampant_protocol::TransferMode>()),
         (
             "TransferErrorCode",

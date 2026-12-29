@@ -25,7 +25,6 @@ mod trace;
 mod view;
 mod viewport;
 
-pub use rampant_shim_protocol::Rgb;
 pub use element::{TerminalElement, font_metrics};
 pub use find::{
     CASE_KEY, CloseFind, FIND_CONTEXT, Find, FindKeys, FindNewer, FindOlder, REGEX_KEY, ToggleCase,
@@ -41,6 +40,7 @@ pub use pane::{
     TerminalSettings,
 };
 pub use pointer::Copy;
+pub use rampant_shim_protocol::Rgb;
 pub use theme::TerminalTheme;
 pub use trace::ENV as TRACE_ENV;
 pub use view::{LinkRouter, Missing, SelectedText, TerminalFont, TerminalView, ViewRequest};

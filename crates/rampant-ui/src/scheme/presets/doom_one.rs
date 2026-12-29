@@ -3,8 +3,8 @@
 //! Colours are those of `doom-one-theme.el`, assigned as the faces of
 //! `doom-themes-base.el` have them.
 
-use rampant_config::ThemeId;
 use gpui::Rgba;
+use rampant_config::ThemeId;
 
 use super::{
     AccentSet, BLACK, PresetPalette, SurfaceRamp, TerminalSpec, TextRamp, WHITE, ansi, build_preset,

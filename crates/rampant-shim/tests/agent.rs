@@ -1408,7 +1408,8 @@ read -r end"#].map(String::from).to_vec();
     };
     let private = |n| {
         Request::Private(PrivateLine(
-            format!("{{\"id\":\"rampant-private-{n}\",\"params\":\"input-secret\"}}\n").into_bytes(),
+            format!("{{\"id\":\"rampant-private-{n}\",\"params\":\"input-secret\"}}\n")
+                .into_bytes(),
         ))
     };
     let mut viewer = connect(Role::Viewer, 0);

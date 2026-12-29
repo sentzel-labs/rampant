@@ -4,7 +4,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use rampant_protocol::{ChatUsage, Harness, ProjectId, SessionId, UsageChat, UsageReport, UsageUse};
+use rampant_protocol::{
+    ChatUsage, Harness, ProjectId, SessionId, UsageChat, UsageReport, UsageUse,
+};
 
 use crate::harness;
 use crate::search;

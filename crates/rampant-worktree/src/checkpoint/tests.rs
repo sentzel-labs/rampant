@@ -300,7 +300,13 @@ fn restore_refuses_to_overwrite_a_file_ignored_since() {
     fs::write(dir.join(".git/info/exclude"), "local.env\n").unwrap();
     write(dir, "local.env", "private\n");
 
-    let refused = restore(&tools(), dir, &cp, "refs/rampant/checkpoints/s/undo-1", 2_000);
+    let refused = restore(
+        &tools(),
+        dir,
+        &cp,
+        "refs/rampant/checkpoints/s/undo-1",
+        2_000,
+    );
     assert!(
         matches!(&refused, Err(Unavailable::Failed { message, .. }) if message.contains("local.env")),
         "{refused:?}"
@@ -331,7 +337,13 @@ fn restore_refuses_to_replace_a_directory_holding_ignored_files() {
             if message.contains("build/local.env")),
         "{previewed:?}"
     );
-    let refused = restore(&tools(), dir, &cp, "refs/rampant/checkpoints/s/undo-1", 2_000);
+    let refused = restore(
+        &tools(),
+        dir,
+        &cp,
+        "refs/rampant/checkpoints/s/undo-1",
+        2_000,
+    );
     assert!(
         matches!(&refused, Err(Unavailable::Failed { message, .. })
             if message.contains("build/local.env")),
@@ -360,7 +372,14 @@ fn preview_counts_a_path_only_staged_differently() {
         preview.paths,
         vec![('M', "a.txt".to_owned()), ('M', "b.txt".to_owned())]
     );
-    restore(&tools(), dir, &cp, "refs/rampant/checkpoints/s/undo-1", 2_000).unwrap();
+    restore(
+        &tools(),
+        dir,
+        &cp,
+        "refs/rampant/checkpoints/s/undo-1",
+        2_000,
+    )
+    .unwrap();
     assert_eq!(git(dir, &["cat-file", "-p", ":a.txt"]), "a staged\n");
     assert_eq!(read(dir, "a.txt").as_deref(), Some("a unstaged\n"));
 }

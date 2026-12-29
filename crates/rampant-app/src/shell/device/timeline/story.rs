@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::sync::Arc;
 
+use gpui::SharedString;
 use rampant_device_capture::Index;
 use rampant_device_protocol::journal::{
     ControlCause, DeviceEntry, Entry, GapCause, Header, Kinds, LogLevel, MediaEntry, Record,
@@ -13,7 +14,6 @@ use rampant_device_protocol::{
     Actor, Availability, Edge, InputEvent, Orientation, Point, Power, Press, Screen, TouchPhase,
     key_without_text,
 };
-use gpui::SharedString;
 
 use super::super::follow::{Deed, Deeds, MS, STILL, name_of};
 

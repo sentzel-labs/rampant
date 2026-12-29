@@ -5,12 +5,12 @@ use std::fs::File;
 use std::io::{self, BufRead, BufReader, Cursor, Seek, Write};
 use std::path::Path;
 
-use rampant_core::{attachments, channel::ChannelPaths};
-use rampant_model::Attachment;
 use image::{
     DynamicImage, GenericImageView, ImageDecoder, ImageFormat as Format, ImageReader,
     metadata::Orientation,
 };
+use rampant_core::{attachments, channel::ChannelPaths};
+use rampant_model::Attachment;
 
 use super::png_rows::{PngRows, Size, fit};
 

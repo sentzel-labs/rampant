@@ -15,13 +15,13 @@ use crate::{
     Shared, now_ms,
     publish::{global::GlobalMsg, pr},
 };
+use model::History;
 use rampant_catalog::{
     Catalog, Tools,
     github::{Checks, Local, Named, Reading, Refs, Repo, Snapshot, Subject, WatchReader},
 };
-use rampant_model::{ActionId, RampantSource, PromptSource, SessionId};
+use rampant_model::{ActionId, PromptSource, RampantSource, SessionId};
 use rampant_protocol::{CiCommand, CiTarget, CiWatcher, ProjectId};
-use model::History;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::{

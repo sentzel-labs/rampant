@@ -14,6 +14,7 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result, bail};
+use clap::{Args, Subcommand};
 use rampant_client::View;
 use rampant_client::ctl::{self, Response};
 use rampant_core::channel::ChannelPaths;
@@ -24,11 +25,10 @@ use rampant_protocol::layout::{
 use rampant_protocol::{
     ActResult, Action, Created, Key, Rejection, Row, TerminalRow, Topic, TopicSnapshot, WorktreeRef,
 };
-use clap::{Args, Subcommand};
 
 use crate::agent::parse_duration;
-use crate::rampantd::Rampantd;
 use crate::layout::first_snapshot;
+use crate::rampantd::Rampantd;
 use crate::{Split, act};
 
 /// The environment variable naming the worktree an agent's terminals go

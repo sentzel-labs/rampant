@@ -15,10 +15,10 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+use gpui::Context;
 use rampant_client::View;
 use rampant_model::{ActionId, SessionId, TerminalId};
 use rampant_protocol::{Disposition, Key, Row};
-use gpui::Context;
 
 use super::Shell;
 use crate::sidebar::focus::Gone;

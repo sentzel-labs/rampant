@@ -25,8 +25,8 @@ use std::thread;
 use std::time::Duration;
 
 use rampant_model::{
-    ActionId, RampantSource, LiveState, PromptSource, RateLimitEpisode, RunOutcome, RunSeq, RunState,
-    SessionId,
+    ActionId, LiveState, PromptSource, RampantSource, RateLimitEpisode, RunOutcome, RunSeq,
+    RunState, SessionId,
 };
 use rampant_protocol::SendMode;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior};

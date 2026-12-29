@@ -1,6 +1,6 @@
+use gpui::TestAppContext;
 use rampant_client::Event;
 use rampant_protocol::{ActResult, Draft, DraftRev, Rejection, SendMode};
-use gpui::TestAppContext;
 
 use super::*;
 use crate::relaunch::controller_tests::connect;

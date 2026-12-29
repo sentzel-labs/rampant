@@ -676,7 +676,9 @@ impl SessionPub {
 
     fn servers(&self, live: &LiveState) -> &[rampant_protocol::McpServer] {
         match (&self.mcp, &live.run) {
-            (Some((seq, servers)), rampant_model::RunState::Running { run }) if seq == run => servers,
+            (Some((seq, servers)), rampant_model::RunState::Running { run }) if seq == run => {
+                servers
+            }
             _ => &[],
         }
     }

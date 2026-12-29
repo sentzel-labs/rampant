@@ -281,7 +281,10 @@ fn send(app: &mut App, session: SessionId, text: &str) {
 #[test]
 fn watches_check_quietly_then_wake_the_agent_once_per_batch() {
     let fakes = Fakes::new();
-    let live = Live::with_vars(&["### respond"], &[("RAMPANT_WATCH_BIN", fakes.judge_bin())]);
+    let live = Live::with_vars(
+        &["### respond"],
+        &[("RAMPANT_WATCH_BIN", fakes.judge_bin())],
+    );
     let mut app = App::new(&live);
     let index = app.subscribe(Topic::Index {});
     let session = new_session(&live, &mut app);
@@ -411,7 +414,10 @@ fn watches_check_quietly_then_wake_the_agent_once_per_batch() {
 #[test]
 fn a_busy_agent_hears_of_its_findings_after_its_turn_in_one_prompt() {
     let fakes = Fakes::new();
-    let live = Live::with_vars(&["### respond"], &[("RAMPANT_WATCH_BIN", fakes.judge_bin())]);
+    let live = Live::with_vars(
+        &["### respond"],
+        &[("RAMPANT_WATCH_BIN", fakes.judge_bin())],
+    );
     let mut app = App::new(&live);
     let session = new_session(&live, &mut app);
     let id = session.to_string();
@@ -546,7 +552,10 @@ fn watches_rerun_a_check_a_restart_interrupted_once() {
 #[test]
 fn a_watch_that_needs_a_sign_in_pauses_and_tells_its_agent_once() {
     let fakes = Fakes::new();
-    let live = Live::with_vars(&["### respond"], &[("RAMPANT_WATCH_BIN", fakes.judge_bin())]);
+    let live = Live::with_vars(
+        &["### respond"],
+        &[("RAMPANT_WATCH_BIN", fakes.judge_bin())],
+    );
     let mut app = App::new(&live);
     let session = new_session(&live, &mut app);
     let id = start(&live, &mut app, &fakes, session);
@@ -609,7 +618,10 @@ fn a_watch_that_needs_a_sign_in_pauses_and_tells_its_agent_once() {
 #[test]
 fn a_watch_outlasts_being_offline_and_its_program_being_replaced() {
     let fakes = Fakes::new();
-    let live = Live::with_vars(&["### respond"], &[("RAMPANT_WATCH_BIN", fakes.judge_bin())]);
+    let live = Live::with_vars(
+        &["### respond"],
+        &[("RAMPANT_WATCH_BIN", fakes.judge_bin())],
+    );
     let mut app = App::new(&live);
     let session = new_session(&live, &mut app);
     start(&live, &mut app, &fakes, session);

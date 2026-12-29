@@ -5,6 +5,11 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use gpui::{
+    AnyElement, App, Bounds, ClickEvent, Context, Div, FocusHandle, FontWeight, KeyDownEvent,
+    MouseButton, MouseDownEvent, Pixels, Point, ScrollHandle, SharedString, Stateful, Window,
+    anchored, canvas, deferred, div, point, prelude::*, px,
+};
 use rampant_model::Harness;
 use rampant_model::config::{GithubAction, GithubLevel};
 use rampant_protocol::{
@@ -14,11 +19,6 @@ use rampant_protocol::{
 use rampant_ui::fade::Hover;
 use rampant_ui::float::Floats as _;
 use rampant_ui::tip::Beside as _;
-use gpui::{
-    AnyElement, App, Bounds, ClickEvent, Context, Div, FocusHandle, FontWeight, KeyDownEvent,
-    MouseButton, MouseDownEvent, Pixels, Point, ScrollHandle, SharedString, Stateful, Window,
-    anchored, canvas, deferred, div, point, prelude::*, px,
-};
 
 use super::Shell;
 use crate::chat::launch::{Issue, Prefill, Pull};
@@ -531,7 +531,8 @@ fn sections(
             _ if open.req.is_some() => {
                 let line = label("Loading…");
                 return vec![
-                    rampant_ui::fade::after_loading_delay("github-loading", line).into_any_element(),
+                    rampant_ui::fade::after_loading_delay("github-loading", line)
+                        .into_any_element(),
                 ];
             }
             Some(GithubLevel::Off) => "Not checked",
@@ -882,10 +883,10 @@ fn button(
 
 #[cfg(test)]
 mod tests {
+    use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
     use rampant_model::ActionId;
     use rampant_protocol::layout::{LayoutAction, PlaceResource};
     use rampant_protocol::{ActResult, Checks, PrBase, PullRequest, Rejection, Row};
-    use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
 
     use super::super::sidebar_view::tests::{mount, rows};
     use super::super::tests::{ack, acted, id, last_acted};

@@ -100,7 +100,9 @@ use crate::frames::{ClientFrames, Snapshot, get_rows};
 use crate::pty_writer::{Class, Rejected, WriteQueue};
 use crate::vt::{Core, HISTORY, MAX_HISTORY, Output, Theme};
 use rampant_run::fence::Fence;
-use rampant_run::session_dir::{self, ChildInfo, EXIT, ExitInfo, Intent, LAST_FRAME, RUN_TOKEN_ENV};
+use rampant_run::session_dir::{
+    self, ChildInfo, EXIT, ExitInfo, Intent, LAST_FRAME, RUN_TOKEN_ENV,
+};
 use rampant_shim_protocol::FindQuery;
 
 /// Shortest time between two frames to one client.

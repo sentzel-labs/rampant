@@ -9,12 +9,12 @@
 
 use std::collections::{HashMap, HashSet};
 
+use gpui::{Context, Subscription};
 use rampant_client::View;
 use rampant_model::{ActionId, RunState, SessionId, TurnCause, TurnId, TurnState, prompt_title};
 use rampant_protocol::{
     ActResult, Action, Created, LastTurn, LiveSnapshot, SendMode, Topic, WorktreeRef,
 };
-use gpui::{Context, Subscription};
 
 use super::prompts::needs_recovery;
 use super::{Acked, Actions};

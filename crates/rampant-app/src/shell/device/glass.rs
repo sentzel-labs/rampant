@@ -12,7 +12,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
-use rampant_device_capture::Glass;
 use gpui::{App, Bounds, Pixels, Rgba, Window, point, px};
 use objc2::msg_send;
 use objc2::rc::Retained;
@@ -21,6 +20,7 @@ use objc2_app_kit::NSView;
 use objc2_core_foundation::{CFRetained, CGPoint, CGRect, CGSize};
 use objc2_core_graphics::{CGColor, CGMutablePath};
 use objc2_quartz_core::{CALayer, CAShapeLayer, CATransaction, kCAFillRuleEvenOdd};
+use rampant_device_capture::Glass;
 
 use super::marks::Mark;
 use super::over::{Over, SEEN, Step};

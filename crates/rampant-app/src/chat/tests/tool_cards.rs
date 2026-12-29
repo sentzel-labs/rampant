@@ -4,8 +4,8 @@ use super::*;
 /// output, read first where the well shows only its start.
 #[gpui::test]
 fn copy_buttons_copy_the_command_and_the_whole_output(cx: &mut TestAppContext) {
-    use rampant_model::{RunSeq, SpoolFile, SpoolPos, ToolKind, ToolOutcome, ToolResult};
     use output::{CopyOf, Copying};
+    use rampant_model::{RunSeq, SpoolFile, SpoolPos, ToolKind, ToolOutcome, ToolResult};
     let (chats, cx) = mount_split(cx);
     serve_live(cx, (1..=3).map(|n| (n, live(1, ""))).collect(), 0);
     let chat = chats[0].clone();
@@ -404,8 +404,8 @@ fn a_long_edit_line_scrolls_sideways(cx: &mut TestAppContext) {
 /// well the pointer is; past its end a new gesture moves the transcript.
 #[gpui::test]
 fn a_long_command_scrolls_in_its_well(cx: &mut TestAppContext) {
-    use rampant_model::{ItemStatus, ToolKind, ToolOutcome, ToolResult};
     use gpui::TouchPhase::{Ended, Moved, Started};
+    use rampant_model::{ItemStatus, ToolKind, ToolOutcome, ToolResult};
     let (chats, cx) = mount_split(cx);
     serve_live(cx, (1..=3).map(|n| (n, live(1, ""))).collect(), 0);
     let chat = chats[0].clone();
@@ -511,11 +511,12 @@ fn tool_cards_draw_the_paragraphs_find_searches(cx: &mut TestAppContext) {
         })
     };
     let ok = |preview: &str| result(ToolOutcome::Success, preview);
-    let apply_patch = rampant_codex::tools::call(&serde_json::json!({"type":"fileChange","changes":[
-        {"path":"src/a.rs","kind":{"type":"update"}},
-        {"path":"tests/a.rs","kind":{"type":"add"}}
-    ]}))
-    .unwrap();
+    let apply_patch =
+        rampant_codex::tools::call(&serde_json::json!({"type":"fileChange","changes":[
+            {"path":"src/a.rs","kind":{"type":"update"}},
+            {"path":"tests/a.rs","kind":{"type":"add"}}
+        ]}))
+        .unwrap();
     let edit = serde_json::json!({
         "file_path": "src/lib.rs",
         "old_string": "let a = 1;\nlet b = 2;",

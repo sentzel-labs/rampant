@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use common::*;
 use rampant_device_protocol::journal::{
     ControlCause, Crash, Cursor, EndReason, Entry, Item, JournalReader, Kinds, LogLevel, LogLine,
     Record,
@@ -18,7 +19,6 @@ use rampant_device_protocol::journal::{
 use rampant_device_protocol::run::{self, EndCause, Limits, Status};
 use rampant_device_protocol::*;
 use rampant_device_shim::fake::{Effect, What, When};
-use common::*;
 
 #[test]
 fn a_client_is_told_what_the_device_is() {

@@ -111,6 +111,11 @@ use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 use std::time::Instant;
 
+use gpui::{
+    App, Context, Div, Entity, EventEmitter, ExternalPaths, Focusable, FollowMode, ListAlignment,
+    ListOffset, ListState, MouseButton, MouseDownEvent, Render, ScrollHandle, Subscription, Window,
+    div, prelude::*, px,
+};
 use rampant_client::{TimelineView, View};
 use rampant_editor::Editor;
 use rampant_markup_view::MarkupStyle;
@@ -118,11 +123,6 @@ use rampant_model::{ItemBody, ItemId, ItemStatus, Request, RequestId, ScopeId, S
 use rampant_protocol::{FetchBody, FetchReq, FindingId, ItemRev, LiveSnapshot, Topic};
 use rampant_ui::bounce::{Bounce, ListBounce};
 use rampant_ui::selectable::{self, Scroller, TextSelection};
-use gpui::{
-    App, Context, Div, Entity, EventEmitter, ExternalPaths, Focusable, FollowMode, ListAlignment,
-    ListOffset, ListState, MouseButton, MouseDownEvent, Render, ScrollHandle, Subscription, Window,
-    div, prelude::*, px,
-};
 
 use crate::actions::prompts::{Echo, Gate, Pending};
 use crate::actions::{Actions, ChatShown};
@@ -1515,7 +1515,11 @@ impl ChatView {
         self.tell_model(cx);
     }
 
-    fn sync_steer_clocks(&mut self, pending: &[rampant_model::PendingSteer], cx: &mut Context<Self>) {
+    fn sync_steer_clocks(
+        &mut self,
+        pending: &[rampant_model::PendingSteer],
+        cx: &mut Context<Self>,
+    ) {
         let mut previous = std::mem::take(&mut self.steer_clocks);
         for steer in pending {
             let id = ItemId::for_action(steer.action);
@@ -2243,7 +2247,8 @@ impl ChatView {
         let skills = self
             .prompt_commands(cx)
             .filter(|c| {
-                c.kind == rampant_model::CommandKind::Skill || completion::RAMPANT_SKILLS.contains(c)
+                c.kind == rampant_model::CommandKind::Skill
+                    || completion::RAMPANT_SKILLS.contains(c)
             })
             .map(|c| c.invocation(harness))
             .collect();

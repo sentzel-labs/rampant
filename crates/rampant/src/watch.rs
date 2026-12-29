@@ -107,7 +107,10 @@ pub fn run(paths: &ChannelPaths, topic: &str, scope: &str, tail: u32) -> Result<
             | Event::Fetched { .. } => None,
         };
         if let Err(desync) = store.apply(event) {
-            eprintln!("rampant: out of sync ({:?}); subscribing again", desync.kind);
+            eprintln!(
+                "rampant: out of sync ({:?}); subscribing again",
+                desync.kind
+            );
             client.resync(desync.handle, desync.sub);
         }
         if let Some(line) = line {

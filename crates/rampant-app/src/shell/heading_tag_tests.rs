@@ -5,8 +5,8 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use rampant_protocol::{MergeState, Row, SessionStatus, WorktreeMergeRow};
 use gpui::{Bounds, Modifiers, Pixels, TestAppContext, VisualTestContext, point, px};
+use rampant_protocol::{MergeState, Row, SessionStatus, WorktreeMergeRow};
 
 use super::sidebar_view::tests::{index_events, mount};
 use super::tests::workspace_events;

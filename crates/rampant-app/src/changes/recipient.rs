@@ -2,9 +2,9 @@
 //! it, else the one the panel is aimed at, else a new one. The button's
 //! menu picks, and sending one comment or all of them goes by the same.
 
+use gpui::{Div, Rgba};
 use rampant_model::Harness;
 use rampant_ui::menu::{MenuItem, MenuTrigger as _, anchored_menu, menu_panel};
-use gpui::{Div, Rgba};
 use serde::{Deserialize, Serialize};
 
 use super::*;

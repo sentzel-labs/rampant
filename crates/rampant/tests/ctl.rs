@@ -92,7 +92,8 @@ fn status_and_stop_without_rampantd() {
 #[test]
 fn start_status_and_stop_a_live_rampantd() {
     use std::os::unix::fs::PermissionsExt;
-    let rampantd = rampant_fake::locate::cargo_bin("rampant-daemon", "rampantd", "RAMPANT_TEST_RAMPANTD_BIN");
+    let rampantd =
+        rampant_fake::locate::cargo_bin("rampant-daemon", "rampantd", "RAMPANT_TEST_RAMPANTD_BIN");
     let channel = format!("test-ctl-live-{}", std::process::id());
     let home = tempfile::tempdir().unwrap();
     let _end = ended(&channel, home.path());
@@ -148,7 +149,8 @@ fn start_status_and_stop_a_live_rampantd() {
 /// `rampant` run in a rampant terminal talks to the rampant it runs in.
 #[test]
 fn an_installed_rampant_and_rampantd_prefer_the_variable() {
-    let rampantd = rampant_fake::locate::cargo_bin("rampant-daemon", "rampantd", "RAMPANT_TEST_RAMPANTD_BIN");
+    let rampantd =
+        rampant_fake::locate::cargo_bin("rampant-daemon", "rampantd", "RAMPANT_TEST_RAMPANTD_BIN");
     let home = tempfile::tempdir().unwrap();
     let id = std::process::id();
     let (own, other) = (format!("test-ctl-own-{id}"), format!("test-ctl-var-{id}"));
@@ -204,7 +206,8 @@ fn an_installed_rampant_and_rampantd_prefer_the_variable() {
 
 #[test]
 fn start_waits_out_a_rampantd_that_still_holds_the_lock() {
-    let rampantd = rampant_fake::locate::cargo_bin("rampant-daemon", "rampantd", "RAMPANT_TEST_RAMPANTD_BIN");
+    let rampantd =
+        rampant_fake::locate::cargo_bin("rampant-daemon", "rampantd", "RAMPANT_TEST_RAMPANTD_BIN");
     let channel = format!("test-ctl-held-{}", std::process::id());
     let home = tempfile::tempdir().unwrap();
     let _end = ended(&channel, home.path());
@@ -307,7 +310,8 @@ fn stop_replaces_a_rampantd_of_an_older_protocol() {
     let paths = paths(&channel, home.path());
     let data_dir = paths.data_dir.clone();
     std::fs::create_dir_all(&data_dir).unwrap();
-    let rampantd = rampant_fake::locate::cargo_bin("rampant-daemon", "rampantd", "RAMPANT_TEST_RAMPANTD_BIN");
+    let rampantd =
+        rampant_fake::locate::cargo_bin("rampant-daemon", "rampantd", "RAMPANT_TEST_RAMPANTD_BIN");
     let old = old_rampantd(paths.clone(), &data_dir);
     let ctl = |args: &[&str]| {
         let out = rampant_fake::locate::channel_command(rampant_bin())
@@ -367,7 +371,8 @@ fn upgrade_replaces_only_a_rampantd_of_an_older_build() {
     let paths = paths(&channel, home.path());
     let data_dir = paths.data_dir.clone();
     std::fs::create_dir_all(&data_dir).unwrap();
-    let rampantd = rampant_fake::locate::cargo_bin("rampant-daemon", "rampantd", "RAMPANT_TEST_RAMPANTD_BIN");
+    let rampantd =
+        rampant_fake::locate::cargo_bin("rampant-daemon", "rampantd", "RAMPANT_TEST_RAMPANTD_BIN");
     let ctl = |args: &[&str]| {
         let out = rampant_fake::locate::channel_command(rampant_bin())
             .arg("ctl")
@@ -570,8 +575,10 @@ impl Drop for Stopped<'_> {
 fn restart_brings_up_a_new_rampantd_that_keeps_the_runs() {
     use std::os::unix::fs::PermissionsExt;
     use std::time::{Duration, Instant};
-    let rampantd = rampant_fake::locate::cargo_bin("rampant-daemon", "rampantd", "RAMPANT_TEST_RAMPANTD_BIN");
-    let shim = rampant_fake::locate::cargo_bin("rampant-shim", "rampant-shim", "RAMPANT_TEST_SHIM_BIN");
+    let rampantd =
+        rampant_fake::locate::cargo_bin("rampant-daemon", "rampantd", "RAMPANT_TEST_RAMPANTD_BIN");
+    let shim =
+        rampant_fake::locate::cargo_bin("rampant-shim", "rampant-shim", "RAMPANT_TEST_SHIM_BIN");
     let channel = format!("test-ctl-restart-{}", std::process::id());
     let home = tempfile::tempdir_in("/tmp").unwrap();
     let data = home.path().join("data");
@@ -691,7 +698,8 @@ fn restart_brings_up_a_new_rampantd_that_keeps_the_runs() {
 
 #[test]
 fn act_open_project_registers_the_repository_once() {
-    let rampantd = rampant_fake::locate::cargo_bin("rampant-daemon", "rampantd", "RAMPANT_TEST_RAMPANTD_BIN");
+    let rampantd =
+        rampant_fake::locate::cargo_bin("rampant-daemon", "rampantd", "RAMPANT_TEST_RAMPANTD_BIN");
     let channel = format!("test-ctl-open-{}", std::process::id());
     let home = tempfile::tempdir().unwrap();
     let _end = ended(&channel, home.path());
@@ -781,7 +789,8 @@ fn act_open_project_registers_the_repository_once() {
 
 #[test]
 fn ctl_project_rename_and_add_name_cli() {
-    let rampantd = rampant_fake::locate::cargo_bin("rampant-daemon", "rampantd", "RAMPANT_TEST_RAMPANTD_BIN");
+    let rampantd =
+        rampant_fake::locate::cargo_bin("rampant-daemon", "rampantd", "RAMPANT_TEST_RAMPANTD_BIN");
     let channel = format!("test-ctl-rename-{}", std::process::id());
     let home = tempfile::tempdir().unwrap();
     let _ended = ended(&channel, home.path());

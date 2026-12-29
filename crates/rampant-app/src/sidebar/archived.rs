@@ -7,10 +7,10 @@ use std::cell::RefCell;
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 
+use chrono::{Local, TimeZone};
 use rampant_core::fuzzy::{Fit, STEP, find};
 use rampant_protocol::{ProjectId, SessionId};
 use rampant_ui::menu::MenuItem;
-use chrono::{Local, TimeZone};
 
 use crate::hosts::{HostId, Hosted};
 

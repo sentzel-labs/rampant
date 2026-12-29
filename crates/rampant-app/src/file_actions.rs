@@ -6,9 +6,9 @@
 //! the same menu with a jump to its latest turn when available. An image
 //! in a chat has a menu copying it, with its file's items where it is one.
 
+use gpui::{Div, Pixels, Point, SharedString, Stateful, div, prelude::*};
 use rampant_ui::fade::Hover;
 use rampant_ui::tip::Beside as _;
-use gpui::{Div, Pixels, Point, SharedString, Stateful, div, prelude::*};
 
 use crate::hosts::HostId;
 use crate::icons::{Icon, icon};

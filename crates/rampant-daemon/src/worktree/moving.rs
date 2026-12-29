@@ -23,7 +23,7 @@
 //! was asked for back into the draft ([`give_up`]).
 
 use rampant_model::{
-    RampantSource, PromptSource, RunSeq, RunState, TaskStatus, TurnOutcome, TurnState,
+    PromptSource, RampantSource, RunSeq, RunState, TaskStatus, TurnOutcome, TurnState,
 };
 use rampant_protocol::{MoveOptions, MoveTarget, QueuePlace, SessionMove, WorktreeRef};
 

@@ -18,12 +18,12 @@ use rampant_ui::tokens::motion;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use rampant_model::{ItemBody, ScopeId};
 use gpui::{
     AnimationExt as _, AnyElement, App, ClickEvent, Context, Div, ElementId, Focusable, FontWeight,
     HighlightStyle, KeyDownEvent, Rgba, SharedString, Stateful, StyledText, Window, div,
     prelude::*, px, relative,
 };
+use rampant_model::{ItemBody, ScopeId};
 
 use super::approval::Review;
 use super::asked::{Asked, Detail};
@@ -3447,8 +3447,8 @@ mod rate_limit_tests {
     use super::*;
     use crate::chat::find::tests::frames;
     use crate::chat::tests::{live, mount_split, renders, serve_live};
-    use rampant_model::{RateLimitEpisode, RunSeq};
     use chrono::{Local, TimeZone};
+    use rampant_model::{RateLimitEpisode, RunSeq};
 
     fn wait(now: i64) -> rampant_model::RetryWait {
         rampant_model::RetryWait {
@@ -3628,8 +3628,8 @@ mod running_tasks_tests {
     use super::*;
     use crate::chat::find::tests::{command, frames, prompt};
     use crate::chat::tests::{live, mount_split, reply, serve_live, serve_timeline};
-    use rampant_model::{ItemId, ItemStatus, RunSeq, TaskId, TaskKind, TaskState, TurnId};
     use gpui::{Entity, TestAppContext, VisualTestContext};
+    use rampant_model::{ItemId, ItemStatus, RunSeq, TaskId, TaskKind, TaskState, TurnId};
 
     /// The strip lists the agent's own commands; a subagent's own, which
     /// the header and sidebar don't count either, is left to its pane.
@@ -3857,8 +3857,8 @@ mod asked_tests {
     use crate::chat::tests::{
         ask_id, asking, live, mount_split, picks, reply, serve_live, serve_timeline,
     };
-    use rampant_model::ItemStatus;
     use gpui::{ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point};
+    use rampant_model::ItemStatus;
 
     /// Forty replies, then the request `live` asks.
     fn transcript(live: &LiveSnapshot) -> Vec<rampant_protocol::TimelineRow> {

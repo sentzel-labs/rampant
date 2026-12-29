@@ -10,6 +10,10 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
+use gpui::{
+    AnyElement, App, ClickEvent, Context, Div, Entity, FontWeight, Global, IntoElement, Rgba,
+    SharedString, Stateful, Subscription, Task, div, prelude::*,
+};
 use rampant_client::View;
 use rampant_config::{BarEntry, BarLayout, BarMove, BarPart, BarSide};
 use rampant_protocol::{
@@ -17,10 +21,6 @@ use rampant_protocol::{
 };
 use rampant_ui::fade::Hover;
 use rampant_ui::menu::{MenuItem, MenuTrigger as _, anchored_menu, menu_panel};
-use gpui::{
-    AnyElement, App, ClickEvent, Context, Div, Entity, FontWeight, Global, IntoElement, Rgba,
-    SharedString, Stateful, Subscription, Task, div, prelude::*,
-};
 
 use super::{Away, SettingsEvent, SettingsPage, button, lock_reason, problem, stop, toggle};
 use crate::dev_control::maybe_target;
@@ -879,9 +879,9 @@ fn entry_file(entry: &BarEntry) -> &str {
 
 #[cfg(test)]
 mod tests {
+    use gpui::{Modifiers, TestAppContext, VisualTestContext};
     use rampant_client::Event;
     use rampant_protocol::{Rejection, Row as WireRow, ServerMsg, SubId, TopicSnapshot};
-    use gpui::{Modifiers, TestAppContext, VisualTestContext};
 
     use super::super::Section;
     use super::super::tests::publish_config;

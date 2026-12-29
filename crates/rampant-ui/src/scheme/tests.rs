@@ -1,5 +1,5 @@
-use rampant_config::{CustomColors, CustomTheme, ThemeId};
 use gpui::{Hsla, Rgba};
+use rampant_config::{CustomColors, CustomTheme, ThemeId};
 
 use super::contrast::{self, SRGB_LUT};
 use super::{DEFAULT, LATTE, MOCHA, get, mix, rgb, rgb_bytes, rgba_to_bytes};

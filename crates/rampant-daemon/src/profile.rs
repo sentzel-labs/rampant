@@ -256,7 +256,10 @@ pub(crate) fn of_native(
 /// The index is a cache: one unreadable, or naming a profile no longer
 /// configured, knows nothing.
 fn indexed(shared: &crate::Shared, harness: Harness, native: &str) -> Option<Profile> {
-    let path = shared.paths.data_dir.join(rampant_history::index::INDEX_FILE);
+    let path = shared
+        .paths
+        .data_dir
+        .join(rampant_history::index::INDEX_FILE);
     let searcher = rampant_history::index::Searcher::open(&path).ok()?;
     let id = searcher.session(harness, native).ok()??.profile?;
     Profile::resolve(&shared.settings.config(), &id).ok()
@@ -363,7 +366,10 @@ impl From<Unplaced> for String {
 impl Unplaced {
     /// The rejection of a client's action that would start something in
     /// the directory, as `harness`'s.
-    pub(crate) fn rejection(self, harness: rampant_protocol::Harness) -> rampant_protocol::Rejection {
+    pub(crate) fn rejection(
+        self,
+        harness: rampant_protocol::Harness,
+    ) -> rampant_protocol::Rejection {
         match self {
             Self::Choose(dir) => rampant_protocol::Rejection::ProfileRequired {
                 path: dir.to_string_lossy().into_owned(),

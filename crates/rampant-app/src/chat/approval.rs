@@ -2,14 +2,14 @@
 
 use std::rc::Rc;
 
+use gpui::{
+    App, Context, Div, Entity, Focusable, KeyBinding, Stateful, Window, actions, div, prelude::*,
+};
 use rampant_editor::{EditorEvent, EditorStyle};
 use rampant_markup_view::{MarkupStyle, SelectBody};
 use rampant_model::{Harness, RequestId};
 use rampant_protocol::Action;
 use rampant_ui::selectable::{self, Select, TextSelection};
-use gpui::{
-    App, Context, Div, Entity, Focusable, KeyBinding, Stateful, Window, actions, div, prelude::*,
-};
 use serde_json::Value;
 
 use super::{ChatView, rows, ui};
@@ -29,7 +29,10 @@ pub(super) fn bind(cx: &mut App) {
     ]);
 }
 
-pub(super) fn card_editor(text: &str, cx: &mut Context<ChatView>) -> Entity<rampant_editor::Editor> {
+pub(super) fn card_editor(
+    text: &str,
+    cx: &mut Context<ChatView>,
+) -> Entity<rampant_editor::Editor> {
     let editor = cx.new(|cx| {
         rampant_ui::theme::editor(
             text,

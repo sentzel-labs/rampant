@@ -1,9 +1,9 @@
 //! How the app shows and picks harnesses: their marks, names, which one a
 //! new session starts with, and why one can't run.
 
+use gpui::{AnyElement, IntoElement, ParentElement, Rgba, Styled, img};
 use rampant_model::Harness;
 use rampant_protocol::{Availability, HarnessRow, ProjectId};
-use gpui::{AnyElement, IntoElement, ParentElement, Rgba, Styled, img};
 
 use crate::icons::{Icon, icon};
 use crate::sidebar::model::SidebarModel;
@@ -98,7 +98,8 @@ pub fn pick(
     order: Option<&[Harness]>,
 ) -> (Harness, Option<Harness>) {
     let ready = |h: Harness| availability(rows, h).ready();
-    let first = rampant_protocol::pane::ready_harness(last, order, ready).unwrap_or(Harness::Claude);
+    let first =
+        rampant_protocol::pane::ready_harness(last, order, ready).unwrap_or(Harness::Claude);
     let offered = |h: &Harness| offered(order).contains(h);
     (first, last.filter(|h| *h != first && offered(h)))
 }

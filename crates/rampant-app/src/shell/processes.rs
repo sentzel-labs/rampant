@@ -6,13 +6,13 @@
 use rampant_ui::float::Floats as _;
 use std::rc::Rc;
 
-use rampant_client::View;
-use rampant_protocol::layout::Binding;
-use rampant_protocol::{JobsSnapshot, WorktreeRef};
 use gpui::{
     Anchor, AnyElement, ClickEvent, Context, Entity, FocusHandle, KeyDownEvent, MouseDownEvent,
     Pixels, Point, ScrollHandle, Window, anchored, deferred, div, point, prelude::*, px,
 };
+use rampant_client::View;
+use rampant_protocol::layout::Binding;
+use rampant_protocol::{JobsSnapshot, WorktreeRef};
 
 use super::{Notice, Shell};
 use crate::actions::draft::describe;
@@ -680,7 +680,7 @@ impl Shell {
     /// The name of the session the prompt of `preview` came from or is
     /// about, if an agent sent it or rampant on one.
     pub(super) fn prompt_sender(&self, preview: &Preview, cx: &gpui::App) -> Option<String> {
-        use rampant_protocol::model::{RampantSource, PromptSource};
+        use rampant_protocol::model::{PromptSource, RampantSource};
         let Preview::Loaded(loaded) = preview else {
             return None;
         };

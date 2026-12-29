@@ -4,11 +4,11 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+use gpui::{Modifiers, TestAppContext, VisualTestContext, point, size};
 use rampant_client::tunnel::ForwardError;
 use rampant_client::{ConnState, Event as ClientEvent};
 use rampant_core::channel::Channel;
 use rampant_protocol::{Job, JobOwner, JobRole, Port, ProjectId, WorktreeRef};
-use gpui::{Modifiers, TestAppContext, VisualTestContext, point, size};
 
 use super::*;
 use crate::hosts::{HostRegistry, ServerId, ServerRecord};

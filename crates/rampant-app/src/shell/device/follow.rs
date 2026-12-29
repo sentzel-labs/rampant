@@ -6,12 +6,12 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use gpui::SharedString;
 use rampant_device_protocol::journal::{ActionNote, Entry};
 use rampant_device_protocol::{
     ActionResult, Actor, Aim, Button, Delivered, Doing, Expected, InputEvent, Outside, Point, Rect,
     Side, Step, StepPart, Stop, Target, TouchPhase,
 };
-use gpui::SharedString;
 
 pub(super) const MS: u64 = 1_000_000;
 /// How long a finger's mark and the outline of what it touched stay once it

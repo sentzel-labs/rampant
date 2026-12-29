@@ -6,9 +6,9 @@ use std::time::{Duration, Instant};
 use super::*;
 use crate::remote_files::ServerStore;
 use crate::sync::state::{BrowserCallEnded, BrowserCalled};
-use rampant_protocol::{BrowserCommand, BrowserReply, PageSight, PageSize, PageTheme};
 use futures_lite::future;
 use gpui::{AsyncWindowContext, WeakEntity};
+use rampant_protocol::{BrowserCommand, BrowserReply, PageSight, PageSize, PageTheme};
 use serde_json::json;
 
 /// Reads and acts on the page in Rampant's own script world.

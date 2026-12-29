@@ -9,12 +9,12 @@
 
 use std::ops::Range;
 
-use rampant_shim_protocol::Width;
 use gpui::{
     App, Bounds, ClipboardItem, ContentMask, Entity, FocusHandle, InputHandler, IntoElement,
     Pixels, ShapedLine, SharedString, Styled, TextAlign, TextRun, UTF16Selection, UnderlineStyle,
     WeakEntity, Window, canvas, fill, point, px, size,
 };
+use rampant_shim_protocol::Width;
 
 use crate::geometry::CellGeometry;
 use crate::pane::TerminalPane;

@@ -2,8 +2,8 @@
 //! was made; over a range or a turn, what that is. And what comes after a
 //! commit, under its last file.
 
-use rampant_model::Harness;
 use gpui::{Div, Stateful};
+use rampant_model::Harness;
 
 use super::*;
 use crate::icons::{Icon, icon};

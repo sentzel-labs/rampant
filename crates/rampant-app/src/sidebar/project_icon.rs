@@ -7,12 +7,12 @@ use std::rc::Rc;
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
-use rampant_protocol::{ProjectIcon, ProjectId, ProjectImage, ProjectKind};
-use rampant_ui::menu::Picture;
 use gpui::{
     App, AsyncApp, Context, Div, ObjectFit, RenderImage, Rgba, SharedString, SvgRenderer, Task,
     WeakEntity, Window, div, img, prelude::*,
 };
+use rampant_protocol::{ProjectIcon, ProjectId, ProjectImage, ProjectKind};
+use rampant_ui::menu::Picture;
 
 use super::model::{ProjectGroup, SidebarModel};
 use crate::afterimage::StoredIcon;

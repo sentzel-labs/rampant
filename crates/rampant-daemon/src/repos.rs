@@ -605,7 +605,9 @@ mod tests {
             base.join("code").display(),
             base.join("work").display()
         );
-        let config = rampant_config::parse(&yaml, "stable", &base).config.unwrap();
+        let config = rampant_config::parse(&yaml, "stable", &base)
+            .config
+            .unwrap();
         let db = crate::db::open(&base.join(crate::db::DB_FILE)).unwrap();
         let mut repos: Vec<Repo> = ["code/app", "work/acme/api", "elsewhere/tool"]
             .iter()

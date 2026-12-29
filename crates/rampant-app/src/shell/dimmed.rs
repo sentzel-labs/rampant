@@ -13,9 +13,9 @@ use std::collections::HashSet;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use gpui::{AnyElement, App, Context, Stateful, Task, Window, div, prelude::*, px};
 use rampant_client::{View, WorkspaceView};
 use rampant_protocol::{Row, WorktreeRef};
-use gpui::{AnyElement, App, Context, Stateful, Task, Window, div, prelude::*, px};
 
 use super::{Shell, launch_logo};
 use crate::afterimage::{self, Stored};

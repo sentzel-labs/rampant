@@ -6,10 +6,10 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
+use gpui::{App, Global};
 use rampant_model::GithubMention;
 use rampant_protocol::{GithubReference, ProjectId};
 use rampant_ui::inline_text::Segment;
-use gpui::{App, Global};
 
 use super::file_mention::{self, Look};
 use crate::icons::Icon;

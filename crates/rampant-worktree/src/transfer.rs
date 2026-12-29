@@ -2147,10 +2147,9 @@ fn inspect_commit(
         .map(str::to_owned)
         .collect();
     let body = parts.next().unwrap_or_default();
-    if body
-        .lines()
-        .any(|l| l.starts_with("Rampant-Index-Tree:") || l.starts_with("Rampant-Transfer-Index-Tree:"))
-    {
+    if body.lines().any(|l| {
+        l.starts_with("Rampant-Index-Tree:") || l.starts_with("Rampant-Transfer-Index-Tree:")
+    }) {
         return Err(TransferError::InvalidBundle {
             message: "transfer commit unexpectedly contains local index-tree trailer".into(),
         });

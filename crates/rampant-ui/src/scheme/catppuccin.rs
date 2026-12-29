@@ -4,8 +4,8 @@
 //! `catppuccin/palette` `palette.json` (MIT License, Copyright (c) 2021
 //! Catppuccin).
 
-use rampant_config::ThemeId;
 use gpui::Rgba;
+use rampant_config::ThemeId;
 
 use super::presets::{
     AccentSet, BLACK, PresetPalette, SurfaceRamp, TerminalSpec, TextRamp, WHITE, build_preset,

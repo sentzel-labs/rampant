@@ -15,8 +15,8 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use rampant_protocol::FileFact;
 use gpui::{App, AppContext as _, Context, Entity, Global};
+use rampant_protocol::FileFact;
 
 use crate::hosts::HostId;
 use crate::server_files::ServerFiles;

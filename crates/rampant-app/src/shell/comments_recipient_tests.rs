@@ -1,8 +1,8 @@
 //! Who the changes panel is told can get its comments, and the chat started
 //! for them, on this machine and on a server.
 
-use rampant_protocol::Disposition;
 use gpui::{TestAppContext, VisualTestContext};
+use rampant_protocol::Disposition;
 
 use super::machines_tests::{Machines, mount, server};
 use super::*;

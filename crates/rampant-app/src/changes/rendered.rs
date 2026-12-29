@@ -23,10 +23,10 @@ use std::cell::RefCell;
 use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
 
-use rampant_markup_view::{Disclosure, ExplicitLink, Fold, MarkupStyle, Part, Preview, SelectBody};
-use rampant_ui::inline_text::{Link, LinkAction};
 use gpui::{ImgResourceLoader, ObjectFit, Resource, WeakEntity, img};
 use markup::{Block, Length, Picture};
+use rampant_markup_view::{Disclosure, ExplicitLink, Fold, MarkupStyle, Part, Preview, SelectBody};
+use rampant_ui::inline_text::{Link, LinkAction};
 
 use super::*;
 use crate::chat::quote::{QuoteUi, is_quote_key};

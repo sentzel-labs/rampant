@@ -80,8 +80,9 @@ impl Owners {
         }
         let shared = shared
             .map(|h| {
-                let enabled =
-                    |p: &rampant_config::Profile| if h == Harness::Agy { p.agy } else { p.opencode };
+                let enabled = |p: &rampant_config::Profile| {
+                    if h == Harness::Agy { p.agy } else { p.opencode }
+                };
                 let runs = runs(db, h)
                     .unwrap_or_else(|e| {
                         eprintln!(

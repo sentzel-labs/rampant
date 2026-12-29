@@ -12,15 +12,15 @@ use std::collections::HashSet;
 use std::rc::Rc;
 use std::time::Duration;
 
+use gpui::{
+    AnyElement, App, Context, Entity, EntityId, IntoElement, ListAlignment, ListState, Render,
+    StyleRefinement, Subscription, Task, WeakEntity, Window, div, list, prelude::*, px, relative,
+};
 use rampant_client::{View, WorkspaceView};
 use rampant_config::SidebarSort;
 use rampant_editor::Editor;
 use rampant_model::{ActionId, SessionId, TerminalId};
 use rampant_protocol::{ProjectId, WorktreeRef};
-use gpui::{
-    AnyElement, App, Context, Entity, EntityId, IntoElement, ListAlignment, ListState, Render,
-    StyleRefinement, Subscription, Task, WeakEntity, Window, div, list, prelude::*, px, relative,
-};
 
 use super::Shell;
 use crate::actions::Actions;
@@ -1423,8 +1423,8 @@ impl Rows {
 pub(crate) mod tests {
     use std::path::Path;
 
-    use rampant_core::channel::{Channel, ChannelPaths};
     use gpui::{Entity, TestAppContext, VisualTestContext};
+    use rampant_core::channel::{Channel, ChannelPaths};
 
     use super::*;
     use crate::sync::SyncHub;
@@ -1967,7 +1967,9 @@ pub(crate) mod tests {
     #[gpui::test]
     fn focus_mode_is_kept_and_follows_the_worktree_in_view(cx: &mut TestAppContext) {
         use rampant_client::Event;
-        use rampant_protocol::{ProjectId, Row, ServerMsg, SubId, Topic, TopicSnapshot, WorktreeRef};
+        use rampant_protocol::{
+            ProjectId, Row, ServerMsg, SubId, Topic, TopicSnapshot, WorktreeRef,
+        };
 
         let (shell, cx) = mount(cx);
         let hub = cx.update(|_, cx| SyncHub::global(cx));
@@ -2440,12 +2442,14 @@ pub(crate) mod tests {
             panic!("the third row is no agent");
         };
         for (n, path, branch) in [(900, "/w/a", "a-first"), (901, "/w/z", "zz-last")] {
-            listed.push(rampant_protocol::Row::Worktree(rampant_protocol::WorktreeRow {
-                path: path.into(),
-                branch: Some(branch.into()),
-                main: false,
-                ..worktree.clone()
-            }));
+            listed.push(rampant_protocol::Row::Worktree(
+                rampant_protocol::WorktreeRow {
+                    path: path.into(),
+                    branch: Some(branch.into()),
+                    main: false,
+                    ..worktree.clone()
+                },
+            ));
             listed.push(rampant_protocol::Row::Session(
                 rampant_protocol::SessionSummary {
                     id: format!("01JEB6Q8Z3M4N5P6Q7R8S9T{n:03}").parse().unwrap(),

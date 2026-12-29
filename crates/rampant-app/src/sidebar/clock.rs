@@ -4,8 +4,8 @@
 //! The clock counts work: it pauses while the turn waits on the user's
 //! answer, and the slot then says how long it has waited instead.
 
-use rampant_protocol::{AttentionReason, SessionStatus, TurnClock};
 use gpui::Rgba;
+use rampant_protocol::{AttentionReason, SessionStatus, TurnClock};
 
 use super::model::AgentRow;
 use super::{agent_glyph, ago};

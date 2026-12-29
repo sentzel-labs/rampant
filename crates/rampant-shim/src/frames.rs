@@ -18,11 +18,11 @@ use alacritty_terminal::index::{Column, Line};
 use alacritty_terminal::term::TermMode;
 use alacritty_terminal::term::cell::{Cell as TermCell, Flags, Hyperlink as TermHyperlink};
 use alacritty_terminal::vte::ansi::{self, CursorShape as TermCursorShape};
+use compact_str::CompactString;
 use rampant_shim_protocol::{
     Cell, Color, Cursor, CursorShape, DefaultColors, Event, Features, Frame, Hyperlink, MAX_CELLS,
     Modes, NamedColor, Rgb, Row, RowShift, Width, packed,
 };
-use compact_str::CompactString;
 
 use crate::vt::Core;
 

@@ -1,6 +1,6 @@
+use gpui::{Entity, TestAppContext, VisualTestContext, px};
 use rampant_model::{Harness, OpenRequest, Request, RequestId};
 use rampant_protocol::Action;
-use gpui::{Entity, TestAppContext, VisualTestContext, px};
 
 use super::*;
 use crate::chat::find::tests::frames;

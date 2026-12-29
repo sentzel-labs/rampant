@@ -1,10 +1,10 @@
 //! Opening a session's subagent from outside its chat: the session shows,
 //! then its chat opens the agent.
 
+use gpui::{TestAppContext, VisualTestContext};
 use rampant_model::TaskId;
 use rampant_protocol::layout::WorkspaceSelection;
 use rampant_protocol::{DaemonPhase, DaemonRow, SessionStatus};
-use gpui::{TestAppContext, VisualTestContext};
 
 use super::sidebar_view::tests::{index_events, mount};
 use super::tests::{id, serve_chats, workspace_events_for_profile};
@@ -114,7 +114,10 @@ fn a_sidebar_row_of_an_unopened_sessions_agent_opens_it(cx: &mut TestAppContext)
         model: Some("sonnet".into()),
         needs_approval: false,
         started_ms: Some(0),
-        item: Some(rampant_model::ItemId::tool(rampant_model::RunSeq(1), "launch")),
+        item: Some(rampant_model::ItemId::tool(
+            rampant_model::RunSeq(1),
+            "launch",
+        )),
     };
     let (shell, cx) = shown_with(cx, "/repo", vec![agent]);
     cx.update(|window, _| window.refresh());

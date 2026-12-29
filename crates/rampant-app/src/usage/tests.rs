@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 
-use rampant_protocol::{SessionId, UsageChat, UsageReading, UsageUse, UsageWeek};
 use gpui::{Entity, TestAppContext, VisualTestContext};
+use rampant_protocol::{SessionId, UsageChat, UsageReading, UsageUse, UsageWeek};
 
 use super::figures::scale;
 use super::*;

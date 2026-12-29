@@ -9,9 +9,9 @@ use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
+use memchr::memmem;
 pub use rampant_agy::transcript::{Step, ToolCall, ToolCalls, Transcript};
 use rampant_model::ModelCall;
-use memchr::memmem;
 use serde::Deserialize;
 
 use crate::adapters::Metadata;
@@ -300,7 +300,9 @@ impl Message {
 
     /// When it was sent, in Unix milliseconds.
     pub fn at_ms(&self) -> Option<i64> {
-        self.timestamp.as_deref().and_then(rampant_model::parse_time)
+        self.timestamp
+            .as_deref()
+            .and_then(rampant_model::parse_time)
     }
 
     /// The tool call conversation `from` sent it with, if it did.

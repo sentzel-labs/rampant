@@ -17,6 +17,11 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
+use gpui::{
+    AnyElement, App, Bounds, ClickEvent, Context, Div, Entity, EventEmitter, FocusHandle,
+    Focusable, FontWeight, KeyBinding, Pixels, ScrollHandle, SharedString, Stateful, Subscription,
+    Window, actions, canvas, div, point, prelude::*, px,
+};
 use rampant_client::View;
 use rampant_config::{
     Diagnostic, Lock, NotificationSound, Setting, Severity, SoundPlatform, Source, SpinnerColor,
@@ -29,11 +34,6 @@ use rampant_protocol::{
 };
 use rampant_ui::fade::Hover;
 use rampant_ui::menu::{MenuItem, MenuTrigger as _, anchored_menu, menu_panel};
-use gpui::{
-    AnyElement, App, Bounds, ClickEvent, Context, Div, Entity, EventEmitter, FocusHandle,
-    Focusable, FontWeight, KeyBinding, Pixels, ScrollHandle, SharedString, Stateful, Subscription,
-    Window, actions, canvas, div, point, prelude::*, px,
-};
 
 use crate::chooser::{Dismiss, key_hint};
 use crate::hosts::{HostRegistry, HostStatus, ServerId, Uninstall};
@@ -1554,7 +1554,9 @@ impl SettingsPage {
             .find(|s| s.key == "project_roots")
             .and_then(|s| s.lock);
         let locked: Option<&'static str> = match (away, lock) {
-            (Some(Away::Daemon), _) => Some("rampantd isn't connected, so the roots are read-only."),
+            (Some(Away::Daemon), _) => {
+                Some("rampantd isn't connected, so the roots are read-only.")
+            }
             (Some(Away::File), _) => Some("config.yaml doesn't read. Fix the file first."),
             (None, Some(Lock::Channel)) => Some(
                 "This channel's entry under channels sets project_roots, so edit them in the file.",
@@ -4128,9 +4130,9 @@ mod tests {
 
     #[gpui::test]
     fn theme_settings_rows_visibility_and_set_config(cx: &mut gpui::TestAppContext) {
+        use gpui::Modifiers;
         use rampant_client::Event;
         use rampant_protocol::{ServerMsg, SubId, TopicSnapshot};
-        use gpui::Modifiers;
 
         cx.update(|cx| {
             rampant_ui::theme::init(cx);

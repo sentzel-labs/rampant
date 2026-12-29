@@ -9,6 +9,7 @@ use crate::{
     icons::Icon,
     style::{self, Typed as _},
 };
+use gpui::{App, Context, Div, Entity, Focusable, MouseButton, Window, div, prelude::*};
 use rampant_editor::Editor;
 use rampant_model::{Request, RequestId};
 use rampant_protocol::{
@@ -16,7 +17,6 @@ use rampant_protocol::{
     interaction::{Decision, Field, Kind, Prompt},
 };
 use rampant_ui::tip::Beside as _;
-use gpui::{App, Context, Div, Entity, Focusable, MouseButton, Window, div, prelude::*};
 use serde_json::Value;
 
 #[derive(Default)]

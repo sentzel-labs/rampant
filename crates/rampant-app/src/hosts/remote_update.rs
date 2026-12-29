@@ -19,12 +19,12 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use gpui::{AppContext as _, Context};
 use rampant_client::Incompatible;
 use rampant_client::bridge::BridgeStatus;
 use rampant_protocol::Refusal;
 use rampant_update::headless::platform_for;
 use rampant_update::version::Build;
-use gpui::{AppContext as _, Context};
 
 use super::{HostChange, HostId, HostRegistry, HostStatus, ServerId, ServerRecord};
 use crate::servers::{

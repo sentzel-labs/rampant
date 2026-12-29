@@ -10,13 +10,13 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use anyhow::{Result, anyhow, bail};
+use clap::{Args, Subcommand};
 use rampant_core::channel::ChannelPaths;
 use rampant_model::{Harness, Notice, envelope};
 use rampant_protocol::{
     Action, Created, FetchBody, FetchError, FetchReq, HistoryCursor, HistoryFilter, HistoryHit,
     HistoryMessage, HistoryOrder,
 };
-use clap::{Args, Subcommand};
 use serde_json::json;
 
 use crate::agent::address::{Agents, handle};

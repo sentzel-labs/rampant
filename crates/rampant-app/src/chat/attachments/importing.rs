@@ -13,10 +13,10 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use rampant_core::channel::ChannelPaths;
-use rampant_model::{Attachment, MAX_ATTACHMENTS};
 use futures_lite::{Stream, StreamExt as _, future, stream};
 use gpui::{App, AppContext as _, Context, Task};
+use rampant_core::channel::ChannelPaths;
+use rampant_model::{Attachment, MAX_ATTACHMENTS};
 
 use super::{Pending, images, open_text_read};
 use crate::hosts::HostId;

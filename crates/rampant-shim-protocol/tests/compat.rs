@@ -5,8 +5,8 @@
 mod legacy;
 mod samples;
 
-use rampant_shim_protocol::*;
 use ciborium::Value;
+use rampant_shim_protocol::*;
 use serde::{Deserialize, Serialize};
 
 /// `Request` as a newer peer might define it, with an added optional field.

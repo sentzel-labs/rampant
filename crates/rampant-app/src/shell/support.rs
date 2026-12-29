@@ -5,8 +5,8 @@
 
 use std::path::{Path, PathBuf};
 
-use rampant_core::channel::ChannelPaths;
 use gpui::{AppContext as _, ClipboardItem, Context};
+use rampant_core::channel::ChannelPaths;
 
 use super::Shell;
 

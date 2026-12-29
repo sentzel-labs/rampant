@@ -4,10 +4,10 @@
 //! it (`WorktreeLog`) when the worktree shows, and again when its row in
 //! the index changes; the last answer stays up meanwhile.
 
+use gpui::{ClickEvent, Context, Div, FontWeight, SharedString, div, prelude::*};
 use rampant_protocol::{
     DiffStat, FetchBody, FetchReq, LogCommit, PrState, PullRequest, WorktreeLog, WorktreeRef,
 };
-use gpui::{ClickEvent, Context, Div, FontWeight, SharedString, div, prelude::*};
 
 use super::Shell;
 use crate::fmt::plural;

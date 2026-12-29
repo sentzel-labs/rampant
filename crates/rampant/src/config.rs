@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result, bail};
+use clap::Subcommand;
 use rampant_config::{Parsed, Source};
 use rampant_core::channel::ChannelPaths;
-use clap::Subcommand;
 
 #[derive(Subcommand)]
 pub enum ConfigCmd {

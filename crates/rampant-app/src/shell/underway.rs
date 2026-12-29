@@ -4,10 +4,10 @@
 
 use std::collections::{BTreeSet, HashMap};
 
+use gpui::{Context, Entity, Subscription};
 use rampant_client::View;
 use rampant_model::SessionId;
 use rampant_protocol::{SessionStatus, Topic};
-use gpui::{Context, Entity, Subscription};
 
 use super::Shell;
 use crate::actions::prompts::{self, Gate, Pending};

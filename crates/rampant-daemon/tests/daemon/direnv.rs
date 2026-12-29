@@ -121,7 +121,10 @@ fn an_agent_gets_direnv_s_variables_under_what_rampant_sets() {
     assert!(env.contains("GH_HOST=ghe.example.com\n"), "{env}");
     assert!(env.contains(&format!("DATABASE_URL={SECRET}\n")), "{env}");
     // rampant's variables stay its own, and direnv's bookkeeping is dropped.
-    assert!(env.contains(&format!("RAMPANT_SESSION={session}\n")), "{env}");
+    assert!(
+        env.contains(&format!("RAMPANT_SESSION={session}\n")),
+        "{env}"
+    );
     assert!(!env.contains("DIRENV_DIFF"), "{env}");
     assert_eq!(calls(bin.path()), 1);
     let ran_in = fs::read_to_string(bin.path().join("calls")).unwrap();

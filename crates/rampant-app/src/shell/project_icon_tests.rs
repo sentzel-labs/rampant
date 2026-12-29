@@ -5,8 +5,8 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use rampant_protocol::{ProjectIcon, ProjectImage, Row};
 use gpui::{RenderImage, TestAppContext, VisualTestContext};
+use rampant_protocol::{ProjectIcon, ProjectImage, Row};
 
 use super::sidebar_toggle::tests::load_rows_of;
 use super::sidebar_view::tests::{mount, rows};

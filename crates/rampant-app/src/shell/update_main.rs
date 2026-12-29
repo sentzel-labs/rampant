@@ -172,8 +172,8 @@ mod tests {
     use super::*;
     use crate::prefix::Cmd;
     use crate::shell::sidebar_view::tests::{index_events, mount, rows};
-    use rampant_protocol::{GitRefused, UpdateRefused, UpstreamRow};
     use gpui::{TestAppContext, VisualTestContext};
+    use rampant_protocol::{GitRefused, UpdateRefused, UpstreamRow};
 
     const COUNT: &str = "behind-/w/0";
 

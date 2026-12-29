@@ -546,8 +546,8 @@ impl Render for TableView {
 mod tests {
     use std::cell::Cell;
 
-    use rampant_protocol::{Host, ProjectId};
     use gpui::TestAppContext;
+    use rampant_protocol::{Host, ProjectId};
 
     use super::*;
 

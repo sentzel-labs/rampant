@@ -122,9 +122,9 @@ pub(super) fn screen_frame(window: &Window) -> Result<ScreenFrame> {
 mod tests {
     use super::*;
     use crate::dev_control::{SOCKET, UNANSWERED, run};
+    use gpui::{Context, Render, div, prelude::*, px, size};
     use rampant_core::channel::{Channel, ChannelPaths};
     use rampant_core::ipc::IpcStream;
-    use gpui::{Context, Render, div, prelude::*, px, size};
     use std::cell::Cell;
     use std::io::{Read as _, Write as _};
     use std::rc::Rc;

@@ -4,12 +4,12 @@
 
 use std::f32::consts::TAU;
 
-use rampant_model::status_bar::GraphStyle;
 use gpui::{
     AnyElement, Background, Bounds, Hsla, PathBuilder, PathStyle, Pixels, Point, StrokeOptions,
     Window, canvas, fill, point, prelude::*, px, size,
 };
 use lyon::path::{LineCap, LineJoin};
+use rampant_model::status_bar::GraphStyle;
 
 /// Device pixels per point and how much larger than the design's text the
 /// window's is.

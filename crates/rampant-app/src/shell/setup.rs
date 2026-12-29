@@ -11,14 +11,14 @@ use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::time::Duration;
 
+use gpui::{
+    AnyElement, App, Context, Div, Rgba, SharedString, Stateful, Task, div, prelude::*, relative,
+};
 use rampant_model::{ActionId, SessionId};
 use rampant_protocol::layout::Binding;
 use rampant_protocol::{
     ActResult, Action, Rejection, SetupStage, WorktreeOpKind, WorktreeOpRow, WorktreeOpState,
     WorktreeRef, WorktreeStage,
-};
-use gpui::{
-    AnyElement, App, Context, Div, Rgba, SharedString, Stateful, Task, div, prelude::*, relative,
 };
 
 use super::Shell;
@@ -1046,12 +1046,12 @@ fn setup_step(
 
 #[cfg(test)]
 mod tests {
+    use gpui::{Entity, TestAppContext, VisualTestContext};
     use rampant_protocol::layout::{LayoutRev, WorkspaceSelection};
     use rampant_protocol::{
         Key, Op, ProjectId, Row, ServerMsg, StepProgress, SubId, Topic, TopicSnapshot,
         WorktreeFailure,
     };
-    use gpui::{Entity, TestAppContext, VisualTestContext};
 
     use super::super::Shell;
     use super::super::sidebar_view::tests::{index_events, mount};

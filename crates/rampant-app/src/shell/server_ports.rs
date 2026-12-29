@@ -3,8 +3,8 @@
 
 use std::time::Duration;
 
-use rampant_client::tunnel::Forwarded;
 use gpui::{ClipboardItem, Context};
+use rampant_client::tunnel::Forwarded;
 
 use super::*;
 use crate::hosts::ServerId;

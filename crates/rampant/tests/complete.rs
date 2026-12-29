@@ -25,7 +25,10 @@ fn alone(home: &Path, dir: &Path) -> Command {
     let mut cmd = Command::new(rampant_bin());
     cmd.current_dir(dir)
         .env("HOME", home)
-        .env("RAMPANT_CHANNEL", format!("test-tab-{}", std::process::id()))
+        .env(
+            "RAMPANT_CHANNEL",
+            format!("test-tab-{}", std::process::id()),
+        )
         .env("RAMPANT_CONFIG", home.join("config.yaml"))
         .env_remove("RAMPANT_SESSION")
         .env_remove("RAMPANT_WORKTREE");
@@ -204,7 +207,10 @@ fn bash_gets_what_it_replaces_quoted() {
     );
     // Descriptions only where bash lists.
     let start = ["rampant", "ctl", "sta"];
-    assert_eq!(tab("rampant ctl sta", &start, "sta", "9"), "start\nstatus\n");
+    assert_eq!(
+        tab("rampant ctl sta", &start, "sta", "9"),
+        "start\nstatus\n"
+    );
     let listed = tab("rampant ctl sta", &start, "sta", "63");
     assert!(
         listed.starts_with("start   (Start the channel's rampantd"),
@@ -258,7 +264,8 @@ fn what_rampantd_knows_completes() {
     let rampant = Rampant::start("tab", 2);
     let tab = |words: &[&str]| described(rampant.command(&[]), words);
     let values = |words: &[&str]| offered(rampant.command(&[]), words);
-    let json = |args: &[&str]| serde_json::from_str::<serde_json::Value>(&rampant.ok(args)).unwrap();
+    let json =
+        |args: &[&str]| serde_json::from_str::<serde_json::Value>(&rampant.ok(args)).unwrap();
     let none = Vec::<String>::new();
 
     // Agents: one idle after two turns, one asking a question.

@@ -205,7 +205,8 @@ fn answer(
             latest.push(ask);
         }
         for Ask { query, reply, .. } in latest {
-            let Some(rampant) = (shared.upgrade()).map(|s| s.paths.data_dir.join(crate::db::DB_FILE))
+            let Some(rampant) =
+                (shared.upgrade()).map(|s| s.paths.data_dir.join(crate::db::DB_FILE))
             else {
                 return;
             };

@@ -7,8 +7,8 @@
 
 use std::collections::BTreeMap;
 
-use rampant_device_protocol::{InputEvent, Press};
 use gpui::{Keystroke, Modifiers};
+use rampant_device_protocol::{InputEvent, Press};
 
 const CONTROL: u16 = 0xe0;
 const SHIFT: u16 = 0xe1;

@@ -30,14 +30,6 @@ pub mod worktree_hover;
 use std::collections::HashSet;
 use std::rc::Rc;
 
-use rampant_model::config::SidebarSort;
-use rampant_model::{Harness, InterruptReason, RunOutcome, SessionId, TerminalId, WindowId};
-use rampant_protocol::{
-    AttentionRank, AttentionReason, Checks, Disposition, PrState, ProjectId, PullRequest,
-    SessionStatus, SnoozeUntil, StopState, TerminalLifecycle, WorktreeRef,
-};
-use rampant_ui::fade::Hover;
-use rampant_ui::tip::Beside as _;
 use chrono::TimeZone as _;
 use focus::{AgentLine, Card, FocusModel, FocusProject, Line, LineKind};
 use gpui::{
@@ -49,6 +41,14 @@ pub use headings::*;
 use lines::*;
 pub use model::SidebarModel;
 use model::{AgentRow, Setup};
+use rampant_model::config::SidebarSort;
+use rampant_model::{Harness, InterruptReason, RunOutcome, SessionId, TerminalId, WindowId};
+use rampant_protocol::{
+    AttentionRank, AttentionReason, Checks, Disposition, PrState, ProjectId, PullRequest,
+    SessionStatus, SnoozeUntil, StopState, TerminalLifecycle, WorktreeRef,
+};
+use rampant_ui::fade::Hover;
+use rampant_ui::tip::Beside as _;
 use workers::*;
 
 use crate::actions::focus::FocusOp;

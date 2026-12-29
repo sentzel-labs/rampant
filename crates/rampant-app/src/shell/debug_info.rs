@@ -3,9 +3,9 @@
 //! bug report, as `rampant ctl session info` prints it. Also what copying
 //! a chat's last command says.
 
+use gpui::{ClipboardItem, Context};
 use rampant_model::SessionId;
 use rampant_protocol::{FetchBody, FetchError, FetchId, FetchReq};
-use gpui::{ClipboardItem, Context};
 
 use super::Shell;
 use crate::chat::CommandSought;

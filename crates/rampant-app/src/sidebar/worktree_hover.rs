@@ -6,8 +6,8 @@
 //! so a button's tooltip is the only thing floating there. The heading's
 //! diff stats keep the card, which says what they count.
 
-use rampant_protocol::WorktreeRef;
 use gpui::{Context, Div, MouseMoveEvent, Pixels, Point, Stateful, Task, WeakEntity, prelude::*};
+use rampant_protocol::WorktreeRef;
 
 use super::peek::{DWELL, SLOP};
 

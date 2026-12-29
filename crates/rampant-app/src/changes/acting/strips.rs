@@ -2,8 +2,8 @@
 //! changes a rebase set aside that aren't back; and the buttons that
 //! discard a file or a hunk.
 
-use rampant_protocol::SetAside;
 use gpui::{Div, Rgba, Stateful};
+use rampant_protocol::SetAside;
 
 use super::*;
 use crate::chat::ui::{Tone, button, spinner};

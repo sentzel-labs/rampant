@@ -3,11 +3,11 @@ use std::rc::Rc;
 
 use rampant_core::ipc::IpcStream;
 
+use gpui::{AppContext, Entity, FileDropEvent, IntoElement, Render, div, point, prelude::*, px};
 use rampant_client::terminal::Target;
 use rampant_core::channel::{Channel, ChannelPaths};
 use rampant_model::RunSeq;
 use rampant_shim_protocol::{Request, read_msg};
-use gpui::{AppContext, Entity, FileDropEvent, IntoElement, Render, div, point, prelude::*, px};
 
 use super::super::tests::attach;
 use super::*;

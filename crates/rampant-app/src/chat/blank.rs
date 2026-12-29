@@ -2,11 +2,11 @@
 //! which can change until then, on its composer. And, for one whose harness can't run now,
 //! why, over its transcript.
 
+use gpui::{AnyElement, App, Context, Div, SharedString, div, prelude::*};
 use rampant_model::{Harness, ItemBody, Notice, ScopeId};
 use rampant_protocol::{Action, Availability};
 use rampant_ui::menu::{MenuItem, MenuTrigger as _, anchored_menu, menu_panel};
 use rampant_ui::tip::Beside as _;
-use gpui::{AnyElement, App, Context, Div, SharedString, div, prelude::*};
 
 use super::ChatView;
 use super::facts::{Facts, Place};

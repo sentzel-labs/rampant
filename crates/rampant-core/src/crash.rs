@@ -382,7 +382,11 @@ mod tests {
     fn prune_keeps_the_newest_and_foreign_files() {
         let tmp = tempfile::tempdir().unwrap();
         for i in 0..KEEP + 5 {
-            let binary = if i % 2 == 0 { "rampantd" } else { "rampant-app" };
+            let binary = if i % 2 == 0 {
+                "rampantd"
+            } else {
+                "rampant-app"
+            };
             write(
                 tmp.path(),
                 &format!("20261207T0700{i:02}.000Z-{binary}-1.txt"),
@@ -417,7 +421,10 @@ mod tests {
         let all = unseen(dir);
         assert_eq!(all.len(), 2);
         assert_eq!(all[0].binary, "rampant-app");
-        assert_eq!(all[0].first_line(), "20261207T070100.000Z-rampant-app-2.txt");
+        assert_eq!(
+            all[0].first_line(),
+            "20261207T070100.000Z-rampant-app-2.txt"
+        );
         mark_seen(dir, &all[0]).unwrap();
         assert!(unseen(dir).is_empty());
         mark_seen(dir, &all[1]).unwrap();

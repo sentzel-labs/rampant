@@ -135,7 +135,9 @@ fn real_agent_running(shared: &Shared) -> bool {
     drop(st);
     children.into_iter().any(|pid| {
         // An agent whose executable can't be read counts as real.
-        let exe = (pid > 1).then(|| rampant_run::procs::exe_path(pid)).flatten();
+        let exe = (pid > 1)
+            .then(|| rampant_run::procs::exe_path(pid))
+            .flatten();
         !exe.is_some_and(|exe| {
             exe.file_name().is_some_and(|name| {
                 FAKE_AGENTS.iter().any(|fake| {

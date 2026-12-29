@@ -1,7 +1,7 @@
+use gpui::{Entity, Focusable as _, TestAppContext, VisualTestContext};
 use rampant_model::Attachment;
 use rampant_protocol::layout::Placed;
 use rampant_protocol::{Created, Key, Op, SessionStatus, TerminalKind};
-use gpui::{Entity, Focusable as _, TestAppContext, VisualTestContext};
 
 use super::super::approval_tests::{beside_one_agent, select, settle, shown};
 use super::super::tests::{ack, acted, id, index_delta, last_acted, serve_chats};

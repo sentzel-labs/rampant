@@ -8,9 +8,9 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
+use gpui::App;
 use rampant_core::channel::ChannelPaths;
 use rampant_model::{Attachment, Poster};
-use gpui::App;
 
 pub(in crate::chat) mod local;
 #[cfg(not(target_os = "macos"))]

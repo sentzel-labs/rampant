@@ -2,8 +2,8 @@ use std::time::Duration;
 
 use attachments::Pending;
 use attachments::importing::{GRACE, preview};
-use rampant_model::Attachment;
 use gpui::{Bounds, Modifiers, Pixels, Task};
+use rampant_model::Attachment;
 
 use super::*;
 

@@ -1,9 +1,9 @@
 //! Rows that change or arrive leave the row at the top of the viewport
 //! where it was, unless the reader is at the bottom.
 
+use gpui::{Entity, Focusable as _, ListOffset, Pixels, TestAppContext, VisualTestContext, px};
 use rampant_model::{ItemBody, ItemId, ItemStatus, ScopeId};
 use rampant_protocol::TimelineRow;
-use gpui::{Entity, Focusable as _, ListOffset, Pixels, TestAppContext, VisualTestContext, px};
 
 use super::find::tests::{frames, prompt, serve};
 use super::model::RowKey;

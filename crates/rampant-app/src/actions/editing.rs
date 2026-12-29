@@ -12,9 +12,9 @@
 
 use std::time::Instant;
 
+use gpui::Context;
 use rampant_model::{ActionId, Attachment, SessionId};
 use rampant_protocol::{ActResult, Action, QueuedEdit, QueuedPrompt, Rejection};
-use gpui::Context;
 
 use super::draft::{Body, DraftMachine, Goes};
 use super::{Actions, Busy};
@@ -206,7 +206,8 @@ impl Actions {
         self.change_edit(
             session,
             |m, _| {
-                if let Some((_, first)) = m.send(Goes::QueuedEdit, &mut rampant_client::new_action_id)
+                if let Some((_, first)) =
+                    m.send(Goes::QueuedEdit, &mut rampant_client::new_action_id)
                 {
                     (went, effect) = (true, first);
                 }

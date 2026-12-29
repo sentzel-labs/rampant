@@ -2083,7 +2083,9 @@ mod replay_tests {
         let _guard = rampant_run::procs::ChannelGuard::new(paths.clone());
         let daemon = crate::Daemon::start(paths).unwrap();
         let shared = daemon.shared();
-        shared.settings.set_config(rampant_config::Config::default());
+        shared
+            .settings
+            .set_config(rampant_config::Config::default());
         let repo = home.path().join("repo");
         fs::create_dir(&repo).unwrap();
         let git = |args: &[&str]| -> String {

@@ -1,9 +1,9 @@
 //! The menus of the panel's header and of the timeline's rows, and
 //! referring to what they are on in the chat.
 
+use gpui::Point;
 use rampant_model::{CommitReference, GitReference};
 use rampant_ui::menu::{MenuItem, MenuTrigger as _, anchored_menu, menu_panel};
-use gpui::Point;
 
 use super::*;
 use crate::icons::Icon;

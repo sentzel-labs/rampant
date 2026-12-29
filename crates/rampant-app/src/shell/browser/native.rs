@@ -6,8 +6,8 @@ use std::ptr;
 use super::capture::Frame;
 use super::store::Store;
 use super::{Ask, Browser, Event, Rect};
-use rampant_protocol::PageSize;
 use gpui::{App, Context, FocusHandle, Window};
+use rampant_protocol::PageSize;
 
 type Events = async_channel::Sender<Event>;
 type Reply = async_channel::Sender<Option<Frame>>;
@@ -349,7 +349,9 @@ impl Host {
         let Some(web) = self.web.get() else { return };
         let text = text.map(|t| CString::new(t.replace('\0', "")).unwrap_or_default());
         // SAFETY: Host owns the view, which copies the text at once.
-        unsafe { rampant_browser_answer(web, id, text.as_deref().map_or(ptr::null(), CStr::as_ptr)) }
+        unsafe {
+            rampant_browser_answer(web, id, text.as_deref().map_or(ptr::null(), CStr::as_ptr))
+        }
     }
 
     /// Gives the page's request `id` these files, or cancels it with none.

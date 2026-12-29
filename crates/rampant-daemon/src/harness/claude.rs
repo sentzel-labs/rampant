@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
+use memchr::memmem;
 use rampant_claude::protocol::user_message;
 use rampant_model::AlwaysOffer;
 use rampant_model::PromptContent;
@@ -12,7 +13,6 @@ use rampant_model::{
     ActionId, AgentMode, CommandKind, Request, RunMapper, RunSeq, TaskId, TurnCause,
 };
 use rampant_protocol::QuestionAnswer;
-use memchr::memmem;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 

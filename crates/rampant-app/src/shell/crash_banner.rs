@@ -5,11 +5,11 @@
 
 use std::path::PathBuf;
 
-use rampant_core::crash::{self, Report};
 use gpui::{
     AnyElement, ClickEvent, Context, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div,
 };
+use rampant_core::crash::{self, Report};
 
 use super::{Shell, button, strip};
 use crate::style;

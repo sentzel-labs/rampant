@@ -1018,7 +1018,12 @@ mod tests {
         let model = SidebarModel::build_placed(&rows);
         assert!(!listed_in(&model, &at("p1", "/a")));
         // A shell in p1 lists p1 and not p2.
-        rows.push(terminal(1, "p1", "/a", rampant_protocol::TerminalKind::Shell));
+        rows.push(terminal(
+            1,
+            "p1",
+            "/a",
+            rampant_protocol::TerminalKind::Shell,
+        ));
         let model = SidebarModel::build_placed(&rows);
         assert!(listed_in(&model, &at("p1", "/a")));
         assert!(!listed_in(&model, &at("p2", "/b")));

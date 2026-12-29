@@ -276,7 +276,8 @@ mod tests {
 
     #[test]
     fn links_and_mentions_read_alike() {
-        let text = format!("as in rampant://session/{A}#4, and @session:{B} (rampant://session/{B})");
+        let text =
+            format!("as in rampant://session/{A}#4, and @session:{B} (rampant://session/{B})");
         let found: Vec<_> = (session_mentions_in(&text, Some("rampant")).into_iter())
             .map(|(r, m)| (text[r].to_owned(), m))
             .collect();

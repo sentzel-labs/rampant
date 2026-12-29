@@ -15,14 +15,14 @@
 //! window title is the program's; bells and notifications are printed, and
 //! clipboard writes go to the system clipboard.
 
+use gpui::{
+    App, AppContext, Bounds, ClipboardItem, Context, Entity, Focusable, IntoElement, ParentElement,
+    QuitMode, Render, Styled, Window, WindowBounds, WindowOptions, div, px, rgb, size,
+};
 use rampant_core::channel::ChannelPaths;
 use rampant_model::{RunSeq, TerminalId};
 use rampant_terminal_view::{
     LinkTarget, TerminalFont, TerminalPane, TerminalPaneEvent, TerminalSettings, bind_keys,
-};
-use gpui::{
-    App, AppContext, Bounds, ClipboardItem, Context, Entity, Focusable, IntoElement, ParentElement,
-    QuitMode, Render, Styled, Window, WindowBounds, WindowOptions, div, px, rgb, size,
 };
 
 struct Live {

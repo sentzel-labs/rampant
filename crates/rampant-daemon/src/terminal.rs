@@ -1428,13 +1428,23 @@ fn login_shell() -> Option<PathBuf> {
 /// up once it is.
 fn close(shared: &Arc<Shared>, terminal: &str, run: &str) {
     remove_output(shared, terminal, run);
-    if !signal(shared, terminal, run, rampant_core::os::Signal::Hangup.raw()) {
+    if !signal(
+        shared,
+        terminal,
+        run,
+        rampant_core::os::Signal::Hangup.raw(),
+    ) {
         return;
     }
     let (shared, terminal, run) = (shared.clone(), terminal.to_owned(), run.to_owned());
     thread::spawn(move || {
         thread::sleep(CLOSE_GRACE);
-        signal(&shared, &terminal, &run, rampant_core::os::Signal::Kill.raw());
+        signal(
+            &shared,
+            &terminal,
+            &run,
+            rampant_core::os::Signal::Kill.raw(),
+        );
         // It may have written its result as it was hung up.
         remove_output(&shared, &terminal, &run);
     });

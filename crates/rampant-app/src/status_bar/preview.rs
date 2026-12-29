@@ -1,9 +1,9 @@
 //! An item's picture where it is told of, in Settings and in a chat, and
 //! the line of text beside it.
 
+use gpui::{App, Entity, IntoElement, RenderOnce, SharedString, Window, canvas, div, prelude::*};
 use rampant_model::status_bar::words;
 use rampant_protocol::{StatusItemRow, StatusItemState};
-use gpui::{App, Entity, IntoElement, RenderOnce, SharedString, Window, canvas, div, prelude::*};
 
 use super::pieces::{PictureView, Place};
 use crate::style;

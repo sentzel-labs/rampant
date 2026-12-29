@@ -1,9 +1,9 @@
 //! A reference to changes in git in a prompt: how its chip shows, a
 //! commit's subject and short hash, and how one gets into the composer.
 
+use gpui::{Context, Focusable as _, Window};
 use rampant_model::{ChangesReference, GitReference};
 use rampant_ui::inline_text::Segment;
-use gpui::{Context, Focusable as _, Window};
 
 use super::file_mention::{self, Look};
 use super::{ChatView, Mode, mentions};

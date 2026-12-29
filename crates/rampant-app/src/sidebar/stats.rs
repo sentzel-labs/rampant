@@ -5,11 +5,11 @@
 
 use std::rc::Rc;
 
-use rampant_protocol::{ChangeScope, DiffStat};
 use gpui::{
     AnyElement, AnyView, App, ClickEvent, Context, Div, MouseButton, SharedString, Stateful,
     Window, div, prelude::*,
 };
+use rampant_protocol::{ChangeScope, DiffStat};
 
 use super::model::WorktreeGroup;
 use super::*;

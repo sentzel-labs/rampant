@@ -3,8 +3,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use rampant_device_protocol::journal::{Entry, GapCause, MediaEntry};
 use gpui::{Entity, TestAppContext, VisualTestContext};
+use rampant_device_protocol::journal::{Entry, GapCause, MediaEntry};
 
 use super::super::kept::Picture;
 use super::super::tests::{Shim, go_live, mount};

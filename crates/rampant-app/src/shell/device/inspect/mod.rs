@@ -14,14 +14,14 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use gpui::{
+    App, AppContext as _, Bounds, Context, Focusable as _, KeyDownEvent, Pixels, Point,
+    RenderImage, SharedString, Task, Window,
+};
 use rampant_protocol::ctl::{Request, Response};
 use rampant_protocol::{
     DeviceInput, DeviceInspection, DeviceOutcome, DevicePlace, DeviceReport, DeviceUse, DeviceVerb,
     WorktreeRef,
-};
-use gpui::{
-    App, AppContext as _, Bounds, Context, Focusable as _, KeyDownEvent, Pixels, Point,
-    RenderImage, SharedString, Task, Window,
 };
 
 use rampant_core::channel::ChannelPaths;

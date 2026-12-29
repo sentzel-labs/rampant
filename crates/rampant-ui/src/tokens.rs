@@ -36,8 +36,8 @@ pub fn design_px(length: Rems) -> Pixels {
 pub mod color {
     use std::cell::Cell;
 
-    use rampant_config::{SpinnerColor, ThemeId};
     use gpui::Rgba;
+    use rampant_config::{SpinnerColor, ThemeId};
 
     use crate::scheme::{self, ColorScheme, TerminalScheme};
 

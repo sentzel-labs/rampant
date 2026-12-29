@@ -8,14 +8,14 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use rampant_client::terminal::{MAX_INPUT_BYTES, MAX_INPUT_EVENTS, input_bytes};
-use rampant_run::session_dir::{EXIT, PASTES, SessionLock};
-use rampant_shim_protocol::{InputEvent, Key, KeyKind};
 use gpui::{
     App, AsyncApp, ClipboardEntry, ClipboardItem, Context, DragMoveEvent, ExternalPaths,
     PlatformInput, Task, WeakEntity, Window,
 };
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
+use rampant_client::terminal::{MAX_INPUT_BYTES, MAX_INPUT_EVENTS, input_bytes};
+use rampant_run::session_dir::{EXIT, PASTES, SessionLock};
+use rampant_shim_protocol::{InputEvent, Key, KeyKind};
 use tempfile::TempPath;
 
 use super::{Sending, TerminalPane};

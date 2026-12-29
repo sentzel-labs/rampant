@@ -495,7 +495,10 @@ fn the_global_popup_is_in_no_worktree_beside_the_worktrees_own() {
         t.lifecycle == TerminalLifecycle::Running {}
     });
     assert_eq!(row.kind, TerminalKind::GlobalPopup);
-    assert_eq!(row.profile.as_deref(), Some(rampant_config::IMPLICIT_PROFILE));
+    assert_eq!(
+        row.profile.as_deref(),
+        Some(rampant_config::IMPLICIT_PROFILE)
+    );
     assert_eq!(
         row.worktree,
         WorktreeRef {
@@ -1993,7 +1996,10 @@ fn an_ended_pane_reopens_a_shell_where_it_was() {
     assert!(fx.run(shell, "2").is_none());
 
     // Two reopens of run 1 race: one starts run 2, the other is stale.
-    let ids = [rampant_client::new_action_id(), rampant_client::new_action_id()];
+    let ids = [
+        rampant_client::new_action_id(),
+        rampant_client::new_action_id(),
+    ];
     let results: Vec<ActResult> = std::thread::scope(|s| {
         let racers: Vec<_> = ids
             .iter()
@@ -3583,7 +3589,9 @@ fn pane_reads_refuse_a_missing_run_record() {
 
 #[test]
 fn pane_receipts_survive_a_lost_reply_and_reject_stale_focus() {
-    use rampant_protocol::layout::{LayoutAction, LayoutTarget, PaneEdit, PlaceResource, Placement};
+    use rampant_protocol::layout::{
+        LayoutAction, LayoutTarget, PaneEdit, PlaceResource, Placement,
+    };
     let mut fx = Fixture::new();
     let read = |fx: &Fixture| match fx.live.ctl(Ctl::Panes {
         worktree: fx.worktree_ref(),

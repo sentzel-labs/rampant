@@ -56,12 +56,12 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use memchr::memmem;
 use rampant_shim_protocol::framing::HEADER_LEN;
 use rampant_shim_protocol::{
     Event, Features, MAX_WRITE, PROTOCOL, Refusal, Request, Role, ShimKind, WriteState, encode_msg,
     write_msg,
 };
-use memchr::memmem;
 
 use crate::common::{
     self, BUILD_ID, CLIENT_GRACE, DRAIN_GRACE, Hello, MAX_EVENTS, SOCKET_WRITE_TIMEOUT, Service,

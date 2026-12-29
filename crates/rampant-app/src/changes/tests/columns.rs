@@ -1,7 +1,7 @@
 //! Selecting in side by side: a selection stays in the column it began in.
 
-use rampant_ui::selectable::{CopySelection, SelectAllText};
 use gpui::{Modifiers, MouseDownEvent, Point};
+use rampant_ui::selectable::{CopySelection, SelectAllText};
 
 use super::*;
 

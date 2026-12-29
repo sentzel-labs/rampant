@@ -10,11 +10,11 @@ use std::{
     sync::Arc,
 };
 
+use gpui::{App, ObjectFit, RenderImage, SharedString, Task, Window, div, img, prelude::*};
+use image::{ImageDecoder, ImageFormat, ImageReader};
 use rampant_markup_view::{ImagePreview, Preview as Shown};
 use rampant_ui::fade::Hover;
 use rampant_ui::inline_text::{Link, LinkAction};
-use gpui::{App, ObjectFit, RenderImage, SharedString, Task, Window, div, img, prelude::*};
-use image::{ImageDecoder, ImageFormat, ImageReader};
 
 use super::super::{MediaRead, MediaReadQueue};
 use super::{PngRows, Size, animation, fit, png_preview};

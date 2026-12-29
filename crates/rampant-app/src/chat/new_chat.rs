@@ -5,12 +5,12 @@
 use std::collections::VecDeque;
 use std::path::PathBuf;
 
-use rampant_editor::Editor;
-use rampant_protocol::SendMode;
 use gpui::{
     App, Context, Entity, ExternalPaths, FocusHandle, Focusable, SharedString, Window, div,
     prelude::*,
 };
+use rampant_editor::Editor;
+use rampant_protocol::SendMode;
 
 use super::attachments::{self, Intake, Pending};
 use super::composer::{self, CONTEXT, Send, Steer};

@@ -1,7 +1,7 @@
 //! The usage page's tooltips.
 
-use rampant_ui::float::Floats as _;
 use gpui::{AnyView, App, Context, FontWeight, Rgba, SharedString, Window, div, prelude::*};
+use rampant_ui::float::Floats as _;
 
 use crate::style;
 use crate::style::Typed as _;
@@ -79,7 +79,12 @@ impl Render for UsageTip {
             .border_1()
             .border_color(style::edge())
             .bg(style::panel2())
-            .shadow(vec![rampant_ui::shadow(style::shadow().into(), 12., 32., 0.)])
+            .shadow(vec![rampant_ui::shadow(
+                style::shadow().into(),
+                12.,
+                32.,
+                0.,
+            )])
             .floats()
             .ty(style::ty::LABEL)
             .text_color(style::muted())

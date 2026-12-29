@@ -4,6 +4,7 @@
 //! the stored result.
 
 use anyhow::{Result, bail};
+use clap::{Args, Subcommand};
 use rampant_client::ctl::{self, Response};
 use rampant_core::channel::ChannelPaths;
 use rampant_model::{ActionId, RequestId, RunSeq, SessionId, TaskId, TerminalId, TurnId};
@@ -11,7 +12,6 @@ use rampant_protocol::{
     ActResult, Action, DraftRev, FetchBody, FetchReq, MoveTarget, ProjectId, QuestionAnswer,
     QueuePlace, SendMode, SnoozeUntil, WorktreeRef,
 };
-use clap::{Args, Subcommand};
 
 use crate::rampantd::Rampantd;
 
@@ -940,7 +940,10 @@ pub fn session_info(paths: &ChannelPaths, session: SessionId, json: bool) -> Res
             return Ok(false);
         }
         Err(error) => {
-            eprintln!("rampantd couldn't answer: {}", serde_json::to_string(&error)?);
+            eprintln!(
+                "rampantd couldn't answer: {}",
+                serde_json::to_string(&error)?
+            );
             return Ok(false);
         }
     }

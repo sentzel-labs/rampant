@@ -15,11 +15,11 @@
 //! Codex takes approvals on each new turn. Agy takes them at launch
 //! and restarts when switching between asking and bypassing.
 
+use gpui::{AnyElement, Context, Focusable, SharedString, Window, div, prelude::*};
 use rampant_model::{AgentMode, ApprovalMode};
 use rampant_protocol::{Action, Preset, StartDefaults};
 use rampant_ui::menu::{MenuItem, MenuTrigger as _, anchored_menu, menu_panel};
 use rampant_ui::tip::Beside as _;
-use gpui::{AnyElement, Context, Focusable, SharedString, Window, div, prelude::*};
 
 use super::ChatView;
 use super::foot::{PillText, Squeeze};
@@ -1071,7 +1071,8 @@ impl ChatView {
             .filter(|m| !m.speeds.is_empty())?;
         Some(SpeedView {
             model,
-            selected: (live.and_then(|l| l.speed.tier.as_deref())).unwrap_or(rampant_model::STANDARD),
+            selected: (live.and_then(|l| l.speed.tier.as_deref()))
+                .unwrap_or(rampant_model::STANDARD),
             report: live.and_then(|l| l.state.speed.as_ref()),
         })
     }
@@ -1751,8 +1752,8 @@ pub(super) mod tests {
     use super::super::tests::{asked, facts, live, session};
     use super::*;
     use crate::keymap::{self, Keymap};
-    use rampant_model::Harness;
     use gpui::{TestAppContext, VisualTestContext};
+    use rampant_model::Harness;
 
     fn effort_actions(cx: &mut VisualTestContext) -> Vec<String> {
         cx.update(|_, cx| {

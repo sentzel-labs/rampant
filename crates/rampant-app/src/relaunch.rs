@@ -476,8 +476,8 @@ fn installed() -> Result<String> {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    let mut child =
-        rampant_core::spawn::spawn(&mut command).with_context(|| format!("run {}", exe.display()))?;
+    let mut child = rampant_core::spawn::spawn(&mut command)
+        .with_context(|| format!("run {}", exe.display()))?;
     // Its one line fits the pipe, so it never waits to be read.
     let deadline = Instant::now() + INSTALL_WAIT;
     while child.try_wait()?.is_none() {
@@ -654,7 +654,10 @@ mod tests {
             .env("RAMPANT_TEST_RELAUNCH_COPY", &copy)
             .env("HOME", tmp.path())
             .arg("restart_after_linux_tree_replacement");
-        let output = cmd.env("RAMPANT_CHANNEL", "test-relaunch").output().unwrap();
+        let output = cmd
+            .env("RAMPANT_CHANNEL", "test-relaunch")
+            .output()
+            .unwrap();
         assert!(output.status.success(), "{output:?}");
         assert!(String::from_utf8_lossy(&output.stdout).contains("restarted"));
         fs::copy(std::env::current_exe().unwrap(), &copy).unwrap();

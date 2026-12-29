@@ -3,15 +3,15 @@
 
 use std::time::Instant;
 
-use rampant_device_protocol::{Actor, Button, Capabilities, Orientation, Point as DevicePoint};
-use rampant_protocol::DeviceFeature;
-use rampant_ui::menu::{Leads, MenuItem, MenuPanel, MenuTrigger as _, anchored_menu, menu_panel};
-use rampant_ui::tip::Beside as _;
 use gpui::{
     Anchor, Bounds, ClickEvent, Context, Div, FontWeight, IntoElement, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, PinchEvent, Pixels, Render, Rgba, ScrollDelta, ScrollEvent,
     SharedString, Stateful, Window, canvas, div, fill, point, prelude::*, px, size,
 };
+use rampant_device_protocol::{Actor, Button, Capabilities, Orientation, Point as DevicePoint};
+use rampant_protocol::DeviceFeature;
+use rampant_ui::menu::{Leads, MenuItem, MenuPanel, MenuTrigger as _, anchored_menu, menu_panel};
+use rampant_ui::tip::Beside as _;
 
 use super::fitting::Fitting;
 use super::follow::{self, Say};
@@ -84,7 +84,8 @@ fn off_items(off: &[DeviceFeature]) -> Vec<MenuItem<Pick>> {
     let back = MenuItem::action("Turned off to save memory", Pick::Menu(Menu::More))
         .icon(Icon::ChevronLeft.path(), 14.)
         .leads(Leads::Back);
-    let keep = MenuItem::heading("To turn one on, list its name under devices.keep in .rampant.yaml");
+    let keep =
+        MenuItem::heading("To turn one on, list its name under devices.keep in .rampant.yaml");
     let feature = |f: &DeviceFeature| {
         MenuItem::action(crate::fmt::capitalised(&f.what), Pick::Menu(Menu::Off))
             .detail(f.name.clone())
@@ -1552,7 +1553,9 @@ impl Render for DevicePane {
             .on_action(Self::edit::<rampant_editor::Copy>(cx, |p, _| {
                 p.chord("cmd-c")
             }))
-            .on_action(Self::edit::<rampant_editor::Cut>(cx, |p, _| p.chord("cmd-x")))
+            .on_action(Self::edit::<rampant_editor::Cut>(cx, |p, _| {
+                p.chord("cmd-x")
+            }))
             .on_action(Self::edit::<rampant_editor::Paste>(cx, |p, cx| p.paste(cx)))
             .on_action(Self::edit::<rampant_editor::SelectAll>(cx, |p, _| {
                 p.chord("cmd-a")

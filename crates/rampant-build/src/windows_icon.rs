@@ -14,7 +14,10 @@ pub fn embed_windows_icon(bins: &[&str]) {
     let dir = Path::new(ICON_DIR);
     let rc = dir.join("rampant.rc");
     println!("cargo:rerun-if-changed={}", rc.display());
-    println!("cargo:rerun-if-changed={}", dir.join("rampant.ico").display());
+    println!(
+        "cargo:rerun-if-changed={}",
+        dir.join("rampant.ico").display()
+    );
     println!("cargo:rerun-if-env-changed=RAMPANT_RELEASE");
     let result = embed_resource::compile_for(&rc, bins, embed_resource::ParamsIncludeDirs([dir]));
     let result = if std::env::var("RAMPANT_RELEASE").as_deref() == Ok("1") {

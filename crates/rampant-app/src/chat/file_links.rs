@@ -44,11 +44,11 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
+use gpui::{Context, SharedString, WeakEntity, Window};
+use markup::file_links;
 use rampant_markup_view::{ExplicitLink, FileLinks, LinkCard, MarkupStyle};
 use rampant_protocol::{FileFact, WorktreeRef};
 use rampant_ui::inline_text::{Link, LinkAction, LinkMenu};
-use gpui::{Context, SharedString, WeakEntity, Window};
-use markup::file_links;
 
 use super::ChatView;
 use super::attachments::video;
@@ -1225,8 +1225,8 @@ fn indexed_link(
 mod tests {
     use super::super::tests::{facts, mount_split};
     use super::*;
-    use rampant_protocol::ProjectId;
     use gpui::{Context, Modifiers, Render, TestAppContext, Window, point, px};
+    use rampant_protocol::ProjectId;
 
     struct Reply(markup::Document, Rc<MarkupStyle>);
 

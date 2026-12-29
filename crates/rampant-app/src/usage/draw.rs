@@ -1,14 +1,14 @@
 //! Draws the usage page.
 
-use rampant_protocol::{ChatUsage, Harness, UsageReport};
-use rampant_ui::menu::{MenuItem, MenuTrigger as _, anchored_menu, menu_panel};
-use rampant_ui::scroll_edges::scroll_edges;
-use rampant_ui::tip::Beside as _;
 use chrono::{DateTime, Datelike as _, Local};
 use gpui::{
     AnyElement, App, ClickEvent, Context, Div, ElementId, FontWeight, Rgba, SharedString, Stateful,
     Window, canvas, div, point, prelude::*, px, relative,
 };
+use rampant_protocol::{ChatUsage, Harness, UsageReport};
+use rampant_ui::menu::{MenuItem, MenuTrigger as _, anchored_menu, menu_panel};
+use rampant_ui::scroll_edges::scroll_edges;
+use rampant_ui::tip::Beside as _;
 
 use super::figures::{Chat, ChatKey, Figures, Led, Opens, Series, Split, Sum, counted, scale};
 use super::tip::{Figure, Section, UsageTip, figure};

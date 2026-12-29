@@ -1,8 +1,8 @@
 //! The unchanged lines around the changes: showing them, and what is shown
 //! staying as the diff changes around it.
 
-use rampant_ui::selectable::CopySelection;
 use gpui::Modifiers;
+use rampant_ui::selectable::CopySelection;
 
 use super::*;
 use crate::chat::diff::Row;

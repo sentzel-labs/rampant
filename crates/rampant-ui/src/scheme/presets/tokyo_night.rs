@@ -1,7 +1,7 @@
 //! Official Tokyo Night palettes (`folke/tokyonight.nvim`, Apache-2.0).
 
-use rampant_config::ThemeId;
 use gpui::Rgba;
+use rampant_config::ThemeId;
 
 use super::{
     AccentSet, BLACK, PresetPalette, SurfaceRamp, TerminalSpec, TextRamp, WHITE, ansi, build_preset,

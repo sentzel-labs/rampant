@@ -149,7 +149,10 @@ impl Sandbox {
         &self,
         plan: &CreatePlan,
         from: usize,
-    ) -> (Vec<String>, Result<(), (usize, rampant_worktree::StepError)>) {
+    ) -> (
+        Vec<String>,
+        Result<(), (usize, rampant_worktree::StepError)>,
+    ) {
         if from == 0 {
             plan.place(&self.tools).unwrap();
         }
@@ -160,7 +163,10 @@ impl Sandbox {
         &self,
         plan: &CreatePlan,
         from: usize,
-    ) -> (Vec<String>, Result<(), (usize, rampant_worktree::StepError)>) {
+    ) -> (
+        Vec<String>,
+        Result<(), (usize, rampant_worktree::StepError)>,
+    ) {
         let stop = AtomicBool::new(false);
         let mut lines = Vec::new();
         let mut on_line = |l: &str| lines.push(l.to_owned());
@@ -1165,7 +1171,8 @@ fn a_snapshot_restores_staged_unstaged_untracked_and_unpushed_work() {
 /// base's name.
 fn landed(sb: &Sandbox, snapshots: &[snapshot::Snapshot]) -> Option<(Vec<String>, String)> {
     let by = Instant::now() + Duration::from_secs(30);
-    let found = rampant_worktree::landed::landed(&sb.tools, &sb.project(), snapshots, by).unwrap()?;
+    let found =
+        rampant_worktree::landed::landed(&sb.tools, &sb.project(), snapshots, by).unwrap()?;
     let mut branches: Vec<String> = (snapshots.iter())
         .filter(|s| found.references.contains(&s.reference))
         .map(|s| s.branch.clone().unwrap())
@@ -1977,7 +1984,8 @@ fn a_checkout_still_being_written_is_not_unlocked() {
 
 #[test]
 fn a_lock_a_hook_takes_stops_the_removal() {
-    let sb = Sandbox::new("pre_remove:\n  - git worktree lock --reason mine \"$RAMPANT_WORKTREE\"\n");
+    let sb =
+        Sandbox::new("pre_remove:\n  - git worktree lock --reason mine \"$RAMPANT_WORKTREE\"\n");
     let wt = sb.created("relocked");
     let shown = inspect::inspect(&sb.tools, &sb.project(), &wt).unwrap();
     match sb.remove(&wt, shown.token.as_ref().unwrap(), false) {

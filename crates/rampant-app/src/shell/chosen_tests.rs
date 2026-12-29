@@ -1,10 +1,10 @@
 //! What the commands and the menus do to rows chosen together in the
 //! sidebar: the same rows, whichever way they are asked.
 
+use gpui::{Modifiers, MouseButton, TestAppContext, VisualTestContext};
 use rampant_protocol::{
     Action, AttentionReason, Disposition, EffectiveAttention, FetchReq, Row, SessionStatus,
 };
-use gpui::{Modifiers, MouseButton, TestAppContext, VisualTestContext};
 
 use super::chosen::{ActsOn, CHOSEN_HIDDEN};
 use super::sidebar_view::tests::{index_events, mount};

@@ -14,13 +14,13 @@ pub mod view;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+use gpui::{App, Global};
 use rampant_config::OutsideProcesses;
 use rampant_model::{RunSeq, SessionId, TerminalId};
 use rampant_protocol::{
     GoneWorktree, Job, JobOwner, JobRole, JobsSnapshot, MemoryPressure, ProjectId, RunawayKind,
     WorktreeRef,
 };
-use gpui::{App, Global};
 
 use crate::fmt::bytes;
 use crate::hosts::HostId;

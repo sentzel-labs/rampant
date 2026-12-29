@@ -6,13 +6,13 @@ use std::collections::HashMap;
 use std::f32::consts::TAU;
 use std::time::{Duration, Instant};
 
-use rampant_config::SpinnerStyle;
 use gpui::{
     AnyElement, App, Background, BorderStyle, Bounds, ContentMask, Corners, Div, Edges, ElementId,
     EntityId, Font, Global, GlobalElementId, Hsla, InspectorElementId, LayoutId, Length, Pixels,
     Position, Rgba, SharedString, Size, Style, Svg, TextAlign, TextRun, TransformationMatrix,
     Window, canvas, div, fill, percentage, point, prelude::*, px, quad, size,
 };
+use rampant_config::SpinnerStyle;
 
 use crate::tokens::motion;
 

@@ -6,8 +6,8 @@
 //! worktree's line when the card has one lead, else on the lead's own line.
 
 use super::*;
-use rampant_ui::fade::Hover;
 use focus::{Worker, Workers};
+use rampant_ui::fade::Hover;
 
 /// The gap between the parts of a worker's row.
 const ROW_GAP: f32 = 7.;

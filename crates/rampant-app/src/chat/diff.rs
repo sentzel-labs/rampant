@@ -28,16 +28,16 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::Rc;
 
+use gpui::{
+    AnyElement, App, Context, EntityId, MouseButton, MouseDownEvent, Rgba, SharedString, div,
+    prelude::*,
+};
 use rampant_markup_view::{Lookup, SyntaxColors, highlight_lookup};
 use rampant_model::{Harness, ItemBody, ItemId, ScopeId, ToolKind, ToolResult, TurnId};
 use rampant_protocol::{ItemRev, TimelineRow};
 use rampant_ui::inline_text::{InlineText, Segment};
 use rampant_ui::scheme;
 use rampant_ui::selectable::Select;
-use gpui::{
-    AnyElement, App, Context, EntityId, MouseButton, MouseDownEvent, Rgba, SharedString, div,
-    prelude::*,
-};
 use serde_json::Value;
 
 use super::ChatView;
@@ -1562,7 +1562,9 @@ mod tests {
             markup::highlight::Token::Keyword,
         );
         prepared.tokens[1] = Some(vec![(0..4, token.1), token].into());
-        let colors = rampant_markup_view::MarkupStyle::github(true).syntax.unwrap();
+        let colors = rampant_markup_view::MarkupStyle::github(true)
+            .syntax
+            .unwrap();
         let styled = prepared.style(5000, Some(&colors));
         let texts: Vec<&str> = styled.iter().map(|s| &*s.text).collect();
         assert_eq!(texts, ["line", " 5000"]);

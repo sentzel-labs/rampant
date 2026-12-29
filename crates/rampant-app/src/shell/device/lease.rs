@@ -1,12 +1,12 @@
 //! What a worktree has of a device, from all rampantd publishes of them, in
 //! the words the pane, its button and the sidebar say it with.
 
+use gpui::SharedString;
 use rampant_protocol::{
     DEVICE_UNUSED_MINS, DeviceAsk, DeviceBaseState, DeviceControl, DeviceFeature, DeviceLink,
     DevicePhase, DeviceProblem, DeviceRow, DeviceRun, DeviceStep, DeviceSystem, DeviceWait,
     DevicesSnapshot, WorktreeRef,
 };
-use gpui::SharedString;
 
 use super::link::Target;
 use super::replace::Replaced;

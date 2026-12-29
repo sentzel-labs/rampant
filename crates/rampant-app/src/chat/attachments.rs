@@ -297,13 +297,13 @@ use std::path::{Path, PathBuf};
 
 use png_rows::Size;
 
-use rampant_core::channel::ChannelPaths;
-use rampant_model::{Attachment, BlobId, TerminalSource};
-use rampant_ui::selectable::Select;
 use gpui::{
     AnyElement, App, Div, ElementId, Global, MouseButton, ObjectFit, Pixels, SharedString,
     Stateful, Window, div, img, prelude::*,
 };
+use rampant_core::channel::ChannelPaths;
+use rampant_model::{Attachment, BlobId, TerminalSource};
+use rampant_ui::selectable::Select;
 
 use crate::icons::{Icon, icon};
 use crate::style;
@@ -1380,8 +1380,8 @@ pub(super) fn video_card(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rampant_core::channel::Channel;
     use image::ImageFormat as Format;
+    use rampant_core::channel::Channel;
     use std::io::Cursor;
 
     fn paths(home: &Path) -> ChannelPaths {

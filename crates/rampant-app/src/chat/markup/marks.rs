@@ -4,8 +4,8 @@
 
 use std::fmt::Write as _;
 
-use rampant_ui::tokens::color::ink;
 use gpui::{Point, point};
+use rampant_ui::tokens::color::ink;
 
 /// A point in the image's pixels.
 pub type P = Point<f32>;

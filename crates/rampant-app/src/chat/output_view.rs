@@ -16,6 +16,11 @@ use crate::chat::viewer::ImageHost as _;
 use std::ops::Range;
 use std::rc::Rc;
 
+use gpui::{
+    AnyElement, App, ClickEvent, Context, Entity, FocusHandle, Focusable, FollowMode, KeyBinding,
+    ListAlignment, ListOffset, ListState, MouseButton, ScrollHandle, SharedString, Subscription,
+    Window, actions, anchored, deferred, div, list, prelude::*, px,
+};
 use rampant_editor::{Editor, EditorEvent};
 use rampant_model::{ItemBody, ItemId, ItemStatus, ScopeId, SpoolPos, ToolKind};
 use rampant_ui::fade::Hover;
@@ -23,11 +28,6 @@ use rampant_ui::selectable::{
     self, FoundRanges, Key, Pos, Scroller, Select, SelectableText, TextSelection,
 };
 use rampant_ui::tip::Beside as _;
-use gpui::{
-    AnyElement, App, ClickEvent, Context, Entity, FocusHandle, Focusable, FollowMode, KeyBinding,
-    ListAlignment, ListOffset, ListState, MouseButton, ScrollHandle, SharedString, Subscription,
-    Window, actions, anchored, deferred, div, list, prelude::*, px,
-};
 
 use super::ChatView;
 use super::diff::Edit;
@@ -1117,9 +1117,9 @@ pub(super) fn head_button(id: &'static str, label: &'static str) -> gpui::Statef
 #[cfg(test)]
 mod tests {
 
+    use gpui::{Entity, TestAppContext, VisualTestContext};
     use rampant_model::{RunSeq, SpoolFile, ToolOutcome, ToolResult};
     use rampant_protocol::{FetchBody, TimelineRow};
-    use gpui::{Entity, TestAppContext, VisualTestContext};
 
     use super::super::find;
     use super::super::find::tests::frames;

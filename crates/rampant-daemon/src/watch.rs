@@ -8,8 +8,8 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-use rampant_catalog::Tools;
 use notify::{EventKind, RecursiveMode, Watcher};
+use rampant_catalog::Tools;
 
 /// A change is answered once the files stayed the same this long...
 const QUIET: Duration = Duration::from_millis(300);

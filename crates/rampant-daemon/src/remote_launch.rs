@@ -1988,7 +1988,11 @@ mod tests {
         };
         assert_eq!(left.branch.as_deref(), Some("tried"));
         assert_eq!(left.worktree.project, project);
-        assert!(Path::new(&left.worktree.path).join(".rampant.yaml").exists());
+        assert!(
+            Path::new(&left.worktree.path)
+                .join(".rampant.yaml")
+                .exists()
+        );
 
         // Once canceled it is still named, until it is removed.
         let status = |state: &str, step: Option<&str>| {

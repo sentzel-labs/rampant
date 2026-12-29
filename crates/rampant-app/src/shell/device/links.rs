@@ -1,9 +1,9 @@
 //! From a moment on a device to the chat turn and the files behind it, and
 //! from the chat to the moment.
 
+use gpui::{App, Context, Window};
 use rampant_model::{ActionId, SessionId};
 use rampant_protocol::{ChangeScope, FetchBody, FetchReq, TurnSummary, WorktreeRef};
-use gpui::{App, Context, Window};
 
 use super::super::Shell;
 use super::timeline::MomentNote;

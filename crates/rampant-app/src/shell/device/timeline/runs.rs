@@ -4,10 +4,10 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use gpui::{Anchor, ClickEvent, Context, Div, SharedString, Window, div, prelude::*};
 use rampant_device_protocol::run::{self, About, Kept};
 use rampant_ui::menu::{Leads, MenuItem, MenuTrigger as _, anchored_menu};
 use rampant_ui::tip::Beside as _;
-use gpui::{Anchor, ClickEvent, Context, Div, SharedString, Window, div, prelude::*};
 
 use super::super::{DeviceEvent, DevicePane};
 use super::pane::{Watched, local};

@@ -10,13 +10,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
+use gpui::{App, AppContext as _, AsyncApp, Task};
 use rampant_client::bridge::MAX_ATTACHMENT_BYTES;
 use rampant_client::send_file::Transfer;
 use rampant_client::ssh::SshError;
 use rampant_core::channel::ChannelPaths;
 use rampant_model::Attachment;
 use rampant_terminal_view::Sending;
-use gpui::{App, AppContext as _, AsyncApp, Task};
 
 use crate::chat::attachments::{self, video::import_file};
 use crate::hosts::{HostId, HostRegistry, HostStatus};
@@ -337,10 +337,12 @@ impl ServerStore {
             return Err("The screenshot is too large to send to this server.".into());
         }
         (self.forwards()?.put_picture(bytes)).map_err(|e| match e {
-            SshError::Outdated => "Rampant on this server is too old to take a screenshot. Ask the \
+            SshError::Outdated => {
+                "Rampant on this server is too old to take a screenshot. Ask the \
                                    user to update it there, or read the page with `rampant browser \
                                    snapshot`."
-                .to_owned(),
+                    .to_owned()
+            }
             e => format!("The screenshot didn't reach this server: {e}."),
         })?;
         Ok(rampant_core::attachments::id_of(bytes))

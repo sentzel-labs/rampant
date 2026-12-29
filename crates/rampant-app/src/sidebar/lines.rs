@@ -926,7 +926,10 @@ pub(super) fn stray_line(stray: &crate::resources::StrayLine, cx: &Ctx) -> State
     line_frame(SharedString::from(id), false)
         .on_click(move |event: &ClickEvent, window, cx| {
             on_click(
-                SidebarEvent::OpenMenu(click_target.clone(), rampant_ui::menu::press_position(event)),
+                SidebarEvent::OpenMenu(
+                    click_target.clone(),
+                    rampant_ui::menu::press_position(event),
+                ),
                 window,
                 cx,
             )

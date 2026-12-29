@@ -5,14 +5,14 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use rampant_client::{TimelineView, View};
-use rampant_model::{Item, ItemBody, ItemId, ToolKind};
-use rampant_protocol::{Topic, device_marked};
-use rampant_ui::tip::Beside as _;
 use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, EventEmitter, ObjectFit, SharedString, div, img,
     prelude::*, px,
 };
+use rampant_client::{TimelineView, View};
+use rampant_model::{Item, ItemBody, ItemId, ToolKind};
+use rampant_protocol::{Topic, device_marked};
+use rampant_ui::tip::Beside as _;
 
 use super::ChatView;
 use crate::icons::{Icon, icon};

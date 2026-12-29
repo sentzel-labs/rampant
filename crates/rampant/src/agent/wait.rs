@@ -19,7 +19,7 @@ use std::time::Instant;
 use anyhow::Result;
 use rampant_client::{TopicHandle, View};
 use rampant_model::{
-    ActionId, RampantSource, ItemBody, PromptSource, RunOutcome, RunSeq, RunState, ScopeId,
+    ActionId, ItemBody, PromptSource, RampantSource, RunOutcome, RunSeq, RunState, ScopeId,
     SessionId, TurnId, TurnOutcome, TurnState,
 };
 use rampant_protocol::{

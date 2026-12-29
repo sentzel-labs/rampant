@@ -3,11 +3,11 @@
 //! time, clear of its diff stats and of what a merge or a setup says at its
 //! end; rested on, a card of both.
 
+use gpui::{Bounds, Modifiers, Pixels, TestAppContext, VisualTestContext, point, px};
 use rampant_protocol::{
     Action, AttentionReason, DiffStat, EffectiveAttention, FetchReq, JobOwner, JobRole, Row,
     SessionStatus,
 };
-use gpui::{Bounds, Modifiers, Pixels, TestAppContext, VisualTestContext, point, px};
 
 use super::sidebar_view::tests::{index_events, mount};
 use super::tests::{acted, workspace_events};

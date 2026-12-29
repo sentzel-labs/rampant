@@ -21,9 +21,9 @@ use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use gpui::{App, AppContext as _, Context, Entity, Global};
 use rampant_model::{ActionId, SessionId};
 use rampant_protocol::{Action, Key};
-use gpui::{App, AppContext as _, Context, Entity, Global};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 

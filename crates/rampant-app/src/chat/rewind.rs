@@ -12,12 +12,14 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::time::Duration;
 
-use rampant_model::{ActionId, Attachment, ItemId, SessionId};
-use rampant_protocol::{ActResult, Action, FetchBody, FetchId, FetchReq, RewindFiles, RewindPreview};
 use gpui::{
     AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyBinding,
     KeyDownEvent, ScrollStrategy, SharedString, Task, UniformListScrollHandle, Window, actions,
     div, prelude::*, px, relative, uniform_list,
+};
+use rampant_model::{ActionId, Attachment, ItemId, SessionId};
+use rampant_protocol::{
+    ActResult, Action, FetchBody, FetchId, FetchReq, RewindFiles, RewindPreview,
 };
 
 use super::attachments;

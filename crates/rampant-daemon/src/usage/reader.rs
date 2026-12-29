@@ -12,6 +12,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
+use memchr::memmem;
 use rampant_history::adapters::Stores;
 use rampant_history::cursor::{self, Lines, Plan, Stat};
 use rampant_history::usage::{self, State};
@@ -20,7 +21,6 @@ use rampant_model::{PlanSpan, PlanWindow, RunSeq, parse_time};
 use rampant_protocol::UsageReading;
 use rampant_run::lines::{LineSplitter, Record};
 use rampant_run::session_dir::{CHILD, ChildInfo};
-use memchr::memmem;
 use rusqlite::{Connection, OptionalExtension};
 
 use super::prices::Prices;
@@ -84,7 +84,10 @@ impl Reader {
             match self.pass() {
                 Ok(()) => {
                     if self.flags.reading.lock().unwrap().take().is_some() {
-                        eprintln!("rampantd: read what agents used in {:.1?}", started.elapsed());
+                        eprintln!(
+                            "rampantd: read what agents used in {:.1?}",
+                            started.elapsed()
+                        );
                     }
                 }
                 Err(Halt::Stop) => return,
@@ -175,7 +178,10 @@ impl Reader {
         let shared = self.shared.upgrade().ok_or(Halt::Stop)?;
         let source = shared.engine().source().clone();
         let rampant = shared.paths.data_dir.join(crate::db::DB_FILE);
-        let history = shared.paths.data_dir.join(rampant_history::index::INDEX_FILE);
+        let history = shared
+            .paths
+            .data_dir
+            .join(rampant_history::index::INDEX_FILE);
         let stores = shared.history.stores();
         drop(shared);
         self.read(&source, &rampant, &history, stores)

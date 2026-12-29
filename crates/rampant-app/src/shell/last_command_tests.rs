@@ -1,12 +1,12 @@
 //! Copying the last command: which reply's block is taken, from which
 //! agent, and that the key works in a composer and a terminal alike.
 
+use gpui::{TestAppContext, VisualTestContext};
 use rampant_client::Event;
 use rampant_model::{Item, ItemBody, ItemId, ItemStatus, ScopeId};
 use rampant_protocol::{
     ItemRev, PageCursor, ServerMsg, SubId, TimelinePos, TimelineRow, TopicSnapshot,
 };
-use gpui::{TestAppContext, VisualTestContext};
 
 use super::approval_tests::{beside_one_agent, press, select, settle, shown};
 use super::tests::id;

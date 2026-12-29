@@ -3,9 +3,9 @@
 
 use std::time::Duration;
 
+use gpui::{TestAppContext, VisualTestContext};
 use rampant_client::Event;
 use rampant_protocol::{Op, SessionStatus, Topic};
-use gpui::{TestAppContext, VisualTestContext};
 
 use super::sidebar_view::tests::{index_events, mount_launching};
 use super::tests::{acted, id, index_delta, workspace_events};
@@ -177,7 +177,9 @@ fn a_failure_shows_over_dimmed_rows_without_the_logo(cx: &mut TestAppContext) {
     let detail = "exit 1".to_owned();
     apply(
         cx,
-        vec![Event::State(rampant_client::ConnState::CrashLoop { detail })],
+        vec![Event::State(rampant_client::ConnState::CrashLoop {
+            detail,
+        })],
     );
     old(cx);
     std::thread::sleep(style::motion::LOADING_DELAY);

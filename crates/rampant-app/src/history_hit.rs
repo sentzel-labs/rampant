@@ -2,11 +2,11 @@
 
 use std::ops::Range;
 
-use rampant_protocol::{Harness, HistoryHit, HistorySnippet, Key, Row};
 use gpui::{
     App, Div, FontWeight, HighlightStyle, ParentElement, SharedString, Styled, StyledText, div,
     prelude::FluentBuilder as _,
 };
+use rampant_protocol::{Harness, HistoryHit, HistorySnippet, Key, Row};
 
 use crate::hosts::{HostId, HostRegistry};
 use crate::search::Ran;

@@ -2,11 +2,11 @@
 //! to ([`crate::branch_picker`]), and the move itself. How far a move is
 //! shows in the header of the session's chat; see [`super::setup`].
 
+use gpui::{AppContext as _, Context, Entity, WeakEntity, Window};
 use rampant_model::SessionId;
 use rampant_protocol::{
     ActResult, Action, FetchBody, FetchReq, MoveOptions, MoveTarget, Rejection, WorktreeOpState,
 };
-use gpui::{AppContext as _, Context, Entity, WeakEntity, Window};
 
 use super::{Notice, Shell, commands};
 use crate::actions::draft::describe;
@@ -179,13 +179,13 @@ impl Shell {
 
 #[cfg(test)]
 mod tests {
+    use gpui::{Modifiers, TestAppContext, VisualTestContext};
     use rampant_model::ActionId;
     use rampant_protocol::layout::{Binding, LayoutRev, WorktreeLayout};
     use rampant_protocol::{
         CheckoutBranch, FetchId, Key, Op, ProjectId, Row, SessionMove, SessionStatus, SetupStage,
         Topic, WorktreeFailure, WorktreeOpKind, WorktreeOpRow, WorktreeRef, WorktreeStage,
     };
-    use gpui::{Modifiers, TestAppContext, VisualTestContext};
 
     use super::super::sidebar_view::tests::{index_events, mount};
     use super::super::tests::{ack, id, index_delta, last_acted, serve_chats};

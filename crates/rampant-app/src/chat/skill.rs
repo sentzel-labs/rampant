@@ -3,10 +3,10 @@
 //! a typed prompt started, under the prompt. Opened, it says what the
 //! skill is, what it was given and what the agent received with it.
 
+use gpui::{AnyElement, Context, Div, FontWeight, SharedString, div, prelude::*};
 use rampant_model::{ItemBody, ScopeId};
 use rampant_protocol::TimelineRow;
 use rampant_ui::fade::Hover;
-use gpui::{AnyElement, Context, Div, FontWeight, SharedString, div, prelude::*};
 
 use super::ChatView;
 use super::model::RowKey;

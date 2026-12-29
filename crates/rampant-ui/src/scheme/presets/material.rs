@@ -1,8 +1,8 @@
 //! Material Theme (`material-theme/vsc-material-theme`, Apache-2.0, as archived in
 //! `antfu/vsc-material-theme`).
 
-use rampant_config::ThemeId;
 use gpui::Rgba;
+use rampant_config::ThemeId;
 
 use super::{
     AccentSet, BLACK, PresetPalette, SurfaceRamp, TerminalSpec, TextRamp, WHITE, ansi, build_preset,

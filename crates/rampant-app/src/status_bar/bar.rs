@@ -11,11 +11,6 @@
 use std::collections::{BTreeMap, HashMap};
 use std::time::{Duration, Instant};
 
-use rampant_model::SessionId;
-use rampant_model::config::{BarEntry, BarPart};
-use rampant_model::status_bar::Piece;
-use rampant_protocol::{FetchBody, FetchReq, StatusItemAct, StatusItemRow, StatusItemState};
-use rampant_ui::float::Floats as _;
 use gpui::{
     Anchor, AnyElement, AnyView, App, AvailableSpace, Bounds, Context, DispatchPhase, Div, Element,
     ElementId, Entity, EventEmitter, FontWeight, GlobalElementId, InspectorElementId,
@@ -24,6 +19,11 @@ use gpui::{
     Style, Styled, Subscription, Task, Window, anchored, deferred, div, point, prelude::*, px,
     size,
 };
+use rampant_model::SessionId;
+use rampant_model::config::{BarEntry, BarPart};
+use rampant_model::status_bar::Piece;
+use rampant_protocol::{FetchBody, FetchReq, StatusItemAct, StatusItemRow, StatusItemState};
+use rampant_ui::float::Floats as _;
 
 use super::agents::{Agents, Machine, Told};
 use super::pieces::{Clicked, PictureView, Place};
@@ -1031,7 +1031,12 @@ impl StatusBar {
             .border_1()
             .border_color(style::edge())
             .bg(style::panel2())
-            .shadow(vec![rampant_ui::shadow(style::shadow().into(), 12., 32., 0.)])
+            .shadow(vec![rampant_ui::shadow(
+                style::shadow().into(),
+                12.,
+                32.,
+                0.,
+            )])
             .floats()
             .ty(style::ty::LABEL)
             .text_color(style::text2())

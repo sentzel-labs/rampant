@@ -7,12 +7,12 @@ use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::f32::consts::TAU;
 
-use rampant_model::{Harness, LiveState, ModelOption, model_short_name};
-use rampant_protocol::{ChatUsage, Preset};
 use gpui::{
     AnyElement, App, BorderStyle, Bounds, Div, FontWeight, Pixels, Rgba, SharedString, Stateful,
     TransformationMatrix, Window, canvas, div, prelude::*, px, quad, transparent_black,
 };
+use rampant_model::{Harness, LiveState, ModelOption, model_short_name};
+use rampant_protocol::{ChatUsage, Preset};
 
 use crate::icons::{Icon, icon};
 use crate::style;

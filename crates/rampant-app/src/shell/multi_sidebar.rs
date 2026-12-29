@@ -12,12 +12,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use rampant_config::SidebarSort;
-use rampant_model::{SessionId, TerminalId};
 use gpui::{
     App, Context, Entity, EntityId, IntoElement, ListAlignment, ListState, Render, Subscription,
     WeakEntity, Window, div, list, prelude::*, px,
 };
+use rampant_config::SidebarSort;
+use rampant_model::{SessionId, TerminalId};
 
 use super::sidebar_view::{
     DRAG_EDGE, DRAG_STEP, ListKey, Listed, OVERDRAW, ROW_HINT, SidebarInputs, build_listed,

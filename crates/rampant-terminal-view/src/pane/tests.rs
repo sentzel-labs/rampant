@@ -1,13 +1,13 @@
 use rampant_core::ipc::IpcStream;
 use std::sync::mpsc;
 
+use gpui::{TestAppContext, VisualTestContext};
 use rampant_client::terminal::Target;
 use rampant_config::{ThemeId, ThemeSetting};
 use rampant_core::channel::{Channel, ChannelPaths};
 use rampant_shim::frames::{ClientFrames, Snapshot};
 use rampant_shim::vt::Core;
 use rampant_shim_protocol::{Event, Features, PROTOCOL, Request, ShimKind, read_msg, write_msg};
-use gpui::{TestAppContext, VisualTestContext};
 
 use super::*;
 
@@ -440,8 +440,8 @@ fn terminal_pane_opens_with_preconfigured_theme_and_without_theme_global(cx: &mu
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 #[gpui::test]
 fn primary_paste_via_shift_insert_and_middle_click(cx: &mut TestAppContext) {
-    use rampant_shim_protocol::{Button, MouseKind};
     use gpui::{ClipboardItem, Modifiers, MouseButton, point, px};
+    use rampant_shim_protocol::{Button, MouseKind};
 
     cx.update(rampant_ui::theme::init);
     cx.update(crate::bind_keys);

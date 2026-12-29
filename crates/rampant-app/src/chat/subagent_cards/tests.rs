@@ -1,5 +1,5 @@
-use rampant_model::{ItemBody, SubagentOutcome, SubagentPhase, SubagentStats};
 use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
+use rampant_model::{ItemBody, SubagentOutcome, SubagentPhase, SubagentStats};
 
 use super::super::ChatView;
 use super::super::subagent_tests::{self, show_scene};

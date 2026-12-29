@@ -2,14 +2,14 @@
 //! `.hbpop`), the row where the agent set a wake-up (`.wakeset`), and how
 //! a prompt a heartbeat sent reads.
 
+use chrono::{Local, TimeZone};
+use gpui::{AnyElement, App, Context, Div, ElementId, SharedString, WeakEntity, div, prelude::*};
 use rampant_model::{
-    RampantSource, ItemBody, LiveState, PromptSource, ScopeId, ToolKind, ToolOutcome, TurnState,
+    ItemBody, LiveState, PromptSource, RampantSource, ScopeId, ToolKind, ToolOutcome, TurnState,
 };
 use rampant_protocol::{Action, Heartbeat, HeartbeatCadence, HeartbeatEnd, WakeState};
 use rampant_ui::menu::anchored_menu;
 use rampant_ui::tip::Beside as _;
-use chrono::{Local, TimeZone};
-use gpui::{AnyElement, App, Context, Div, ElementId, SharedString, WeakEntity, div, prelude::*};
 
 use super::ChatView;
 use crate::icons::{Icon, icon};
@@ -791,7 +791,8 @@ mod tests {
                 None
             )
         );
-        let foot = "(Remove it with `rampant agent heartbeat rm ci` when it has served its purpose.)";
+        let foot =
+            "(Remove it with `rampant agent heartbeat rm ci` when it has served its purpose.)";
         let text =
             format!("Heartbeat \"ci\" (run 3, every 10m):\nCheck CI.\nIf green, stop.\n{foot}");
         assert_eq!(

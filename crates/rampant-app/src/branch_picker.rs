@@ -20,6 +20,10 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use gpui::{
+    App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Global,
+    MouseButton, MouseDownEvent, SharedString, Stateful, Subscription, Window, div, prelude::*,
+};
 use rampant_core::fuzzy::{self, Fit};
 use rampant_editor::{Editor, EditorEvent};
 use rampant_model::SessionId;
@@ -28,10 +32,6 @@ use rampant_protocol::{
     WorktreeRef,
 };
 use rampant_ui::reveal::Reveal;
-use gpui::{
-    App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Global,
-    MouseButton, MouseDownEvent, SharedString, Stateful, Subscription, Window, div, prelude::*,
-};
 
 mod moving;
 

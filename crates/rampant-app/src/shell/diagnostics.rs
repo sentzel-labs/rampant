@@ -3,13 +3,13 @@
 use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rampant_core::channel::ChannelPaths;
-use rampant_doctor::{Action, Cancellation, Finding, Report, Severity, State};
-use rampant_ui::scroll_edges::{scroll_edges, shaded};
 use gpui::{
     App, ClipboardItem, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
     Rgba, SharedString, Stateful, Subscription, Task, Window, div, prelude::*,
 };
+use rampant_core::channel::ChannelPaths;
+use rampant_doctor::{Action, Cancellation, Finding, Report, Severity, State};
+use rampant_ui::scroll_edges::{scroll_edges, shaded};
 
 use super::Shell;
 use crate::chooser::Dismiss;
@@ -957,7 +957,8 @@ mod tests {
         std::fs::write(&path, "private-typo: true\n").unwrap();
         let config = publication(&path);
         let paths = rampant_core::channel::ChannelPaths::new(
-            rampant_core::channel::Channel::parse(&std::env::var("RAMPANT_CHANNEL").unwrap()).unwrap(),
+            rampant_core::channel::Channel::parse(&std::env::var("RAMPANT_CHANNEL").unwrap())
+                .unwrap(),
             path.parent().unwrap(),
             0,
         );

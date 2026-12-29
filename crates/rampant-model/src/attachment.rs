@@ -575,7 +575,8 @@ mod tests {
     fn only_lines_naming_a_stored_attachment_are_source_lines() {
         let hex = "0123456789abcdef".repeat(4);
         let image = format!("[Image: source: /tmp/rampant/attachments/{hex}]");
-        let paste = format!("[Pasted text: source: /home/u/.local/share/rampant/attachments/{hex}]");
+        let paste =
+            format!("[Pasted text: source: /home/u/.local/share/rampant/attachments/{hex}]");
         assert!(is_source_line(&image));
         assert!(is_source_line(&paste));
         assert!(is_source_line(&source_line(

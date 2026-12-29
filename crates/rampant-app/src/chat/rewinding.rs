@@ -10,11 +10,11 @@
 use crate::chat::viewer::ImageHost as _;
 use std::collections::{HashMap, HashSet};
 
-use rampant_model::{ItemId, ScopeId};
 use gpui::{
     AnyElement, Context, Entity, FocusHandle, Focusable as _, FollowMode, ListOffset, Subscription,
     Window, div, prelude::*, px,
 };
+use rampant_model::{ItemId, ScopeId};
 
 use super::model::{self, RowKey};
 use super::rewind::{Rewind, RewindEvent};
@@ -360,8 +360,8 @@ fn cut_line(gap: gpui::Rems) -> impl IntoElement {
 
 #[cfg(test)]
 mod tests {
-    use rampant_model::{ItemBody, ItemStatus};
     use gpui::{TestAppContext, VisualTestContext};
+    use rampant_model::{ItemBody, ItemStatus};
 
     use super::super::find::tests::frames;
     use super::super::tests::{

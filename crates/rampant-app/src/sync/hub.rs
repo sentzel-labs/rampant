@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::time::Instant;
 
+use gpui::{App, AppContext as _, Context, Entity, EntityId, EventEmitter, Task, WeakEntity};
 use rampant_client::{
     ChannelConnector, Client, Config, Connector, Event, Events, JobsWatch, TopicHandle, View,
 };
@@ -12,7 +13,6 @@ use rampant_protocol::{
     ActResult, Action, ClientKind, FetchBody, FetchError, FetchId, FetchReq, Repo, RepoRoot,
     Suggestions, Topic, WorktreeRef,
 };
-use gpui::{App, AppContext as _, Context, Entity, EntityId, EventEmitter, Task, WeakEntity};
 
 use crate::hosts::{HostId, HostRegistry};
 

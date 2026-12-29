@@ -1,9 +1,9 @@
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
+use gpui::TestAppContext;
 use rampant_client::{ConnState, Event, Incompatible};
 use rampant_protocol::{DaemonPhase, Refusal};
-use gpui::TestAppContext;
 
 use super::*;
 

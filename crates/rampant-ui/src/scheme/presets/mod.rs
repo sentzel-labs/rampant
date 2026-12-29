@@ -62,8 +62,8 @@ mod xcode;
 mod zenbones;
 mod zero_x96f;
 
-use rampant_config::ThemeId;
 use gpui::Rgba;
+use rampant_config::ThemeId;
 
 use super::contrast::{
     cap_highlight_alpha, composite_over, ensure_contrast_on_all, ensure_readable,

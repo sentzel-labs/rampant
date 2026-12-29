@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result, bail};
-use rampant_update::{NotUpdatable, Progress, Target};
 use gpui::App;
+use rampant_update::{NotUpdatable, Progress, Target};
 use semver::Version;
 
 use super::{Check, Failure, Phase, Updates, fake};

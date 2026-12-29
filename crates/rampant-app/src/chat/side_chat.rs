@@ -10,8 +10,8 @@
 //! the command goes back in the draft
 //! ([`ChatView::restore_side_chat_draft`]).
 
-use rampant_model::{AgentCommand, Attachment, CommandKind, Harness};
 use gpui::{Context, EventEmitter};
+use rampant_model::{AgentCommand, Attachment, CommandKind, Harness};
 
 use super::ChatView;
 use crate::actions::Busy;

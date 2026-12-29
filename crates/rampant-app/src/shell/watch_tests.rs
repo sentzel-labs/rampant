@@ -1,11 +1,11 @@
 //! The palette's "Watches…": the profile's watches, paused ones too, with
 //! a count of the paused beside the entry, each opening its chat.
 
+use gpui::{TestAppContext, VisualTestContext};
 use rampant_protocol::{
     FetchBody, FetchReq, WatchId, WatchLifetime, WatchPause, WatchScope, WatchState, WatchSummary,
     WatchTrigger,
 };
-use gpui::{TestAppContext, VisualTestContext};
 
 use super::subagent_tests::shown;
 use super::tests::id;

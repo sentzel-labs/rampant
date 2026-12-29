@@ -7,8 +7,8 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use rampant_config::{CustomTheme, Rgb, SYNTAX_ROLES, ThemeId};
 use gpui::Rgba;
+use rampant_config::{CustomTheme, Rgb, SYNTAX_ROLES, ThemeId};
 
 use super::contrast::{ensure_readable, luminance};
 use super::presets::{

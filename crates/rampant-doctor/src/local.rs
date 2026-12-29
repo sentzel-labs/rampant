@@ -189,33 +189,34 @@ pub fn cli(search: &Search) -> Vec<Finding> {
 }
 
 pub fn daemon_executable() -> Vec<Finding> {
-    vec![match rampantd_bin().map_err(|e| e.to_string()).and_then(|p| {
-        if p.parent() == Some(Path::new("")) {
-            find_path(&p).ok_or_else(|| p.display().to_string())
-        } else if executable(&p) {
-            Ok(p)
-        } else {
-            Err(p.display().to_string())
-        }
-    }) {
-        Ok(p) => {
-            row(Installation, "rampantd", "Daemon executable", Pass, "Found").detail(p.display())
-        }
-        Err(e) => row(
-            Installation,
-            "rampantd",
-            "Daemon executable",
-            Error,
-            "Missing or not executable",
-        )
-        .evidence(e)
-        .reason(Reason::Missing)
-        .help(
-            "Rampant may be unable to start its daemon.",
-            "Check RAMPANTD_BIN or reinstall Rampant with its matching rampantd.",
-            Action::Recheck,
-        ),
-    }]
+    vec![
+        match rampantd_bin().map_err(|e| e.to_string()).and_then(|p| {
+            if p.parent() == Some(Path::new("")) {
+                find_path(&p).ok_or_else(|| p.display().to_string())
+            } else if executable(&p) {
+                Ok(p)
+            } else {
+                Err(p.display().to_string())
+            }
+        }) {
+            Ok(p) => row(Installation, "rampantd", "Daemon executable", Pass, "Found")
+                .detail(p.display()),
+            Err(e) => row(
+                Installation,
+                "rampantd",
+                "Daemon executable",
+                Error,
+                "Missing or not executable",
+            )
+            .evidence(e)
+            .reason(Reason::Missing)
+            .help(
+                "Rampant may be unable to start its daemon.",
+                "Check RAMPANTD_BIN or reinstall Rampant with its matching rampantd.",
+                Action::Recheck,
+            ),
+        },
+    ]
 }
 
 pub const TOOLS: &[(&str, Severity, &str, &str)] = &[

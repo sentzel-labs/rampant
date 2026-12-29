@@ -12,9 +12,9 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 
+use memchr::memmem;
 use rampant_config::Config;
 use rampant_model::RunSeq;
-use memchr::memmem;
 use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 
@@ -189,7 +189,8 @@ fn is_file_name(sid: &str) -> bool {
 
 /// Claude's configuration directory: `CLAUDE_CONFIG_DIR`, or `~/.claude`.
 pub(crate) fn config_dir(config: Option<&String>, home: Option<&String>) -> Option<PathBuf> {
-    rampant_model::Harness::Claude.resolve_config_dir(config.map(String::as_str), home.map(Path::new))
+    rampant_model::Harness::Claude
+        .resolve_config_dir(config.map(String::as_str), home.map(Path::new))
 }
 
 /// How far into a run's output Claude's report of its configuration
@@ -624,7 +625,9 @@ fn stage(src: File, to: &Path) -> io::Result<(tempfile::NamedTempFile, u64, Vec<
     #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
     let dir = to.parent().ok_or_else(|| io::Error::other("no parent"))?;
-    rampant_core::os::private_dir().recursive(true).create(dir)?;
+    rampant_core::os::private_dir()
+        .recursive(true)
+        .create(dir)?;
     let mut builder = tempfile::Builder::new();
     builder.suffix(".tmp");
     // The clone is read, not `src`, which its writer may have appended to.
@@ -723,7 +726,11 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         let intent = json!({"session_id": session, "run_id": run.to_string(),
             "channel": "test-jsonl", "argv": ["claude"], "env": env});
-        fs::write(dir.join(rampant_run::session_dir::INTENT), intent.to_string()).unwrap();
+        fs::write(
+            dir.join(rampant_run::session_dir::INTENT),
+            intent.to_string(),
+        )
+        .unwrap();
         fs::write(dir.join(rampant_run::session_dir::OUT), out).unwrap();
     }
 
@@ -813,7 +820,9 @@ mod tests {
         // C: an ended run whose output can't be read, left for later.
         session("C", &apart, 1);
         run_of(&source, "C", 1, json!({}), "");
-        let out = source.dir("C", RunSeq(1)).join(rampant_run::session_dir::OUT);
+        let out = source
+            .dir("C", RunSeq(1))
+            .join(rampant_run::session_dir::OUT);
         fs::remove_file(&out).unwrap();
         fs::create_dir(&out).unwrap();
         ended("C", 1);

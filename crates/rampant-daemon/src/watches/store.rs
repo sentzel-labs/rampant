@@ -2001,7 +2001,8 @@ mod tests {
         start(&db, "w1", &spec("New", "Ongoing", json!({})), T0);
         start(&db, "w2", &spec("New", "Ongoing", json!({})), T0);
         let c = take(&mut db, T0);
-        crate::disposition::archive(&db, S, rampant_model::ActionId(ulid::Ulid(1)), T0 + 1).unwrap();
+        crate::disposition::archive(&db, S, rampant_model::ActionId(ulid::Ulid(1)), T0 + 1)
+            .unwrap();
         assert_eq!(
             finish(&mut db, &c, scan(&[]), T0 + 2).unwrap(),
             Finished::Stale

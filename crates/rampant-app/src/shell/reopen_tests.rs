@@ -3,9 +3,9 @@
 
 use std::path::Path;
 
+use gpui::{AppContext as _, TestAppContext, VisualTestContext};
 use rampant_core::channel::{Channel, ChannelPaths};
 use rampant_ui::notify::{self, Tag};
-use gpui::{AppContext as _, TestAppContext, VisualTestContext};
 
 use super::approval_tests::{settle, shown};
 use super::tests::id;

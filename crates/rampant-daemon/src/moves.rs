@@ -7,7 +7,9 @@
 
 use std::path::Path;
 
-use rampant_model::{ActionId, Harness, Item, ItemBody, ItemId, ItemStatus, Notice, RunSeq, ScopeId};
+use rampant_model::{
+    ActionId, Harness, Item, ItemBody, ItemId, ItemStatus, Notice, RunSeq, ScopeId,
+};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{Shared, source::parse_run};

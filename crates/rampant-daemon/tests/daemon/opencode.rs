@@ -431,8 +431,10 @@ fn external_resume_keeps_one_snapshot_across_restart() {
         .replace("ses_d70506b0fffevjdb9BuZXC6kq7", "ses_main");
     let mut live = Live::opencode(&[script]);
     let db = rusqlite::Connection::open(live.env.home.path().join("opencode.db")).unwrap();
-    db.execute_batch(include_str!("../../../rampant-history/fixtures/opencode.sql"))
-        .unwrap();
+    db.execute_batch(include_str!(
+        "../../../rampant-history/fixtures/opencode.sql"
+    ))
+    .unwrap();
     let mut app = App::new(&live);
     let session = create(&live, &mut app, Some("ses_main".to_owned()));
     let id = session.to_string();
@@ -514,8 +516,10 @@ fn session_fork_copies_the_timeline_and_prompts_the_native_fork() {
         .join("\n");
     let live = Live::opencode(&[source_script, fork_script]);
     let db = rusqlite::Connection::open(live.env.home.path().join("opencode.db")).unwrap();
-    db.execute_batch(include_str!("../../../rampant-history/fixtures/opencode.sql"))
-        .unwrap();
+    db.execute_batch(include_str!(
+        "../../../rampant-history/fixtures/opencode.sql"
+    ))
+    .unwrap();
     let mut app = App::new(&live);
     let source = create(&live, &mut app, Some("ses_main".to_owned()));
     let source_id = source.to_string();

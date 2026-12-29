@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
+use gpui::{Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px, size};
 use rampant_core::channel::Channel;
 use rampant_core::ipc::{IpcListener, IpcStream};
 use rampant_device_protocol::journal::{ControlCause, Cursor, Entry, Item, JournalReader};
@@ -15,7 +16,6 @@ use rampant_device_protocol::{
     Power, Role, Screen, Step, StepPart, TouchPhase, Welcome, read_msg, write_gated,
 };
 use rampant_device_shim::fake::{Effect, Rule, Script, What, When};
-use gpui::{Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px, size};
 
 use super::link::Target;
 use super::*;

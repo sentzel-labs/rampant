@@ -95,7 +95,9 @@ impl Channel {
                 .parent()
                 .and_then(Path::file_name)
                 .and_then(|s| s.to_str())
-                .is_some_and(|s| s.starts_with(".rampant-stage-") || s.starts_with(".rampant-save-"))
+                .is_some_and(|s| {
+                    s.starts_with(".rampant-stage-") || s.starts_with(".rampant-save-")
+                })
             {
                 return Err(ChannelError::InstallChannel(
                     exe.clone(),
@@ -742,7 +744,10 @@ mod tests {
     #[test]
     fn desktop_id_names_only_other_channels() {
         assert_eq!(channel("stable").desktop_id(), "com.sentzel.rampant");
-        assert_eq!(channel("dev-x_1").desktop_id(), "com.sentzel.rampant.dev-x_1");
+        assert_eq!(
+            channel("dev-x_1").desktop_id(),
+            "com.sentzel.rampant.dev-x_1"
+        );
     }
 
     #[test]
@@ -960,7 +965,9 @@ mod tests {
     #[test]
     fn a_bundle_is_found_only_around_its_executable() {
         assert_eq!(
-            bundle_of(Path::new("/Apps/Rampant (x).app/Contents/MacOS/rampant-app")),
+            bundle_of(Path::new(
+                "/Apps/Rampant (x).app/Contents/MacOS/rampant-app"
+            )),
             Some(PathBuf::from("/Apps/Rampant (x).app"))
         );
         assert_eq!(bundle_of(Path::new("/repo/target/debug/rampant-app")), None);
@@ -1029,7 +1036,12 @@ mod tests {
             paths.socket_path("rampantd.sock").unwrap(),
             Path::new("/tmp/rampant-501/dev-a/rampantd.sock")
         );
-        for bad in ["", "/tmp/x.sock", "../stable/rampantd.sock", "s/../../x.sock"] {
+        for bad in [
+            "",
+            "/tmp/x.sock",
+            "../stable/rampantd.sock",
+            "s/../../x.sock",
+        ] {
             assert_eq!(
                 paths.socket_path(bad),
                 Err(ChannelError::InvalidSocketName(bad.to_owned()))

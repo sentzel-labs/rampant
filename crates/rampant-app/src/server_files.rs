@@ -14,11 +14,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use gpui::{App, AppContext as _, Context, Entity, Global, Task};
 use rampant_client::bridge::MAX_READ_BYTES;
 use rampant_client::read_file::{Facts, Listing};
 use rampant_client::ssh::SshError;
 use rampant_protocol::{FetchBody, FetchError, FetchReq, FileFact};
-use gpui::{App, AppContext as _, Context, Entity, Global, Task};
 use tempfile::TempDir;
 
 use crate::hosts::{HostId, HostRegistry};

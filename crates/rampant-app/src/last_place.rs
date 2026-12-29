@@ -11,10 +11,10 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use gpui::{App, AppContext as _, Entity, Global, Subscription, Task};
 use rampant_model::SessionId;
 use rampant_protocol::BrowserUrl;
 use rampant_protocol::layout::Direction;
-use gpui::{App, AppContext as _, Entity, Global, Subscription, Task};
 use serde::{Deserialize, Serialize};
 
 use crate::hosts::HostId;
