@@ -2,12 +2,12 @@
 
 #[macro_use]
 pub mod platform;
-mod buffer;
 mod chips;
 mod editor;
 mod element;
-mod movement;
 pub(crate) mod timing;
+
+use rampant_text::{buffer, movement};
 
 pub use chips::Chip;
 pub use editor::{

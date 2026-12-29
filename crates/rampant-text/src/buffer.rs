@@ -115,7 +115,7 @@ pub struct Buffer {
 
 /// How the text changed since [`Buffer::take_edits`] was last called.
 #[derive(Debug, PartialEq)]
-pub(crate) enum Edits {
+pub enum Edits {
     /// By these edits in order: the range replaced and the length of what
     /// replaced it.
     Each(Vec<(Range<usize>, usize)>),
@@ -151,6 +151,10 @@ impl Buffer {
 
     pub fn len(&self) -> usize {
         self.text.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.text.is_empty()
     }
 
     /// Bumped on every text change.
@@ -341,7 +345,7 @@ impl Buffer {
         true
     }
 
-    pub(crate) fn take_edits(&mut self) -> Edits {
+    pub fn take_edits(&mut self) -> Edits {
         std::mem::replace(&mut self.edits, Edits::Each(Vec::new()))
     }
 
@@ -350,7 +354,7 @@ impl Buffer {
     /// what the edit put in, inside it, or beyond it. A caret at one stays
     /// before it, or goes after it when the edit deleted forwards, so a
     /// deleted space the text needs is stepped over.
-    pub(crate) fn insert_spaces(&mut self, offsets: &[usize]) {
+    pub fn insert_spaces(&mut self, offsets: &[usize]) {
         let Some(top) = self.undo.last_mut().filter(|t| !t.changes.is_empty()) else {
             return;
         };

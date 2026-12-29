@@ -5474,9 +5474,8 @@ dependencies = [
 name = "rampant-editor"
 version = "0.1.11"
 dependencies = [
- "comrak",
  "gpui",
- "unicode-segmentation",
+ "rampant-text",
 ]
 
 [[package]]
@@ -5669,6 +5668,14 @@ dependencies = [
  "rampant-ui",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "rampant-text"
+version = "0.1.11"
+dependencies = [
+ "comrak",
+ "unicode-segmentation",
 ]
 
 [[package]]
