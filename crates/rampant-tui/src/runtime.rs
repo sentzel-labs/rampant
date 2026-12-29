@@ -1,0 +1,145 @@
+//! The I/O at the app's edges: the client that talks to rampantd, the
+//! terminal, and the loop between them.
+//!
+//! [`Driver`] owns the [`App`] and the [`Client`] and carries out the
+//! app's effects; [`run`] puts it on the terminal. Tests drive a
+//! [`Driver`] headless against a real rampantd ([`Driver::pump`]).
+
+use std::time::{Duration, Instant};
+
+use anyhow::Result;
+use rampant_client::{ChannelConnector, Client, Config, Connector};
+use rampant_core::channel::ChannelPaths;
+use rampant_protocol::ClientKind;
+
+use crate::app::{App, Effect, Exit, Setup};
+use crate::event::{Event, Events};
+use crate::theme::{self, Depth};
+
+/// How many events one turn of the loop applies before it draws.
+const BATCH: usize = 256;
+/// How long the loop sleeps with nothing to do.
+const IDLE: Duration = Duration::from_millis(500);
+
+pub struct Driver {
+    pub app: App,
+    client: Client,
+    events: Events,
+}
+
+impl Driver {
+    /// Connects to the channel's rampantd as its UI, starting rampantd if
+    /// `spawn` and it isn't running.
+    pub fn connect(paths: ChannelPaths, spawn: bool, setup: Setup) -> Self {
+        let channel = paths.channel.to_string();
+        Self::start(channel, ChannelConnector::new(paths, spawn), setup)
+    }
+
+    pub fn start(channel: String, connector: impl Connector, setup: Setup) -> Self {
+        let config = Config {
+            channel,
+            kind: ClientKind::App,
+            build_id: rampant_build::BUILD_ID.to_owned(),
+            build_seq: rampant_build::BUILD_SEQ,
+        };
+        let (client, client_events) = Client::start(config, connector);
+        let events = Events::default();
+        events.follow(client_events);
+        let (app, effects) = App::new(setup);
+        let mut driver = Self {
+            app,
+            client,
+            events,
+        };
+        driver.apply(effects);
+        driver
+    }
+
+    /// Carries out `effects`, and those that carrying them out brings.
+    fn apply(&mut self, effects: Vec<Effect>) {
+        let mut queue = effects;
+        while let Some(effect) = (!queue.is_empty()).then(|| queue.remove(0)) {
+            match effect {
+                Effect::Subscribe(topic) => {
+                    let handle = self.client.subscribe(topic.clone());
+                    queue.extend(self.app.subscribed(topic, handle));
+                }
+                Effect::Unsubscribe(handle) => self.client.unsubscribe(handle),
+                Effect::Resync { handle, sub } => self.client.resync(handle, sub),
+                Effect::Act { id, action } => self.client.act_with_id(id, action),
+                Effect::Fetch(req) => {
+                    let id = self.client.fetch(req.clone());
+                    self.app.fetch_sent(id, &req);
+                }
+                Effect::Retry => self.client.retry(),
+            }
+        }
+    }
+
+    /// Hands `event` to the app.
+    pub fn update(&mut self, event: Event) {
+        let effects = self.app.update(event, Instant::now());
+        self.apply(effects);
+    }
+
+    /// Waits up to `timeout` for events and applies those that came, a
+    /// batch at a time. Returns whether any came.
+    fn turn(&mut self, timeout: Duration) -> bool {
+        let Some(first) = self.events.next(timeout) else {
+            return false;
+        };
+        let any = !matches!(first, Event::Tick);
+        self.update(first);
+        for _ in 1..BATCH {
+            match self.events.try_next() {
+                Some(event) => self.update(event),
+                None => break,
+            }
+        }
+        let effects = self.app.flush(Instant::now());
+        self.apply(effects);
+        any
+    }
+
+    /// Applies rampantd's events until `done` says so or `timeout` passes.
+    /// Returns whether `done` did.
+    pub fn pump(&mut self, timeout: Duration, mut done: impl FnMut(&App) -> bool) -> bool {
+        let deadline = Instant::now() + timeout;
+        while !done(&self.app) {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return false;
+            }
+            self.turn(left.min(Duration::from_millis(50)));
+        }
+        true
+    }
+}
+
+/// Runs the TUI on this terminal against the channel's rampantd, starting
+/// it if need be, until the user quits or rampantd refuses it.
+pub fn run(paths: ChannelPaths) -> Result<Exit> {
+    paths.ensure_runtime_dir()?;
+    let var = |name: &str| std::env::var(name).ok();
+    let setup = Setup {
+        depth: Depth::detect(var),
+        light: theme::light_background(var),
+    };
+    let mut guard = crate::term::Guard::enter()?;
+    let mut driver = Driver::connect(paths, true, setup);
+    driver.events.read_terminal();
+    loop {
+        if driver.app.take_dirty() {
+            guard
+                .terminal
+                .draw(|frame| crate::ui::render(&driver.app, frame))?;
+        }
+        if let Some(exit) = driver.app.exit() {
+            return Ok(exit.clone());
+        }
+        let wait = (driver.app.deadline())
+            .map_or(IDLE, |at| at.saturating_duration_since(Instant::now()))
+            .min(IDLE);
+        driver.turn(wait);
+    }
+}

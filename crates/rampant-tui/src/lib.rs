@@ -1,0 +1,55 @@
+//! Rampant's terminal UI, the `rampant-tui` binary that `rampant tui`
+//! runs: a client of rampantd as the desktop app is, holding the channel's
+//! UI lock, drawn with ratatui on crossterm. No GPUI.
+//!
+//! The parts, each its own module so features can grow apart:
+//!
+//! - [`app`]: the state and [`App::update`](app::App::update), events in
+//!   and effects out, with no I/O; [`commands`] runs the keymap's
+//!   commands the app handles itself.
+//! - [`event`]: input and rampantd's events, merged onto one channel.
+//! - [`keys`]: crossterm keys as the keymap's, the prefix and the TUI's
+//!   own keys.
+//! - [`sync`]: the topics held and their views.
+//! - [`sidebar`], [`status`] (the footer), [`card`] (the keys after the
+//!   prefix), [`views`] (the main pane and overlays): what is drawn, and
+//!   [`ui`], which lays them out.
+//! - [`theme`]: the configured colours as the terminal's.
+//! - [`runtime`]: the client, the terminal and the loop; [`term`] sets the
+//!   terminal up and restores it.
+
+pub mod app;
+pub mod card;
+pub mod commands;
+pub mod event;
+pub mod keys;
+pub mod runtime;
+pub mod sidebar;
+pub mod status;
+pub mod sync;
+pub mod term;
+pub mod theme;
+pub mod ui;
+pub mod views;
+
+#[cfg(test)]
+mod testing;
+
+pub use app::{App, Exit, Setup};
+pub use runtime::{Driver, run};
+
+/// Draws `app` on a `width` by `height` screen and returns its text, a
+/// line per row, for tests to read.
+pub fn screen(app: &App, width: u16, height: u16) -> String {
+    let area = ratatui::layout::Rect::new(0, 0, width, height);
+    let mut buf = ratatui::buffer::Buffer::empty(area);
+    ui::draw(app, area, &mut buf);
+    let mut text = String::new();
+    for y in 0..height {
+        for x in 0..width {
+            text.push_str(buf[(x, y)].symbol());
+        }
+        text.push('\n');
+    }
+    text
+}

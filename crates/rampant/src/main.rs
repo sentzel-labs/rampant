@@ -29,6 +29,7 @@ mod search;
 mod secret;
 mod statusbar;
 mod terminal;
+mod tui;
 mod update;
 mod watch;
 mod worktree;
@@ -114,6 +115,13 @@ enum Commands {
     Completions {
         #[arg(value_enum)]
         shell: complete::ShellName,
+    },
+    /// Open the terminal UI on this channel (in progress; the desktop app
+    /// stays the default). Runs `rampant-tui`, installed beside rampant
+    Tui {
+        /// Passed on to rampant-tui
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true, hide = true)]
+        args: Vec<std::ffi::OsString>,
     },
 }
 
@@ -233,6 +241,9 @@ fn run() -> Result<ExitCode> {
     if let Commands::Changelog(cmd) = &command {
         return Ok(update::changelog(cmd));
     }
+    if let Commands::Tui { args } = command {
+        return tui::run(args);
+    }
     let paths = ChannelPaths::current()?;
     match command {
         Commands::Open(args) => {
@@ -249,7 +260,8 @@ fn run() -> Result<ExitCode> {
         | Commands::Bridge(_)
         | Commands::Skill { .. }
         | Commands::Completions { .. }
-        | Commands::Changelog(_) => {
+        | Commands::Changelog(_)
+        | Commands::Tui { .. } => {
             unreachable!("handled above")
         }
         Commands::Update(cmd) => update::run(&paths, &cmd),

@@ -1,0 +1,198 @@
+//! What the main pane shows, and what opens over everything: each is a
+//! [`View`], in a file of its own here.
+//!
+//! The app holds one view in the main pane ([`App::main`](crate::app::App))
+//! and at most one overlay over it ([`App::overlay`](crate::app::App)),
+//! such as a palette or a dialog. A view:
+//!
+//! - names the topics it reads ([`View::topics`]), which the app holds
+//!   while it is open, and hears when they change ([`View::changed`]);
+//! - draws itself from what [`Ctx`] lends it ([`View::render`]);
+//! - takes the keys no binding takes while it has the keyboard
+//!   ([`View::key`]), pasted text, and the commands it handles before
+//!   the app's own ([`View::command`]);
+//! - says what it wants done through [`Out`]: I/O as [`Effect`]s for the
+//!   runtime, and changes to the UI ([`Ui`]) for the app.
+//!
+//! [`open`] picks the main-pane view for a sidebar item; a new kind of
+//! view adds a file here and an arm there.
+
+mod home;
+mod placeholder;
+
+use std::time::Instant;
+
+use crossterm::event::KeyEvent;
+use rampant_keymap::{Cmd, Keymap, Pressed};
+use rampant_model::ActionId;
+use rampant_protocol::{ActResult, FetchBody, FetchError, FetchId, FetchReq, Topic};
+use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
+
+use crate::app::Effect;
+use crate::sidebar::{Item, SidebarModel};
+use crate::status::Tone;
+use crate::sync::Sync;
+use crate::theme::Theme;
+
+pub use home::Home;
+pub use placeholder::Placeholder;
+
+/// What a view may read of the app while it draws or handles input.
+pub struct Ctx<'a> {
+    pub sync: &'a Sync,
+    pub sidebar: &'a SidebarModel,
+    pub theme: &'a Theme,
+    pub keymap: &'a Keymap,
+    /// Whether the view has the keyboard.
+    pub focused: bool,
+    pub now: Instant,
+}
+
+/// A key as the view gets it: crossterm's event, for a pane that passes
+/// keys on as they are (a terminal), and the keymap's [`Pressed`], for one
+/// that matches bindings or types text.
+pub struct Key<'a> {
+    pub event: &'a KeyEvent,
+    pub pressed: &'a Pressed,
+}
+
+/// A change to the UI a view asks of the app.
+pub enum Ui {
+    /// Shows `view` in the main pane in place of the one there.
+    Open(Box<dyn View>),
+    /// Opens `view` over everything, taking the keyboard.
+    Overlay(Box<dyn View>),
+    /// Closes the overlay, if this view is it.
+    Close,
+    /// Gives the keyboard to the sidebar.
+    FocusSidebar,
+    /// Gives the keyboard to the main pane.
+    FocusMain,
+    /// Selects the item in the sidebar and opens it.
+    Select(Item),
+    /// A brief message in the footer.
+    Message(Tone, String),
+    /// Ends the TUI.
+    Quit,
+}
+
+/// What a view wants done, gathered while it handles something.
+#[derive(Default)]
+pub struct Out {
+    pub effects: Vec<Effect>,
+    pub ui: Vec<Ui>,
+}
+
+impl Out {
+    pub fn effect(&mut self, effect: Effect) {
+        self.effects.push(effect);
+    }
+
+    pub fn ui(&mut self, ui: Ui) {
+        self.ui.push(ui);
+    }
+
+    /// Sends `action` under a fresh ID, which its result comes back with
+    /// ([`View::acked`]).
+    pub fn act(&mut self, action: rampant_protocol::Action) -> ActionId {
+        let id = rampant_client::new_action_id();
+        self.effects.push(Effect::Act { id, action });
+        id
+    }
+
+    /// Asks `req`; its ID comes to [`View::fetch_sent`] and its result to
+    /// [`View::fetched`].
+    pub fn fetch(&mut self, req: FetchReq) {
+        self.effects.push(Effect::Fetch(req));
+    }
+
+    pub fn message(&mut self, tone: Tone, text: impl Into<String>) {
+        self.ui.push(Ui::Message(tone, text.into()));
+    }
+}
+
+pub trait View {
+    /// The pane's title, over it.
+    fn title(&self, ctx: &Ctx) -> String;
+
+    /// The topics it reads, held while it is open. Asked once, when it
+    /// opens; a view whose topics change opens a new view in its place.
+    fn topics(&self) -> Vec<Topic> {
+        Vec::new()
+    }
+
+    fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer);
+
+    /// Where the terminal's cursor goes, if the view shows one, as when
+    /// text is typed into it.
+    fn cursor(&self, ctx: &Ctx, area: Rect) -> Option<(u16, u16)> {
+        let _ = (ctx, area);
+        None
+    }
+
+    /// Whether it takes the keyboard when it opens, as a composer does.
+    fn takes_focus(&self) -> bool {
+        false
+    }
+
+    /// A key no binding took, while it has the keyboard. Returns whether
+    /// it took the key; one it leaves goes to the TUI's own keys.
+    fn key(&mut self, ctx: &Ctx, key: &Key, out: &mut Out) -> bool {
+        let _ = (ctx, key, out);
+        false
+    }
+
+    /// Text pasted while it has the keyboard. Returns whether it took it.
+    fn paste(&mut self, ctx: &Ctx, text: &str, out: &mut Out) -> bool {
+        let _ = (ctx, text, out);
+        false
+    }
+
+    /// A command, before the app's own handlers, whether or not it has the
+    /// keyboard. Returns whether it handled it.
+    fn command(&mut self, ctx: &Ctx, cmd: Cmd, out: &mut Out) -> bool {
+        let _ = (ctx, cmd, out);
+        false
+    }
+
+    /// `topics`, among those it holds or the app's, changed.
+    fn changed(&mut self, ctx: &Ctx, topics: &[Topic], out: &mut Out) {
+        let _ = (ctx, topics, out);
+    }
+
+    /// An action's result. Every result comes to the open views; each
+    /// looks for the IDs it sent.
+    fn acked(&mut self, ctx: &Ctx, id: ActionId, result: &ActResult, out: &mut Out) {
+        let _ = (ctx, id, result, out);
+    }
+
+    /// A fetch it asked for was sent as `id`.
+    fn fetch_sent(&mut self, id: FetchId, req: &FetchReq) {
+        let _ = (id, req);
+    }
+
+    /// A fetch's result; as with [`Self::acked`], every one comes.
+    fn fetched(
+        &mut self,
+        ctx: &Ctx,
+        id: FetchId,
+        body: &Result<FetchBody, FetchError>,
+        out: &mut Out,
+    ) {
+        let _ = (ctx, id, body, out);
+    }
+}
+
+/// The main-pane view for `item`, selected in the sidebar.
+pub fn open(item: &Item) -> Box<dyn View> {
+    match item {
+        // The chat view goes here.
+        Item::Session(id) => Box::new(Placeholder::Session(*id)),
+        // The terminal pane goes here.
+        Item::Shell(id) => Box::new(Placeholder::Shell(*id)),
+        Item::Worktree(at) => Box::new(Placeholder::Worktree(at.clone())),
+        Item::Project(id) => Box::new(Placeholder::Project(id.clone())),
+        Item::Other => Box::new(Home),
+    }
+}

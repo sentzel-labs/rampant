@@ -6,7 +6,7 @@ exclude = ["vendor"]
 # check` never build gpui. Every other crate must be a default member.
 # scripts/check-no-gpui enforces both using scripts/lib/gpui-packages.
 # rampant-check-features only makes selections of the others share builds.
-default-members = ["crates/rampant-build", "crates/rampant-check-features", "crates/rampant-core", "crates/rampant-shim-protocol", "crates/rampant-run", "crates/rampant-shim", "crates/rampant-device-protocol", "crates/rampant-device-simulator", "crates/rampant-device-capture", "crates/rampant-device-input", "crates/rampant-device-probe", "crates/rampant-device-build", "crates/rampant-device-shim", "crates/rampant", "crates/rampant-fake", "crates/rampant-daemon", "crates/rampant-catalog", "crates/rampant-model", "crates/rampant-keymap", "crates/rampant-protocol", "crates/rampant-markup", "crates/rampant-text", "crates/rampant-claude", "crates/rampant-client", "crates/rampant-terminal-model", "crates/rampant-history", "crates/rampant-acp", "crates/rampant-agy", "crates/rampant-opencode", "crates/rampant-pi", "crates/rampant-codex", "crates/rampant-worktree", "crates/rampant-remote", "crates/rampant-config", "crates/rampant-doctor", "crates/rampant-update", "crates/rampant-release", "crates/rampant-url-router", "crates/rampant-theme"]
+default-members = ["crates/rampant-build", "crates/rampant-check-features", "crates/rampant-core", "crates/rampant-shim-protocol", "crates/rampant-run", "crates/rampant-shim", "crates/rampant-device-protocol", "crates/rampant-device-simulator", "crates/rampant-device-capture", "crates/rampant-device-input", "crates/rampant-device-probe", "crates/rampant-device-build", "crates/rampant-device-shim", "crates/rampant", "crates/rampant-fake", "crates/rampant-daemon", "crates/rampant-catalog", "crates/rampant-model", "crates/rampant-keymap", "crates/rampant-protocol", "crates/rampant-markup", "crates/rampant-text", "crates/rampant-claude", "crates/rampant-client", "crates/rampant-terminal-model", "crates/rampant-history", "crates/rampant-acp", "crates/rampant-agy", "crates/rampant-opencode", "crates/rampant-pi", "crates/rampant-codex", "crates/rampant-worktree", "crates/rampant-remote", "crates/rampant-config", "crates/rampant-doctor", "crates/rampant-update", "crates/rampant-release", "crates/rampant-url-router", "crates/rampant-theme", "crates/rampant-tui"]
 
 [workspace.package]
 # The version of every crate and of rampant itself: source builds report it
@@ -31,6 +31,7 @@ async-channel = "2.5.0"
 async-io = "2"
 chrono = { version = "0.4", default-features = false }
 compact_str = "0.9"
+crossterm = "0.29"
 croner = { version = "5.1", default-features = false, features = ["std", "chrono"] }
 comrak = { version = "0.59", default-features = false }
 emojis = "0.9.1"
@@ -45,6 +46,7 @@ md-5 = "0.10"
 objc2-app-kit = { version = "0.3.2", default-features = false }
 objc2-foundation = { version = "0.3.2", default-features = false }
 proptest = "1"
+ratatui = { version = "0.30", default-features = false }
 raw-window-handle = "0.6"
 rusqlite = "0.44"
 rustix = "1"

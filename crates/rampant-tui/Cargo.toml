@@ -1,0 +1,25 @@
+[package]
+name = "rampant-tui"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# The terminal UI, `rampant tui`: a client of rampantd like the desktop app,
+# drawn with ratatui on crossterm. No GPUI.
+[dependencies]
+anyhow.workspace = true
+crossterm.workspace = true
+ratatui = { workspace = true, features = ["crossterm", "layout-cache", "underline-color"] }
+rampant-build = { path = "../rampant-build" }
+rampant-client = { path = "../rampant-client" }
+rampant-core = { path = "../rampant-core" }
+rampant-keymap = { path = "../rampant-keymap" }
+rampant-model = { path = "../rampant-model" }
+rampant-protocol = { path = "../rampant-protocol" }
+rampant-theme = { path = "../rampant-theme" }
+
+[dev-dependencies]
+rampant-fake = { path = "../rampant-fake" }
+rampant-run = { path = "../rampant-run" }
+tempfile.workspace = true

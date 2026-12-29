@@ -87,6 +87,10 @@ setup = ["rampantd", "rampant-shim", "fake-claude", "rampant"]
 filter = "package(rampant) & binary(config)"
 setup = "rampant"
 
+[[profile.default.scripts]]
+filter = "package(rampant-tui) & binary(daemon)"
+setup = ["rampantd", "rampant-shim", "rampant"]
+
 # A test that hangs fails by name after three minutes. Until its run ends, it
 # holds one of the machine's test slots (scripts/nextest.py), and the other
 # runs get fewer threads. The slowest tests take about ten seconds.
