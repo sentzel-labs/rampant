@@ -10,14 +10,13 @@ use gpui::{
 };
 use rampant_client::ssh::HostIdentity;
 use rampant_editor::{Editor, EditorEvent};
+use rampant_remote::servers::{
+    InstallMode, InstallationDetails, ServerRunner, SetupEffect, SetupEvent, SetupMachine,
+    SetupModalEvent, SetupPhase, SetupTarget, SkewKind, VerifiedServer, may_push_headless,
+};
 
 use super::field_style;
-use super::machine::SetupMachine;
 use super::progress::StepMotion;
-use super::types::{
-    InstallMode, InstallationDetails, ServerRunner, SetupEffect, SetupEvent, SetupModalEvent,
-    SetupPhase, SetupTarget, SkewKind, VerifiedServer, may_push_headless,
-};
 use super::{Confirm, Dismiss, Next, Previous};
 use crate::dev_control::maybe_target;
 use crate::hosts::{HostId, HostRegistry, ServerId, ServerRecord};
@@ -123,7 +122,7 @@ impl ServerSetupModal {
         let hosts = cx.background_spawn(async {
             // Tests don't see the hosts of whoever runs them.
             (rampant_core::os::home_dir().filter(|_| !cfg!(test)))
-                .map(|home| super::ssh_config::hosts(&home))
+                .map(|home| rampant_remote::servers::ssh_config::hosts(&home))
                 .unwrap_or_default()
         });
         cx.spawn(async move |this, cx| {
@@ -404,10 +403,14 @@ impl ServerSetupModal {
             .flat_map(|reg| reg.read(cx).remotes())
             .filter_map(|(_, entry)| Some(entry.record()?.destination.clone()))
             .collect();
-        super::ssh_config::suggestions(&self.ssh_hosts, &added, self.input.read(cx).text())
-            .into_iter()
-            .map(str::to_owned)
-            .collect()
+        rampant_remote::servers::ssh_config::suggestions(
+            &self.ssh_hosts,
+            &added,
+            self.input.read(cx).text(),
+        )
+        .into_iter()
+        .map(str::to_owned)
+        .collect()
     }
 
     /// Puts the suggested `host` in the field and connects to it.

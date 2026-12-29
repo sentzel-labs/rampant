@@ -42,7 +42,7 @@ use crate::sync::SyncHub;
 mod remote_update;
 mod uninstall;
 
-pub(crate) use remote_update::is_outdated;
+pub use rampant_remote::ServerId;
 pub use remote_update::{RemoteUpdate, RemoteUpdatePhase, UpdateHint};
 pub use uninstall::Uninstall;
 
@@ -52,38 +52,6 @@ pub const SERVERS_FILE: &str = "servers.json";
 const SERVERS_VERSION: u32 = 1;
 /// Shared deadline when saving drafts across all hosts before closing.
 const CLOSE_WAIT: Duration = Duration::from_secs(3);
-
-/// Stable local identifier for a registered remote server entry, independent
-/// of its display name or SSH alias.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct ServerId(String);
-
-#[allow(dead_code)]
-impl ServerId {
-    /// Generates a new stable server registration identifier.
-    pub fn generate() -> Self {
-        Self(rampant_client::new_action_id().0.to_string())
-    }
-
-    /// Parses a non-empty persisted server identifier.
-    pub fn parse(raw: impl Into<String>) -> Result<Self, String> {
-        let raw = raw.into();
-        if raw.trim().is_empty() || raw.chars().any(char::is_control) {
-            return Err(format!("invalid server id {raw:?}"));
-        }
-        Ok(Self(raw))
-    }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Display for ServerId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
 
 /// Identifies the daemon owning a session, project, worktree, draft, or view.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]

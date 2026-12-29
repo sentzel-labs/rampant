@@ -5098,7 +5098,6 @@ dependencies = [
  "emojis",
  "flate2",
  "futures-lite",
- "glob",
  "globset",
  "gpui",
  "gpui_platform",
@@ -5138,6 +5137,7 @@ dependencies = [
  "rampant-model",
  "rampant-opencode",
  "rampant-protocol",
+ "rampant-remote",
  "rampant-run",
  "rampant-shim-protocol",
  "rampant-terminal-view",
@@ -5593,6 +5593,21 @@ version = "0.1.11"
 dependencies = [
  "minisign",
  "minisign-verify",
+ "rampant-protocol",
+ "rampant-update",
+ "semver",
+ "tempfile",
+]
+
+[[package]]
+name = "rampant-remote"
+version = "0.1.11"
+dependencies = [
+ "glob",
+ "minisign",
+ "rampant-build",
+ "rampant-client",
+ "rampant-core",
  "rampant-protocol",
  "rampant-update",
  "semver",

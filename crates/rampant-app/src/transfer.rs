@@ -10,8 +10,9 @@
 //!   `Use current files`, and `Bring changes back…`, tagged with an `op_gen`
 //!   epoch counter to drop stale async replies unconditionally.
 //! - [`runner`]: thin GPUI orchestrator executing `SyncHub` RPCs via
-//!   `fetch_then`/`act_then`, running blocking SSH bundle transfers off the
-//!   command stream on background threads, and handing off snapshot launches to
+//!   `fetch_then`/`act_then`, running the blocking SSH bundle transfers of
+//!   [`rampant_remote::transfer`] off the command stream on background
+//!   threads, and handing off snapshot launches to
 //!   [`crate::remote_launch::RemoteLaunchCoordinator`].
 //! - [`sheet`]: GPUI modal sheets rendering the state machines with shared
 //!   [`crate::sheet`] widgets, `style::ty` roles, and theme color tokens.

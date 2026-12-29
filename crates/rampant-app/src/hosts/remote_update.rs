@@ -23,8 +23,8 @@ use gpui::{AppContext as _, Context};
 use rampant_client::Incompatible;
 use rampant_client::bridge::BridgeStatus;
 use rampant_protocol::Refusal;
+use rampant_remote::servers::is_outdated;
 use rampant_update::headless::platform_for;
-use rampant_update::version::Build;
 
 use super::{HostChange, HostId, HostRegistry, HostStatus, ServerId, ServerRecord};
 use crate::servers::{
@@ -183,14 +183,6 @@ pub(super) fn skew_of(status: &BridgeStatus, older_build: bool) -> Option<SkewKi
         return Some(SkewKind::DesktopOlder);
     }
     classify_protocol_skew(status)
-}
-
-/// Whether `ours`, the release this app can install, replaces a server's
-/// build. It must also be a later build, or the server's rampantd wouldn't
-/// give way to it.
-pub(crate) fn is_outdated(build_id: &str, build_seq: u64, ours: Option<&Build>) -> bool {
-    matches!((Build::parse(build_id, build_seq), ours), (Some(theirs), Some(ours))
-        if theirs.is_replaced_by(&ours.version, ours.build_seq))
 }
 
 /// Whether the build `theirs` is a later release than `ours`; unknown
@@ -648,6 +640,7 @@ mod tests {
 
     use rampant_client::bridge::DaemonState;
     use rampant_client::{ConnState, Event};
+    use rampant_update::version::Build;
 
     use super::*;
     use crate::servers::{CheckResult, InstallReceipt, VerifiedServer};

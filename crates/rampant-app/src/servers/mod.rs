@@ -1,63 +1,37 @@
-//! Remote server setup, SSH preflight, guided headless installation, and
-//! explicit server updates.
+//! The GPUI side of remote server setup: the modal that drives
+//! [`rampant_remote::servers::SetupMachine`] with an injectable
+//! [`ServerRunner`], its step list, and what a Settings row says of a
+//! registered server.
 //!
-//! `SetupMachine` is a pure state machine decoupled from GPUI and SSH so every
-//! transition (missing installation, Cancel returning cleanly, 3-step install
-//! staying open until explicit `Done`, rollback before registration, protocol
-//! skew, identity mismatch, duplicate alias handling) can be tested
-//! deterministically through an injectable [`ServerRunner`].
-//!
-//! Real SSH execution reuses [`rampant_client::ssh::build_ssh_command`],
-//! [`rampant_client::ssh::fetch_status`], and
-//! [`rampant_client::bridge::validate_destination`] with no shell interpolation
-//! of user input.
+//! The state machine, its types and the SSH runner live in
+//! [`rampant_remote::servers`]; they are re-exported here for the rest of
+//! the app.
 
-mod machine;
 mod modal;
 mod progress;
-mod ssh;
-mod ssh_config;
-mod types;
 mod view;
 
 #[cfg(test)]
 mod tests;
-
-use std::time::Duration;
 
 use gpui::{App, KeyBinding, actions};
 
 use crate::style;
 
 pub use modal::ServerSetupModal;
-pub use ssh::SshServerRunner;
-pub use types::{
+pub use rampant_remote::servers::{
     InstallationStatus, Preflight, ServerRunner, SetupError, SetupModalEvent, SetupTarget,
-    SkewKind, classify_protocol_skew, may_push_headless, server_status_label,
+    SkewKind, SshServerRunner, classify_protocol_skew, may_push_headless,
 };
 
 #[cfg(test)]
-use machine::SetupMachine;
+pub use rampant_remote::servers::{CheckResult, InstallReceipt, VerifiedServer, Versions};
 #[cfg(test)]
-pub use types::{CheckResult, InstallReceipt, VerifiedServer, Versions, may_uninstall};
-#[cfg(test)]
-use types::{SetupEffect, SetupEvent, SetupPhase, StepState};
+use rampant_remote::servers::{SetupEvent, SetupPhase};
 
 actions!(server_setup, [Dismiss, Confirm, Next, Previous]);
 
 pub(super) const KEY_CONTEXT: &str = "ServerSetup";
-
-/// Default SSH preflight command timeout.
-pub(super) const PREFLIGHT_TIMEOUT: Duration = Duration::from_secs(15);
-/// Default SSH install/service command timeout.
-pub(super) const INSTALL_TIMEOUT: Duration = Duration::from_secs(120);
-/// How long a service that was just started may take to answer. The installer
-/// waits as long (`START_TIMEOUT` in `scripts/install-linux`).
-pub(super) const SERVICE_START_TIMEOUT: Duration = Duration::from_secs(20);
-/// Pause between two checks of a service that is starting.
-pub(super) const SERVICE_POLL: Duration = Duration::from_millis(500);
-/// Cap on captured stdout/stderr from a remote helper command.
-pub(super) const MAX_CMD_OUTPUT: u64 = 256 * 1024;
 
 pub fn init(cx: &mut App) {
     let field = format!("{KEY_CONTEXT} > Editor");
@@ -78,5 +52,44 @@ pub(super) fn field_style() -> rampant_editor::EditorStyle {
         font_size: style::ty::CODE.design_size(),
         line_height: style::ty::CODE.design_line(),
         ..rampant_ui::find_bar::query_style()
+    }
+}
+
+/// The status a Settings row shows for a registered host, with what the
+/// registry is doing about its version.
+pub fn server_status_label(
+    host_status: &crate::hosts::HostStatus,
+    update: &crate::hosts::RemoteUpdate,
+    pending_launches: usize,
+) -> (&'static str, gpui::Rgba) {
+    use crate::hosts::{HostStatus, UpdateHint};
+    match host_status {
+        HostStatus::ExplicitlyDisconnected => ("Disconnected", style::muted()),
+        HostStatus::IdentityMismatch(_) => ("Identity mismatch", style::fail()),
+        _ if update.is_updating() => ("Updating…", style::wait()),
+        HostStatus::Ready if matches!(update.hint(), UpdateHint::Failed(_)) => {
+            ("Connected · update failed", style::fail())
+        }
+        HostStatus::Ready => ("Connected", style::run()),
+        // Rather than only that it is away.
+        HostStatus::Unavailable | HostStatus::Connecting | HostStatus::Synchronizing
+            if matches!(update.hint(), UpdateHint::Failed(_)) =>
+        {
+            ("Update failed", style::fail())
+        }
+        HostStatus::InUse => ("In use elsewhere", style::wait()),
+        HostStatus::Incompatible(_) => match update.hint() {
+            UpdateHint::Failed(_) => ("Update failed", style::fail()),
+            UpdateHint::ThisApp => ("Update this app", style::wait()),
+            UpdateHint::RemoteDesktop => ("Update on server", style::wait()),
+            UpdateHint::Blocked(_) => ("Update needed", style::wait()),
+            UpdateHint::Updating | UpdateHint::Needed => ("Update available", style::wait()),
+        },
+        HostStatus::CrashLoop { .. } => ("Needs setup", style::fail()),
+        HostStatus::Connecting | HostStatus::Synchronizing => ("Connecting…", style::wait()),
+        HostStatus::Unavailable if pending_launches > 0 => {
+            ("Offline · pending launch", style::wait())
+        }
+        HostStatus::Unavailable => ("Offline", style::wait()),
     }
 }

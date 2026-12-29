@@ -14,19 +14,18 @@ use rampant_client::ssh::{SshError, SshOptions, build_ssh_command, fetch_status}
 use rampant_update::headless::{ARCHIVE_ENV, Resolver, platform_for, release_version};
 use rampant_update::version::Build;
 
-use crate::hosts::is_outdated;
-
 use super::types::{
     CheckResult, InstallReceipt, InstallationStatus, Preflight, ServerRunner, SetupError,
     SetupTarget, VerifiedServer, Versions, classify_protocol_skew, may_uninstall,
 };
 use super::{
     INSTALL_TIMEOUT, MAX_CMD_OUTPUT, PREFLIGHT_TIMEOUT, SERVICE_POLL, SERVICE_START_TIMEOUT,
+    is_outdated,
 };
 
 /// Constant remote preflight probe script invoked via `sh -c <SCRIPT> -- <channel>`.
 /// All inputs arrive via positional parameters; no shell interpolation is used.
-pub(super) const PREFLIGHT_SCRIPT: &str = r#"
+pub(crate) const PREFLIGHT_SCRIPT: &str = r#"
 ch="$1"
 name="rampant"
 if [ "$ch" != "stable" ]; then name="rampant-$ch"; fi
@@ -61,7 +60,7 @@ fi
 
 /// The installer, which also checks a server's folders and uninstalls. Run
 /// from here, since a server doesn't keep its own.
-pub(super) const INSTALLER: &str = include_str!("../../../../scripts/install-linux");
+pub(crate) const INSTALLER: &str = include_str!("../../../../scripts/install-linux");
 
 /// Real SSH-backed [`ServerRunner`] using hardened `build_ssh_command` and
 /// read-only `fetch_status`.
@@ -121,7 +120,7 @@ impl SshServerRunner {
 
 /// What the installer that exited with `code` refused in `stderr`, rather
 /// than failed at.
-pub(super) fn refusal(code: i32, stderr: &str) -> Option<String> {
+pub(crate) fn refusal(code: i32, stderr: &str) -> Option<String> {
     let said = stderr
         .lines()
         .find_map(|line| line.strip_prefix("install: "));
@@ -130,7 +129,7 @@ pub(super) fn refusal(code: i32, stderr: &str) -> Option<String> {
 
 /// Unpacks the archive on stdin into a folder of its own and prints the
 /// folder, which stays only if all of that worked.
-pub(super) const COPY_SCRIPT: &str = r#"
+pub(crate) const COPY_SCRIPT: &str = r#"
 d="$(mktemp -d "${TMPDIR:-/tmp}/rampant-install.XXXXXX")" || exit 1
 trap 'rm -rf -- "$d"' EXIT
 trap 'exit 1' HUP INT PIPE TERM
@@ -141,7 +140,7 @@ trap - EXIT
 /// Runs the installer that [`COPY_SCRIPT`] unpacked in `$1` for channel
 /// `$2`, and removes the folder whatever comes of it, also if the
 /// connection is gone by then.
-pub(super) const INSTALL_SCRIPT: &str = r#"
+pub(crate) const INSTALL_SCRIPT: &str = r#"
 python3 "$1/rampant-linux/install" --headless --channel "$2"
 code=$?
 rm -rf -- "$1"
@@ -151,7 +150,7 @@ exit "$code"
 /// Why the installer that exited with `code` and printed `stderr` didn't
 /// install Rampant on `target`: its own sentence, with the details after it as
 /// output.
-pub(super) fn install_error(target: &SetupTarget, code: i32, stderr: &str) -> SetupError {
+pub(crate) fn install_error(target: &SetupTarget, code: i32, stderr: &str) -> SetupError {
     let host = target.host_label();
     if code == 255 {
         return SetupError {
@@ -173,7 +172,7 @@ pub(super) fn install_error(target: &SetupTarget, code: i32, stderr: &str) -> Se
 
 /// Runs `cmd`, of [`build_ssh_command`], for at most `timeout`: its exit code,
 /// output and errors. `input` is written to a piped `stdin`.
-pub(super) fn run_bounded(
+pub(crate) fn run_bounded(
     cmd: &mut Command,
     stdin: Stdio,
     input: &'static [u8],
@@ -554,7 +553,7 @@ impl ServerRunner for SshServerRunner {
 /// Runs `check` until the service it finds answers, or `timeout` has passed.
 /// systemd reports a service as started before it accepts connections, so one
 /// that can't be reached yet is asked again every `poll`.
-pub(super) fn wait_for_service(
+pub(crate) fn wait_for_service(
     timeout: Duration,
     poll: Duration,
     mut check: impl FnMut() -> Result<Preflight, SetupError>,
@@ -575,7 +574,7 @@ pub(super) fn wait_for_service(
 
 /// Why the service just installed on `target` can't be used, from what the
 /// last check `found`.
-pub(super) fn not_serving(target: &SetupTarget, found: &InstallationStatus) -> SetupError {
+pub(crate) fn not_serving(target: &SetupTarget, found: &InstallationStatus) -> SetupError {
     let host = target.host_label();
     SetupError::new(match found {
         InstallationStatus::Missing => {
@@ -600,7 +599,7 @@ pub(super) fn not_serving(target: &SetupTarget, found: &InstallationStatus) -> S
 /// The headless archive to install on `target`: `override_path`
 /// ([`ARCHIVE_ENV`]) if given, else the verified archive of this build's
 /// release for the server's architecture.
-pub(super) fn resolve_headless_archive(
+pub(crate) fn resolve_headless_archive(
     override_path: Option<PathBuf>,
     target: &SetupTarget,
     resolver: impl FnOnce() -> rampant_update::Result<Resolver>,

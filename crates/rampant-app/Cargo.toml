@@ -16,7 +16,7 @@ demo-capture = ["gpui/test-support", "gpui_platform/test-support", "dep:gpui_wgp
 # Lets RAMPANT_UPDATE_PUBKEY and RAMPANT_UPDATE_CODESIGN_REQUIREMENT replace the
 # updater's trust roots, for end-to-end tests against a local feed. Never
 # part of a published release.
-update-test = ["rampant-update/update-test"]
+update-test = ["rampant-update/update-test", "rampant-remote/update-test"]
 
 [dependencies]
 anyhow.workspace = true
@@ -38,6 +38,7 @@ rampant-markup-view = { path = "../rampant-markup-view" }
 rampant-model = { path = "../rampant-model" }
 rampant-opencode = { path = "../rampant-opencode" }
 rampant-protocol = { path = "../rampant-protocol" }
+rampant-remote = { path = "../rampant-remote" }
 rampant-run = { path = "../rampant-run" }
 rampant-terminal-view = { path = "../rampant-terminal-view" }
 rampant-ui = { path = "../rampant-ui" }
@@ -45,7 +46,6 @@ rampant-update = { path = "../rampant-update" }
 rampant-worktree = { path = "../rampant-worktree" }
 markup = { package = "rampant-markup", path = "../rampant-markup" }
 emojis.workspace = true
-glob = "0.3"
 globset = { version = "0.4", default-features = false }
 gpui.workspace = true
 grep-matcher = "0.1"

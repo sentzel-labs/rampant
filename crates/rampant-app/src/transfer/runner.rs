@@ -1,9 +1,9 @@
 //! Effect executor for [`crate::transfer::machine`].
 //!
-//! Keeps blocking SSH bundle transfers (`upload_transfer_bundle` /
-//! `download_transfer_bundle`) and local `.git/objects` sizing on GPUI's
-//! background executor so the interactive command stream, local chats, and
-//! approvals stay responsive throughout.
+//! Keeps blocking SSH bundle transfers and local `.git/objects` sizing, of
+//! [`rampant_remote::transfer`], on GPUI's background executor so the
+//! interactive command stream, local chats, and approvals stay responsive
+//! throughout.
 //!
 //! **Re-entry invariant:** [`run_effects`] never calls `WeakEntity::update`
 //! synchronously inside the caller's entity borrow. Immediate UI effects and
@@ -15,13 +15,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui::{App, Context, Entity, WeakEntity};
-use rampant_client::ssh::{
-    SshConfig, download_transfer_bundle_with_cancel, upload_transfer_bundle_with_cancel,
-};
+use rampant_client::ssh::SshConfig;
 use rampant_model::{Attachment, SessionId};
 use rampant_protocol::{
     ActResult, Action, Created, FetchBody, FetchError, FetchReq, ProjectId, Rejection,
     TransferAction, TransferCreated, TransferFetch, TransferFetchBody, TransferId,
+};
+use rampant_remote::transfer::{
+    git_objects_size, list_local_candidate_commits, run_download_bundle, run_upload_bundle,
 };
 
 use crate::hosts::{HostId, HostRegistry, ServerId};
@@ -731,84 +732,6 @@ fn spawn_repo_size<V: 'static>(
     .detach();
 }
 
-fn git_objects_size(repo_root: &Path) -> u64 {
-    let dot_git = repo_root.join(".git");
-    let git_dir = if dot_git.is_dir() {
-        dot_git
-    } else {
-        return 0;
-    };
-    dir_size(&git_dir.join("objects"))
-}
-
-fn dir_size(path: &Path) -> u64 {
-    let Ok(rd) = std::fs::read_dir(path) else {
-        return 0;
-    };
-    let mut total = 0u64;
-    for entry in rd.flatten() {
-        let Ok(meta) = entry.metadata() else {
-            continue;
-        };
-        if meta.is_file() {
-            total = total.saturating_add(meta.len());
-        } else if meta.is_dir() {
-            total = total.saturating_add(dir_size(&entry.path()));
-        }
-    }
-    total
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn run_upload_bundle(
-    ssh: &SshConfig,
-    transfer_id: &str,
-    bundle_path: &Path,
-    expected_bytes: u64,
-    expected_sha256: &str,
-    max_bytes: u64,
-    cancel: Arc<AtomicBool>,
-    on_progress: &mut dyn FnMut(u64),
-) -> Result<(), String> {
-    upload_transfer_bundle_with_cancel(
-        ssh,
-        transfer_id,
-        bundle_path,
-        expected_bytes,
-        expected_sha256,
-        max_bytes,
-        Some(cancel),
-        on_progress,
-    )
-    .map(|_| ())
-    .map_err(|e| e.to_string())
-}
-
-pub(crate) fn run_download_bundle(
-    ssh: &SshConfig,
-    transfer_id: &str,
-    transfer_kind: &str,
-    dest_path: &Path,
-    max_bytes: u64,
-    cancel: Arc<AtomicBool>,
-    on_progress: &mut dyn FnMut(u64),
-) -> Result<(), String> {
-    if let Some(parent) = dest_path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    download_transfer_bundle_with_cancel(
-        ssh,
-        transfer_id,
-        transfer_kind,
-        dest_path,
-        max_bytes,
-        Some(cancel),
-        on_progress,
-    )
-    .map(|_| ())
-    .map_err(|e| e.to_string())
-}
-
 fn spawn_candidate_commits<V: 'static>(
     repo_root: PathBuf,
     fallback_head: String,
@@ -829,85 +752,9 @@ fn spawn_candidate_commits<V: 'static>(
     .detach();
 }
 
-pub(crate) fn list_local_candidate_commits(repo_root: &Path, fallback_head: &str) -> Vec<String> {
-    const MAX_CANDIDATES: usize = 64;
-    let out = std::process::Command::new("git")
-        .arg("-C")
-        .arg(repo_root)
-        .args(["log", "--format=%H", "-n"])
-        .arg(MAX_CANDIDATES.to_string())
-        .arg("HEAD")
-        .output();
-    if let Ok(output) = out
-        && output.status.success()
-    {
-        let oids: Vec<String> = String::from_utf8_lossy(&output.stdout)
-            .lines()
-            .map(str::trim)
-            .filter(|l| {
-                (l.len() == 40 || l.len() == 64) && l.bytes().all(|b| b.is_ascii_hexdigit())
-            })
-            .map(str::to_owned)
-            .collect();
-        if !oids.is_empty() {
-            return oids;
-        }
-    }
-    let fb = fallback_head.trim();
-    if (fb.len() == 40 || fb.len() == 64) && fb.bytes().all(|b| b.is_ascii_hexdigit()) {
-        vec![fb.to_owned()]
-    } else {
-        Vec::new()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rampant_client::ssh::SshTransport;
-
-    #[test]
-    fn cancel_flag_propagates_to_upload_and_download() {
-        let tmp = tempfile::tempdir().unwrap();
-        let bundle = tmp.path().join("tx.bundle");
-        std::fs::write(&bundle, b"bundle-bytes").unwrap();
-        let cfg = SshConfig::new(
-            SshTransport::Command {
-                program: PathBuf::from("nonexistent-ssh-should-not-run"),
-                args: Vec::new(),
-                env: Vec::new(),
-            },
-            "test-ch",
-        )
-        .with_pinned_store_id("store-1");
-        let cancel = Arc::new(AtomicBool::new(true));
-
-        let up = run_upload_bundle(
-            &cfg,
-            "tx-cancel",
-            &bundle,
-            12,
-            &"a".repeat(64),
-            1024,
-            cancel.clone(),
-            &mut |_| {},
-        )
-        .unwrap_err();
-        assert!(up.to_ascii_lowercase().contains("cancel"), "got: {up}");
-
-        let dl_dest = tmp.path().join("sub").join("out.bundle");
-        let dl = run_download_bundle(
-            &cfg,
-            "tx-cancel",
-            "returns",
-            &dl_dest,
-            1024,
-            cancel,
-            &mut |_| {},
-        )
-        .unwrap_err();
-        assert!(dl.to_ascii_lowercase().contains("cancel"), "got: {dl}");
-    }
 
     #[test]
     fn classify_rejection_maps_preview_drift_strings_at_runner_boundary() {

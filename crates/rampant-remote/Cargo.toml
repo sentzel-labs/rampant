@@ -1,0 +1,29 @@
+[package]
+name = "rampant-remote"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# Agents on other machines, without GPUI: setting up a server over SSH,
+# moving a worktree's bundles to and from one, catching up on what happened
+# there while away, and what forwards its ports here. Synchronous, with
+# every runner and connection passed in.
+[features]
+# Lets a source build install the release that RAMPANT_UPDATE_PUBKEY trusts
+# on a server, for end-to-end tests against a local feed. Never part of a
+# published release.
+update-test = ["rampant-update/update-test"]
+
+[dependencies]
+rampant-build = { path = "../rampant-build" }
+rampant-client = { path = "../rampant-client" }
+rampant-core = { path = "../rampant-core" }
+rampant-protocol = { path = "../rampant-protocol" }
+rampant-update = { path = "../rampant-update" }
+glob = "0.3"
+
+[dev-dependencies]
+minisign.workspace = true
+semver.workspace = true
+tempfile.workspace = true

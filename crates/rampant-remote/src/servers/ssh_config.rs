@@ -18,7 +18,7 @@ const MAX_BYTES: u64 = 1 << 20;
 
 /// The names `Host` lines give in `home`'s `.ssh/config` and the files it
 /// includes, in the order they are read, without patterns.
-pub(super) fn hosts(home: &Path) -> Vec<String> {
+pub fn hosts(home: &Path) -> Vec<String> {
     let mut found = Vec::new();
     let mut left = MAX_FILES;
     let config = home.join(".ssh/config");
@@ -226,7 +226,7 @@ fn matches(pattern: &[u8], text: &[u8]) -> bool {
 
 /// Those of `hosts` that `typed` is part of, without the ones already
 /// added as one of `added`, whatever account they were added with.
-pub(super) fn suggestions<'a>(hosts: &'a [String], added: &[String], typed: &str) -> Vec<&'a str> {
+pub fn suggestions<'a>(hosts: &'a [String], added: &[String], typed: &str) -> Vec<&'a str> {
     let typed = typed.trim().to_lowercase();
     hosts
         .iter()

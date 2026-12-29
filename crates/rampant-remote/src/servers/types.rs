@@ -4,10 +4,9 @@ use rampant_client::bridge::{BridgeStatus, DaemonState};
 use rampant_client::ssh::{SshConfig, SshFailure, SshOptions, SshTransport, shell_quote};
 use rampant_update::version::Build;
 
-use crate::hosts::ServerId;
-use crate::style;
+use crate::ServerId;
 
-/// Events emitted by [`ServerSetupModal`] to its host (`SettingsPage`).
+/// Events the server setup modal emits to its host (`SettingsPage`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SetupModalEvent {
     /// Dismissed without completing a fresh install (or cancelled).
@@ -208,7 +207,7 @@ impl Preflight {
     }
 
     /// What setup would do next.
-    pub(super) fn goal(&self) -> Goal {
+    pub(crate) fn goal(&self) -> Goal {
         match self.installs() {
             Some(false) => Goal::Install,
             Some(true) => Goal::Update,
@@ -274,7 +273,7 @@ impl Preflight {
 
     /// Whether setup goes on to install Rampant on the server
     /// (`Some(false)`) or update it (`Some(true)`).
-    pub(super) fn installs(&self) -> Option<bool> {
+    pub(crate) fn installs(&self) -> Option<bool> {
         match &self.installation {
             InstallationStatus::Missing => Some(false),
             InstallationStatus::Compatible(status)
@@ -744,7 +743,6 @@ impl SetupPhase {
         }
     }
 
-    #[cfg(test)]
     pub fn is_installed(&self) -> bool {
         matches!(
             self,
@@ -826,43 +824,4 @@ pub enum SetupEffect {
     Rollback(InstallReceipt),
     Close,
     Complete(ServerId),
-}
-
-/// The status a Settings row shows for a registered host, with what the
-/// registry is doing about its version.
-pub fn server_status_label(
-    host_status: &crate::hosts::HostStatus,
-    update: &crate::hosts::RemoteUpdate,
-    pending_launches: usize,
-) -> (&'static str, gpui::Rgba) {
-    use crate::hosts::{HostStatus, UpdateHint};
-    match host_status {
-        HostStatus::ExplicitlyDisconnected => ("Disconnected", style::muted()),
-        HostStatus::IdentityMismatch(_) => ("Identity mismatch", style::fail()),
-        _ if update.is_updating() => ("Updating…", style::wait()),
-        HostStatus::Ready if matches!(update.hint(), UpdateHint::Failed(_)) => {
-            ("Connected · update failed", style::fail())
-        }
-        HostStatus::Ready => ("Connected", style::run()),
-        // Rather than only that it is away.
-        HostStatus::Unavailable | HostStatus::Connecting | HostStatus::Synchronizing
-            if matches!(update.hint(), UpdateHint::Failed(_)) =>
-        {
-            ("Update failed", style::fail())
-        }
-        HostStatus::InUse => ("In use elsewhere", style::wait()),
-        HostStatus::Incompatible(_) => match update.hint() {
-            UpdateHint::Failed(_) => ("Update failed", style::fail()),
-            UpdateHint::ThisApp => ("Update this app", style::wait()),
-            UpdateHint::RemoteDesktop => ("Update on server", style::wait()),
-            UpdateHint::Blocked(_) => ("Update needed", style::wait()),
-            UpdateHint::Updating | UpdateHint::Needed => ("Update available", style::wait()),
-        },
-        HostStatus::CrashLoop { .. } => ("Needs setup", style::fail()),
-        HostStatus::Connecting | HostStatus::Synchronizing => ("Connecting…", style::wait()),
-        HostStatus::Unavailable if pending_launches > 0 => {
-            ("Offline · pending launch", style::wait())
-        }
-        HostStatus::Unavailable => ("Offline", style::wait()),
-    }
 }

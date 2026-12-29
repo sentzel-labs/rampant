@@ -7,7 +7,7 @@ use super::types::{
     Preflight, SetupEffect, SetupError, SetupEvent, SetupPhase, SetupTarget, SkewKind, StepState,
     VerifiedServer, classify_protocol_skew, may_push_headless,
 };
-use crate::hosts::ServerId;
+use crate::ServerId;
 
 /// Pure state machine for the Add Server / Install / Update workflow.
 #[derive(Clone, Debug)]

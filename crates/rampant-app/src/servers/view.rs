@@ -1,11 +1,13 @@
 //! Rendering for [`ServerSetupModal`].
 
 use gpui::{ClickEvent, Context, Render, SharedString, Window, div, prelude::*};
+use rampant_remote::servers::{
+    InstallMode, SetupEvent, SetupPhase, SkewKind, StepState, may_push_headless,
+};
 
 use super::KEY_CONTEXT;
 use super::modal::{Copied, ServerSetupModal};
 use super::progress::step_list;
-use super::types::{InstallMode, SetupEvent, SetupPhase, SkewKind, StepState, may_push_headless};
 use crate::dev_control::maybe_target;
 use crate::icons::{Icon, icon};
 use crate::sheet::{Look, button, button_off, checking, inline_error, kbd, note, sheet};

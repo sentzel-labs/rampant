@@ -13,8 +13,8 @@ use gpui::{
     AnyElement, App, Bounds, Hsla, Pixels, Rgba, SharedString, Transformation, Window, canvas, div,
     fill, prelude::*, px, relative, size,
 };
+use rampant_remote::servers::{InstallStep, StepState};
 
-use super::types::{InstallStep, StepState};
 use crate::dev_control::maybe_target;
 use crate::icons::{Icon, icon, ink_frame, shimmer, status_icon};
 use crate::sheet::sentence_case;
