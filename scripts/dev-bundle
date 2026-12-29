@@ -55,7 +55,7 @@ if $build; then
   # Separate invocations keep gpui's features from unifying into rampantd.
   case "$kind" in
     app)
-      cargo_build -p rampant -p rampant-daemon -p rampant-shim -p rampant-device-shim
+      cargo_build -p rampant -p rampant-daemon -p rampant-shim -p rampant-device-shim -p rampant-tui
       cargo_build -p rampant-app
       ;;
     notify-example)

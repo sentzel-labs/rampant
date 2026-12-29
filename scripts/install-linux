@@ -31,7 +31,8 @@ FAILURES = (OSError, ValueError, subprocess.SubprocessError)
 
 # rampant-app runs the WebKitGTK page helper beside it, and no other.
 HELPER = "rampant-webkit"
-PROGRAMS = ("rampant", "rampant-app", "rampantd", "rampant-shim", "rampant-file-picker", HELPER)
+PROGRAMS = ("rampant", "rampant-app", "rampantd", "rampant-shim", "rampant-tui", "rampant-file-picker",
+            HELPER)
 HEADLESS_PROGRAMS = ("rampant", "rampantd", "rampant-shim")
 # Stable's desktop identity. Other channels add their name, as
 # Channel::desktop_id in rampant-core does for the app's Wayland app ID, X11

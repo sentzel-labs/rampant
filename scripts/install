@@ -88,7 +88,7 @@ if [[ $(uname -s) == Linux ]]; then
     export CARGO_TARGET_DIR="$root/target"
     export RAMPANT_BUILD_SEQ="${RAMPANT_BUILD_SEQ:-$(git -C "$root" log -1 --format=%ct)}"
     # Keep GPUI features out of the daemon build.
-    cargo build --manifest-path "$root/Cargo.toml" --release --locked -p rampant -p rampant-daemon -p rampant-shim
+    cargo build --manifest-path "$root/Cargo.toml" --release --locked -p rampant -p rampant-daemon -p rampant-shim -p rampant-tui
     # The installation needs the WebKit page helper built with the app.
     RAMPANT_REQUIRE_WEBKIT=1 cargo build --manifest-path "$root/Cargo.toml" --release --locked -p rampant-app
   fi

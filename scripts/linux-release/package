@@ -23,7 +23,7 @@ while (($#)); do
 done
 
 arm64=aarch64-unknown-linux-gnu
-server=(-p rampant -p rampant-daemon -p rampant-shim)
+server=(-p rampant -p rampant-daemon -p rampant-shim -p rampant-tui)
 cargo build --locked --release "${server[@]}"
 CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
   cargo build --locked --release --target "$arm64" "${server[@]}"

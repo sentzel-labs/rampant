@@ -7,7 +7,7 @@ usage() {
 Usage: scripts/package [--channel CHANNEL] [--out DIR] [--no-build]
                        [--no-symbols]
 
-Builds rampant-app, rampantd, rampant-shim and the rampant CLI, and on macOS
+Builds rampant-app, rampantd, rampant-shim, rampant-tui and the rampant CLI, and on macOS
 rampant-device-shim, in release mode and puts them, with their debug symbols
 (BINARY.dSYM, for file:line in panic backtraces), in a bundle that
 scripts/assemble-bundle signs (with the identity scripts/signing-identity
@@ -105,7 +105,7 @@ if $build; then
     cargo build --release --locked --manifest-path "$root/Cargo.toml" "$@"
   }
   # Separate invocations keep gpui's features from unifying into rampantd.
-  packages=(-p rampant -p rampant-daemon -p rampant-shim)
+  packages=(-p rampant -p rampant-daemon -p rampant-shim -p rampant-tui)
   [[ "$(uname -s)" != Darwin ]] || packages+=(-p rampant-device-shim)
   cargo_build "${packages[@]}"
   cargo_build -p rampant-app

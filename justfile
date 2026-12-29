@@ -65,7 +65,7 @@ test:
 # finds them.
 dev-app:
     scripts/agent-visible-guard "run the dev app"
-    cargo build -p rampant -p rampant-daemon -p rampant-shim -p rampant-device-shim
+    cargo build -p rampant -p rampant-daemon -p rampant-shim -p rampant-device-shim -p rampant-tui
     env -u RAMPANT_CHANNEL cargo run -p rampant-app
 
 # Build rampant-app into a dev .app bundle for this checkout's channel and open

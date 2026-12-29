@@ -23,7 +23,7 @@
 set -euo pipefail
 
 # The first is the bundle's main executable.
-binaries=(rampant-app rampantd rampant-shim rampant)
+binaries=(rampant-app rampantd rampant-shim rampant rampant-tui)
 # iOS simulators run only on a Mac, so only there does their shim ship.
 mac_binaries=(rampant-device-shim)
 # Scripts in scripts/ that rampant runs by name.

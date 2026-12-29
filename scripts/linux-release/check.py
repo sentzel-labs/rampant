@@ -74,7 +74,7 @@ def extract(which):
     assert list(dest.iterdir()) == [tree] and not tree.is_symlink()
     expected = {"install", *pngs.values(), "README.md", "SHA256SUMS", "rampant-file-picker",
                 "LICENSE", "THIRD_PARTY_LICENSES"}
-    binaries = {"rampant-app", "rampantd", "rampant-shim", "rampant", "rampant-webkit"}
+    binaries = {"rampant-app", "rampantd", "rampant-shim", "rampant", "rampant-tui", "rampant-webkit"}
     names = {p.name for p in tree.iterdir()}
     # Releases before the license notices can still be upgraded from.
     if which == "old" and "LICENSE" not in names:
@@ -86,6 +86,9 @@ def extract(which):
     # Releases before the page helper can still be upgraded from.
     if which == "old" and "rampant-webkit" not in names:
         binaries.remove("rampant-webkit")
+    # Releases before the terminal UI can still be upgraded from.
+    if which == "old" and "rampant-tui" not in names:
+        binaries.remove("rampant-tui")
     assert names == expected | binaries
     assert all(p.is_file() and not p.is_symlink() for p in tree.iterdir())
     run("sha256sum", "--check", "SHA256SUMS", cwd=tree)

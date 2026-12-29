@@ -260,7 +260,7 @@ cargo_release() {
   (
     cd "$src"
     export RAMPANT_RELEASE=1 RAMPANT_BUILD_ID=$version RAMPANT_BUILD_SEQ=$seq CARGO_TARGET_DIR="$src/target"
-    packages=(-p rampant -p rampant-daemon -p rampant-shim)
+    packages=(-p rampant -p rampant-daemon -p rampant-shim -p rampant-tui)
     $linux || packages+=(-p rampant-device-shim)
     cargo build --release --locked "${packages[@]}" --features rampant/update-test
     if $linux; then
