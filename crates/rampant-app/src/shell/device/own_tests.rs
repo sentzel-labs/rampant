@@ -1178,6 +1178,9 @@ fn chat_in(kept: Option<String>, cx: &mut VisualTestContext) {
 #[gpui::test]
 fn an_open_pane_comes_back_with_the_app_and_shows_once_uncovered(cx: &mut TestAppContext) {
     let (shell, cx) = super::super::sidebar_view::tests::mount_launching(cx);
+    // The launch only animates with motion on, whatever the machine's own
+    // accessibility setting says.
+    cx.update(|_, cx| cx.set_reduce_motion(false));
     // Long enough for the logo, after which the content fades in.
     let ago = std::time::Duration::from_secs(5);
     shell.update(cx, |s, _| s.age_launch_for_test(ago));
