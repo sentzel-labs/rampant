@@ -113,7 +113,6 @@ flate2 = "1"
 rampant-terminal-view = { path = "../rampant-terminal-view", features = ["test-support"] }
 rampant-ui = { path = "../rampant-ui", features = ["test-support"] }
 gpui = { workspace = true, features = ["test-support"] }
-minisign.workspace = true
 
 # rampant-build embeds the Windows icon and gives the Linux page helper the
 # build ID the other binaries report.
