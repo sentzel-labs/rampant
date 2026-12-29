@@ -371,3 +371,12 @@ D3 and D4 can run in parallel after D2.
 4. **Image markup (#64), page notes (#132), device inspect & timeline (#134)** — dropped or deferred.
 5. **Binary layout** — separate `rampant-tui` binary launched by `rampant`, or the TUI linked into `rampant` itself (`rampant` with no args). Affects D1 and install paths.
 6. **Settings that only make sense for a GUI** (`ui.text_size`, `ui.inactive_pane_opacity`, `terminal.font_*`, `terminal.line_height`, `terminal.padding_color`, `ui.spinner*`) — hide, keep as no-ops, or remove from `rampant-config` in D2.
+
+### Decided (2026-12-29)
+
+1. Agent browser calls: move a headless browser engine into rampantd, so `rampant browser` keeps working with the page shown in the system browser.
+2. `rampant://` links: no OS registration; links open with `rampant open <link>` or by pasting.
+3. Notifications: terminal OSC 9/777 only.
+4. Image markup, page notes, device inspect and timeline: dropped.
+5. Binary layout: a separate `rampant-tui` binary that `rampant` launches.
+6. GUI-only settings: removed from rampant-config in D2.
