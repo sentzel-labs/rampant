@@ -939,715 +939,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "rampant"
-version = "0.1.11"
-dependencies = [
- "anyhow",
- "rampant-build",
- "rampant-catalog",
- "rampant-client",
- "rampant-config",
- "rampant-core",
- "rampant-device-build",
- "rampant-doctor",
- "rampant-fake",
- "rampant-model",
- "rampant-protocol",
- "rampant-run",
- "rampant-shim-protocol",
- "rampant-update",
- "rampant-worktree",
- "chrono",
- "clap",
- "clap_complete",
- "image",
- "libc",
- "semver",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "shlex",
- "tempfile",
- "ulid",
- "unicode-width",
-]
-
-[[package]]
-name = "rampant-acp"
-version = "0.1.11"
-dependencies = [
- "rampant-model",
- "serde_json",
-]
-
-[[package]]
-name = "rampant-agy"
-version = "0.1.11"
-dependencies = [
- "rampant-acp",
- "rampant-fake",
- "rampant-model",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "rampant-app"
-version = "0.1.11"
-dependencies = [
- "anyhow",
- "ashpd",
- "async-channel",
- "async-io",
- "async-lock",
- "cc",
- "rampant-acp",
- "rampant-build",
- "rampant-catalog",
- "rampant-client",
- "rampant-codex",
- "rampant-config",
- "rampant-core",
- "rampant-device-capture",
- "rampant-device-protocol",
- "rampant-device-shim",
- "rampant-doctor",
- "rampant-editor",
- "rampant-markup",
- "rampant-markup-view",
- "rampant-model",
- "rampant-opencode",
- "rampant-protocol",
- "rampant-run",
- "rampant-shim-protocol",
- "rampant-terminal-view",
- "rampant-ui",
- "rampant-update",
- "rampant-worktree",
- "chrono",
- "emojis",
- "flate2",
- "futures-lite",
- "glob",
- "globset",
- "gpui",
- "gpui_platform",
- "gpui_wgpu",
- "grep-matcher",
- "grep-regex",
- "grep-searcher",
- "image",
- "libc",
- "lyon",
- "md-5",
- "memchr",
- "minisign",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "objc2-core-foundation",
- "objc2-core-graphics",
- "objc2-foundation 0.3.2",
- "objc2-quartz-core 0.3.2",
- "open",
- "png 0.18.1",
- "raw-window-handle",
- "regex-syntax",
- "resvg",
- "rustix",
- "self_cell",
- "semver",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "shlex",
- "signal-hook",
- "tempfile",
- "ulid",
- "url",
- "wayland-backend",
- "wayland-client",
- "wayland-protocols",
- "x11rb",
- "zbus 5.19.0",
-]
-
-[[package]]
-name = "rampant-build"
-version = "0.1.11"
-dependencies = [
- "embed-resource",
- "tempfile",
-]
-
-[[package]]
-name = "rampant-catalog"
-version = "0.1.11"
-dependencies = [
- "rampant-config",
- "rampant-core",
- "rampant-run",
- "libc",
- "rustix",
- "serde",
- "serde_json",
- "tempfile",
- "unicode-segmentation",
-]
-
-[[package]]
-name = "rampant-check-features"
-version = "0.1.11"
-dependencies = [
- "cc",
- "rampant-build",
- "chrono",
- "crc32fast",
- "digest 0.11.3",
- "fastrand",
- "getrandom 0.4.3",
- "hashbrown 0.17.1",
- "http",
- "httparse",
- "libc",
- "memchr",
- "mio",
- "num-traits",
- "once_cell",
- "percent-encoding",
- "proc-macro2",
- "quote",
- "rand 0.10.4",
- "rusqlite",
- "rustix",
- "rustls",
- "serde",
- "serde_core",
- "serde_json",
- "simd-adler32",
- "smallvec",
- "syn 3.0.9",
- "thiserror 2.0.21",
- "ulid",
- "ureq",
-]
-
-[[package]]
-name = "rampant-claude"
-version = "0.1.11"
-dependencies = [
- "rampant-fake",
- "rampant-model",
- "rampant-run",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "rampant-client"
-version = "0.1.11"
-dependencies = [
- "rampant-build",
- "rampant-core",
- "rampant-fake",
- "rampant-model",
- "rampant-protocol",
- "rampant-run",
- "rampant-shim-protocol",
- "crc32fast",
- "flate2",
- "libc",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "tempfile",
- "ulid",
-]
-
-[[package]]
-name = "rampant-codex"
-version = "0.1.11"
-dependencies = [
- "rampant-fake",
- "rampant-model",
- "serde_json",
- "shlex",
-]
-
-[[package]]
-name = "rampant-config"
-version = "0.1.11"
-dependencies = [
- "rampant-core",
- "rampant-model",
- "core-foundation",
- "core-text",
- "glob",
- "humantime",
- "libc",
- "saphyr-parser",
- "serde",
- "serde_json",
- "tempfile",
- "toml 0.8.23",
-]
-
-[[package]]
-name = "rampant-core"
-version = "0.1.11"
-dependencies = [
- "dunce",
- "libc",
- "rustix",
- "serde",
- "sha2 0.11.3",
- "tempfile",
- "ulid",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "rampant-daemon"
-version = "0.1.11"
-dependencies = [
- "base64 0.22.1",
- "rampant-acp",
- "rampant-agy",
- "rampant-build",
- "rampant-catalog",
- "rampant-claude",
- "rampant-client",
- "rampant-codex",
- "rampant-config",
- "rampant-core",
- "rampant-device-probe",
- "rampant-device-protocol",
- "rampant-fake",
- "rampant-history",
- "rampant-model",
- "rampant-opencode",
- "rampant-pi",
- "rampant-protocol",
- "rampant-run",
- "rampant-shim-protocol",
- "rampant-url-router",
- "rampant-worktree",
- "chrono",
- "emojis",
- "libc",
- "memchr",
- "notify",
- "objc2-foundation 0.3.2",
- "proptest",
- "rusqlite",
- "rustix",
- "rustls",
- "serde",
- "serde_json",
- "serde_yaml_ng",
- "sha2 0.11.3",
- "tempfile",
- "toml 0.8.23",
- "ulid",
- "unicode-segmentation",
- "ureq",
- "url",
- "windows-sys 0.61.2",
- "zstd",
-]
-
-[[package]]
-name = "rampant-device-build"
-version = "0.1.11"
-dependencies = [
- "libc",
- "serde",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "rampant-device-capture"
-version = "0.1.11"
-dependencies = [
- "block2 0.6.2",
- "rampant-device-simulator",
- "dispatch2",
- "libc",
- "mach2",
- "objc2 0.6.5",
- "objc2-core-foundation",
- "objc2-core-graphics",
- "objc2-core-media",
- "objc2-core-video",
- "objc2-foundation 0.3.2",
- "objc2-io-surface",
- "objc2-metal 0.3.2",
- "objc2-quartz-core 0.3.2",
- "objc2-video-toolbox",
- "png 0.18.1",
- "tempfile",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "rampant-device-input"
-version = "0.1.11"
-dependencies = [
- "block2 0.6.2",
- "rampant-device-capture",
- "rampant-device-simulator",
- "libc",
- "objc2 0.6.5",
- "objc2-foundation 0.3.2",
- "serde",
- "serde_json",
- "tempfile",
- "unicode-segmentation",
-]
-
-[[package]]
-name = "rampant-device-probe"
-version = "0.1.11"
-dependencies = [
- "base64 0.22.1",
- "rampant-device-protocol",
- "rampant-protocol",
- "rampant-run",
- "object",
- "roxmltree 0.21.2",
- "serde",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "rampant-device-protocol"
-version = "0.1.11"
-dependencies = [
- "rampant-core",
- "rampant-run",
- "rampant-shim-protocol",
- "ciborium",
- "serde",
- "serde_bytes",
- "tempfile",
-]
-
-[[package]]
-name = "rampant-device-shim"
-version = "0.1.11"
-dependencies = [
- "rampant-build",
- "rampant-core",
- "rampant-device-capture",
- "rampant-device-input",
- "rampant-device-protocol",
- "rampant-fake",
- "rampant-run",
- "rampant-shim-protocol",
- "libc",
- "proptest",
- "serde",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "rampant-device-simulator"
-version = "0.1.11"
-dependencies = [
- "libc",
- "objc2 0.6.5",
- "objc2-foundation 0.3.2",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "rampant-doctor"
-version = "0.1.11"
-dependencies = [
- "rampant-build",
- "rampant-client",
- "rampant-config",
- "rampant-core",
- "rampant-protocol",
- "rustix",
- "serde",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "rampant-editor"
-version = "0.1.11"
-dependencies = [
- "comrak",
- "gpui",
- "unicode-segmentation",
-]
-
-[[package]]
-name = "rampant-fake"
-version = "0.1.11"
-dependencies = [
- "rampant-acp",
- "rampant-claude",
- "rampant-core",
- "rampant-model",
- "rampant-run",
- "libc",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "rampant-history"
-version = "0.1.11"
-dependencies = [
- "rampant-agy",
- "rampant-claude",
- "rampant-config",
- "rampant-core",
- "rampant-model",
- "rampant-opencode",
- "rampant-pi",
- "memchr",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "tempfile",
- "unicode-normalization",
- "zstd",
-]
-
-[[package]]
-name = "rampant-markup"
-version = "0.1.11"
-dependencies = [
- "comrak",
- "insta",
- "syntect",
- "two-face",
-]
-
-[[package]]
-name = "rampant-markup-view"
-version = "0.1.11"
-dependencies = [
- "rampant-markup",
- "rampant-ui",
- "gpui",
-]
-
-[[package]]
-name = "rampant-model"
-version = "0.1.11"
-dependencies = [
- "base64 0.22.1",
- "proptest",
- "serde",
- "serde_json",
- "shlex",
- "ulid",
-]
-
-[[package]]
-name = "rampant-opencode"
-version = "0.1.11"
-dependencies = [
- "rampant-acp",
- "rampant-model",
- "serde_json",
-]
-
-[[package]]
-name = "rampant-pi"
-version = "0.1.11"
-dependencies = [
- "rampant-fake",
- "rampant-model",
- "serde_json",
-]
-
-[[package]]
-name = "rampant-protocol"
-version = "0.1.11"
-dependencies = [
- "rampant-model",
- "rampant-shim-protocol",
- "chrono",
- "croner",
- "proptest",
- "serde",
- "serde_json",
- "ulid",
- "url",
-]
-
-[[package]]
-name = "rampant-release"
-version = "0.1.11"
-dependencies = [
- "rampant-protocol",
- "rampant-update",
- "minisign",
- "minisign-verify",
- "semver",
- "tempfile",
-]
-
-[[package]]
-name = "rampant-run"
-version = "0.1.11"
-dependencies = [
- "rampant-core",
- "rampant-shim-protocol",
- "getrandom 0.4.3",
- "libc",
- "serde",
- "serde_bytes",
- "serde_json",
- "tempfile",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "rampant-shim"
-version = "0.1.11"
-dependencies = [
- "alacritty_terminal",
- "rampant-build",
- "rampant-core",
- "rampant-fake",
- "rampant-run",
- "rampant-shim-protocol",
- "compact_str",
- "libc",
- "memchr",
- "regex",
- "serde",
- "serde_json",
- "tempfile",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "rampant-shim-protocol"
-version = "0.1.11"
-dependencies = [
- "rampant-core",
- "ciborium",
- "compact_str",
- "crc32fast",
- "serde",
- "serde_bytes",
-]
-
-[[package]]
-name = "rampant-terminal-view"
-version = "0.1.11"
-dependencies = [
- "async-channel",
- "rampant-client",
- "rampant-config",
- "rampant-core",
- "rampant-editor",
- "rampant-model",
- "rampant-run",
- "rampant-shim",
- "rampant-shim-protocol",
- "rampant-ui",
- "compact_str",
- "gpui",
- "gpui_platform",
- "image",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "objc2-foundation 0.3.2",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "rampant-ui"
-version = "0.1.11"
-dependencies = [
- "async-channel",
- "async-io",
- "block2 0.6.2",
- "rampant-config",
- "rampant-core",
- "rampant-editor",
- "futures-lite",
- "gpui",
- "gpui_platform",
- "image",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "objc2-foundation 0.3.2",
- "objc2-user-notifications",
- "raw-window-handle",
- "resvg",
- "tempfile",
- "windows-sys 0.61.2",
- "zbus 5.19.0",
-]
-
-[[package]]
-name = "rampant-update"
-version = "0.1.11"
-dependencies = [
- "rampant-build",
- "rampant-core",
- "flate2",
- "libc",
- "minisign",
- "minisign-verify",
- "rustls",
- "semver",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "tar",
- "tempfile",
- "thiserror 2.0.21",
- "ureq",
-]
-
-[[package]]
-name = "rampant-url-router"
-version = "0.1.11"
-dependencies = [
- "http-body-util",
- "hyper",
- "hyper-util",
- "memchr",
- "rusqlite",
- "sha2 0.11.3",
- "tempfile",
- "tokio",
-]
-
-[[package]]
-name = "rampant-worktree"
-version = "0.1.11"
-dependencies = [
- "rampant-catalog",
- "rampant-config",
- "rampant-core",
- "rampant-run",
- "glob",
- "libc",
- "serde",
- "serde_json",
- "serde_yaml_ng",
- "sha2 0.11.3",
- "slug",
- "tempfile",
-]
-
-[[package]]
 name = "chrono"
 version = "0.4.45"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5739,6 +5030,715 @@ name = "r-efi"
 version = "6.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
+
+[[package]]
+name = "rampant"
+version = "0.1.11"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "clap",
+ "clap_complete",
+ "image",
+ "libc",
+ "rampant-build",
+ "rampant-catalog",
+ "rampant-client",
+ "rampant-config",
+ "rampant-core",
+ "rampant-device-build",
+ "rampant-doctor",
+ "rampant-fake",
+ "rampant-model",
+ "rampant-protocol",
+ "rampant-run",
+ "rampant-shim-protocol",
+ "rampant-update",
+ "rampant-worktree",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "shlex",
+ "tempfile",
+ "ulid",
+ "unicode-width",
+]
+
+[[package]]
+name = "rampant-acp"
+version = "0.1.11"
+dependencies = [
+ "rampant-model",
+ "serde_json",
+]
+
+[[package]]
+name = "rampant-agy"
+version = "0.1.11"
+dependencies = [
+ "rampant-acp",
+ "rampant-fake",
+ "rampant-model",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "rampant-app"
+version = "0.1.11"
+dependencies = [
+ "anyhow",
+ "ashpd",
+ "async-channel",
+ "async-io",
+ "async-lock",
+ "cc",
+ "chrono",
+ "emojis",
+ "flate2",
+ "futures-lite",
+ "glob",
+ "globset",
+ "gpui",
+ "gpui_platform",
+ "gpui_wgpu",
+ "grep-matcher",
+ "grep-regex",
+ "grep-searcher",
+ "image",
+ "libc",
+ "lyon",
+ "md-5",
+ "memchr",
+ "minisign",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-foundation 0.3.2",
+ "objc2-quartz-core 0.3.2",
+ "open",
+ "png 0.18.1",
+ "rampant-acp",
+ "rampant-build",
+ "rampant-catalog",
+ "rampant-client",
+ "rampant-codex",
+ "rampant-config",
+ "rampant-core",
+ "rampant-device-capture",
+ "rampant-device-protocol",
+ "rampant-device-shim",
+ "rampant-doctor",
+ "rampant-editor",
+ "rampant-markup",
+ "rampant-markup-view",
+ "rampant-model",
+ "rampant-opencode",
+ "rampant-protocol",
+ "rampant-run",
+ "rampant-shim-protocol",
+ "rampant-terminal-view",
+ "rampant-ui",
+ "rampant-update",
+ "rampant-worktree",
+ "raw-window-handle",
+ "regex-syntax",
+ "resvg",
+ "rustix",
+ "self_cell",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "shlex",
+ "signal-hook",
+ "tempfile",
+ "ulid",
+ "url",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
+ "x11rb",
+ "zbus 5.19.0",
+]
+
+[[package]]
+name = "rampant-build"
+version = "0.1.11"
+dependencies = [
+ "embed-resource",
+ "tempfile",
+]
+
+[[package]]
+name = "rampant-catalog"
+version = "0.1.11"
+dependencies = [
+ "libc",
+ "rampant-config",
+ "rampant-core",
+ "rampant-run",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "rampant-check-features"
+version = "0.1.11"
+dependencies = [
+ "cc",
+ "chrono",
+ "crc32fast",
+ "digest 0.11.3",
+ "fastrand",
+ "getrandom 0.4.3",
+ "hashbrown 0.17.1",
+ "http",
+ "httparse",
+ "libc",
+ "memchr",
+ "mio",
+ "num-traits",
+ "once_cell",
+ "percent-encoding",
+ "proc-macro2",
+ "quote",
+ "rampant-build",
+ "rand 0.10.4",
+ "rusqlite",
+ "rustix",
+ "rustls",
+ "serde",
+ "serde_core",
+ "serde_json",
+ "simd-adler32",
+ "smallvec",
+ "syn 3.0.9",
+ "thiserror 2.0.21",
+ "ulid",
+ "ureq",
+]
+
+[[package]]
+name = "rampant-claude"
+version = "0.1.11"
+dependencies = [
+ "rampant-fake",
+ "rampant-model",
+ "rampant-run",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "rampant-client"
+version = "0.1.11"
+dependencies = [
+ "crc32fast",
+ "flate2",
+ "libc",
+ "rampant-build",
+ "rampant-core",
+ "rampant-fake",
+ "rampant-model",
+ "rampant-protocol",
+ "rampant-run",
+ "rampant-shim-protocol",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+ "ulid",
+]
+
+[[package]]
+name = "rampant-codex"
+version = "0.1.11"
+dependencies = [
+ "rampant-fake",
+ "rampant-model",
+ "serde_json",
+ "shlex",
+]
+
+[[package]]
+name = "rampant-config"
+version = "0.1.11"
+dependencies = [
+ "core-foundation",
+ "core-text",
+ "glob",
+ "humantime",
+ "libc",
+ "rampant-core",
+ "rampant-model",
+ "saphyr-parser",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "toml 0.8.23",
+]
+
+[[package]]
+name = "rampant-core"
+version = "0.1.11"
+dependencies = [
+ "dunce",
+ "libc",
+ "rustix",
+ "serde",
+ "sha2 0.11.3",
+ "tempfile",
+ "ulid",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "rampant-daemon"
+version = "0.1.11"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "emojis",
+ "libc",
+ "memchr",
+ "notify",
+ "objc2-foundation 0.3.2",
+ "proptest",
+ "rampant-acp",
+ "rampant-agy",
+ "rampant-build",
+ "rampant-catalog",
+ "rampant-claude",
+ "rampant-client",
+ "rampant-codex",
+ "rampant-config",
+ "rampant-core",
+ "rampant-device-probe",
+ "rampant-device-protocol",
+ "rampant-fake",
+ "rampant-history",
+ "rampant-model",
+ "rampant-opencode",
+ "rampant-pi",
+ "rampant-protocol",
+ "rampant-run",
+ "rampant-shim-protocol",
+ "rampant-url-router",
+ "rampant-worktree",
+ "rusqlite",
+ "rustix",
+ "rustls",
+ "serde",
+ "serde_json",
+ "serde_yaml_ng",
+ "sha2 0.11.3",
+ "tempfile",
+ "toml 0.8.23",
+ "ulid",
+ "unicode-segmentation",
+ "ureq",
+ "url",
+ "windows-sys 0.61.2",
+ "zstd",
+]
+
+[[package]]
+name = "rampant-device-build"
+version = "0.1.11"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "rampant-device-capture"
+version = "0.1.11"
+dependencies = [
+ "block2 0.6.2",
+ "dispatch2",
+ "libc",
+ "mach2",
+ "objc2 0.6.5",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-core-media",
+ "objc2-core-video",
+ "objc2-foundation 0.3.2",
+ "objc2-io-surface",
+ "objc2-metal 0.3.2",
+ "objc2-quartz-core 0.3.2",
+ "objc2-video-toolbox",
+ "png 0.18.1",
+ "rampant-device-simulator",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "rampant-device-input"
+version = "0.1.11"
+dependencies = [
+ "block2 0.6.2",
+ "libc",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
+ "rampant-device-capture",
+ "rampant-device-simulator",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "rampant-device-probe"
+version = "0.1.11"
+dependencies = [
+ "base64 0.22.1",
+ "object",
+ "rampant-device-protocol",
+ "rampant-protocol",
+ "rampant-run",
+ "roxmltree 0.21.2",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "rampant-device-protocol"
+version = "0.1.11"
+dependencies = [
+ "ciborium",
+ "rampant-core",
+ "rampant-run",
+ "rampant-shim-protocol",
+ "serde",
+ "serde_bytes",
+ "tempfile",
+]
+
+[[package]]
+name = "rampant-device-shim"
+version = "0.1.11"
+dependencies = [
+ "libc",
+ "proptest",
+ "rampant-build",
+ "rampant-core",
+ "rampant-device-capture",
+ "rampant-device-input",
+ "rampant-device-protocol",
+ "rampant-fake",
+ "rampant-run",
+ "rampant-shim-protocol",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "rampant-device-simulator"
+version = "0.1.11"
+dependencies = [
+ "libc",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "rampant-doctor"
+version = "0.1.11"
+dependencies = [
+ "rampant-build",
+ "rampant-client",
+ "rampant-config",
+ "rampant-core",
+ "rampant-protocol",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "rampant-editor"
+version = "0.1.11"
+dependencies = [
+ "comrak",
+ "gpui",
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "rampant-fake"
+version = "0.1.11"
+dependencies = [
+ "libc",
+ "rampant-acp",
+ "rampant-claude",
+ "rampant-core",
+ "rampant-model",
+ "rampant-run",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "rampant-history"
+version = "0.1.11"
+dependencies = [
+ "memchr",
+ "rampant-agy",
+ "rampant-claude",
+ "rampant-config",
+ "rampant-core",
+ "rampant-model",
+ "rampant-opencode",
+ "rampant-pi",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+ "unicode-normalization",
+ "zstd",
+]
+
+[[package]]
+name = "rampant-markup"
+version = "0.1.11"
+dependencies = [
+ "comrak",
+ "insta",
+ "syntect",
+ "two-face",
+]
+
+[[package]]
+name = "rampant-markup-view"
+version = "0.1.11"
+dependencies = [
+ "gpui",
+ "rampant-markup",
+ "rampant-ui",
+]
+
+[[package]]
+name = "rampant-model"
+version = "0.1.11"
+dependencies = [
+ "base64 0.22.1",
+ "proptest",
+ "serde",
+ "serde_json",
+ "shlex",
+ "ulid",
+]
+
+[[package]]
+name = "rampant-opencode"
+version = "0.1.11"
+dependencies = [
+ "rampant-acp",
+ "rampant-model",
+ "serde_json",
+]
+
+[[package]]
+name = "rampant-pi"
+version = "0.1.11"
+dependencies = [
+ "rampant-fake",
+ "rampant-model",
+ "serde_json",
+]
+
+[[package]]
+name = "rampant-protocol"
+version = "0.1.11"
+dependencies = [
+ "chrono",
+ "croner",
+ "proptest",
+ "rampant-model",
+ "rampant-shim-protocol",
+ "serde",
+ "serde_json",
+ "ulid",
+ "url",
+]
+
+[[package]]
+name = "rampant-release"
+version = "0.1.11"
+dependencies = [
+ "minisign",
+ "minisign-verify",
+ "rampant-protocol",
+ "rampant-update",
+ "semver",
+ "tempfile",
+]
+
+[[package]]
+name = "rampant-run"
+version = "0.1.11"
+dependencies = [
+ "getrandom 0.4.3",
+ "libc",
+ "rampant-core",
+ "rampant-shim-protocol",
+ "serde",
+ "serde_bytes",
+ "serde_json",
+ "tempfile",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "rampant-shim"
+version = "0.1.11"
+dependencies = [
+ "alacritty_terminal",
+ "compact_str",
+ "libc",
+ "memchr",
+ "rampant-build",
+ "rampant-core",
+ "rampant-fake",
+ "rampant-run",
+ "rampant-shim-protocol",
+ "regex",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "rampant-shim-protocol"
+version = "0.1.11"
+dependencies = [
+ "ciborium",
+ "compact_str",
+ "crc32fast",
+ "rampant-core",
+ "serde",
+ "serde_bytes",
+]
+
+[[package]]
+name = "rampant-terminal-view"
+version = "0.1.11"
+dependencies = [
+ "async-channel",
+ "compact_str",
+ "gpui",
+ "gpui_platform",
+ "image",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "rampant-client",
+ "rampant-config",
+ "rampant-core",
+ "rampant-editor",
+ "rampant-model",
+ "rampant-run",
+ "rampant-shim",
+ "rampant-shim-protocol",
+ "rampant-ui",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "rampant-ui"
+version = "0.1.11"
+dependencies = [
+ "async-channel",
+ "async-io",
+ "block2 0.6.2",
+ "futures-lite",
+ "gpui",
+ "gpui_platform",
+ "image",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "objc2-user-notifications",
+ "rampant-config",
+ "rampant-core",
+ "rampant-editor",
+ "raw-window-handle",
+ "resvg",
+ "tempfile",
+ "windows-sys 0.61.2",
+ "zbus 5.19.0",
+]
+
+[[package]]
+name = "rampant-update"
+version = "0.1.11"
+dependencies = [
+ "flate2",
+ "libc",
+ "minisign",
+ "minisign-verify",
+ "rampant-build",
+ "rampant-core",
+ "rustls",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tar",
+ "tempfile",
+ "thiserror 2.0.21",
+ "ureq",
+]
+
+[[package]]
+name = "rampant-url-router"
+version = "0.1.11"
+dependencies = [
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "memchr",
+ "rusqlite",
+ "sha2 0.11.3",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "rampant-worktree"
+version = "0.1.11"
+dependencies = [
+ "glob",
+ "libc",
+ "rampant-catalog",
+ "rampant-config",
+ "rampant-core",
+ "rampant-run",
+ "serde",
+ "serde_json",
+ "serde_yaml_ng",
+ "sha2 0.11.3",
+ "slug",
+ "tempfile",
+]
 
 [[package]]
 name = "rand"
