@@ -1,26 +1,44 @@
-//! The effective key bindings: rampant-config's built-in tables with the
-//! file's `keys` over them, as the window uses them.
+//! The effective key bindings, [`rampant_keymap`]'s [`Keymap`], as the
+//! window uses them.
 //!
 //! The prefix's next key, or the key after a sequence's first, is looked
-//! up here ([`Keymap::step`]); the prefix key, the direct keys and the
+//! up in the keymap ([`Keymap::step`]) as gpui's keystroke made a
+//! [`Pressed`] ([`pressed`]); the prefix key, the direct keys and the
 //! composer's are bound in gpui ([`apply`]), which rebuilds all of gpui's
 //! bindings, so a changed config leaves nothing of the old one.
 
 use std::rc::Rc;
 
 use gpui::{
-    Action, App, Global, KeyBinding as GpuiBinding, KeyBindingContextPredicate,
-    KeybindingKeystroke, Keystroke, NoAction, OperatingSystem, SharedString,
+    Action, App, Global, KeyBinding as GpuiBinding, KeyBindingContextPredicate, Keystroke,
+    NoAction, OperatingSystem, SharedString,
 };
 pub use rampant_config::display_key;
-use rampant_config::{KeyBinding, canonical, parse_key};
-use rampant_protocol::layout::{Axis, Direction};
-use rampant_protocol::{Interaction, SendMode};
+use rampant_config::keys::Canonical;
+use rampant_config::{canonical, parse_key};
+pub use rampant_keymap::{Bound, Call, Keymap, Leader, Lost, Pressed, PromptKeys, Step};
 
 use crate::prefix::{ArmPrefix, Cmd, Run};
 
 pub const KEY_OS: OperatingSystem =
     rampant_editor::by_platform!(OperatingSystem::Mac, OperatingSystem::Linux);
+
+/// `keystroke` as the keymap takes a key: gpui's key and modifiers, and
+/// what it types.
+pub fn pressed(keystroke: &Keystroke) -> Pressed {
+    let m = keystroke.modifiers;
+    Pressed {
+        key: Canonical {
+            ctrl: m.control,
+            alt: m.alt,
+            shift: m.shift,
+            cmd: m.platform,
+            fn_: m.function,
+            key: keystroke.key.clone(),
+        },
+        typed: keystroke.key_char.clone(),
+    }
+}
 
 /// Where a key bound by [`apply`] works.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,693 +48,6 @@ enum Reach {
     /// The same but a terminal, whose program owns ⌃ and ⌥ chords, and
     /// the composer's completion menu.
     NotTerminal,
-}
-
-/// A popup a key runs: its name in `popups` and the arguments appended to
-/// its command.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Call {
-    pub name: String,
-    pub args: String,
-}
-
-/// A key that runs a command, and where the config file set it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Bound {
-    /// The key as written, which is after the prefix unless `direct`.
-    pub key: String,
-    pub direct: bool,
-    /// The config line that set it; `None` for a built-in key.
-    pub line: Option<u32>,
-}
-
-/// A built-in key of a command that the config file took away.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Lost {
-    pub key: String,
-    pub direct: bool,
-    /// The line that took it.
-    pub line: u32,
-    /// What the key runs now: a command's name or `popup <name>`; `None`
-    /// if the file unbound it.
-    pub now: Option<String>,
-    /// The file's key that took it, when it is another key: a sequence the
-    /// key starts, or the first key of the key's sequence.
-    pub by: Option<String>,
-}
-
-/// A key after the prefix: one key, or a sequence of two.
-#[derive(Clone, Debug)]
-struct Entry {
-    /// As written: `x`, or `a c`.
-    key: String,
-    strokes: Vec<KeybindingKeystroke>,
-    cmd: Cmd,
-    /// The config line that set it; `None` for a built-in key.
-    line: Option<u32>,
-}
-
-/// The first key of a sequence, pressed: the prefix waits for the key
-/// after it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Leader {
-    /// As the first sequence that starts with it writes it.
-    pub key: String,
-    /// Every command after it repeats, as resizing does, so it stays on
-    /// for more until another key.
-    pub sticky: bool,
-}
-
-/// What a key pressed after the prefix, or after a sequence's first key,
-/// does.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Step {
-    Run(Cmd),
-    /// Waits for the key after it.
-    Leader(Leader),
-    None,
-}
-
-/// The keys of the window.
-#[derive(Clone, Debug)]
-pub struct Keymap {
-    /// The key that arms the prefix, as written; `None` without a prefix.
-    pub prefix_key: Option<String>,
-    prefix: Vec<Entry>,
-    /// The built-in keys after the prefix, with their commands' names.
-    defaults: Vec<(String, &'static str)>,
-    direct: Vec<(String, Cmd, Option<u32>)>,
-    /// The built-in keys without the prefix, with their commands' names.
-    default_direct: Vec<(String, &'static str)>,
-    /// The keys the config's file binds without the prefix, canonical.
-    file_direct: Vec<String>,
-    /// What each key of the composer's text field does: a command of
-    /// `keys.composer`, or `None` to give the key back to the editor.
-    composer: Vec<(String, Option<&'static str>)>,
-    /// The built-in keys the file took away, with the name of the
-    /// command each was bound to.
-    lost: Vec<(&'static str, Lost)>,
-    /// What `Cmd::Popup(n)` runs, by `n`.
-    pub calls: Vec<Call>,
-    pub scripts: Vec<(String, rampant_config::Script)>,
-}
-
-impl Default for Keymap {
-    fn default() -> Self {
-        Self::new(&Interaction::default())
-    }
-}
-
-impl Keymap {
-    /// Hints use the same direct-key rules as the installed bindings.
-    pub fn for_hints(&self, terminal: bool) -> Self {
-        let mut map = self.clone();
-        if terminal {
-            map.direct
-                .retain(|(key, _, _)| rampant_config::terminal_direct(key));
-        }
-        map
-    }
-
-    pub fn new(config: &Interaction) -> Self {
-        let scripts: Vec<_> = config.scripts.clone().into_iter().collect();
-        let mut calls = Vec::new();
-        let mut cmd_of = |binding: &KeyBinding| match binding {
-            KeyBinding::Command(name) => Cmd::from_name(name),
-            KeyBinding::Script(name) => scripts
-                .binary_search_by(|(n, _)| n.cmp(name))
-                .ok()
-                .map(Cmd::Script),
-            KeyBinding::Popup { name, args } => {
-                calls.push(Call {
-                    name: name.clone(),
-                    args: args.clone(),
-                });
-                u16::try_from(calls.len() - 1).ok().map(Cmd::Popup)
-            }
-            KeyBinding::None => None,
-        };
-        let strokes = |key: &str| -> Option<Vec<KeybindingKeystroke>> {
-            (key.split(' '))
-                .map(|k| Keystroke::parse_with_os(k, KEY_OS).ok())
-                .map(|k| k.map(KeybindingKeystroke::from_keystroke))
-                .collect()
-        };
-        let mut prefix = Vec::new();
-        for (key, binding) in config.keys.prefix_bindings() {
-            let (Some(cmd), Some(strokes)) = (cmd_of(&binding), strokes(&key)) else {
-                continue;
-            };
-            let line = config.keys.line_of(false, &key);
-            prefix.push(Entry {
-                key,
-                strokes,
-                cmd,
-                line,
-            });
-        }
-        let direct = config
-            .keys
-            .direct_bindings()
-            .into_iter()
-            .filter_map(|(key, binding)| {
-                let line = config.keys.line_of(true, &key);
-                Some((key, cmd_of(&binding)?, line))
-            })
-            .collect();
-        let mut composer: Vec<_> = (config.keys.composer_bindings().into_iter())
-            .filter_map(|(key, binding)| match binding {
-                KeyBinding::Command(name) => Some((key, Some(composer_command(&name)?))),
-                _ => None,
-            })
-            .chain(
-                (config.keys.composer.iter())
-                    .filter(|(_, b)| **b == KeyBinding::None)
-                    .map(|(key, _)| (key.clone(), None)),
-            )
-            .collect();
-        // Show Enter first, then explicit prompt bindings ahead of any
-        // remaining defaults (such as ⌘Enter when ⌥Enter is rebound).
-        composer.sort_by_key(|(key, command)| match command {
-            Some("send" | "steer") if key == "enter" => 0,
-            Some("send" | "steer") if config.keys.composer.contains_key(key) => 1,
-            _ => 2,
-        });
-        Self {
-            prefix_key: config.keys.prefix_key.clone(),
-            prefix,
-            defaults: config.keys.default_prefix(),
-            direct,
-            default_direct: config.keys.default_direct(),
-            file_direct: config.keys.direct.keys().map(|k| canonical(k)).collect(),
-            composer,
-            lost: lost_keys(&config.keys),
-            calls,
-            scripts,
-        }
-    }
-
-    /// The command the armed prefix's next key runs alone, if any, matched
-    /// as a binding is, so a shifted symbol matches by the character it
-    /// types.
-    #[cfg(test)]
-    pub fn command(&self, keystroke: &Keystroke) -> Option<Cmd> {
-        match self.step(None, keystroke) {
-            Step::Run(cmd) => Some(cmd),
-            _ => None,
-        }
-    }
-
-    /// What `keystroke` does after the prefix, or after `leader` when a
-    /// sequence's first key was pressed.
-    ///
-    /// A key that runs nothing as pressed, with every modifier of the
-    /// prefix key still held, is tried again with only Control of them:
-    /// Ctrl+Shift+Space then Ctrl+J, typed without letting go, arrives as
-    /// Ctrl+Shift+J.
-    pub fn step(&self, leader: Option<&Leader>, keystroke: &Keystroke) -> Step {
-        match self.step_as_pressed(leader, keystroke) {
-            Step::None => match self.without_held_prefix_modifiers(keystroke) {
-                Some(released) => self.step_as_pressed(leader, &released),
-                None => Step::None,
-            },
-            step => step,
-        }
-    }
-
-    /// `keystroke` without the modifiers of the prefix key other than
-    /// Control, if it holds all of the prefix key's and there are such.
-    fn without_held_prefix_modifiers(&self, keystroke: &Keystroke) -> Option<Keystroke> {
-        let prefix = Keystroke::parse_with_os(self.prefix_key.as_deref()?, KEY_OS).ok()?;
-        let all = prefix.modifiers;
-        let pressed = keystroke.modifiers;
-        let holds = |prefix: bool, pressed: bool| !prefix || pressed;
-        let all_held = holds(all.control, pressed.control)
-            && holds(all.shift, pressed.shift)
-            && holds(all.alt, pressed.alt)
-            && holds(all.platform, pressed.platform)
-            && holds(all.function, pressed.function);
-        let held = gpui::Modifiers {
-            control: false,
-            ..all
-        };
-        if !held.modified() || !all_held {
-            return None;
-        }
-        let mut released = keystroke.clone();
-        released.modifiers.shift &= !held.shift;
-        released.modifiers.alt &= !held.alt;
-        released.modifiers.platform &= !held.platform;
-        released.modifiers.function &= !held.function;
-        Some(released)
-    }
-
-    fn step_as_pressed(&self, leader: Option<&Leader>, keystroke: &Keystroke) -> Step {
-        let matches = |stroke: &KeybindingKeystroke| keystroke.should_match(stroke);
-        if let Some(leader) = leader {
-            return (self.after(leader))
-                .find(|e| matches(&e.strokes[1]))
-                .map_or(Step::None, |e| Step::Run(e.cmd));
-        }
-        if let Some(entry) =
-            (self.prefix.iter()).find(|e| e.strokes.len() == 1 && matches(&e.strokes[0]))
-        {
-            return Step::Run(entry.cmd);
-        }
-        let Some(first) =
-            (self.prefix.iter()).find(|e| e.strokes.len() == 2 && matches(&e.strokes[0]))
-        else {
-            return Step::None;
-        };
-        let key = first.key.split(' ').next().unwrap_or_default().to_owned();
-        let sticky = self.after_key(&key).all(|e| e.cmd.repeats());
-        Step::Leader(Leader { key, sticky })
-    }
-
-    /// The sequences that start with `leader`.
-    fn after<'a>(&'a self, leader: &Leader) -> impl Iterator<Item = &'a Entry> {
-        self.after_key(&leader.key)
-    }
-
-    fn after_key<'a>(&'a self, first: &str) -> impl Iterator<Item = &'a Entry> {
-        let first = canonical(first);
-        (self.prefix.iter()).filter(move |e| {
-            e.strokes.len() == 2
-                && e.key
-                    .split(' ')
-                    .next()
-                    .is_some_and(|k| canonical(k) == first)
-        })
-    }
-
-    /// The keys after `leader`, as written, with what each runs.
-    pub fn keys_after(&self, leader: &Leader) -> impl Iterator<Item = (&str, Cmd)> {
-        (self.after(leader)).map(|e| (e.key.split(' ').nth(1).unwrap_or_default(), e.cmd))
-    }
-
-    /// The built-in keys after the prefix, with their commands' names.
-    pub fn default_prefix(&self) -> &[(String, &'static str)] {
-        &self.defaults
-    }
-
-    /// The built-in keys without the prefix, with their commands' names.
-    pub fn default_direct(&self) -> &[(String, &'static str)] {
-        &self.default_direct
-    }
-
-    /// Every key bound without the prefix, as written, with its command.
-    pub fn direct_keys(&self) -> impl Iterator<Item = (&str, Cmd)> {
-        self.direct.iter().map(|(k, c, _)| (k.as_str(), *c))
-    }
-
-    /// The command a direct key runs, if `keystroke` is one, matched as a
-    /// binding is.
-    /// Whether `key` is the prefix key or runs a direct command.
-    pub fn takes(&self, key: &str) -> bool {
-        let key = canonical(key);
-        self.prefix_key
-            .as_deref()
-            .is_some_and(|k| canonical(k) == key)
-            || Keystroke::parse_with_os(&key, KEY_OS)
-                .is_ok_and(|stroke| self.direct_command(&stroke).is_some())
-    }
-
-    /// Whether the config's file itself binds `key` without the prefix,
-    /// to a command or to `none`, or makes it the prefix key.
-    pub fn file_binds(&self, key: &str) -> bool {
-        let key = canonical(key);
-        self.prefix_key
-            .as_deref()
-            .is_some_and(|k| canonical(k) == key)
-            || self.file_direct.contains(&key)
-    }
-
-    pub fn direct_command(&self, keystroke: &Keystroke) -> Option<Cmd> {
-        self.direct.iter().find_map(|(key, cmd, _)| {
-            let stroke = Keystroke::parse_with_os(key, KEY_OS).ok()?;
-            keystroke
-                .should_match(&KeybindingKeystroke::from_keystroke(stroke))
-                .then_some(*cmd)
-        })
-    }
-
-    /// How a key that runs `cmd` is shown in a hint: the first direct
-    /// chord, a ⌘ one before the rest, else the prefix and the first key
-    /// after it, if there is a prefix. `None` when no key runs it.
-    pub fn shortcut(&self, cmd: Cmd) -> Option<String> {
-        self.direct_shortcut(cmd).or_else(|| self.prefixed(cmd))
-    }
-
-    /// How the first direct chord that runs `cmd` is shown, a ⌘ one
-    /// before the rest; `None` when only the prefix or no key runs it.
-    pub fn direct_shortcut(&self, cmd: Cmd) -> Option<String> {
-        self.menu_key(cmd).map(display_key)
-    }
-
-    /// The first direct chord that runs `cmd`, a ⌘ one before the rest,
-    /// as written: the key its menu item shows.
-    pub fn menu_key(&self, cmd: Cmd) -> Option<&str> {
-        let direct = || self.direct.iter().filter(|(_, c, _)| *c == cmd);
-        let (key, _, _) = (direct().find(|(k, _, _)| parse_key(k).is_ok_and(|k| k.cmd)))
-            .or_else(|| direct().next())?;
-        Some(key)
-    }
-
-    fn prefixed(&self, cmd: Cmd) -> Option<String> {
-        let prefix = self.prefix_key.as_deref()?;
-        let key = self.keys_of(cmd).next()?;
-        Some(format!("{} {}", display_key(prefix), display_key(key)))
-    }
-
-    fn composer_key(&self, name: &str) -> Option<&str> {
-        let (key, _) = self.composer.iter().find(|(_, c)| *c == Some(name))?;
-        Some(key)
-    }
-
-    /// How the composer shows the key of its command `name` (one of
-    /// `keys.composer`'s): the first key bound to it, Return as `↵` and
-    /// Escape as `esc` as the composer's keycaps spell them. `None` when no
-    /// key runs it.
-    pub fn composer_shortcut(&self, name: &str) -> Option<String> {
-        self.composer_key(name).map(composer_cap)
-    }
-
-    fn prompt_keys(&self) -> PromptKeys {
-        let send = self.composer_key("send");
-        let steer = self.composer_key("steer");
-        // The button follows Enter. If Enter does something else, prefer
-        // a normal send unless only steer has a key.
-        let (mode, primary, alternate) = match (steer, send) {
-            (Some("enter"), _) | (Some(_), None) => (SendMode::Steer, steer, send),
-            _ => (SendMode::Queue, send, steer),
-        };
-        PromptKeys {
-            mode,
-            primary: primary.map(composer_cap),
-            alternate: alternate.map(composer_cap),
-        }
-    }
-
-    /// The built-in keys after `leader`, with their commands' names.
-    pub fn defaults_after<'a>(
-        &'a self,
-        leader: &Leader,
-    ) -> impl Iterator<Item = (&'a str, &'static str)> {
-        let first = canonical(&leader.key);
-        (self.defaults.iter()).filter_map(move |(key, name)| {
-            let (k, after) = key.split_once(' ')?;
-            (canonical(k) == first).then_some((after, *name))
-        })
-    }
-
-    /// The keys that run `cmd` after the prefix, as written.
-    pub fn keys_of(&self, cmd: Cmd) -> impl Iterator<Item = &str> {
-        self.prefix
-            .iter()
-            .filter(move |e| e.cmd == cmd)
-            .map(|e| e.key.as_str())
-    }
-
-    /// Every key that runs `cmd`, the direct keys first.
-    pub fn bound_to(&self, cmd: Cmd) -> Vec<Bound> {
-        self.bound(|c| c == cmd)
-    }
-
-    /// Every key that runs the popup named `name`, the direct keys first.
-    pub fn bound_to_popup(&self, name: &str) -> Vec<Bound> {
-        self.bound(|c| self.call(c).is_some_and(|call| call.name == name))
-    }
-
-    fn bound(&self, is: impl Fn(Cmd) -> bool) -> Vec<Bound> {
-        let direct = self
-            .direct
-            .iter()
-            .filter(|(_, c, _)| is(*c))
-            .map(|(key, _, line)| Bound {
-                key: key.clone(),
-                direct: true,
-                line: *line,
-            });
-        let prefix = self.prefix.iter().filter(|e| is(e.cmd)).map(|e| Bound {
-            key: e.key.clone(),
-            direct: false,
-            line: e.line,
-        });
-        direct.chain(prefix).collect()
-    }
-
-    /// The built-in keys of the command named `name` that the config file
-    /// took away or gave to another command.
-    pub fn lost_of(&self, name: &str) -> Vec<Lost> {
-        (self.lost.iter())
-            .filter(|(was, _)| *was == name)
-            .map(|(_, lost)| lost.clone())
-            .collect()
-    }
-
-    /// Every key bound after the prefix, with its command.
-    pub fn prefix_keys(&self) -> impl Iterator<Item = (&str, Cmd)> {
-        self.prefix.iter().map(|e| (e.key.as_str(), e.cmd))
-    }
-
-    /// What the config file calls `cmd`: its command's name, or `popup`
-    /// and the popup's.
-    pub fn name_of(&self, cmd: Cmd) -> String {
-        if let Cmd::Script(i) = cmd
-            && let Some((name, _)) = self.scripts.get(i)
-        {
-            return format!("script {name}");
-        }
-        if let Some(call) = self.call(cmd) {
-            return format!("popup {}", call.name);
-        }
-        (rampant_config::COMMAND_NAMES.iter())
-            .find(|name| Cmd::from_name(name) == Some(cmd))
-            .map_or_else(|| format!("{cmd:?}"), |name| (*name).to_owned())
-    }
-
-    /// The popup `cmd` runs, if it is one.
-    pub fn call(&self, cmd: Cmd) -> Option<&Call> {
-        match cmd {
-            Cmd::Popup(n) => self.calls.get(usize::from(n)),
-            _ => None,
-        }
-    }
-}
-
-/// The built-in keys `keys` overrides, with what the file made of each.
-fn lost_keys(keys: &rampant_config::Keys) -> Vec<(&'static str, Lost)> {
-    let mut out = Vec::new();
-    for (direct, defaults, set) in [
-        (false, keys.default_prefix(), &keys.prefix),
-        (true, keys.default_direct(), &keys.direct),
-    ] {
-        for (key, name) in defaults {
-            // The file's same key, or a key that starts it or that it
-            // starts.
-            let Some((by, binding)) = rampant_config::Keys::replacing(set, &key) else {
-                continue;
-            };
-            let now = match binding {
-                KeyBinding::Command(now) if *now == name && canonical(by) == canonical(&key) => {
-                    continue;
-                }
-                KeyBinding::Command(now) => Some(now.clone()),
-                KeyBinding::Script(name) => Some(format!("script {name}")),
-                KeyBinding::Popup { name, .. } => Some(format!("popup {name}")),
-                KeyBinding::None => None,
-            };
-            let Some(line) = keys.line_of(direct, by) else {
-                continue;
-            };
-            let by = (canonical(by) != canonical(&key)).then(|| by.clone());
-            out.push((
-                name,
-                Lost {
-                    key,
-                    direct,
-                    line,
-                    now,
-                    by,
-                },
-            ));
-        }
-    }
-    out
-}
-
-impl Cmd {
-    /// Whether it is pressed again and again in a row, as resizing is, so
-    /// a sequence's first key leading only to such commands stays on. Each
-    /// keeps the selected pane selected, so the next key acts on it too.
-    pub fn repeats(self) -> bool {
-        matches!(
-            self,
-            Cmd::Resize(_) | Cmd::Swap(_) | Cmd::SwapCycle { .. } | Cmd::StepProject { .. }
-        )
-    }
-
-    /// The command a config file names, if it is one.
-    pub fn from_name(name: &str) -> Option<Cmd> {
-        use Cmd::*;
-        use Direction::*;
-        let number = |prefix: &str| {
-            name.strip_prefix(prefix)
-                .and_then(|n| n.parse::<u8>().ok())
-                .filter(|n| (1..=9).contains(n))
-        };
-        if let Some(n) = number("tab-") {
-            return Some(Tab(n));
-        }
-        if let Some(n) = number("line-") {
-            return Some(Line(n));
-        }
-        let split = |agent, axis| Split { agent, axis };
-        Some(match name {
-            "new-shell-tab" => NewShellTab,
-            "new-shell-in" => NewShellIn,
-            "open-project" => OpenProject,
-            "new-agent-tab" => NewAgentTab,
-            "new-agent-in" => NewAgentIn,
-            "split-right" => split(false, Axis::LeftRight),
-            "split-down" => split(false, Axis::TopBottom),
-            "split-agent-right" => split(true, Axis::LeftRight),
-            "split-agent-down" => split(true, Axis::TopBottom),
-            "next-tab" => StepTab { forward: true },
-            "prev-tab" => StepTab { forward: false },
-            "last-tab" => LastTab,
-            "choose-window" => ChooseWindow,
-            "rename-tab" => RenameTab,
-            "close-tab" => CloseTab,
-            "close-pane" => ClosePane,
-            "close-terminal" => CloseTerminal,
-            "next-line" => StepLine { forward: true },
-            "prev-line" => StepLine { forward: false },
-            "focus-left" => Focus(Left),
-            "focus-down" => Focus(Down),
-            "focus-up" => Focus(Up),
-            "focus-right" => Focus(Right),
-            "navigate-back" => Navigate { forward: false },
-            "navigate-forward" => Navigate { forward: true },
-            "next-pane" => Cycle { forward: true },
-            "prev-pane" => Cycle { forward: false },
-            "toggle-zoom" => ToggleZoom,
-            "swap-prev" => SwapCycle { forward: false },
-            "swap-next" => SwapCycle { forward: true },
-            "swap-left" => Swap(Left),
-            "swap-down" => Swap(Down),
-            "swap-up" => Swap(Up),
-            "swap-right" => Swap(Right),
-            "rotate-panes" => RotatePanes,
-            "next-layout" => NextLayout,
-            "resize-left" => Resize(Left),
-            "resize-down" => Resize(Down),
-            "resize-up" => Resize(Up),
-            "resize-right" => Resize(Right),
-            "toggle-popup" => TogglePopup,
-            "send-prefix" => SendPrefix,
-            "next-attention" => NextAttention,
-            "search" => Search,
-            "open-file" => OpenFile,
-            "search-files" => SearchFiles,
-            "open-in-editor" => OpenInEditor,
-            "remove-worktree" => RemoveWorktree,
-            "clean-up-worktrees" => CleanUpWorktrees,
-            "set-up-git" => SetUpGit,
-            "rebase-worktree" => RebaseWorktree,
-            "merge-worktree" => MergeWorktree,
-            "update-main" => UpdateMain,
-            "merge-and-remove-worktree" => MergeAndRemoveWorktree,
-            "copy-branch-name" => CopyBranchName,
-            "rename-session" => RenameSession,
-            "copy-session-link" => CopySessionLink,
-            "rename-project" => RenameProject,
-            "set-up-worktrees" => SetUpWorktrees,
-            "mute-project" => MuteProject,
-            "copy-debug-info" => CopyDebugInfo,
-            "copy-last-command" => CopyLastCommand,
-            "previous-message" => StepMessage { forward: false },
-            "next-message" => StepMessage { forward: true },
-            "reopen-side-chat" => ReopenSideChat,
-            "toggle-focus" => ToggleFocus,
-            "toggle-changes" => ToggleChanges,
-            "toggle-sidebar" => ToggleSidebar,
-            "show-processes" => ShowProcesses,
-            "open-port" => OpenPort,
-            "stop-process" => StopProcess,
-            "select-theme" => SelectTheme,
-            "next-theme" => StepTheme { forward: true },
-            "previous-theme" => StepTheme { forward: false },
-            "maximise-changes" => MaximiseChanges,
-            "new-worktree" => NewWorktree,
-            "open-branch" => OpenBranch,
-            "open-config" => OpenConfig,
-            "check-for-updates" => CheckForUpdates,
-            "whats-new" => WhatsNew,
-            "show-settings" => ShowSettings,
-            "show-diagnostics" => ShowDiagnostics,
-            "show-usage" => ShowUsage,
-            "reveal-logs" => RevealLogs,
-            "open-daemon-log" => OpenDaemonLog,
-            "reveal-data-folder" => RevealDataFolder,
-            "reveal-crash-reports" => RevealCrashReports,
-            "copy-support-info" => CopySupportInfo,
-            "add-project-root" => AddProjectRoot,
-            "add-server" => AddServer,
-            "command-palette" => CommandPalette,
-            "switch-profile" => SwitchProfile,
-            "last-profile" => LastProfile,
-            "switch-project" => SwitchProject,
-            "last-project" => LastProject,
-            "move-project-up" => StepProject { down: false },
-            "move-project-down" => StepProject { down: true },
-            "find" => Find,
-            "find-next" => FindNext,
-            "find-prev" => FindPrev,
-            "terminal-select-all" => TerminalSelectAll,
-            "terminal-clear" => TerminalClear,
-            "terminal-add-to-chat" => TerminalAddToChat,
-            "text-larger" => TextLarger,
-            "text-smaller" => TextSmaller,
-            "text-reset" => TextReset,
-            "show-keys" => ShowKeys,
-            "archive-session" => ArchiveSession,
-            "restore-session" => RestoreSession,
-            "snooze-session" => SnoozeSession,
-            "wake-session" => WakeSession,
-            "toggle-read" => ToggleRead,
-            "stop-agent" => StopAgent,
-            "stop-turn" => StopTurn,
-            "approve-request" => ApproveRequest,
-            "deny-request" => DenyRequest,
-            "fork-session" => ForkSession,
-            "edit-last-prompt" => EditLastPrompt,
-            "edit-queued-prompt" => EditQueuedPrompt,
-            "hand-over" => HandOver,
-            "move-to-worktree" => MoveToWorktree,
-            "choose-model" => ChooseModel,
-            "choose-mode" => ChooseMode,
-            "choose-agent" => ChooseAgent,
-            "choose-effort" => ChooseEffort,
-            "focus-composer" => FocusComposer,
-            "attach-files" => AttachFiles,
-            "show-history" => ShowHistory,
-            "reveal-in-finder" => RevealInFileManager,
-            "recently-removed" => RecentlyRemoved,
-            "close-project" => CloseProject,
-            "annotate-page" => AnnotatePage,
-            "toggle-browser-notes" => ToggleBrowserNotes,
-            "toggle-browser" => ToggleBrowser,
-            "toggle-device" => ToggleDevice,
-            "close-device" => CloseDevice,
-            "look-back-device" => LookBackDevice,
-            "inspect-device" => InspectDevice,
-            "choose-device" => ChooseDevice,
-            "maximise-browser" => MaximiseBrowser,
-            "clear-browser-data" => ClearBrowserData,
-            _ => return None,
-        })
-    }
 }
 
 /// Binds `key`, as the config spells it, to `action` in `context`; a key
@@ -767,10 +98,6 @@ pub fn direct_shortcut(cmd: Cmd, cx: &App) -> Option<String> {
     with_current(cx, |map| map.direct_shortcut(cmd))
 }
 
-fn composer_cap(key: &str) -> String {
-    display_key(key).replace('↩', "↵").replace("Esc", "esc")
-}
-
 /// Use the built-in keys until the window has installed its keymap.
 fn with_current<T>(cx: &App, f: impl FnOnce(&Keymap) -> T) -> T {
     match cx.try_global::<Current>() {
@@ -781,14 +108,6 @@ fn with_current<T>(cx: &App, f: impl FnOnce(&Keymap) -> T) -> T {
 
 pub fn composer_shortcut(name: &str, cx: &App) -> Option<String> {
     with_current(cx, |map| map.composer_shortcut(name))
-}
-
-/// The composer's primary prompt action and the keys for it and its opposite.
-#[derive(Debug, PartialEq, Eq)]
-pub struct PromptKeys {
-    pub mode: SendMode,
-    pub primary: Option<String>,
-    pub alternate: Option<String>,
 }
 
 pub fn prompt_keys(cx: &App) -> PromptKeys {
@@ -802,7 +121,7 @@ pub use rampant_config::RESTART_KEY;
 pub fn restart_shortcut(cx: &App) -> Option<String> {
     let taken = |keymap: &Keymap| {
         keymap.takes(RESTART_KEY)
-            || (keymap.composer.iter())
+            || (keymap.composer().iter())
                 .any(|(key, cmd)| cmd.is_some() && canonical(key) == RESTART_KEY)
     };
     let free = match cx.try_global::<Current>() {
@@ -810,14 +129,6 @@ pub fn restart_shortcut(cx: &App) -> Option<String> {
         None => !taken(&Keymap::default()),
     };
     free.then(|| display_key(RESTART_KEY))
-}
-
-/// The composer command `name` of `keys.composer`, as its `'static` name.
-fn composer_command(name: &str) -> Option<&'static str> {
-    rampant_config::COMPOSER_COMMAND_NAMES
-        .iter()
-        .find(|n| **n == name)
-        .copied()
 }
 
 /// Binds every key that doesn't depend on the config: the editor's, the
@@ -882,7 +193,7 @@ pub fn apply(keymap: &Keymap, cx: &mut App) {
         newer: keymap.shortcut(Cmd::FindPrev),
     });
     cx.clear_key_bindings();
-    bind_static(&keymap.composer, cx);
+    bind_static(keymap.composer(), cx);
     // ⌘ and ⌃ shortcuts and the prefix don't run while the prefix is armed,
     // its next key being its own, or while the chooser is open.
     let guarded = format!(
@@ -911,25 +222,25 @@ pub fn apply(keymap: &Keymap, cx: &mut App) {
             ],
         }
     };
-    for (key, cmd, _) in &keymap.direct {
+    for (key, cmd) in keymap.direct_keys() {
         let reach = if rampant_config::terminal_direct(key) {
             Reach::Everywhere
         } else {
             Reach::NotTerminal
         };
         for ctx in contexts(reach) {
-            bind(cx, key, Run(*cmd), &ctx);
+            bind(cx, key, Run(cmd), &ctx);
         }
         // Pressed again in the window chooser, its key lists every
         // profile's windows, or the profile shown's again.
-        if *cmd == Cmd::ChooseWindow {
+        if cmd == Cmd::ChooseWindow {
             let field = format!("{} > Editor", crate::chooser::KEY_CONTEXT);
             for ctx in [crate::chooser::KEY_CONTEXT, field.as_str()] {
                 bind(cx, key, crate::chooser::ToggleProfiles, ctx);
             }
         }
         // And in the project picker, its key goes to the next machine.
-        if *cmd == Cmd::OpenProject {
+        if cmd == Cmd::OpenProject {
             let field = format!("{} > Editor", crate::chooser::KEY_CONTEXT);
             for ctx in [crate::chooser::KEY_CONTEXT, field.as_str()] {
                 bind(cx, key, crate::chooser::NextMachine, ctx);
@@ -937,7 +248,7 @@ pub fn apply(keymap: &Keymap, cx: &mut App) {
         }
         // In the file picker and the search of the files, the editor's key
         // opens what is chosen there.
-        if *cmd == Cmd::OpenInEditor
+        if cmd == Cmd::OpenInEditor
             && let Ok(pressed) = parse_key(key)
         {
             let contexts = (crate::file_picker::EDIT_CONTEXTS.iter())
@@ -969,19 +280,20 @@ pub fn apply(keymap: &Keymap, cx: &mut App) {
 
 /// How a prefix key is named in the bar: `⌃F`.
 pub fn prefix_label(keymap: &Keymap) -> SharedString {
-    keymap
-        .prefix_key
-        .as_deref()
-        .map_or_else(SharedString::default, |key| display_key(key).into())
+    keymap.prefix_label().into()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use rampant_editor::by_platform;
+    use rampant_protocol::layout::Direction;
+    use rampant_protocol::{Interaction, SendMode};
 
-    fn ks(s: &'static str) -> Keystroke {
-        Keystroke::parse(s).unwrap()
+    /// `s` as gpui parses a keystroke, made the keymap's key.
+    #[cfg(not(target_os = "macos"))]
+    fn ks(s: &'static str) -> Pressed {
+        pressed(&Keystroke::parse(s).unwrap())
     }
 
     #[cfg(not(target_os = "macos"))]
@@ -1022,58 +334,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn every_config_command_name_is_a_command() {
-        for name in rampant_config::COMMAND_NAMES {
-            assert!(Cmd::from_name(name).is_some(), "{name}");
-        }
-        assert_eq!(Cmd::from_name("tab-0"), None);
-        assert_eq!(Cmd::from_name("line-10"), None);
-    }
-
-    #[test]
-    fn the_file_rebinds_the_prefix_keys() {
-        let mut config = Interaction::default();
-        config.keys.prefix.insert(
-            "ctrl-f".into(),
-            KeyBinding::Popup {
-                name: "files".into(),
-                args: "--zoxide".into(),
-            },
-        );
-        config.keys.prefix.insert("x".into(), KeyBinding::None);
-        config
-            .keys
-            .prefix
-            .insert("f".into(), KeyBinding::Command("toggle-zoom".into()));
-        config
-            .keys
-            .prefix
-            .insert("a".into(), KeyBinding::Command("new-agent-in".into()));
-        let keymap = Keymap::new(&config);
-        let popup = keymap.command(&ks("ctrl-f")).unwrap();
-        assert_eq!(
-            keymap.call(popup),
-            Some(&Call {
-                name: "files".into(),
-                args: "--zoxide".into()
-            })
-        );
-        assert_eq!(keymap.command(&ks("x")), None);
-        assert_eq!(keymap.command(&ks("f")), Some(Cmd::ToggleZoom));
-        assert_eq!(keymap.command(&ks("a")), Some(Cmd::NewAgentIn));
-        // The rest is as built in.
-        assert_eq!(keymap.command(&ks("c")), Some(Cmd::NewShellTab));
-    }
-
-    #[test]
-    fn double_prefix_wins_over_builtin_commands() {
-        for key in ["ctrl-m", "ctrl-p"] {
-            let map = configured(&format!("keys: {{ prefix_key: {key} }}"));
-            assert_eq!(map.command(&ks(key)), Some(Cmd::SendPrefix));
-        }
-    }
-
     #[cfg(not(target_os = "macos"))]
     #[gpui::test]
     fn find_hint_names_a_binding_available_in_the_query_field(cx: &mut gpui::TestAppContext) {
@@ -1097,62 +357,6 @@ mod tests {
         });
     }
 
-    #[test]
-    fn the_files_keys_win_over_open_files() {
-        let direct = if cfg!(target_os = "macos") {
-            "cmd-e"
-        } else if cfg!(windows) {
-            "ctrl-shift-u"
-        } else {
-            "ctrl-alt-e"
-        };
-        let map = Keymap::default();
-        assert_eq!(map.command(&ks("f")), Some(Cmd::OpenFile));
-        assert_eq!(map.direct_command(&ks(direct)), Some(Cmd::OpenFile));
-        let map = configured(&format!(
-            "keys:\n  prefix:\n    f: search\n  direct:\n    {direct}: toggle-changes\n"
-        ));
-        assert_eq!(map.command(&ks("f")), Some(Cmd::Search));
-        assert_eq!(map.direct_command(&ks(direct)), Some(Cmd::ToggleChanges));
-        let map = configured(&format!(
-            "keys:\n  prefix:\n    f: none\n  direct:\n    {direct}: none\n    cmd-y: open-file\n"
-        ));
-        assert_eq!(map.command(&ks("f")), None);
-        assert_eq!(map.direct_command(&ks(direct)), None);
-        assert_eq!(map.direct_command(&ks("cmd-y")), Some(Cmd::OpenFile));
-    }
-
-    #[test]
-    fn modifiers_held_over_from_the_prefix_are_dropped_but_control() {
-        let keymap = configured(
-            "keys:\n  prefix_key: ctrl-shift-space\n  prefix:\n    shift-j: last-profile\n",
-        );
-        assert_eq!(
-            keymap.command(&ks("ctrl-shift-j")),
-            Some(Cmd::SwitchProject)
-        );
-        assert_eq!(
-            keymap.command(&ks("ctrl-shift-x")),
-            Some(Cmd::RemoveWorktree)
-        );
-        let Step::Leader(m) = keymap.step(None, &ks("m")) else {
-            panic!("m leads")
-        };
-        assert_eq!(
-            keymap.step(Some(&m), &ks("ctrl-shift-u")),
-            Step::None,
-            "only ctrl-u, which nothing binds after m"
-        );
-        // Only with the whole prefix chord still down.
-        assert_eq!(keymap.command(&ks("shift-c")), None);
-        // A key bound as pressed keeps its binding.
-        assert_eq!(keymap.command(&ks("shift-j")), Some(Cmd::LastProfile));
-        // Without the prefix's modifiers nothing is dropped.
-        assert_eq!(keymap.command(&ks("alt-j")), None);
-        let plain = configured("keys:\n  prefix_key: ctrl-g\n");
-        assert_eq!(plain.command(&ks("ctrl-shift-j")), None);
-    }
-
     /// The keymap of a config file.
     /// The keymap `yaml` makes, which must parse without a diagnostic.
     fn configured(yaml: &str) -> Keymap {
@@ -1166,250 +370,6 @@ mod tests {
             popup_sizes: config.popup_sizes,
             ..Default::default()
         })
-    }
-
-    #[test]
-    fn popups_bound_after_the_prefix_keep_working_and_ctrl_f_wins_over_sending_it() {
-        let keymap = configured(
-            "popups:\n  files: { command: f }\n  files-git-root: { command: g }\n  dirs-zoxide: { command: d }\n  files-zoxide: { command: z }\n  notes: { command: n }\n\
-             keys:\n  prefix_key: ctrl-f\n  prefix:\n    f: popup files\n    ctrl-f: popup files\n    ctrl-y: popup files --include-ignored\n    ctrl-r: popup files -d\n    ctrl-g: popup files-git-root\n    ctrl-d: popup dirs-zoxide\n    ctrl-z: popup files-zoxide\n    ctrl-n: popup notes\n",
-        );
-        let popup = |key| {
-            keymap
-                .call(keymap.command(&ks(key)).unwrap())
-                .cloned()
-                .unwrap()
-        };
-        for (key, name, args) in [
-            ("f", "files", ""),
-            ("ctrl-f", "files", ""),
-            ("ctrl-y", "files", "--include-ignored"),
-            ("ctrl-r", "files", "-d"),
-            ("ctrl-g", "files-git-root", ""),
-            ("ctrl-d", "dirs-zoxide", ""),
-            ("ctrl-z", "files-zoxide", ""),
-            ("ctrl-n", "notes", ""),
-        ] {
-            assert_eq!(
-                popup(key),
-                Call {
-                    name: name.into(),
-                    args: args.into()
-                },
-                "{key}"
-            );
-        }
-        // ⌃F ⌃F opens the popup, so nothing sends ⌃F on.
-        assert!(keymap.bound_to(Cmd::SendPrefix).is_empty());
-        let lost = keymap.lost_of("send-prefix");
-        assert_eq!(lost.len(), 1);
-        assert_eq!(lost[0].key, "ctrl-f");
-        assert_eq!(lost[0].now.as_deref(), Some("popup files"));
-        // The rest is as built in.
-        assert!(matches!(keymap.step(None, &ks("a")), Step::Leader(_)));
-        assert_eq!(keymap.command(&ks("c")), Some(Cmd::NewShellTab));
-    }
-
-    #[test]
-    fn a_key_over_a_built_in_sequence_takes_it() {
-        let keymap = configured("keys:\n  prefix:\n    r: toggle-zoom\n    m n: none\n");
-        assert_eq!(keymap.command(&ks("r")), Some(Cmd::ToggleZoom));
-        let lost = keymap.lost_of("resize-left");
-        assert_eq!(
-            (
-                lost.len(),
-                lost[0].line,
-                lost[0].now.as_deref(),
-                lost[0].by.as_deref()
-            ),
-            (2, 3, Some("toggle-zoom"), Some("r")),
-            "r h and r left"
-        );
-        let Step::Leader(m) = keymap.step(None, &ks("m")) else {
-            panic!("m leads")
-        };
-        assert_eq!(keymap.step(Some(&m), &ks("n")), Step::None);
-        assert_eq!(keymap.lost_of("swap-next")[0].key, "m n");
-    }
-
-    #[test]
-    fn without_a_prefix_nothing_follows_it_and_hints_name_the_chord() {
-        let keymap = configured("keys:\n  prefix_key: none\n");
-        assert_eq!(keymap.prefix_key, None);
-        assert_eq!(keymap.command(&ks("c")), None);
-        // The reserved ⌃F f goes with the prefix.
-        assert_eq!(keymap.command(&ks("f")), None);
-        assert!(keymap.prefix_keys().next().is_none());
-        assert_eq!(
-            keymap.shortcut(Cmd::NewShellTab).as_deref(),
-            Some(by_platform!("⌥⌘T", "Ctrl+Shift+N"))
-        );
-        assert_eq!(
-            keymap.shortcut(Cmd::ReopenSideChat).as_deref(),
-            by_platform!(Some("⇧⌘T"), None)
-        );
-        assert_eq!(
-            keymap.shortcut(Cmd::NewAgentTab).as_deref(),
-            Some(by_platform!("⌘T", "Ctrl+Shift+T"))
-        );
-        assert_eq!(
-            keymap.shortcut(Cmd::OpenProject).as_deref(),
-            Some(by_platform!("⌘O", "Ctrl+Shift+O"))
-        );
-        assert_eq!(
-            keymap.shortcut(Cmd::OpenInEditor).as_deref(),
-            by_platform!(Some("⇧⌘O"), None)
-        );
-        assert_eq!(
-            keymap.shortcut(Cmd::ChooseWindow).as_deref(),
-            Some(by_platform!("⌘P", "Ctrl+Shift+Space"))
-        );
-        assert_eq!(
-            keymap.shortcut(Cmd::NewWorktree).as_deref(),
-            if cfg!(windows) {
-                None
-            } else {
-                Some(by_platform!("⌘N", "Ctrl+Alt+N"))
-            }
-        );
-        // No key runs it: the hint is left out.
-        assert_eq!(keymap.shortcut(Cmd::RotatePanes), None);
-    }
-
-    #[test]
-    fn with_a_prefix_a_hint_falls_back_to_the_key_after_it() {
-        let keymap = Keymap::default();
-        assert_eq!(
-            keymap.shortcut(Cmd::TogglePopup).as_deref(),
-            Some(by_platform!("⌃F p", "Ctrl+F p"))
-        );
-        assert_eq!(
-            keymap.shortcut(Cmd::LastTab).as_deref(),
-            Some(by_platform!("⌃F ⇥", "Ctrl+F Tab"))
-        );
-        let keymap = configured("keys:\n  prefix_key: ctrl-space\n");
-        assert_eq!(
-            keymap.shortcut(Cmd::LastTab).as_deref(),
-            Some(by_platform!("⌃Space ⇥", "Ctrl+Space Tab"))
-        );
-    }
-
-    #[test]
-    fn navigation_can_give_brackets_back_to_panes_and_the_editor() {
-        let map = configured(
-            "keys:\n  direct:\n    'cmd-[': prev-pane\n    'cmd-]': none\n    cmd-e: navigate-back\n    cmd-y: navigate-forward\n",
-        );
-        assert_eq!(
-            map.direct_command(&ks("cmd-[")),
-            Some(Cmd::Cycle { forward: false })
-        );
-        assert_eq!(map.direct_command(&ks("cmd-]")), None);
-        assert_eq!(
-            map.shortcut(Cmd::Navigate { forward: false }).as_deref(),
-            Some(by_platform!("⌘E", "Super+E"))
-        );
-        assert_eq!(
-            map.shortcut(Cmd::Navigate { forward: true }).as_deref(),
-            Some(by_platform!("⌘Y", "Super+Y"))
-        );
-    }
-
-    #[test]
-    fn direct_keys_are_found_by_what_was_typed() {
-        let keymap = Keymap::default();
-        assert_eq!(
-            keymap.direct_command(&ks(by_platform!("cmd-/", "ctrl-shift-i"))),
-            Some(Cmd::ShowKeys)
-        );
-        if cfg!(target_os = "macos") {
-            assert_eq!(keymap.direct_command(&ks("cmd-1")), Some(Cmd::Tab(1)));
-            assert_eq!(keymap.direct_command(&ks("alt-cmd-1")), Some(Cmd::Line(1)));
-        }
-        assert_eq!(keymap.direct_command(&ks("alt-1")), None);
-        assert_eq!(
-            keymap.direct_command(&ks(by_platform!("cmd-f", "ctrl-shift-f"))),
-            Some(Cmd::Find)
-        );
-    }
-
-    #[test]
-    fn composer_keys_are_the_file_s_over_the_built_ins() {
-        let keymap = Keymap::default();
-        assert!(
-            keymap
-                .composer
-                .contains(&("enter".to_owned(), Some("steer")))
-        );
-        let keymap = configured(
-            "keys:\n  composer:\n    enter: none\n    cmd-enter: send\n    alt-cmd-enter: steer\n",
-        );
-        let has = |key: &str, command| keymap.composer.contains(&(key.to_owned(), command));
-        // `enter` is the editor's again; ⌘↩ sends and ⌥⌘↩ steers.
-        assert!(has("enter", None));
-        assert!(!has("enter", Some("steer")));
-        assert!(has("cmd-enter", Some("send")) && has("alt-cmd-enter", Some("steer")));
-        assert!(has("escape", Some("stop")));
-    }
-
-    #[test]
-    fn composer_hints_show_the_keys_in_force() {
-        let keymap = Keymap::default();
-        assert_eq!(
-            keymap.composer_shortcut("send").as_deref(),
-            Some(by_platform!("⌥↵", "Alt+↵"))
-        );
-        assert_eq!(keymap.composer_shortcut("steer").as_deref(), Some("↵"));
-        assert_eq!(keymap.composer_shortcut("stop").as_deref(), Some("esc"));
-        assert_eq!(
-            keymap.composer_shortcut("stash-draft").as_deref(),
-            Some(by_platform!("⌘S", "Ctrl+S"))
-        );
-        let keymap = configured(
-            "keys:\n  composer:\n    enter: none\n    cmd-enter: send\n    alt-cmd-enter: steer\n    escape: none\n",
-        );
-        assert_eq!(
-            keymap.composer_shortcut("send").as_deref(),
-            Some(by_platform!("⌘↵", "Super+↵"))
-        );
-        assert_eq!(
-            keymap.composer_shortcut("steer").as_deref(),
-            Some(by_platform!("⌥⌘↵", "Alt+Super+↵"))
-        );
-        // Unbound, it shows no key.
-        assert_eq!(keymap.composer_shortcut("stop"), None);
-    }
-
-    #[test]
-    fn prompt_keys_follow_enter_and_omit_unbound_alternatives() {
-        let keys = |mode, primary: &str, alternate: Option<&str>| PromptKeys {
-            mode,
-            primary: Some(primary.into()),
-            alternate: alternate.map(String::from),
-        };
-        assert_eq!(
-            Keymap::default().prompt_keys(),
-            keys(SendMode::Steer, "↵", Some(by_platform!("⌥↵", "Alt+↵")))
-        );
-        assert_eq!(
-            configured(SWAPPED).prompt_keys(),
-            keys(SendMode::Queue, "↵", Some(by_platform!("⌥↵", "Alt+↵")))
-        );
-        assert_eq!(
-            configured("keys:\n  composer:\n    alt-enter: none\n").prompt_keys(),
-            keys(SendMode::Steer, "↵", None)
-        );
-        assert_eq!(
-            configured(by_platform!(
-                "keys:\n  composer:\n    enter: none\n    cmd-enter: send\n",
-                "keys:\n  composer:\n    enter: none\n    ctrl-enter: send\n"
-            ))
-            .prompt_keys(),
-            keys(SendMode::Queue, by_platform!("⌘↵", "Ctrl+↵"), None)
-        );
-        assert_eq!(
-            configured("keys:\n  composer:\n    enter: none\n    alt-enter: none\n").prompt_keys(),
-            keys(SendMode::Steer, by_platform!("⌘↵", "Ctrl+↵"), None)
-        );
     }
 
     const SWAPPED: &str = "keys:\n  composer:\n    enter: send\n    alt-enter: steer\n";
@@ -1521,63 +481,9 @@ mod tests {
         }
         let keymap = Keymap::default();
         assert_eq!(
-            keymap.direct.len(),
+            keymap.direct_keys().count(),
             rampant_config::DEFAULT_DIRECT.len(),
             "every direct key names a command the app has"
-        );
-    }
-
-    #[test]
-    fn last_profile_and_the_picker_bind_independently() {
-        let map = Keymap::default();
-        assert_eq!(
-            map.direct_shortcut(Cmd::SwitchProfile).as_deref(),
-            by_platform!(Some("⇧⌘U"), None)
-        );
-        assert_eq!(
-            map.direct_shortcut(Cmd::SwitchProject).as_deref(),
-            by_platform!(Some("⌘J"), None)
-        );
-        assert_eq!(
-            map.shortcut(Cmd::LastProfile).as_deref(),
-            by_platform!(Some("⇧⌘J"), None)
-        );
-        let map = configured(
-            "keys:\n  prefix:\n    shift-p: switch-profile\n    shift-j: last-profile\n",
-        );
-        assert_eq!(
-            map.step(None, &ks("shift-p")),
-            Step::Run(Cmd::SwitchProfile)
-        );
-        assert_eq!(map.step(None, &ks("shift-j")), Step::Run(Cmd::LastProfile));
-    }
-
-    #[test]
-    fn shortcut_names_a_direct_key_before_the_prefix_chord() {
-        let keymap = Keymap::default();
-        // macOS binds ⇧⌘I directly; Linux has only the prefix chord.
-        assert_eq!(
-            keymap.shortcut(Cmd::NewShellIn).as_deref(),
-            Some(by_platform!("⇧⌘I", "Ctrl+F Ctrl+I"))
-        );
-        // A command with only a prefix key shows the chord everywhere.
-        assert_eq!(
-            keymap.shortcut(Cmd::LastProject).as_deref(),
-            Some(by_platform!("⌃F ⌃L", "Ctrl+F Ctrl+L"))
-        );
-        // A direct key bound in the config wins over the chord.
-        let keymap = configured(by_platform!(
-            "keys:\n  direct:\n    alt-cmd-l: last-project\n",
-            "keys:\n  direct:\n    ctrl-shift-y: last-project\n"
-        ));
-        assert_eq!(
-            keymap.shortcut(Cmd::LastProject).as_deref(),
-            Some(by_platform!("⌥⌘L", "Ctrl+Shift+Y"))
-        );
-        let keymap = configured("keys:\n  prefix_key: none\n");
-        assert_eq!(
-            keymap.shortcut(Cmd::NewShellIn).as_deref(),
-            by_platform!(Some("⇧⌘I"), None)
         );
     }
 

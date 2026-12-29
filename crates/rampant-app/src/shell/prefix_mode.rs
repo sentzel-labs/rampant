@@ -2,7 +2,7 @@
 //! does, and running that key's command.
 
 use super::*;
-use crate::keymap::{Leader, Step};
+use crate::keymap::{Leader, Step, pressed};
 use gpui::Keystroke;
 use rampant_ui::float::Floats as _;
 
@@ -197,7 +197,7 @@ impl Shell {
         if self.prefix.viewing_keys() {
             let key = &event.keystroke;
             let closes = key.key == "escape"
-                || self.keymap.direct_command(key) == Some(prefix::Cmd::ShowKeys);
+                || self.keymap.direct_command(&pressed(key)) == Some(prefix::Cmd::ShowKeys);
             if closes && !event.is_held {
                 self.cancel_prefix(window, cx);
             }
@@ -220,7 +220,9 @@ impl Shell {
             cx.notify();
             return;
         }
-        let step = self.keymap.step(leader.as_ref(), &event.keystroke);
+        let step = self
+            .keymap
+            .step(leader.as_ref(), &pressed(&event.keystroke));
         // A sequence's first key waits for the next, but not over a popup,
         // where only the popup's own keys work.
         if let Step::Leader(next) = &step
@@ -276,7 +278,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        match self.keymap.step(Some(leader), &event.keystroke) {
+        match self.keymap.step(Some(leader), &pressed(&event.keystroke)) {
             Step::Run(cmd) => {
                 if self.armed_over != self.selected() {
                     self.prefix.disarm();

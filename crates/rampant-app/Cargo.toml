@@ -33,6 +33,7 @@ rampant-device-capture = { path = "../rampant-device-capture" }
 rampant-device-protocol = { path = "../rampant-device-protocol" }
 rampant-doctor = { path = "../rampant-doctor" }
 rampant-editor = { path = "../rampant-editor" }
+rampant-keymap = { path = "../rampant-keymap" }
 rampant-markup-view = { path = "../rampant-markup-view" }
 rampant-model = { path = "../rampant-model" }
 rampant-opencode = { path = "../rampant-opencode" }

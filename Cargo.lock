@@ -5132,6 +5132,7 @@ dependencies = [
  "rampant-device-shim",
  "rampant-doctor",
  "rampant-editor",
+ "rampant-keymap",
  "rampant-markup",
  "rampant-markup-view",
  "rampant-model",
@@ -5511,6 +5512,15 @@ dependencies = [
  "tempfile",
  "unicode-normalization",
  "zstd",
+]
+
+[[package]]
+name = "rampant-keymap"
+version = "0.1.11"
+dependencies = [
+ "rampant-config",
+ "rampant-model",
+ "rampant-protocol",
 ]
 
 [[package]]
