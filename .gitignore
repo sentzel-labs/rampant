@@ -7,3 +7,4 @@
 __pycache__/
 /scripts/demo/node_modules/
 /result
+/.claude/worktrees/
