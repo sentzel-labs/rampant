@@ -11,7 +11,7 @@
 //! print it, with the line and column they cite: `src/main.rs:12:5`,
 //! `file.ts(12,5)`, `File "x.py", line 12`, or a quoted path with spaces.
 //! Found here, it is only text that looks like a path: the view's
-//! [`LinkRouter`](crate::view::LinkRouter) resolves it and says whether it
+//! `LinkRouter` (in rampant-terminal-view) resolves it and says whether it
 //! opens.
 
 use std::ops::Range;

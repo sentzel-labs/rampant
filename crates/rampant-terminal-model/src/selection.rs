@@ -239,7 +239,9 @@ impl CopyText {
     }
 }
 
-pub(crate) fn is_blank(cell: &Cell) -> bool {
+/// Whether a cell shows nothing: blank text, and not the spacer half of a
+/// wide grapheme.
+pub fn is_blank(cell: &Cell) -> bool {
     cell.width != Width::Spacer && cell.text.trim().is_empty()
 }
 

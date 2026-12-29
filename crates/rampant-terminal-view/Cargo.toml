@@ -19,6 +19,7 @@ rampant-editor = { path = "../rampant-editor" }
 rampant-model = { path = "../rampant-model" }
 rampant-run = { path = "../rampant-run" }
 rampant-shim-protocol = { path = "../rampant-shim-protocol" }
+rampant-terminal-model = { path = "../rampant-terminal-model" }
 rampant-ui = { path = "../rampant-ui" }
 gpui.workspace = true
 image = { workspace = true, features = ["png", "jpeg", "gif", "webp", "tiff", "bmp", "ico", "pnm"] }

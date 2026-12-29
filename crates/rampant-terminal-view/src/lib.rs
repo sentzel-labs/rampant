@@ -15,15 +15,14 @@ mod geometry;
 mod grid;
 mod ime;
 mod keyboard;
-mod links;
 mod padding;
 mod pane;
 mod pointer;
-mod selection;
 mod theme;
 mod trace;
 mod view;
-mod viewport;
+
+use rampant_terminal_model::{links, selection, viewport};
 
 pub use element::{TerminalElement, font_metrics};
 pub use find::{

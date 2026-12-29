@@ -1,0 +1,12 @@
+[package]
+name = "rampant-terminal-model"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# What a terminal view shows and how it's read, without GPUI: rows named
+# across scrollback, selection and links.
+[dependencies]
+rampant-client = { path = "../rampant-client" }
+rampant-shim-protocol = { path = "../rampant-shim-protocol" }
