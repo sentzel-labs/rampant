@@ -874,7 +874,7 @@ mod tests {
             crate::tokens::color::with_scheme(ThemeId::Nord, || {
                 assert_eq!(
                     crate::tokens::color::terminal(),
-                    scheme::presets::NORD.terminal
+                    scheme::get(ThemeId::Nord).terminal
                 );
             });
 
