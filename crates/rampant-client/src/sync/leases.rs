@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use rampant_client::TopicHandle;
+use crate::TopicHandle;
 use rampant_protocol::Topic;
 
 /// How long a subscription outlives its last holder.
@@ -78,7 +78,7 @@ impl Leases {
         ended
     }
 
-    #[cfg(test)]
+    /// How many hold `topic` now.
     pub fn holders(&self, topic: &Topic) -> usize {
         self.entries.get(topic).map_or(0, |e| e.holders)
     }

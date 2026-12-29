@@ -8,7 +8,7 @@ use std::path::Path;
 use std::sync::OnceLock;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use rampant_client::{ConnState, Event};
+use crate::{ConnState, Event};
 use rampant_protocol::{ServerMsg, TopicSnapshot};
 
 /// One line per stage, added to by every launch: when it was, in Unix
@@ -121,7 +121,7 @@ mod tests {
     fn each_stage_is_logged_once_in_the_order_it_came() {
         let dir = tempfile::tempdir().unwrap();
         let snapshot = |body| Event::Topic {
-            handle: rampant_client::TopicHandle(1),
+            handle: crate::TopicHandle(1),
             msg: ServerMsg::Snapshot {
                 sub: SubId(1),
                 seq: 0,

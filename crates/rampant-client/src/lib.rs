@@ -17,6 +17,10 @@
 //!   loopback, over an SSH process of its own.
 //! - [`send_file::send_file`] copies a file to a server, likewise, and
 //!   [`read_file`] reads a file or a folder's list of files there.
+//! - [`sync`] is what a UI keeps of rampantd between frames: the
+//!   connection's status and topic views ([`sync::state::SyncState`]),
+//!   subscriptions shared between views ([`sync::leases`]), and the
+//!   launch's stages ([`sync::stages`]).
 //!
 //! A consumer loop:
 //!
@@ -43,6 +47,7 @@ pub mod read_file;
 pub mod send_file;
 pub mod ssh;
 mod store;
+pub mod sync;
 pub mod terminal;
 pub mod tunnel;
 
