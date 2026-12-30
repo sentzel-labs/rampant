@@ -55,9 +55,16 @@ impl Panes {
 
     /// Opens a view for each of `wanted` that has none, holding its topics,
     /// and lets go of the views, and their topics, of the rest.
-    /// Returns the panes it opened, for their views to hear they are.
-    pub fn sync(&mut self, wanted: &[Selection], sync: &mut Sync, out: &mut Out) -> Vec<Selection> {
+    /// Returns the panes it opened, for their views to hear they are, and
+    /// the views it let go of, to hear they are closed.
+    pub fn sync(
+        &mut self,
+        wanted: &[Selection],
+        sync: &mut Sync,
+        out: &mut Out,
+    ) -> (Vec<Selection>, Vec<Box<dyn View>>) {
         let mut opened = Vec::new();
+        let mut closed = Vec::new();
         let gone: Vec<Selection> = (self.map.keys())
             .filter(|s| !wanted.contains(s))
             .copied()
@@ -67,6 +74,7 @@ impl Panes {
             for topic in &pane.topics {
                 out.effects.extend(sync.release(topic));
             }
+            closed.push(pane.view);
         }
         for selection in wanted {
             if self.map.contains_key(selection) {
@@ -80,6 +88,25 @@ impl Panes {
             self.map.insert(*selection, Pane { view, topics });
             opened.push(*selection);
         }
-        opened
+        (opened, closed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::sid;
+
+    #[test]
+    fn a_pane_let_go_of_is_handed_back_to_hear_it_closed() {
+        let (mut panes, mut sync, mut out) = (Panes::default(), Sync::default(), Out::default());
+        let pane = Selection::Agent(sid(1));
+        let (opened, closed) = panes.sync(&[pane], &mut sync, &mut out);
+        assert_eq!((opened, closed.len()), (vec![pane], 0));
+        let (opened, closed) = panes.sync(&[pane], &mut sync, &mut out);
+        assert_eq!((opened.len(), closed.len()), (0, 0));
+        let (opened, closed) = panes.sync(&[], &mut sync, &mut out);
+        assert_eq!((opened.len(), closed.len()), (0, 1));
+        assert!(panes.is_empty());
     }
 }

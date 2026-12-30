@@ -468,14 +468,17 @@ impl App {
                 .collect(),
             None => Vec::new(),
         };
-        let opened = self.panes.sync(&wanted, &mut self.sync, out);
+        let (opened, closed) = self.panes.sync(&wanted, &mut self.sync, out);
+        let now = std::time::Instant::now();
+        for mut view in closed {
+            view.closed(&self.ctx(false, now), out);
+        }
         if opened.is_empty() {
             return;
         }
         let shown = self.focused_pane();
         let main = self.overlay.is_none() && self.focus == crate::app::Focus::Main;
         let mut panes = std::mem::take(&mut self.panes);
-        let now = std::time::Instant::now();
         for selection in opened {
             if let Some(view) = panes.get_mut(selection) {
                 let focused = main && shown == Some(selection);
