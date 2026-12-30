@@ -2,3 +2,4 @@
 
 pub mod import_image;
 pub mod png_rows;
+pub mod still;

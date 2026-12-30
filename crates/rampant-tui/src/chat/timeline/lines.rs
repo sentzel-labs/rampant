@@ -46,6 +46,9 @@ pub struct Link {
 pub struct Lines {
     pub lines: Vec<Line<'static>>,
     pub links: Vec<Link>,
+    /// The pictures drawn over blank lines left for them
+    /// ([`super::thumbs`]).
+    pub pictures: Vec<super::thumbs::Spot>,
     /// The width the lines are laid out to.
     pub width: usize,
 }

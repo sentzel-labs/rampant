@@ -31,6 +31,7 @@ pub mod notice;
 pub mod pager;
 pub mod rows;
 pub mod select;
+pub mod thumbs;
 pub mod tool;
 
 use std::cell::{Cell, RefCell};
@@ -131,6 +132,8 @@ pub struct Timeline {
     pub removals: acts::Removals,
     /// The finding cards opened to show every item.
     pub expanded: acts::Expanded,
+    /// The pictures shown in the transcript.
+    pub thumbs: RefCell<thumbs::Thumbs>,
 }
 
 impl Timeline {
@@ -165,6 +168,7 @@ impl Timeline {
             offers: true,
             removals: acts::Removals::default(),
             expanded: acts::Expanded::default(),
+            thumbs: RefCell::default(),
         }
     }
 
@@ -271,6 +275,22 @@ impl Timeline {
             cache.resize(rows.len(), None);
         }
         self.rows = rows;
+        // The pictures the calls showed, asked where they are once their
+        // rows are there, where the terminal draws them.
+        if data.pictures.has_graphics() && self.offers {
+            let thumbs = self.thumbs.get_mut();
+            for row in &self.rows {
+                for image in &row.images {
+                    let shown = (main.and_then(|v| v.get(image)))
+                        .map_or(0, |r| rampant_view::chat::model::images(r).len());
+                    for n in 0..shown as u32 {
+                        if let Some(req) = thumbs.want(self.session, image, n) {
+                            out.fetch(req);
+                        }
+                    }
+                }
+            }
+        }
         if self
             .cursor
             .as_ref()
@@ -471,6 +491,7 @@ impl Timeline {
             status_bar: data.status_bar,
             removals: &self.removals,
             expanded: &self.expanded,
+            graphics: data.pictures.has_graphics(),
             now: data.now,
         }
     }
@@ -1266,6 +1287,20 @@ impl Timeline {
                         hints.push((x + link.col, y, link.url.clone()));
                     }
                 }
+            }
+            // A thumbnail shows once all its lines are in view.
+            for spot in &lines.pictures {
+                let end = spot.line + thumbs::HEIGHT;
+                if spot.line < slice.from || end > slice.to {
+                    continue;
+                }
+                let y = area.y + (slice.y + spot.line - slice.from) as u16;
+                let x = area.x + GUTTER + spot.indent;
+                let w = (width as u16)
+                    .saturating_sub(spot.indent)
+                    .min(thumbs::WIDTH);
+                let at = Rect::new(x, y, w, thumbs::HEIGHT as u16).intersection(area);
+                (self.thumbs.borrow_mut()).draw(&spot.of, data.pictures, data.store, at, buf);
             }
         }
         let new_above = self.note_new(&layout);

@@ -58,7 +58,13 @@ pub fn import(paths: &ChannelPaths, pending: Pending) -> Result<Attachment, Stri
     match pending {
         Pending::Image { bytes, name } => import_image::bytes(paths, bytes, name),
         Pending::ImageFile(path) => image(paths, &path),
-        Pending::Video(path) => video(&path),
+        Pending::Video(path) => video(&path).map(|mut attachment| {
+            // A still from its start, to show, as the desktop's.
+            if let Attachment::Video { poster, .. } = &mut attachment {
+                *poster = rampant_view::chat::attachments::still::poster(paths, &path);
+            }
+            attachment
+        }),
         Pending::File(path) => file(&path),
         Pending::Text(t) => text(paths, &t),
     }
@@ -210,7 +216,7 @@ fn executable(_: &std::fs::Metadata) -> bool {
 
 /// Attaches the video at `path`, which must be an absolute path to a
 /// regular file, by its path, as the desktop app does: its size and, where
-/// its header says, its duration. The TUI makes no still of it.
+/// its header says, its duration. [`import`] adds a still from its start.
 pub fn video(path: &Path) -> Result<Attachment, String> {
     let name = path.display();
     if !path.is_absolute() {

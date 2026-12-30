@@ -13,8 +13,8 @@ use rampant_core::channel::ChannelPaths;
 use rampant_model::{Attachment, Poster};
 
 pub(in crate::chat) mod local;
-#[cfg(not(target_os = "macos"))]
-mod still;
+
+pub(crate) use rampant_view::chat::attachments::still::{POSTER_SIDE, poster, still};
 
 /// Whether `path` names a video by its extension.
 pub fn is_video_path(path: &Path) -> bool {
@@ -136,83 +136,6 @@ pub fn import_file(path: &Path) -> Result<Attachment, String> {
         bytes: meta.len(),
         origin: None,
     })
-}
-
-/// A still from the start of the video at `path`, stored as a PNG.
-/// The longest side of a video's still, in pixels.
-const POSTER_SIDE: u32 = 480;
-
-fn poster(paths: &ChannelPaths, path: &Path) -> Option<Poster> {
-    let png = still(path, POSTER_SIDE)?;
-    match super::import_image::bytes(paths, png, None).ok()? {
-        Attachment::Image {
-            blob,
-            width,
-            height,
-            ..
-        } => Some(Poster {
-            blob,
-            width,
-            height,
-        }),
-        _ => None,
-    }
-}
-
-/// A PNG still of the file at `path`, at most `side` pixels on its longest
-/// side: a video's start, a document's first page. Quick Look makes it,
-/// which reads the file and never runs it.
-#[cfg(target_os = "macos")]
-pub(crate) fn still(path: &Path, side: u32) -> Option<Vec<u8>> {
-    use std::process::{Command, Stdio};
-    use std::time::{Duration, Instant};
-    /// How long making a still may take before the video goes without one.
-    const POSTER_TIMEOUT: Duration = Duration::from_secs(10);
-    let out = std::env::temp_dir().join(format!(
-        "rampant-poster-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .ok()?
-            .as_nanos()
-    ));
-    std::fs::create_dir(&out).ok()?;
-    let made = (|| {
-        let mut child = Command::new("/usr/bin/qlmanage")
-            .args(["-t", "-s", &side.to_string(), "-o"])
-            .arg(&out)
-            .arg(path)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .ok()?;
-        let deadline = Instant::now() + POSTER_TIMEOUT;
-        loop {
-            match child.try_wait() {
-                Ok(Some(_)) => break,
-                Ok(None) if Instant::now() < deadline => {
-                    std::thread::sleep(Duration::from_millis(25));
-                }
-                _ => {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return None;
-                }
-            }
-        }
-        let made = std::fs::read_dir(&out).ok()?.flatten().next()?.path();
-        std::fs::read(made).ok()
-    })();
-    let _ = std::fs::remove_dir_all(&out);
-    made.filter(|png| png.starts_with(b"\x89PNG"))
-}
-
-/// A PNG still of the video at `path`, at most `side` pixels on its
-/// longest side, from the thumbnail cache or `ffmpeg` where there is one.
-#[cfg(not(target_os = "macos"))]
-pub(crate) fn still(path: &Path, side: u32) -> Option<Vec<u8>> {
-    still::still(path, side)
 }
 
 /// The duration of an MP4 or QuickTime file: its `moov/mvhd` box's, or

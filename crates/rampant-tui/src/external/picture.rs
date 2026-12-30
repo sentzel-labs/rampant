@@ -56,6 +56,21 @@ impl Pictures {
         }
     }
 
+    /// Pictures drawn with `protocol`, as a test asks of a terminal that
+    /// has graphics.
+    #[cfg(test)]
+    pub fn with(protocol: ProtocolType) -> Self {
+        let mut picker = Picker::halfblocks();
+        picker.set_protocol_type(protocol);
+        Self { picker }
+    }
+
+    /// Whether the terminal draws pictures in its own graphics, rather
+    /// than half blocks.
+    pub fn has_graphics(&self) -> bool {
+        self.picker.protocol_type() != ProtocolType::Halfblocks
+    }
+
     /// The graphics pictures are drawn with, for diagnostics.
     pub fn graphics(&self) -> &'static str {
         match self.picker.protocol_type() {

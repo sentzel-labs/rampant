@@ -196,3 +196,68 @@ mod tests {
         assert_eq!(opened.as_deref(), Some("Image"));
     }
 }
+
+#[cfg(test)]
+mod thumbnails {
+    use rampant_protocol::{FetchBody, FetchId, FetchReq};
+    use ratatui_image::picker::ProtocolType;
+
+    use crate::app::Effect;
+    use crate::chat::tests::{World, live, running};
+    use crate::external::picture::Pictures;
+    use crate::views::{Out, View};
+
+    fn showed_an_image() -> rampant_protocol::TimelineRow {
+        let mut call = crate::chat::tests::call(1, "screenshot", "");
+        if let rampant_model::ItemBody::ToolCall {
+            result: Some(result),
+            ..
+        } = &mut call.item.body
+        {
+            result.images = vec![rampant_model::ToolImage {
+                from: rampant_model::ImageFrom::File {
+                    path: "/w/1.png".into(),
+                },
+                size: Some((64, 48)),
+                of: None,
+            }];
+        }
+        call
+    }
+
+    #[test]
+    fn a_terminal_with_graphics_shows_a_call_s_image_in_the_transcript() {
+        let mut w = World::new(running(live()), Vec::new());
+        w.parts.env.pictures = Pictures::with(ProtocolType::Kitty);
+        w.serve_timeline(vec![showed_an_image()], None);
+        let req = (w.out.effects.iter())
+            .find_map(|e| match e {
+                Effect::Fetch(req @ FetchReq::ToolImage { index: 0, .. }) => Some(req.clone()),
+                _ => None,
+            })
+            .expect("where the image is asked");
+        let before = w.screen(100, 30);
+        assert!(before.contains("[image 64×48]"), "{before}");
+        w.chat.fetch_sent(FetchId(3), &req);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("shot.png");
+        image::DynamicImage::new_rgb8(64, 48).save(&path).unwrap();
+        let body = Ok(FetchBody::ToolImage { path });
+        let mut out = Out::default();
+        w.chat.fetched(&w.parts.ctx(), FetchId(3), &body, &mut out);
+        let after = w.screen(100, 30);
+        assert_ne!(
+            before, after,
+            "the picture is drawn over the room left for it"
+        );
+    }
+
+    #[test]
+    fn without_graphics_a_call_s_image_is_its_label_alone() {
+        let w = World::new(running(live()), vec![showed_an_image()]);
+        let asked =
+            (w.out.effects.iter()).any(|e| matches!(e, Effect::Fetch(FetchReq::ToolImage { .. })));
+        assert!(!asked);
+        assert!(w.screen(100, 30).contains("[image 64×48]  i opens it"));
+    }
+}

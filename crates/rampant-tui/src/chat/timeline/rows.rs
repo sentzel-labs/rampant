@@ -22,6 +22,7 @@ use ratatui::text::Span;
 use super::lines::{Lines, Piece, ellipsis};
 use super::markdown::Md;
 use super::notice::{self, Tone};
+use super::thumbs::{Of, Spot};
 use super::tool;
 use crate::chat::dock::asked::AsyncState;
 use crate::theme::Theme;
@@ -52,6 +53,9 @@ pub struct Scene<'a> {
     pub removals: &'a super::acts::Removals,
     /// The finding cards opened to show every item.
     pub expanded: &'a super::acts::Expanded,
+    /// The terminal draws pictures: rows leave room for thumbnails
+    /// ([`super::thumbs`]).
+    pub graphics: bool,
     pub now: std::time::Instant,
 }
 
@@ -145,7 +149,7 @@ pub fn render(scene: &Scene, row: &Row, width: usize) -> Lines {
         let Some(item) = row_scope(&row.key).and_then(|s| scene.get(s, image)) else {
             continue;
         };
-        for img in rampant_view::chat::model::images(item) {
+        for (n, img) in rampant_view::chat::model::images(item).iter().enumerate() {
             let size = img
                 .size
                 .map_or("image".to_owned(), |(w, h)| format!("image {w}×{h}"));
@@ -154,6 +158,9 @@ pub fn render(scene: &Scene, row: &Row, width: usize) -> Lines {
             spans.push(Span::styled("  i", theme.key()));
             spans.push(Span::styled(" opens it", theme.faint()));
             out.line(spans);
+            if scene.graphics {
+                thumb(&mut out, &pad, Of::Tool(image.clone(), n as u32));
+            }
         }
     }
     out
@@ -281,6 +288,23 @@ fn item(
                         let url = crate::external::picture::attachment_link(&blob.to_string());
                         let piece = Piece::link(label, theme.muted(), url);
                         out.wrap(&[piece], &[Span::raw("  ")], &[Span::raw("  ")]);
+                        if scene.graphics {
+                            thumb(out, pad, Of::Blob(blob.to_string()));
+                        }
+                    }
+                    // Its still, which the hints open in the picture viewer.
+                    rampant_model::Attachment::Video {
+                        poster: Some(poster),
+                        ..
+                    } => {
+                        let label = format!("[{}]", a.label());
+                        let blob = poster.blob.to_string();
+                        let url = crate::external::picture::attachment_link(&blob);
+                        let piece = Piece::link(label, theme.muted(), url);
+                        out.wrap(&[piece], &[Span::raw("  ")], &[Span::raw("  ")]);
+                        if scene.graphics {
+                            thumb(out, pad, Of::Blob(blob));
+                        }
                     }
                     // A link the chat's hints open in the pasted text's view.
                     rampant_model::Attachment::Text { blob, .. } => {
@@ -466,6 +490,19 @@ fn item(
             out.verbatim(&ellipsis(preview, 400), theme.faint(), pad);
         }
         ItemBody::SkillInstructions { .. } | ItemBody::TurnDiff { .. } => {}
+    }
+}
+
+/// Leaves room under the label for a thumbnail of `of`.
+fn thumb(out: &mut Lines, pad: &[Span<'static>], of: Of) {
+    let indent = (indent_of(pad) + 2) as u16;
+    out.pictures.push(Spot {
+        line: out.len(),
+        indent,
+        of,
+    });
+    for _ in 0..super::thumbs::HEIGHT {
+        out.line(pad.to_vec());
     }
 }
 

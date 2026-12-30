@@ -45,6 +45,8 @@ pub(super) struct Arriving {
     rx: Receiver<Arrival>,
     /// What shows how far files on their way to a server are.
     sending: Option<Sending>,
+    /// What it says while it has no `sending`.
+    what: &'static str,
     /// Set as it ends, which stops its ticks.
     done: Arc<AtomicBool>,
 }
@@ -67,6 +69,20 @@ impl Composer {
                 self.notice = Some("Not attached: no channel to store the files in".into());
                 return;
             };
+            // A video's still is made on a thread, as it may take a while.
+            let (videos, pending): (Vec<_>, Vec<_>) =
+                (pending.into_iter()).partition(|p| matches!(p, Pending::Video(_)));
+            if !videos.is_empty() {
+                let store = paths.clone();
+                self.arrive(ctx, move |send| {
+                    for video in videos {
+                        send(Arrival::File(intake::import(&store, video)));
+                    }
+                });
+                if let Some(arriving) = self.arriving.last_mut() {
+                    arriving.what = "Making the video's still…";
+                }
+            }
             for p in pending {
                 // A long text that can't be stored is better typed than
                 // lost.
@@ -163,6 +179,7 @@ impl Composer {
         self.arriving.push(Arriving {
             rx,
             sending: None,
+            what: "Reading the clipboard…",
             done,
         });
     }
@@ -211,7 +228,7 @@ impl Composer {
         let first = self.arriving.first()?;
         Some(match &first.sending {
             Some(sending) => sending.shown(),
-            None => "Reading the clipboard…".into(),
+            None => first.what.into(),
         })
     }
 
@@ -582,6 +599,12 @@ mod tests {
         let clip = dir.path().join("clip.mp4");
         std::fs::write(&clip, b"not really").unwrap();
         composer.paste(&parts.ctx(), &clip.to_string_lossy(), &mut Out::default());
+        // Its still is made on a thread; this one makes none.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while composer.attachments().len() < 2 && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            composer.woken(&parts.ctx(), &mut Out::default());
+        }
         let label = intake::label(&composer.attachments()[1]);
         assert_eq!(label, "clip.mp4 · 10 B");
     }

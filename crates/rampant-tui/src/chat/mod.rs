@@ -86,6 +86,10 @@ pub struct Data<'a> {
     pub can_act: bool,
     pub now: Instant,
     pub now_ms: i64,
+    /// How the terminal draws pictures.
+    pub pictures: &'a crate::external::picture::Pictures,
+    /// The channel's store, which attachments are read from.
+    pub store: Option<&'a rampant_core::channel::ChannelPaths>,
     /// The user's status bar items, once rampantd listed them.
     pub status_bar: Option<&'a std::collections::BTreeMap<String, rampant_protocol::StatusItemRow>>,
 }
@@ -132,6 +136,8 @@ impl<'a> Data<'a> {
             can_act: ctx.sync.state().can_act(),
             now: ctx.now,
             now_ms: rampant_view::sidebar::now_ms(),
+            pictures: &ctx.env.pictures,
+            store: composer::pasted::store(ctx),
             status_bar: match ctx.sync.view(&Topic::StatusBar {}) {
                 Some((SyncView::StatusBar(items), _)) => Some(items),
                 _ => None,
@@ -1054,6 +1060,7 @@ impl View for ChatView {
             list.sent(id, req);
         }
         self.timeline.expanded.fetch_sent(id, req);
+        self.timeline.thumbs.get_mut().fetch_sent(id, req);
         self.composer.fetch_sent(id, req);
         self.dock.fetch_sent(id, req);
     }
@@ -1073,6 +1080,8 @@ impl View for ChatView {
             list.fetched(id, body);
         }
         self.timeline.finding_fetched(id, body);
+        let (server, waker) = (ctx.env.server.as_ref(), &ctx.env.waker);
+        (self.timeline.thumbs.get_mut()).fetched(id, body, server, waker);
         self.composer.fetched(ctx, id, body, out);
         self.dock.fetched(id, body, out);
         self.after(ctx, out);
