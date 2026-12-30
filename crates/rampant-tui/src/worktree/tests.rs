@@ -489,3 +489,126 @@ fn removing_from_the_keymap_needs_a_worktree() {
         assert_eq!(h.message().as_deref(), Some("No project is selected."));
     }
 }
+
+fn candidate(
+    path: &str,
+    reasons: &[rampant_protocol::CleanupReason],
+) -> rampant_protocol::CleanupCandidate {
+    serde_json::from_value(serde_json::json!({
+        "worktree": {"project": "p1", "path": path},
+        "branch": path.trim_start_matches('/'),
+        "reasons": reasons,
+        "holds": [],
+    }))
+    .unwrap()
+}
+
+/// Opens the clean-up sheet on `rows`, rampantd listing them.
+fn clean_up(rows: Vec<rampant_protocol::CleanupCandidate>) -> Harness {
+    let mut h = Harness::new(SessionStatus::Idle {});
+    h.command(Cmd::CleanUpWorktrees);
+    h.reply(
+        |r| matches!(r, FetchReq::CleanupCandidates { .. }),
+        FetchBody::CleanupCandidates {
+            rows,
+            failed: Vec::new(),
+        },
+    );
+    h
+}
+
+/// Answers each check the sheet asks, as clean, until it asks no more;
+/// returns how many it asked at once at most.
+fn check_all(h: &mut Harness) -> usize {
+    let mut most = 0;
+    loop {
+        let asked: Vec<_> = (h.fetches.iter())
+            .filter(|(_, r)| matches!(r, FetchReq::InspectWorktree { .. }))
+            .cloned()
+            .collect();
+        if asked.is_empty() {
+            return most;
+        }
+        most = most.max(asked.len());
+        for (id, req) in asked {
+            h.fetches.retain(|(i, _)| *i != id);
+            let FetchReq::InspectWorktree { worktree } = req else {
+                unreachable!()
+            };
+            let inspection = inspection(serde_json::json!({ "path": worktree.path }));
+            h.answer(
+                id,
+                FetchBody::InspectWorktree {
+                    inspection: Box::new(inspection),
+                },
+            );
+        }
+    }
+}
+
+#[test]
+fn clean_up_ticks_merged_worktrees_checks_two_at_a_time_and_removes_four() {
+    use rampant_protocol::CleanupReason::{Idle, PrMerged};
+    let mut rows: Vec<_> = (1..=6)
+        .map(|n| candidate(&format!("/m{n}"), &[PrMerged]))
+        .collect();
+    rows.push(candidate("/idle", &[Idle]));
+    let mut h = clean_up(rows);
+    let text = h.screen();
+    assert!(text.contains("PR merged"), "{text}");
+    assert!(text.contains("Idle"), "{text}");
+    assert_eq!(check_all(&mut h), super::cleanup::FETCHING_AT_ONCE);
+    h.enter();
+    let removing = |h: &Harness| {
+        (h.acts.iter())
+            .filter(|(_, a)| matches!(a, Action::RemoveWorktree { .. }))
+            .count()
+    };
+    // Only the merged ones were ticked, and they go four at a time.
+    assert_eq!(removing(&h), super::cleanup::REMOVING_AT_ONCE);
+    let (id, first) = h.sent(|a| matches!(a, Action::RemoveWorktree { .. }));
+    h.ack(id, done(None));
+    assert_eq!(removing(&h), super::cleanup::REMOVING_AT_ONCE);
+    let mut gone: Vec<_> = std::iter::once(first)
+        .chain((h.acts.iter()).map(|(_, a)| a.clone()))
+        .filter_map(|a| match a {
+            Action::RemoveWorktree { worktree, .. } => Some(worktree.path),
+            _ => None,
+        })
+        .collect();
+    gone.sort();
+    assert_eq!(gone, ["/m1", "/m2", "/m3", "/m4", "/m5"]);
+    while let Some(at) =
+        (h.acts.iter()).position(|(_, a)| matches!(a, Action::RemoveWorktree { .. }))
+    {
+        let (id, _) = h.acts.remove(at);
+        h.ack(id, done(None));
+    }
+    let text = h.screen();
+    assert!(text.contains("Removed"), "{text}");
+    assert!(!(h.acts.iter()).any(
+        |(_, a)| matches!(a, Action::RemoveWorktree { worktree, .. } if worktree.path == "/idle")
+    ));
+}
+
+#[test]
+fn clean_up_removes_only_what_is_ticked() {
+    use rampant_protocol::CleanupReason::PrMerged;
+    let mut h = clean_up(vec![
+        candidate("/m1", &[PrMerged]),
+        candidate("/m2", &[PrMerged]),
+    ]);
+    check_all(&mut h);
+    // The cursor starts on the first group's heading; the next line is
+    // /m1, which Space unticks.
+    h.key(KeyCode::Down, KeyModifiers::NONE);
+    h.press(' ');
+    h.enter();
+    let gone: Vec<_> = (h.acts.iter())
+        .filter_map(|(_, a)| match a {
+            Action::RemoveWorktree { worktree, .. } => Some(worktree.path.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(gone, ["/m2"]);
+}

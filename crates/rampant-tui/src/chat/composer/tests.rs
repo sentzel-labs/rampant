@@ -611,3 +611,62 @@ fn shift_tab_steps_the_mode_and_alt_arrows_the_effort() {
     let screen = w.screen(80);
     assert!(screen.contains("Claude"), "{screen}");
 }
+
+#[test]
+fn reopen_side_chat_shows_this_chat_s_closed_side_chat_again() {
+    let mut w = World::new(live(""));
+    // Without a side chat it says so, rather than asking rampantd to
+    // reopen this chat, which isn't one.
+    let out = w.out(|c, ctx, out| {
+        c.command(ctx, rampant_keymap::Cmd::ReopenSideChat, out);
+    });
+    assert!(actions(&out).is_empty());
+    let said: Vec<_> = (out.ui.iter())
+        .filter_map(|u| match u {
+            crate::views::Ui::Message(_, text) => Some(text.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(said, ["No closed side chat to reopen"]);
+    // A side chat of it that no pane shows is the one reopened.
+    let mut side = session(7, Some(("p", "/p")), "side", SessionStatus::Idle {});
+    if let rampant_protocol::Row::Session(s) = &mut side {
+        s.side_chat_of = Some(sid(SESSION));
+    }
+    let rows = [
+        project("p", "p"),
+        worktree("p", "/p", Some("main"), true),
+        session(SESSION, Some(("p", "/p")), "chat", SessionStatus::Idle {}),
+        side,
+    ];
+    w.parts.sidebar = crate::sidebar::SidebarModel::rebuild(rows.iter(), None);
+    let out = w.out(|c, ctx, out| {
+        c.command(ctx, rampant_keymap::Cmd::ReopenSideChat, out);
+    });
+    assert_eq!(actions(&out), [Action::ReopenSideChat { session: sid(7) }]);
+}
+
+#[test]
+fn esc_before_the_turn_starts_stops_the_prompt_on_its_way() {
+    let mut w = World::new(live(""));
+    w.type_text("go");
+    let sent = w.press("enter");
+    assert!(matches!(&sent[..], [Action::Send { .. }]), "{sent:?}");
+    let stopped = w.press("escape");
+    assert!(
+        matches!(&stopped[..], [Action::StopPrompt { session, .. }] if *session == sid(SESSION)),
+        "{stopped:?}"
+    );
+    // Once it was stopped there is nothing more to stop.
+    assert_eq!(w.press("escape"), []);
+}
+
+#[test]
+fn editing_a_queued_prompt_says_when_there_is_none() {
+    let mut w = World::new(live(""));
+    w.out(|c, ctx, out| {
+        c.command(ctx, rampant_keymap::Cmd::EditQueuedPrompt, out);
+    });
+    let text = w.screen(60);
+    assert!(text.contains("No queued prompt of yours to edit"), "{text}");
+}

@@ -1065,3 +1065,49 @@ fn focus_composer_gives_the_composer_the_keyboard() {
     assert!(w.command(Cmd::FocusComposer));
     assert_eq!(w.chat.part, Part::Composer);
 }
+
+#[test]
+fn stacked_requests_are_answered_one_at_a_time_once_each_has_shown() {
+    let mut l = running(live());
+    l.state.open_requests = vec![request("a", bash("ls")), request("b", bash("pwd"))];
+    let mut w = World::new(l.clone(), Vec::new());
+    w.screen(70, 24);
+    w.wait(SETTLE);
+    w.command(Cmd::ApproveRequest);
+    let approved = |acts: Vec<Action>| -> Vec<RequestId> {
+        (acts.into_iter())
+            .filter_map(|a| match a {
+                Action::Approve { request, .. } => Some(request),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(approved(w.acts()), [id("a")]);
+    // The first answered, the second shows, and must settle in turn.
+    l.state.open_requests = vec![request("b", bash("pwd"))];
+    w.serve(l);
+    w.screen(70, 24);
+    w.command(Cmd::ApproveRequest);
+    assert!(approved(w.acts()).is_empty());
+    assert_eq!(
+        w.messages(),
+        ["The request only just appeared. Read it, then press again."]
+    );
+    w.wait(SETTLE);
+    w.command(Cmd::ApproveRequest);
+    assert_eq!(approved(w.acts()), [id("b")]);
+}
+
+#[test]
+fn a_request_replaced_before_the_press_is_not_answered() {
+    let mut l = running(live());
+    l.state.open_requests = vec![request("a", bash("ls"))];
+    let mut w = World::new(l.clone(), Vec::new());
+    w.screen(70, 24);
+    w.wait(SETTLE);
+    // Another takes its place before the key: it hasn't shown yet.
+    l.state.open_requests = vec![request("c", bash("rm -rf /"))];
+    w.serve(l);
+    w.command(Cmd::ApproveRequest);
+    assert!(w.acts().is_empty());
+}

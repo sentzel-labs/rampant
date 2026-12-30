@@ -21,6 +21,8 @@ pub mod navigation;
 pub mod panes;
 pub mod pick;
 pub mod prompt;
+#[cfg(test)]
+mod tests;
 
 use std::borrow::Cow;
 use std::collections::HashMap;
