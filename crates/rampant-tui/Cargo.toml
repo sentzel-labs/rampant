@@ -12,9 +12,6 @@ anyhow.workspace = true
 # History's days and the usage page's calendar, where the user is.
 chrono = { workspace = true, features = ["clock"] }
 crossterm.workspace = true
-grep-matcher = "0.1"
-grep-regex = "0.1"
-grep-searcher = "0.1"
 # Decoding pictures for the changes panel and the picture viewer.
 image = { workspace = true, features = ["png", "jpeg", "gif", "webp", "bmp", "ico", "tiff"] }
 # The chat's Markdown blocks and code highlighting.

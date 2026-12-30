@@ -211,6 +211,12 @@ impl<T> FuzzyList<T> {
         self.input.text()
     }
 
+    /// What the query line starts with, and says while empty.
+    pub fn set_prompt(&mut self, prompt: impl Into<String>, placeholder: impl Into<String>) {
+        self.prompt = prompt.into();
+        self.placeholder = placeholder.into();
+    }
+
     /// Sets the query and filters again, the selection at the top.
     pub fn set_query(&mut self, query: impl Into<String>) {
         self.input.set(query);

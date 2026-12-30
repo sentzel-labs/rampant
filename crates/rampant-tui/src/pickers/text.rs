@@ -1,35 +1,28 @@
 //! Searching the text of a worktree's files (`search-files`, ⌃F /): the
-//! lines holding what is typed, found by ripgrep's libraries on a thread
-//! of their own as it is typed, over the files the file picker lists.
-//! What is typed is found as it is, ignoring case unless it has a capital
-//! (smart case). The lines around the selected one show beside the list;
-//! Enter opens the file there ([`FileView`]).
-//!
-//! The desktop app's search window (its `text_search`) also takes
-//! regular expressions, whole words and globs; this is its plain case.
+//! lines holding what is typed, found as it is typed by the desktop app's
+//! search ([`rampant_view::text_search`], ripgrep's libraries) on a thread
+//! of its own, over the files the file picker lists. As in the desktop
+//! app's search window, Alt+C matches case, Alt+W whole words and Alt+R
+//! takes a regular expression; Tab moves to the paths it is limited to
+//! (globs parted by commas, `!` leaving one out) and back. The lines
+//! around the selected one show beside the list; Enter opens the file
+//! there ([`FileView`]).
 
 use std::cell::RefCell;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, Sender, TryRecvError};
+use std::sync::mpsc::{Receiver, TryRecvError};
 
-use grep_matcher::Matcher as _;
-use grep_regex::RegexMatcherBuilder;
-use grep_searcher::{BinaryDetection, SearcherBuilder, sinks};
+use rampant_view::text_search::{self, Ended, LIMIT, Options, Pattern, Within};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
 use super::files::{list_in_background, render_lines};
 use super::list::{Entry, Filter, FuzzyList, Outcome};
 use super::viewer::{FileView, Text};
+use crate::keys::is;
 use crate::views::{Ctx, Key, Out, Ui, View};
-
-/// The most lines a search finds.
-pub const LIMIT: usize = 1_000;
-
-/// The most of a line shown, in characters.
-const SHOWN: usize = 240;
 
 /// A line found.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -37,84 +30,17 @@ pub struct Hit {
     pub path: String,
     /// From 1.
     pub line: usize,
-    /// The line, trimmed, at most [`SHOWN`] characters.
+    /// The line as shown, without its indent.
     pub text: String,
     /// The characters of `text` the search matched, by index.
     pub hits: Vec<usize>,
 }
 
-/// What a search thread sends: hits as each file's are found, then that
-/// it ended.
+/// What a search thread sends: hits as files' are found, then how it
+/// ended.
 enum Found {
     Hits(Vec<Hit>),
-    Ended,
-}
-
-/// `line` as shown, with the byte ranges matched in it as character
-/// indices of what is shown.
-fn shown(line: &str, matched: &[(usize, usize)]) -> (String, Vec<usize>) {
-    let line = line.trim_end_matches(['\n', '\r']);
-    let lead = line.len() - line.trim_start().len();
-    let mut text = String::new();
-    let mut hits = Vec::new();
-    for (i, (at, c)) in line[lead..].char_indices().take(SHOWN).enumerate() {
-        let at = lead + at;
-        if matched.iter().any(|(s, e)| (*s..*e).contains(&at)) {
-            hits.push(i);
-        }
-        text.push(if c == '\t' { ' ' } else { c });
-    }
-    (text, hits)
-}
-
-/// Searches `files` under `root` for `pattern` until done, [`LIMIT`]
-/// lines are found, `stop` is set or the receiver is gone.
-fn search(root: &Path, files: &[String], pattern: &str, stop: &AtomicBool, tx: &Sender<Found>) {
-    let Ok(matcher) = RegexMatcherBuilder::new()
-        .case_smart(true)
-        .fixed_strings(true)
-        .build(pattern)
-    else {
-        return;
-    };
-    let mut searcher = SearcherBuilder::new()
-        .binary_detection(BinaryDetection::quit(0))
-        .line_number(true)
-        .build();
-    let mut found = 0;
-    for path in files {
-        if stop.load(Ordering::Relaxed) || found >= LIMIT {
-            return;
-        }
-        let mut hits = Vec::new();
-        let sink = sinks::UTF8(|n, line| {
-            let mut matched = Vec::new();
-            let _ = matcher.find_iter(line.as_bytes(), |m| {
-                matched.push((m.start(), m.end()));
-                true
-            });
-            let (text, at) = shown(line, &matched);
-            hits.push(Hit {
-                path: path.clone(),
-                line: n as usize,
-                text,
-                hits: at,
-            });
-            Ok(found + hits.len() < LIMIT && !stop.load(Ordering::Relaxed))
-        });
-        if searcher
-            .search_path(&matcher, root.join(path), sink)
-            .is_err()
-        {
-            continue;
-        }
-        if !hits.is_empty() {
-            found += hits.len();
-            if tx.send(Found::Hits(hits)).is_err() {
-                return;
-            }
-        }
-    }
+    Ended(Ended),
 }
 
 /// A search under way.
@@ -129,6 +55,9 @@ impl Drop for Running {
     }
 }
 
+const QUERY: (&str, &str) = ("› ", "Search the files' text…");
+const PATHS: (&str, &str) = ("in ", "Only in these paths…  src, *.rs, !tests");
+
 pub struct TextSearch {
     root: PathBuf,
     label: String,
@@ -138,6 +67,15 @@ pub struct TextSearch {
     running: Option<Running>,
     /// The lines found so far.
     found: Vec<Hit>,
+    options: Options,
+    /// The query line edits the paths, the text searched for kept aside.
+    in_paths: bool,
+    /// What the query line doesn't edit now: the paths, or the text.
+    aside: String,
+    /// Why what is typed can't be searched for.
+    error: Option<String>,
+    /// How the last search ended.
+    ended: Option<Ended>,
     /// The file previewed and its lines.
     preview: RefCell<Option<(String, Vec<String>)>>,
 }
@@ -145,7 +83,7 @@ pub struct TextSearch {
 impl TextSearch {
     pub fn new(root: PathBuf, label: String) -> Self {
         let coming = list_in_background(root.clone());
-        let mut list = FuzzyList::new("› ", "Search the files' text…").filter(Filter::AsGiven);
+        let mut list = FuzzyList::new(QUERY.0, QUERY.1).filter(Filter::AsGiven);
         list.empty = "Type to search".into();
         Self {
             root,
@@ -155,23 +93,70 @@ impl TextSearch {
             coming: Some(coming),
             running: None,
             found: Vec::new(),
+            options: Options::default(),
+            in_paths: false,
+            aside: String::new(),
+            error: None,
+            ended: None,
             preview: RefCell::new(None),
         }
+    }
+
+    /// The text searched for and the paths it is limited to.
+    fn texts(&self) -> (String, String) {
+        let typed = self.list.query().to_owned();
+        if self.in_paths {
+            (self.aside.clone(), typed)
+        } else {
+            (typed, self.aside.clone())
+        }
+    }
+
+    /// Moves the query line to the paths, or back to the text.
+    fn switch(&mut self) {
+        let typed = self.list.query().to_owned();
+        let other = std::mem::replace(&mut self.aside, typed);
+        self.in_paths = !self.in_paths;
+        let (prompt, placeholder) = if self.in_paths { PATHS } else { QUERY };
+        self.list.set_prompt(prompt, placeholder);
+        self.list.set_query(other);
+        self.show();
+        self.status();
     }
 
     /// Starts searching for the query, stopping the last search.
     fn start(&mut self) {
         self.running = None;
         self.found.clear();
-        let pattern = self.list.query().to_owned();
-        if pattern.trim().is_empty() {
+        self.error = None;
+        self.ended = None;
+        let (query, paths) = self.texts();
+        if query.is_empty() {
             self.list.empty = "Type to search".into();
-            self.list.status = None;
             self.show();
+            self.status();
             return;
         }
+        let read = Pattern::new(&query, self.options)
+            .map_err(|why| format!("Not a regular expression: {why}."))
+            .and_then(|pattern| match Within::new(&paths) {
+                Ok(within) => Ok((pattern, within)),
+                Err(why) => Err(format!("Not a path pattern: {why}.")),
+            });
+        let (pattern, within) = match read {
+            Ok(read) => read,
+            Err(why) => {
+                self.error = Some(why);
+                self.list.empty = "Nothing searched".into();
+                self.show();
+                self.status();
+                return;
+            }
+        };
         let Some(files) = self.files.clone() else {
-            self.list.status = Some("Listing files…".into());
+            self.list.empty = "Listing files…".into();
+            self.show();
+            self.status();
             return;
         };
         let stop = Arc::new(AtomicBool::new(false));
@@ -181,14 +166,32 @@ impl TextSearch {
         std::thread::Builder::new()
             .name("rampant-tui-search".into())
             .spawn(move || {
-                search(&root, &files, &pattern, &flag, &tx);
-                let _ = tx.send(Found::Ended);
+                let all: Vec<&str> = (files.iter())
+                    .map(String::as_str)
+                    .filter(|p| !p.ends_with('/'))
+                    .collect();
+                let found = |found: Vec<text_search::Found>| {
+                    let hits = (found.into_iter())
+                        .flat_map(|file| {
+                            let path = file.path;
+                            (file.lines.into_iter()).map(move |line| Hit {
+                                path: path.clone(),
+                                line: line.number as usize,
+                                text: line.text,
+                                hits: line.hits,
+                            })
+                        })
+                        .collect();
+                    let _ = tx.send(Found::Hits(hits));
+                };
+                let ended = text_search::search(&root, &all, &pattern, &within, &flag, found);
+                let _ = tx.send(Found::Ended(ended));
             })
             .expect("spawn the search thread");
         self.running = Some(Running { stop, rx });
         self.list.empty = "Searching…".into();
-        self.list.status = Some("Searching…".into());
         self.show();
+        self.status();
     }
 
     fn entries(&self) -> Vec<Entry<Hit>> {
@@ -212,14 +215,55 @@ impl TextSearch {
         self.list.update_entries(entries);
     }
 
-    fn count(&self, ended: bool) -> String {
+    /// The status line: the count or why nothing was searched, then the
+    /// options on and the keys that change them.
+    fn status(&mut self) {
         let n = self.found.len();
         let lines = if n == 1 { "line" } else { "lines" };
-        match (ended, n >= LIMIT) {
-            (_, true) => format!("The first {n} {lines}"),
-            (true, _) => format!("{n} {lines}"),
-            (false, _) => format!("{n} {lines} so far…"),
-        }
+        let count = if let Some(why) = &self.error {
+            Some(why.clone())
+        } else if self.texts().0.is_empty() {
+            None
+        } else {
+            Some(match self.ended {
+                _ if n >= LIMIT => format!("The first {n} {lines}"),
+                Some(Ended { unread: 0, .. }) => format!("{n} {lines}"),
+                Some(Ended { unread, .. }) => {
+                    let files = if unread == 1 { "file" } else { "files" };
+                    format!("{n} {lines}, {unread} {files} unread")
+                }
+                None if self.running.is_some() => format!("{n} {lines} so far…"),
+                None => "Listing files…".into(),
+            })
+        };
+        let on = [
+            (self.options.case, "match case"),
+            (self.options.word, "whole word"),
+            (self.options.regex, "regex"),
+        ];
+        let on: Vec<&str> = on.iter().filter(|(on, _)| *on).map(|(_, n)| *n).collect();
+        let options = if on.is_empty() {
+            "alt-c case · alt-w word · alt-r regex".to_owned()
+        } else {
+            format!("{} · alt-c/w/r", on.join(", "))
+        };
+        let (_, paths) = self.texts();
+        let tab = match (self.in_paths, paths.trim().is_empty()) {
+            (true, _) => "tab: the text".to_owned(),
+            (false, true) => "tab: paths".to_owned(),
+            (false, false) => format!("in {} · tab", paths.trim()),
+        };
+        let mut parts: Vec<String> = count.into_iter().collect();
+        parts.push(options);
+        parts.push(tab);
+        self.list.status = Some(parts.join("   "));
+    }
+
+    /// Turns an option on or off and searches again.
+    fn toggle(&mut self, option: fn(&mut Options) -> &mut bool) {
+        let at = option(&mut self.options);
+        *at = !*at;
+        self.start();
     }
 }
 
@@ -255,7 +299,18 @@ impl View for TextSearch {
     }
 
     fn key(&mut self, _: &Ctx, key: &Key, out: &mut Out) -> bool {
+        type Of = fn(&mut Options) -> &mut bool;
+        let toggles: [(&str, Of); 3] = [
+            ("alt-c", |o| &mut o.case),
+            ("alt-w", |o| &mut o.word),
+            ("alt-r", |o| &mut o.regex),
+        ];
+        if let Some((_, option)) = toggles.iter().find(|(k, _)| is(key.pressed, k)) {
+            self.toggle(*option);
+            return true;
+        }
         match self.list.key(key.pressed) {
+            Outcome::Complete => self.switch(),
             Outcome::Cancel => out.ui(Ui::Close),
             Outcome::Chose => {
                 if let Some(hit) = self.list.selected().cloned() {
@@ -297,7 +352,7 @@ impl View for TextSearch {
         let Some(running) = &self.running else {
             return changed;
         };
-        let mut ended = false;
+        let mut ended = None;
         let mut more = false;
         loop {
             match running.rx.try_recv() {
@@ -305,22 +360,27 @@ impl View for TextSearch {
                     self.found.extend(hits);
                     more = true;
                 }
-                Ok(Found::Ended) | Err(TryRecvError::Disconnected) => {
-                    ended = true;
+                Ok(Found::Ended(how)) => {
+                    ended = Some(how);
+                    break;
+                }
+                Err(TryRecvError::Disconnected) => {
+                    ended = Some(Ended::default());
                     break;
                 }
                 Err(TryRecvError::Empty) => break,
             }
         }
-        if !(more || ended) {
+        if !(more || ended.is_some()) {
             return changed;
         }
         self.found.truncate(LIMIT);
-        self.list.status = Some(self.count(ended));
-        if ended {
+        if ended.is_some() {
+            self.ended = ended;
             self.running = None;
             self.list.empty = "Nothing found".into();
         }
+        self.status();
         if more {
             // New lines go at the end; the selection stays.
             self.show_kept();
@@ -334,13 +394,6 @@ mod tests {
     use super::*;
     use crate::pickers::list::tests::{draw, type_in};
     use crate::pickers::testing::Parts;
-
-    #[test]
-    fn a_line_shows_trimmed_with_its_matches() {
-        let (text, hits) = shown("    let x = foo(foo);\n", &[(12, 15), (16, 19)]);
-        assert_eq!(text, "let x = foo(foo);");
-        assert_eq!(hits, [8, 9, 10, 12, 13, 14]);
-    }
 
     #[test]
     fn it_finds_lines_as_typed_and_previews_them() {
@@ -375,18 +428,50 @@ mod tests {
             .collect();
         found.sort();
         assert_eq!(found, [("a.txt".into(), 2), ("b.txt".into(), 2)]);
-        assert_eq!(search.list.status.as_deref(), Some("2 lines"));
+        let status = search.list.status.clone().unwrap_or_default();
+        assert!(status.starts_with("2 lines   "), "{status}");
         search.list.select_where(|h| h.path == "a.txt");
         let text = draw(100, 8, |area, buf| search.render(&ctx, area, buf));
         assert!(text.contains("› Needle here  a.txt:2"), "{text}");
         assert!(text.contains("2 Needle here"), "{text}");
-        // A capital makes it match case.
-        search.list.set_query("Needle");
-        search.start();
-        while search.running.is_some() {
-            search.poll(&ctx, &mut out);
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
+        let mut wait = |search: &mut TextSearch| {
+            while search.running.is_some() {
+                search.poll(&ctx, &mut out);
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        };
+        // Matching case.
+        search.toggle(|o| &mut o.case);
+        wait(&mut search);
         assert_eq!(search.found.len(), 1);
+        let status = search.list.status.clone().unwrap_or_default();
+        assert!(status.contains("match case"), "{status}");
+        search.toggle(|o| &mut o.case);
+        // A regular expression, and one that isn't.
+        search.toggle(|o| &mut o.regex);
+        search.list.set_query("^no|again$");
+        search.start();
+        wait(&mut search);
+        let mut found: Vec<usize> = search.found.iter().map(|h| h.line).collect();
+        found.sort();
+        assert_eq!(found, [1, 2]);
+        search.list.set_query("(");
+        search.start();
+        let status = search.list.status.clone().unwrap_or_default();
+        assert!(status.starts_with("Not a regular expression"), "{status}");
+        // Limited to paths: Tab edits them, the text kept aside.
+        search.list.set_query("needle");
+        search.toggle(|o| &mut o.regex);
+        search.switch();
+        assert_eq!(search.list.query(), "");
+        search.list.set_query("a.*");
+        search.start();
+        wait(&mut search);
+        let paths: Vec<&str> = search.found.iter().map(|h| h.path.as_str()).collect();
+        assert_eq!(paths, ["a.txt"]);
+        search.switch();
+        assert_eq!(search.list.query(), "needle");
+        let status = search.list.status.clone().unwrap_or_default();
+        assert!(status.contains("in a.*"), "{status}");
     }
 }
