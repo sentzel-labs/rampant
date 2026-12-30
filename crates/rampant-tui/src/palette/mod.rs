@@ -533,16 +533,13 @@ mod tests {
         }
 
         #[test]
-        fn one_the_tui_lacks_says_so() {
+        fn a_terminal_command_with_no_terminal_says_what_to_do() {
             let mut app = crate::app::tests::connected(crate::app::tests::rows());
             open_palette(&mut app);
             type_text(&mut app, "terminal-add-to-chat");
             press(&mut app, KeyCode::Enter, KeyModifiers::NONE);
             let message = app.messages.current().map(|m| m.text.clone());
-            assert_eq!(
-                message.as_deref(),
-                Some("terminal-add-to-chat is not in the TUI yet")
-            );
+            assert_eq!(message.as_deref(), Some("Show a terminal first"));
         }
 
         #[test]

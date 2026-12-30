@@ -925,17 +925,14 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_command_the_tui_lacks_says_so() {
+    fn a_terminal_command_with_no_terminal_says_what_to_do() {
         let mut app = connected(rows());
         let now = Instant::now();
         let mut out = Out::default();
         app.command(Cmd::TerminalAddToChat, now, &mut out);
         app.finish(out, now);
         let message = app.messages.current().map(|m| m.text.clone());
-        assert_eq!(
-            message.as_deref(),
-            Some("terminal-add-to-chat is not in the TUI yet")
-        );
+        assert_eq!(message.as_deref(), Some("Show a terminal first"));
         app.update(Event::Tick, now + crate::status::MESSAGE_FOR);
         assert!(app.messages.current().is_none());
     }

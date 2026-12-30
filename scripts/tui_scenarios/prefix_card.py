@@ -1,5 +1,5 @@
 """The prefix key arms the prefix, `?` opens the card of every key, Escape
-closes it, and a command the TUI lacks says so."""
+closes it, and a terminal command with no terminal shown says what to do."""
 
 
 def run(tui):
@@ -26,11 +26,12 @@ def run(tui):
         state = tui.state()
         tui.check(state["prefix"] == {"armed": False, "card": False}, f"prefix {state['prefix']}")
 
-    with tui.step("a command the TUI lacks"):
-        # From the palette (⌃F :): adding a terminal's selection to a chat.
+    with tui.step("a terminal command with no terminal shown"):
+        # From the palette (⌃F :): adding a terminal's selection to a chat
+        # says to show a terminal first.
         tui.keys("C-f", ":")
         tui.type("terminal-add-to-chat")
         tui.keys("Enter")
-        tui.wait(appears="not in the TUI yet")
+        tui.wait(appears="Show a terminal first")
         state = tui.state()
-        tui.check("not in the TUI yet" in (state["message"] or ""), f"message {state['message']!r}")
+        tui.check("Show a terminal first" in (state["message"] or ""), f"message {state['message']!r}")

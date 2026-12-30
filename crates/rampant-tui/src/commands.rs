@@ -166,7 +166,7 @@ pub fn run(app: &mut App, cmd: Cmd, out: &mut Out) -> bool {
             Tone::Plain,
             "Only an agent that hasn't started can change its agent",
         ),
-        Cmd::TerminalSelectAll | Cmd::TerminalClear | Cmd::SendPrefix => {
+        Cmd::TerminalSelectAll | Cmd::TerminalClear | Cmd::SendPrefix | Cmd::TerminalAddToChat => {
             out.message(Tone::Plain, "Show a terminal first")
         }
         // The terminal's font is the host terminal's.
@@ -369,9 +369,8 @@ mod tests {
     ];
 
     /// The commands the TUI doesn't have, which the parity checklist
-    /// (dev/tui-parity.md) lists as gaps: adding a terminal's text to a
-    /// chat.
-    const LACKING: &[&str] = &["terminal-add-to-chat"];
+    /// (dev/tui-parity.md) lists as gaps: none now.
+    const LACKING: &[&str] = &[];
 
     /// The commands that say they aren't in the TUI yet, with the sidebar
     /// on a chat that is shown or not.
