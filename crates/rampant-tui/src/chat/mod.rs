@@ -967,6 +967,7 @@ impl View for ChatView {
         if let Some(list) = &mut self.prompt_list {
             list.sent(id, req);
         }
+        self.timeline.expanded.fetch_sent(id, req);
         self.composer.fetch_sent(id, req);
         self.dock.fetch_sent(id, req);
     }
@@ -985,6 +986,7 @@ impl View for ChatView {
         if let Some(list) = &mut self.prompt_list {
             list.fetched(id, body);
         }
+        self.timeline.finding_fetched(id, body);
         self.composer.fetched(ctx, id, body, out);
         self.dock.fetched(id, body, out);
         self.after(ctx, out);

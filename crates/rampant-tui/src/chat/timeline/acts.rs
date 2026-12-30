@@ -4,12 +4,16 @@
 //! where a status item's card stands, as the bar lists the item and as
 //! its removal from the card went.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Instant;
 
 use rampant_client::TimelineView;
-use rampant_model::{Attachment, ItemBody, ItemId, Notice, TurnOutcome, TurnState};
-use rampant_protocol::{ActResult, LiveSnapshot, StatusItemRow};
+use rampant_model::{Attachment, ItemBody, ItemId, Notice, SessionId, TurnOutcome, TurnState};
+use rampant_protocol::{
+    ActResult, FetchBody, FetchError, FetchId, FetchReq, FindingId, LiveSnapshot, StatusItemRow,
+    WatchFinding,
+};
+use rampant_view::chat::findings;
 use rampant_view::chat::status_items::{Listed, Removal};
 
 /// The prompt to send again for the failed turn whose error is `notice`:
@@ -176,4 +180,73 @@ pub fn status_card(
     let (says, removes) = listed.words(removal);
     let bad = listed.bad(removal, removes);
     (says, removes, bad)
+}
+
+/// The finding cards opened to show every item, with the full copies
+/// fetched of those whose snapshot holds only the first few.
+#[derive(Default)]
+pub struct Expanded {
+    open: HashSet<FindingId>,
+    full: HashMap<FindingId, WatchFinding>,
+    /// Full copies on their way, with their fetch's ID once known.
+    asked: HashMap<FindingId, Option<FetchId>>,
+}
+
+impl Expanded {
+    /// Opens `card` to show all it found; the fetch of its full copy, if
+    /// it holds fewer items than it found and none is had or on its way.
+    pub fn expand(&mut self, session: SessionId, card: &WatchFinding) -> Option<FetchReq> {
+        let id = card.id;
+        self.open.insert(id);
+        let short = card.items.len() < findings::found(card);
+        if !short || self.full.contains_key(&id) || self.asked.contains_key(&id) {
+            return None;
+        }
+        self.asked.insert(id, None);
+        // The newest card older than the one after it is the card itself.
+        Some(FetchReq::WatchFindings {
+            session,
+            watch: Some(card.watch.clone()),
+            before: Some(FindingId(id.0 + 1)),
+            limit: 1,
+        })
+    }
+
+    pub fn fetch_sent(&mut self, fetch: FetchId, req: &FetchReq) {
+        if let FetchReq::WatchFindings {
+            before: Some(before),
+            limit: 1,
+            ..
+        } = req
+            && let Some(slot @ None) = self.asked.get_mut(&FindingId(before.0.wrapping_sub(1)))
+        {
+            *slot = Some(fetch);
+        }
+    }
+
+    /// A fetch came back; whether it was a full copy's.
+    pub fn fetched(&mut self, fetch: FetchId, body: &Result<FetchBody, FetchError>) -> bool {
+        let Some(id) = (self.asked.iter())
+            .find(|(_, f)| **f == Some(fetch))
+            .map(|(id, _)| *id)
+        else {
+            return false;
+        };
+        self.asked.remove(&id);
+        if let Ok(FetchBody::WatchFindings { findings, .. }) = body
+            && let Some(card) = findings.iter().find(|c| c.id == id)
+        {
+            self.full.insert(id, card.clone());
+        }
+        true
+    }
+
+    /// The copy of `card` to show, and whether it shows every item it holds.
+    pub fn card<'a>(&'a self, card: &'a WatchFinding) -> (&'a WatchFinding, bool) {
+        let open = self.open.contains(&card.id);
+        match self.full.get(&card.id).filter(|_| open) {
+            Some(full) => (full, true),
+            None => (card, open),
+        }
+    }
 }

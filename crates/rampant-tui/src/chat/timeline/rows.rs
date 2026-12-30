@@ -50,6 +50,8 @@ pub struct Scene<'a> {
     pub status_bar: Option<&'a std::collections::BTreeMap<String, rampant_protocol::StatusItemRow>>,
     /// The status items removed from their cards.
     pub removals: &'a super::acts::Removals,
+    /// The finding cards opened to show every item.
+    pub expanded: &'a super::acts::Expanded,
     pub now: std::time::Instant,
 }
 
@@ -774,6 +776,7 @@ fn status(out: &mut Lines, scene: &Scene, row: &Row) {
 }
 
 fn finding(out: &mut Lines, scene: &Scene, id: rampant_protocol::FindingId) {
+    use rampant_view::chat::findings::{found, shown_items};
     let theme = scene.theme;
     let Some(card) = scene
         .live
@@ -781,17 +784,15 @@ fn finding(out: &mut Lines, scene: &Scene, id: rampant_protocol::FindingId) {
     else {
         return;
     };
+    let (card, open) = scene.expanded.card(card);
     let head = match &card.paused {
         Some(_) => format!("◆ {} paused", card.title),
         None if card.changed => format!("◆ {} · changed", card.title),
-        None => format!(
-            "◆ {} found {}",
-            card.title,
-            card.items.len() + card.more as usize
-        ),
+        None => format!("◆ {} found {}", card.title, found(card)),
     };
     out.line(vec![Span::styled(head, theme.fg(theme.scheme.accent))]);
-    for item in &card.items {
+    let shown = shown_items(card, open);
+    for item in card.items.iter().take(shown) {
         let pieces = match &item.link {
             Some(link) => vec![Piece::link(
                 item.summary.clone(),
@@ -809,11 +810,19 @@ fn finding(out: &mut Lines, scene: &Scene, id: rampant_protocol::FindingId) {
             out.text(&item.reason, theme.faint(), &[Span::raw("    ")]);
         }
     }
-    if card.more > 0 {
-        out.line(vec![Span::styled(
-            format!("  and {} more", card.more),
+    let rest = found(card).saturating_sub(shown);
+    match (rest, open) {
+        (0, _) => {}
+        // Opened, its full copy still on its way.
+        (rest, true) => out.line(vec![Span::styled(
+            format!("  and {rest} more · loading…"),
             theme.faint(),
-        )]);
+        )]),
+        (rest, false) => out.line(vec![
+            Span::styled(format!("  and {rest} more  "), theme.faint()),
+            Span::styled("↵", theme.key()),
+            Span::styled(" shows them", theme.faint()),
+        ]),
     }
 }
 

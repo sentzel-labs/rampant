@@ -1520,3 +1520,81 @@ fn the_latest_rewind_s_notice_offers_its_undo() {
     let w = World::new(live(), vec![notice, prompt(3, "again")]);
     assert!(!w.screen(100, 24).contains("u undo"));
 }
+
+fn finding_item(n: usize) -> rampant_protocol::FindingItem {
+    rampant_protocol::FindingItem {
+        key: rampant_protocol::WatchKey {
+            source: "gh".into(),
+            id: n.to_string(),
+        },
+        summary: format!("Issue {n}"),
+        reason: String::new(),
+        link: None,
+    }
+}
+
+#[test]
+fn and_n_more_opens_the_finding_s_every_item() {
+    let card = rampant_protocol::WatchFinding {
+        id: rampant_protocol::FindingId(4),
+        watch: rampant_protocol::WatchId("w1".into()),
+        run: rampant_protocol::WatchRunId(1),
+        at_ms: 5,
+        title: "New issues".into(),
+        items: (1..=4).map(finding_item).collect(),
+        more: 2,
+        changed: false,
+        ended: false,
+        paused: None,
+    };
+    let mut l = live();
+    l.findings = vec![card.clone()];
+    let mut w = World::new(l, vec![prompt(1, "watch the issues")]);
+    let text = w.screen(100, 30);
+    assert!(text.contains("New issues found 6"), "{text}");
+    assert!(
+        text.contains("Issue 3") && !text.contains("Issue 4"),
+        "{text}"
+    );
+    assert!(text.contains("and 3 more  ↵ shows them"), "{text}");
+    w.code(KeyCode::Tab);
+    for _ in 0..6 {
+        if let Some(rampant_view::chat::model::RowKey::Finding(_)) = w.chat.timeline.cursor {
+            break;
+        }
+        w.code(KeyCode::Up);
+    }
+    w.code(KeyCode::Enter);
+    let req = (w.out.effects.iter())
+        .find_map(|e| match e {
+            Effect::Fetch(req @ FetchReq::WatchFindings { .. }) => Some(req.clone()),
+            _ => None,
+        })
+        .expect("the card's full copy asked");
+    assert_eq!(
+        req,
+        FetchReq::WatchFindings {
+            session: sid(SESSION),
+            watch: Some(rampant_protocol::WatchId("w1".into())),
+            before: Some(rampant_protocol::FindingId(5)),
+            limit: 1,
+        }
+    );
+    // What the snapshot holds shows at once, the rest once fetched.
+    let text = w.screen(100, 30);
+    assert!(text.contains("Issue 4"), "{text}");
+    assert!(text.contains("and 2 more · loading…"), "{text}");
+    w.chat.fetch_sent(FetchId(9), &req);
+    let mut full = card;
+    full.items = (1..=6).map(finding_item).collect();
+    full.more = 0;
+    let body = Ok(FetchBody::WatchFindings {
+        findings: vec![full],
+        more: false,
+    });
+    let mut out = Out::default();
+    w.chat.fetched(&w.parts.ctx(), FetchId(9), &body, &mut out);
+    let text = w.screen(100, 30);
+    assert!(text.contains("Issue 6"), "{text}");
+    assert!(!text.contains("more"), "{text}");
+}

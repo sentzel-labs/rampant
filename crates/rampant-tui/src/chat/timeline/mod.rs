@@ -129,6 +129,8 @@ pub struct Timeline {
     pub offers: bool,
     /// The status items removed from their cards.
     pub removals: acts::Removals,
+    /// The finding cards opened to show every item.
+    pub expanded: acts::Expanded,
 }
 
 impl Timeline {
@@ -162,6 +164,7 @@ impl Timeline {
             linker: cites::Linker::default(),
             offers: true,
             removals: acts::Removals::default(),
+            expanded: acts::Expanded::default(),
         }
     }
 
@@ -399,6 +402,43 @@ impl Timeline {
         self.parsed.get(id).cloned()
     }
 
+    /// Opens the cursor's finding card to show the items past its first
+    /// few, fetching its full copy if the snapshot holds fewer. Whether it
+    /// did.
+    fn expand_finding(&mut self, data: &Data, out: &mut Out) -> bool {
+        let Some(RowKey::Finding(id)) = self.cursor_ix().map(|ix| self.rows[ix].key.clone()) else {
+            return false;
+        };
+        let Some(card) = data
+            .live
+            .and_then(|l| l.findings.iter().find(|c| c.id == id))
+        else {
+            return false;
+        };
+        let (_, open) = self.expanded.card(card);
+        if open || findings::found(card) <= findings::shown_items(card, false) {
+            return false;
+        }
+        if let Some(req) = self.expanded.expand(self.session, card) {
+            out.fetch(req);
+        }
+        self.forget_all();
+        true
+    }
+
+    /// A finding card's full copy came: it shows. Whether it was one.
+    pub fn finding_fetched(
+        &mut self,
+        id: rampant_protocol::FetchId,
+        body: &Result<rampant_protocol::FetchBody, rampant_protocol::FetchError>,
+    ) -> bool {
+        let took = self.expanded.fetched(id, body);
+        if took {
+            self.forget_all();
+        }
+        took
+    }
+
     /// Lays out every row again on its next draw.
     pub fn forget_all(&self) {
         self.cache
@@ -430,6 +470,7 @@ impl Timeline {
             offers: self.offers,
             status_bar: data.status_bar,
             removals: &self.removals,
+            expanded: &self.expanded,
             now: data.now,
         }
     }
@@ -979,6 +1020,7 @@ impl Timeline {
             && let Some(task) = self.cursor_agent(data)
         {
             return Some(Taken::Agent(task));
+        } else if k("enter") && self.expand_finding(data, out) {
         } else if k("enter") || k("space") {
             self.toggle();
         } else if k("[") {
