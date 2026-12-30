@@ -27,8 +27,11 @@ def run(tui):
         tui.check(state["prefix"] == {"armed": False, "card": False}, f"prefix {state['prefix']}")
 
     with tui.step("a command the TUI lacks"):
-        # ⌃F e: the file in the editor, which comes to the TUI later.
-        tui.keys("C-f", "e")
+        # From the palette (⌃F :): picking files in the system's dialog,
+        # which a terminal has no way to show.
+        tui.keys("C-f", ":")
+        tui.type("attach-files")
+        tui.keys("Enter")
         tui.wait(appears="not in the TUI yet")
         state = tui.state()
         tui.check("not in the TUI yet" in (state["message"] or ""), f"message {state['message']!r}")

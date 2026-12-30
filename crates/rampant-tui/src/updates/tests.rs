@@ -216,3 +216,28 @@ fn dates_read_as_words() {
     assert_eq!(sheet::long_date("2027-01-25"), "25 January 2027");
     assert_eq!(sheet::long_date("soon"), "soon");
 }
+
+#[test]
+fn later_mutes_a_ready_update_until_a_newer_one() {
+    let (u, _) = updates(true);
+    let ready = |version: &str| {
+        u.fake_offer(offer(version));
+        u.downloaded(
+            Ok(Download {
+                offer: offer(version),
+                archive: PathBuf::from("/tmp/a.tar.gz"),
+            }),
+            Instant::now(),
+        );
+    };
+    ready("1.1.0");
+    u.later();
+    assert_eq!(u.footer(), Some((Tone::Plain, "Update 1.1.0".into())));
+    // The same version offered again stays put off.
+    ready("1.1.0");
+    assert_eq!(u.footer(), Some((Tone::Plain, "Update 1.1.0".into())));
+    // A newer one asks again.
+    ready("1.2.0");
+    assert!(!u.seen());
+    assert_eq!(u.footer(), Some((Tone::Good, "Update 1.2.0".into())));
+}
