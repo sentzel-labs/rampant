@@ -16,6 +16,8 @@ use crate::views::{Ctx, Key, Out, Ui, View};
 enum Asks {
     Rename(Rename),
     Snooze(Vec<SessionId>),
+    /// The path of an image to be the project's icon.
+    IconImage(rampant_protocol::ProjectId),
 }
 
 pub struct Prompt {
@@ -38,6 +40,13 @@ impl Prompt {
         }
     }
 
+    pub fn icon_image(project: rampant_protocol::ProjectId) -> Self {
+        Self {
+            asks: Asks::IconImage(project),
+            text: String::new(),
+        }
+    }
+
     /// What the text typed asks for, or why it asks for nothing.
     fn reading(&self) -> Result<Pick, String> {
         match &self.asks {
@@ -55,6 +64,15 @@ impl Prompt {
                     Err(Unread::Past) => Err("That time has passed.".to_owned()),
                     Err(Unread::Unknown) => Err("Type a time: 30m, 2h, thu 14, 5 jan 10:00".into()),
                 }
+            }
+            Asks::IconImage(_) if self.text.trim().is_empty() => {
+                Err("Type the path of an SVG, PNG, JPEG, WebP or ICO image".into())
+            }
+            Asks::IconImage(project) => {
+                let path = crate::sidebar::icon::expand(&self.text);
+                crate::sidebar::icon::readable(&path)?;
+                let icon = rampant_protocol::ProjectIcon::Image { path };
+                Ok(Pick::SetIcon(project.clone(), Some(icon)))
             }
         }
     }
@@ -78,6 +96,7 @@ impl View for Prompt {
             Asks::Rename(Rename::Project(_)) => "Rename project",
             Asks::Snooze(ids) if ids.len() > 1 => "Snooze agents until",
             Asks::Snooze(_) => "Snooze until",
+            Asks::IconImage(_) => "Image for the project's icon",
         }
         .to_owned()
     }

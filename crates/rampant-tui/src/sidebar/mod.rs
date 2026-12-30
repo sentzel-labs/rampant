@@ -9,6 +9,7 @@
 //! into it, so the rest of the blob, which the TUI doesn't read, stays as
 //! it is. Drawing is [`render`].
 
+pub mod icon;
 mod render;
 pub mod rows;
 pub mod stop;

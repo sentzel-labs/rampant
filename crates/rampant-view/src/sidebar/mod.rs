@@ -8,6 +8,7 @@
 
 pub mod clock;
 pub mod close;
+pub mod emoji;
 pub mod focus;
 pub mod folds;
 pub mod former;

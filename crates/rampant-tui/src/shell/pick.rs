@@ -111,6 +111,17 @@ pub enum Pick {
     /// A file was opened from the picker: the worktree's path and the
     /// file in it, remembered to list first next time.
     Opened(String, String),
+    /// Lists the icons the project can have.
+    IconMenu(ProjectId),
+    /// Gives the project that icon, or lets it follow its repository's
+    /// images.
+    SetIcon(ProjectId, Option<rampant_protocol::ProjectIcon>),
+    /// Opens the emoji to choose the project's icon from.
+    ChooseEmoji(ProjectId),
+    /// Asks for an image file's path to be the project's icon.
+    ChooseIcon(ProjectId),
+    /// Opens a chat asking an agent to give the project an icon.
+    AskForIcon(ProjectId),
     /// Gives the place asked about this profile
     /// ([`super::place_profile`]).
     AssignPlace(String),
@@ -136,6 +147,9 @@ impl Pick {
                 | Pick::PastSessions(_)
                 | Pick::ProfileMenu(..)
                 | Pick::GithubLevels(_)
+                | Pick::IconMenu(_)
+                | Pick::ChooseEmoji(_)
+                | Pick::ChooseIcon(_)
                 | Pick::Command(
                     rampant_keymap::Cmd::CopySessionLink | rampant_keymap::Cmd::CopyBranchName
                 )
@@ -249,6 +263,28 @@ impl App {
             }
             Pick::Opened(worktree, file) => self.sidebar.note_opened(&worktree, &file),
             Pick::AssignPlace(profile) => self.assign_place(profile, out),
+            Pick::IconMenu(project) => {
+                if let Some(group) = self.sidebar.model.projects.iter().find(|p| p.id == project) {
+                    let menu = crate::sidebar::icon::menu(group);
+                    out.ui(Ui::Overlay(Box::new(menu)));
+                }
+            }
+            Pick::SetIcon(project, icon) => self.act(
+                Action::SetProjectIcon { project, icon },
+                "Couldn't change the project's icon",
+                out,
+            ),
+            Pick::ChooseEmoji(project) => {
+                if let Some(group) = self.sidebar.model.projects.iter().find(|p| p.id == project) {
+                    let picker = crate::sidebar::icon::Emoji::new(group);
+                    out.ui(Ui::Overlay(Box::new(picker)));
+                }
+            }
+            Pick::ChooseIcon(project) => {
+                let prompt = super::prompt::Prompt::icon_image(project);
+                out.ui(Ui::Overlay(Box::new(prompt)));
+            }
+            Pick::AskForIcon(project) => crate::sidebar::icon::ask_for_icon(self, project, out),
             Pick::EditFile(root, file, line) => {
                 let model = &self.sidebar.model;
                 let at = (model.projects.iter())

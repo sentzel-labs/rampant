@@ -409,6 +409,7 @@ fn project(app: &App, id: rampant_protocol::ProjectId) -> Menu {
         "Rename…",
         Pick::RenamePrompt(Rename::Project(id.clone())),
     ));
+    entries.push(entry("Icon…", Pick::IconMenu(id.clone())));
     let muted = group.is_some_and(|g| g.muted);
     entries.push(entry(
         if muted { "Unmute" } else { "Mute" },

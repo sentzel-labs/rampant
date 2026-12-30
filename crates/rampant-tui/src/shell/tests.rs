@@ -533,3 +533,64 @@ fn a_place_without_a_profile_is_asked_about_and_the_tab_asked_for_again() {
     );
     assert!(h.app.overlay.is_some());
 }
+
+#[test]
+fn a_project_s_icon_is_chosen_from_its_menu_and_its_emoji_heads_its_row() {
+    let mut rows = vec![
+        project("p1", "alpha"),
+        worktree("p1", "/a", Some("main"), true),
+    ];
+    if let rampant_protocol::Row::Project(p) = &mut rows[0] {
+        p.icon = Some(rampant_protocol::ProjectIcon::Emoji {
+            emoji: "🚀".into()
+        });
+    }
+    let mut h = Harness::of(rows);
+    // An emoji takes two cells.
+    let screen = h.screen();
+    assert!(
+        screen
+            .lines()
+            .any(|l| l.contains("🚀") && l.contains("alpha")),
+        "{screen}"
+    );
+    h.app.focus = Focus::Sidebar;
+    let p1 = rampant_protocol::ProjectId("p1".into());
+    h.app.sidebar.select(Item::Project(p1.clone()));
+    h.press('m');
+    assert!(h.screen().contains("Icon…"), "{}", h.screen());
+    h.ui(crate::views::Ui::Close);
+    h.ui(crate::views::Ui::Shell(super::pick::Pick::IconMenu(
+        p1.clone(),
+    )));
+    let screen = h.screen();
+    for line in [
+        "Automatic",
+        "First letter",
+        "✓ Emoji… · 🚀",
+        "Choose image…",
+    ] {
+        assert!(screen.contains(line), "{line}: {screen}");
+    }
+    assert!(screen.contains("Ask an agent to make one…"), "{screen}");
+    h.ui(crate::views::Ui::Close);
+    // Found by its name, an emoji becomes the icon.
+    h.ui(crate::views::Ui::Shell(super::pick::Pick::ChooseEmoji(
+        p1.clone(),
+    )));
+    h.typed("bicycle");
+    h.enter();
+    h.sent(|a| {
+        matches!(a, Action::SetProjectIcon {
+            icon: Some(rampant_protocol::ProjectIcon::Emoji { emoji }), ..
+        } if emoji == "🚲")
+    });
+    // Asked of an agent, a chat in the main checkout opens with it.
+    h.ui(crate::views::Ui::Shell(super::pick::Pick::AskForIcon(p1)));
+    h.sent(|a| {
+        matches!(
+            a,
+            Action::Layout(rampant_protocol::layout::LayoutAction::Place { .. })
+        )
+    });
+}

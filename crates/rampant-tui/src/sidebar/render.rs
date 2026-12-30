@@ -194,6 +194,13 @@ fn spans<'a>(
                 (false, false) => "▾ ",
             };
             left.push(Span::styled(fold, theme.faint()));
+            let group = match &row.key {
+                RowKey::Project(id) => sidebar.model.projects.iter().find(|p| p.id == *id),
+                _ => None,
+            };
+            if let Some(emoji) = group.and_then(super::icon::glyph) {
+                left.push(Span::raw(format!("{emoji} ")));
+            }
             left.push(Span::styled(name.as_str(), theme.strong()));
             if *muted {
                 left.push(Span::styled(" (muted)", theme.faint()));
