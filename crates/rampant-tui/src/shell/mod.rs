@@ -22,6 +22,7 @@ pub mod navigation;
 pub mod panes;
 pub mod pick;
 pub mod prompt;
+pub mod recent;
 #[cfg(test)]
 mod tests;
 pub mod toast;
@@ -81,6 +82,8 @@ pub struct Shell {
     pub visits: navigation::Visits,
     /// The toast offering to undo what was just done.
     pub toasts: toast::Toasts,
+    /// The past sessions the worktree shown without tabs lists.
+    pub recent: recent::Recent,
 }
 
 /// Whether a `display` blob keeps the sidebar hidden; it shows when the
@@ -302,6 +305,7 @@ impl App {
         self.land_awaited(out);
         self.sync_panes(out);
         self.relayout_sidebar();
+        recent::want(self, out);
         self.advance_focus_actions(out);
         if let Some(action) =
             (self.sidebar).save(self.sync.workspace(), self.sync.state().can_act())

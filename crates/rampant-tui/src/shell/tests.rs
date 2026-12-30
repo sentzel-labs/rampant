@@ -389,3 +389,41 @@ fn a_line_s_menu_moves_its_tab_along_the_strip() {
             if *window == wid(2) && *before == Some(wid(1)))
     });
 }
+
+#[test]
+fn a_worktree_without_tabs_lists_its_past_sessions() {
+    use crate::history::tests::hit;
+    let mut h = Harness::new(SessionStatus::Idle {});
+    h.app.focus = Focus::Sidebar;
+    h.app
+        .sidebar
+        .select(Item::Worktree(crate::worktree::tests::at("/a")));
+    h.enter();
+    let (id, req) = h
+        .asked(|r| matches!(r, rampant_protocol::FetchReq::BrowseHistory { .. }))
+        .expect("asked for its past sessions");
+    let rampant_protocol::FetchReq::BrowseHistory { filter, limit, .. } = &req else {
+        unreachable!()
+    };
+    assert_eq!(*limit, 6);
+    assert!(format!("{:?}", filter.scope).contains("/a"), "{filter:?}");
+    let hits: Vec<_> = (1..=7).map(|n| hit(n, 60_000)).collect();
+    h.answer(
+        id,
+        rampant_protocol::FetchBody::BrowseHistory {
+            hits: hits[..6].to_vec(),
+            next: None,
+            indexing: false,
+        },
+    );
+    // Shown again, it isn't asked again.
+    assert!(
+        h.asked(|r| matches!(r, rampant_protocol::FetchReq::BrowseHistory { .. }))
+            .is_none()
+    );
+    let text = h.screen();
+    assert!(text.contains("Past sessions"), "{text}");
+    assert!(text.contains("past work 5"), "{text}");
+    assert!(!text.contains("past work 6"), "{text}");
+    assert!(text.contains("More, and continuing one"), "{text}");
+}

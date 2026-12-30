@@ -265,7 +265,13 @@ fn split_head(rect: Rect) -> [Rect; 2] {
 
 /// A selected worktree with no tab: its branch and what it has, and how
 /// to open something in it.
-pub fn worktree_card(ctx: &Ctx, worktree: &WorktreeRef, area: Rect, buf: &mut Buffer) {
+pub fn worktree_card(
+    ctx: &Ctx,
+    worktree: &WorktreeRef,
+    recent: Option<&super::recent::Recent>,
+    area: Rect,
+    buf: &mut Buffer,
+) {
     let theme = ctx.theme;
     let mut lines = vec![Line::default()];
     let fact = |label: &str, value: String| {
@@ -323,6 +329,37 @@ pub fn worktree_card(ctx: &Ctx, worktree: &WorktreeRef, area: Rect, buf: &mut Bu
             lines.push(fact("Folder", group.path.clone()));
         }
         None => lines.push(fact("Folder", worktree.path.clone())),
+    }
+    if let Some(recent) = recent {
+        lines.push(Line::default());
+        lines.push(Line::from(Span::styled("  Past sessions", theme.muted())));
+        let now = rampant_view::sidebar::now_ms();
+        for hit in &recent.hits {
+            let title = match hit.title.trim() {
+                "" => rampant_model::UNTITLED.to_owned(),
+                t => t.lines().next().unwrap_or_default().to_owned(),
+            };
+            lines.push(Line::from(vec![
+                Span::styled(
+                    format!("  {:<8}", hit.harness.display_name()),
+                    theme.faint(),
+                ),
+                Span::styled(title, theme.text()),
+                Span::styled(
+                    format!("  {}", crate::pickers::project::ago(now, hit.last_ms)),
+                    theme.faint(),
+                ),
+            ]));
+        }
+        let more = if recent.more {
+            "More, and continuing one: "
+        } else {
+            "Continuing one: "
+        };
+        lines.push(Line::from(Span::styled(
+            format!("  {more}the worktree's menu, Past sessions"),
+            theme.faint(),
+        )));
     }
     lines.push(Line::default());
     lines.push(Line::from(Span::styled(

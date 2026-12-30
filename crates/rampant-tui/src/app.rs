@@ -285,6 +285,7 @@ impl App {
         self.env.handoffs.fetch_sent(id, req);
         crate::notify::fetch_sent(self, id, req);
         self.shell.work.fetch_sent(id, req);
+        crate::shell::recent::fetch_sent(self, id, req);
         for view in self.panes.views_mut() {
             view.fetch_sent(id, req);
         }
@@ -392,6 +393,10 @@ impl App {
             if crate::worktree::fetched(self, *id, body, &mut out)
                 || crate::terminal::command::fetched(self, *id, body, &mut out)
             {
+                continue;
+            }
+            if crate::shell::recent::fetched(self, *id, body) {
+                self.dirty = true;
                 continue;
             }
             self.each_view(now, &mut out, |view, ctx, out| {
