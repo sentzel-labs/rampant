@@ -54,6 +54,7 @@ pub mod ports;
 pub mod setup;
 pub mod sidebar;
 mod status;
+pub mod transfer;
 
 #[cfg(test)]
 mod tests;
@@ -207,6 +208,8 @@ pub enum Request {
     DismissAway(ServerId),
     /// Opens a server's agent, worktree or shell in the main pane.
     Open(ServerId, crate::sidebar::Item),
+    /// Sends a launch made whole elsewhere ([`launch::Submit`]).
+    Submit(Box<launch::Submit>),
 }
 
 /// The registry as views read it: a snapshot of each server, in the
@@ -332,6 +335,14 @@ pub fn flush(app: &mut App, now: Instant, out: &mut Out) -> bool {
     for news in &flushed.news {
         app.each_view(now, out, |view, ctx, out| view.server_news(ctx, news, out));
     }
+    let landed = std::mem::take(&mut app.hosts.launches.landed);
+    if let Some(paths) = app.env.paths.as_ref().filter(|_| !landed.is_empty()) {
+        let mut store =
+            rampant_remote::transfer::origin::TransferOriginStore::in_dir(&paths.data_dir);
+        for (request, host, worktree) in &landed {
+            store.settle_launch(*request, host, worktree);
+        }
+    }
     for (server, opens) in &flushed.browsers {
         on_server::requested(app, server, opens, out);
     }
@@ -384,6 +395,7 @@ pub fn request(app: &mut App, request: Request, now: Instant, out: &mut Out) {
             app.hosts.dismiss_away(&id);
             Ok(Vec::new())
         }
+        Request::Submit(submit) => launch::submit_launch(app, *submit, out).map(|_| Vec::new()),
         Request::Open(server, item) => {
             on_server::show(app, server, &item, out);
             Ok(Vec::new())

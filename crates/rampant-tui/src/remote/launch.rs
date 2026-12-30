@@ -75,6 +75,20 @@ pub struct Launch {
     pub origin: Option<(HostId, SessionId)>,
 }
 
+/// A launch made whole elsewhere, as a transfer makes one with the files
+/// it sent: [`submit`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct Submit {
+    pub server: ServerId,
+    pub launch: RemoteLaunch,
+    pub origin: Option<(HostId, SessionId)>,
+    pub label: String,
+    pub choice: Option<LaunchChoice>,
+    /// Where the files it starts on came from, kept for the worktree it
+    /// makes ([`TransferOriginStore`]).
+    pub transfer: Option<rampant_remote::transfer::origin::TransferOrigin>,
+}
+
 /// One launch on a server.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tracked {
@@ -90,6 +104,10 @@ pub struct Tracked {
 #[derive(Debug, Default)]
 pub struct Launches {
     tracked: Vec<Tracked>,
+    /// Launches the servers accepted since asked, and the worktrees they
+    /// started in, for a transfer's origin to be kept under
+    /// ([`super::flush`]).
+    pub(super) landed: Vec<(LaunchRequestId, HostId, rampant_protocol::WorktreeRef)>,
 }
 
 impl Launches {
@@ -167,9 +185,8 @@ pub fn start(
     if !s.can_act() {
         return Err(format!("{} isn't connected", s.name()));
     }
-    let request = LaunchRequestId(rampant_client::new_action_id());
     let remote = RemoteLaunch {
-        request_id: request,
+        request_id: LaunchRequestId(rampant_client::new_action_id()),
         store_id: s.record.store_id.clone(),
         channel: s.record.channel.clone(),
         digest: None,
@@ -181,16 +198,69 @@ pub fn start(
         snapshot: None,
         trust_setup: false,
     };
+    let submit = Submit {
+        server: server.clone(),
+        launch: remote,
+        origin: launch.origin,
+        label: launch.label,
+        choice: Some(launch.choice),
+        transfer: None,
+    };
+    submit_launch(app, submit, out)
+}
+
+/// Sends `submit`'s launch: keeps it in the server's record, then sends
+/// it. Returns its request, which the sidebar tracks it under.
+pub fn submit_launch(
+    app: &mut App,
+    submit: Submit,
+    out: &mut Out,
+) -> Result<LaunchRequestId, String> {
+    let Submit {
+        server,
+        launch: remote,
+        origin,
+        label,
+        choice,
+        transfer,
+    } = submit;
+    let server = &server;
+    let s = app
+        .hosts
+        .get(server)
+        .ok_or("That server isn't registered")?;
+    if !s.can_act() {
+        return Err(format!("{} isn't connected", s.name()));
+    }
+    let request = remote.request_id;
+    let store = (app.env.paths.as_ref())
+        .map(|p| rampant_remote::transfer::origin::TransferOriginStore::in_dir(&p.data_dir));
+    if let (Some(mut store), Some(transfer)) = (store, transfer.clone()) {
+        store.record_pending_launch(request, &HostId::Remote(server.clone()), transfer);
+    }
     let pending = PendingLaunch::of(
         &remote,
-        launch.origin,
-        Some(launch.label.clone()),
-        Some(launch.choice),
+        origin,
+        Some(label.clone()),
+        choice,
         rampant_view::sidebar::now_ms(),
     );
-    let mut effects = app
+    let effects = app
         .hosts
-        .update_record(server, |r| r.add_pending_launch(pending).unwrap_or(false))?;
+        .update_record(server, |r| r.add_pending_launch(pending).unwrap_or(false));
+    let mut effects = match effects {
+        Ok(effects) => effects,
+        Err(why) => {
+            if transfer.is_some()
+                && let Some(p) = &app.env.paths
+            {
+                let mut store =
+                    rampant_remote::transfer::origin::TransferOriginStore::in_dir(&p.data_dir);
+                store.drop_pending_launch(request);
+            }
+            return Err(why);
+        }
+    };
     let id = rampant_client::new_action_id();
     effects.push(Effect::Act {
         server: server.clone(),
@@ -202,7 +272,7 @@ pub fn start(
     app.hosts.launches.track(Tracked {
         server: server.clone(),
         request,
-        label: launch.label,
+        label,
         phase: RemoteLaunchPhase::Starting,
         acts: vec![id],
     });
@@ -287,6 +357,9 @@ fn apply_status(
                 worktree: worktree.clone(),
                 branch: branch.clone(),
             };
+            launches
+                .landed
+                .push((request, HostId::Remote(record.id.clone()), worktree.clone()));
             record.resolve_pending_launch(request)
         }
         LaunchStatus::Refused { reason, left } => {

@@ -6,7 +6,7 @@
 //!
 //! Removing and uninstalling ask first; renaming asks for the name.
 
-use rampant_protocol::LaunchRequestId;
+use rampant_protocol::{LaunchRequestId, WorktreeRef};
 use rampant_remote::hosts::{HostId, HostStatus};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -37,6 +37,12 @@ enum Pick {
     DismissAway(ServerId),
     /// A line to read, which does nothing.
     Read,
+    /// Copies one of this machine's projects to the server.
+    CopyTo(ServerId),
+    /// Starts an agent on the server on this machine's worktree's files.
+    UseFiles(ServerId, WorktreeRef),
+    /// Brings the server's worktree back here.
+    BringBack(ServerId, WorktreeRef),
 }
 
 enum Mode {
@@ -97,6 +103,7 @@ impl Menu {
                             Some(d) => format!("{} · {d}", h.label),
                             None => h.label.to_owned(),
                         });
+                        entries.extend(transfer_entries(app, id, info));
                         entries.extend(server_entries(info, &app.env));
                     }
                 }
@@ -218,7 +225,67 @@ impl Menu {
                 out.ui(Ui::Remote(Request::DismissAway(id)));
             }
             Pick::Read => {}
+            Pick::CopyTo(id) => sheet(super::transfer::Sheet::copy_to(ctx, &id), out),
+            Pick::UseFiles(id, worktree) => {
+                sheet(super::transfer::Sheet::use_files(ctx, &id, &worktree), out);
+            }
+            Pick::BringBack(id, worktree) => {
+                sheet(super::transfer::Sheet::bring_back(ctx, &id, &worktree), out);
+            }
         }
+    }
+}
+
+/// What moves work between this machine and the server: copying a
+/// project there, starting an agent there on the files of the worktree
+/// shown here, and, on a worktree or agent of the server's, bringing it
+/// back.
+fn transfer_entries(app: &App, id: &RowId, info: &Info) -> Vec<Entry<Pick>> {
+    use crate::sidebar::RowKey;
+    use rampant_view::workspace::Selection;
+    let server = info.id().clone();
+    let name = info.name();
+    let ready = info.status.is_ready();
+    let dim = |e: Entry<Pick>| e.dim((!ready).then(|| "Not connected".to_owned()));
+    let mut entries = Vec::new();
+    let there = match id {
+        RowId::Item(_, key) => match &**key {
+            RowKey::Card(worktree) => Some(worktree.clone()),
+            RowKey::Line(Selection::Agent(session)) => (app.hosts.get(&server))
+                .and_then(|s| s.model.agent(*session))
+                .and_then(|a| a.worktree.clone()),
+            _ => None,
+        },
+        _ => None,
+    };
+    if let Some(worktree) = there {
+        let label = rampant_view::paths::basename(&worktree.path).to_owned();
+        entries.push(dim(entry(
+            Pick::BringBack(server.clone(), worktree),
+            format!("Bring {label} back here…"),
+        )));
+    }
+    entries.push(dim(entry(
+        Pick::CopyTo(server.clone()),
+        format!("Copy a project of this machine's to {name}…"),
+    )));
+    if let Some(worktree) = app.selected_worktree() {
+        let label = (app.sidebar.model.worktree(&worktree))
+            .map_or_else(|| worktree.path.clone(), |(_, w)| w.label.clone());
+        entries.push(dim(entry(
+            Pick::UseFiles(server, worktree),
+            format!("Start an agent on {name} with {label}'s files…"),
+        )));
+    }
+    entries
+}
+
+/// Opens a transfer's sheet in the menu's place, or says why it can't.
+fn sheet(made: Result<super::transfer::Sheet, String>, out: &mut Out) {
+    out.ui(Ui::Close);
+    match made {
+        Ok(sheet) => out.ui(Ui::Overlay(Box::new(sheet))),
+        Err(why) => out.message(crate::status::Tone::Bad, why),
     }
 }
 

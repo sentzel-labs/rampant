@@ -95,7 +95,12 @@ fn serve(app: &mut App, rows: Vec<rampant_protocol::Row>) {
 }
 
 fn with_server() -> App {
-    let mut app = connected(rows());
+    with_server_on(rows())
+}
+
+/// The app connected to a rampantd listing `local`, with the server.
+fn with_server_on(local: Vec<rampant_protocol::Row>) -> App {
+    let mut app = connected(local);
     let effects = ask(&mut app, Request::Add(Box::new(record("build"))));
     assert!(matches!(&effects[0], Effect::Connect(r) if r.display_name == "build"));
     let subscribed: Vec<_> = (effects.iter())
@@ -833,4 +838,93 @@ fn a_server_s_page_opens_at_the_port_forwarded_here() {
         "{:?}",
         out.effects
     );
+}
+
+/// The menu of the sidebar's row `key` of the server's, as text.
+fn menu_text(app: &mut App, key: sidebar::RowId) -> String {
+    let menu = menu::Menu::for_row(app, &key);
+    let mut out = Out::default();
+    out.ui(Ui::Overlay(Box::new(menu)));
+    app.apply(out);
+    let text = screen(app);
+    let mut out = Out::default();
+    out.ui(Ui::Close);
+    app.apply(out);
+    text
+}
+
+#[test]
+fn a_server_s_menu_offers_to_move_work_to_and_from_it() {
+    let mut app = with_server();
+    serve(&mut app, server_rows());
+    let header = menu_text(&mut app, sidebar::RowId::Host(HostId::Remote(id())));
+    assert!(
+        header.contains("Copy a project of this machine's to build…"),
+        "{header}"
+    );
+    let card = RowKey::Card(WorktreeRef {
+        project: ProjectId("q1".into()),
+        path: "/b".into(),
+    });
+    let row = menu_text(&mut app, sidebar::RowId::Item(id(), Box::new(card)));
+    assert!(row.contains("Bring b back here…"), "{row}");
+}
+
+#[test]
+fn copying_a_project_asks_the_server_where_projects_go() {
+    use rampant_protocol::{FetchId, FetchReq, RepoRoot, RootStatus};
+    // A project here is listed for copying once its folder is there.
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().to_str().unwrap();
+    let mut app = with_server_on(vec![
+        project("p1", "alpha"),
+        worktree("p1", path, Some("main"), true),
+    ]);
+    serve(&mut app, server_rows());
+    let sheet = {
+        let ctx = app.ctx(true, Instant::now());
+        transfer::Sheet::copy_to(&ctx, &id()).unwrap()
+    };
+    let mut out = Out::default();
+    out.ui(Ui::Overlay(Box::new(sheet)));
+    app.apply(out);
+    let text = screen(&app);
+    assert!(
+        text.contains("Which project of this machine's goes to build?"),
+        "{text}"
+    );
+    assert!(text.contains("alpha"), "{text}");
+    let effects = app.update(
+        AppEvent::Key(crossterm::event::KeyEvent::new(
+            KeyCode::Enter,
+            KeyModifiers::NONE,
+        )),
+        Instant::now(),
+    );
+    let repos = Effect::Fetch {
+        server: id(),
+        req: FetchReq::Repos {},
+        why: hosts::Why::View,
+    };
+    assert!(remote(&effects).contains(&repos), "{effects:?}");
+    // The server's client sends it and the server answers.
+    on_server::tell(
+        &mut app,
+        id(),
+        on_server::What::Sent(FetchId(5), FetchReq::Repos {}),
+    );
+    let body = Ok(FetchBody::Repos {
+        repos: Vec::new(),
+        roots: vec![RepoRoot {
+            path: "/srv/code".into(),
+            profile: None,
+            of_profile: None,
+            status: RootStatus::Scanned { count: 1 },
+        }],
+        suggestions: Default::default(),
+    });
+    on_server::tell(&mut app, id(), on_server::What::Fetched(FetchId(5), body));
+    let text = screen(&app);
+    assert!(text.contains("alpha ("), "{text}");
+    assert!(text.contains("Folder there: /srv/code/alpha"), "{text}");
 }
