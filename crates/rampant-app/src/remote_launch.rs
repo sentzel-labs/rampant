@@ -25,11 +25,8 @@ use gpui::{App, AppContext as _, AsyncApp, Context, Entity, EventEmitter, Global
 use rampant_model::{ActionId, Attachment, SessionId};
 use rampant_protocol::{
     ActResult, Action, Created, FetchBody, FetchError, FetchId, FetchReq, LaunchRequestId,
-    LaunchStatus, LeftWorktree, ProjectId, Rejection, RemoteLaunch, SessionStatus,
-    TransferPreviewToken, WorktreeRef,
+    LaunchStatus, LeftWorktree, Rejection, RemoteLaunch, SessionStatus, WorktreeRef,
 };
-
-use serde::{Deserialize, Serialize};
 
 use crate::hosts::{
     FailedLaunch, HostChange, HostHandle, HostId, HostRegistry, PendingLaunch, ServerId,
@@ -37,144 +34,19 @@ use crate::hosts::{
 use crate::remote_files::{self, Upload};
 use crate::sidebar::now_ms;
 
-/// Where the user chose to run a draft on a server.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct LaunchChoice {
-    /// The server's project.
-    pub project: ProjectId,
-    /// The project's name, as the composer shows it.
-    pub project_name: String,
-    pub place: LaunchPlace,
-}
+pub use rampant_remote::launch::{CurrentFiles, LaunchChoice, LaunchPlace, RemoteLaunchPhase};
 
-/// The checkout a launch starts its agent in.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum LaunchPlace {
-    /// Open an existing checkout/worktree on the destination host.
-    Existing {
-        path: String,
-        branch: Option<String>,
-    },
-    /// Create a fresh linked worktree on the destination host.
-    NewWorktree {
-        start: Option<String>,
-        base: Option<String>,
-        name: Option<String>,
-    },
-    /// A new worktree there with the files of the draft's own.
-    CurrentFiles(CurrentFiles),
-}
-
-/// What the user chose when sending a worktree's files to a server.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CurrentFiles {
-    /// The files as the user last saw them listed.
-    pub token: TransferPreviewToken,
-    pub branch: String,
-    pub trust_setup: bool,
-}
-
-/// User-facing lifecycle state of one remote launch.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum RemoteLaunchPhase {
-    /// The files attached to the prompt are on their way to the server,
-    /// which hasn't heard of the launch yet.
-    Attaching,
-    /// Setting up the worktree and submitting the task.
-    Starting,
-    /// Querying the original `request_id` on the pinned server.
-    Checking,
-    /// Connection dropped before confirmation; check original `request_id`.
-    Uncertain { reason: String },
-    /// Server durably stored the prompt and can dispatch independently.
-    Accepted {
-        session: SessionId,
-        prompt: ActionId,
-        worktree: WorktreeRef,
-        branch: Option<String>,
-    },
-    /// Server observed a running turn for the accepted session.
-    Running {
-        session: SessionId,
-        worktree: WorktreeRef,
-        branch: Option<String>,
-    },
-    /// Server reported a setup step with an uncertain outcome (for example an
-    /// interrupted hook). Non-terminal: stays persisted so the user can
-    /// inspect or durably cancel it without silently rerunning the hook.
-    SetupUncertain { reason: String },
-    /// Preflight, provider, or setup failure before acceptance; draft kept.
-    NeedsSetup { reason: String },
-    /// Server recorded a terminal cancellation tombstone; draft kept.
-    Canceled,
-}
-
-impl RemoteLaunchPhase {
-    pub fn is_terminal(&self) -> bool {
-        matches!(
-            self,
-            Self::Accepted { .. } | Self::Running { .. } | Self::NeedsSetup { .. } | Self::Canceled
-        )
-    }
-
-    /// Whether it ended without an agent, so that it can be tried again.
-    pub fn failed(&self) -> bool {
-        matches!(self, Self::NeedsSetup { .. } | Self::Canceled)
-    }
-
-    pub fn is_in_flight(&self) -> bool {
-        matches!(
-            self,
-            Self::Attaching
-                | Self::Starting
-                | Self::Checking
-                | Self::Uncertain { .. }
-                | Self::SetupUncertain { .. }
-        )
-    }
-
-    pub fn session(&self) -> Option<SessionId> {
-        match self {
-            Self::Accepted { session, .. } | Self::Running { session, .. } => Some(*session),
-            _ => None,
+/// Shared theme color token for a launch phase.
+pub fn tone(phase: &RemoteLaunchPhase) -> gpui::Rgba {
+    use RemoteLaunchPhase as P;
+    match phase {
+        P::Running { .. } => crate::style::run(),
+        P::Accepted { .. } => crate::style::accent(),
+        P::Uncertain { .. } | P::SetupUncertain { .. } | P::NeedsSetup { .. } => {
+            crate::style::wait()
         }
-    }
-
-    /// Brief status copy matching the remote launch spec.
-    pub fn label(&self, host_name: &str) -> String {
-        match self {
-            Self::Attaching => format!("Sending attachments to {host_name}"),
-            Self::Starting => format!("Starting on {host_name}"),
-            Self::Checking => "Checking launch…".to_owned(),
-            Self::Uncertain { .. } => "Checking launch…".to_owned(),
-            Self::Accepted { .. } => format!("Accepted by {host_name}"),
-            Self::Running { .. } => format!("Running on {host_name}"),
-            Self::SetupUncertain { .. } => format!("Stopped on {host_name}"),
-            Self::NeedsSetup { .. } => format!("Didn't start on {host_name}"),
-            Self::Canceled => "Canceled".to_owned(),
-        }
-    }
-
-    pub fn detail(&self) -> Option<&str> {
-        match self {
-            Self::Uncertain { reason }
-            | Self::SetupUncertain { reason }
-            | Self::NeedsSetup { reason } => Some(reason.as_str()),
-            _ => None,
-        }
-    }
-
-    /// Shared theme color token for this launch phase.
-    pub fn tone(&self) -> gpui::Rgba {
-        match self {
-            Self::Running { .. } => crate::style::run(),
-            Self::Accepted { .. } => crate::style::accent(),
-            Self::Uncertain { .. } | Self::SetupUncertain { .. } | Self::NeedsSetup { .. } => {
-                crate::style::wait()
-            }
-            Self::Attaching | Self::Starting | Self::Checking => crate::style::muted(),
-            Self::Canceled => crate::style::faint(),
-        }
+        P::Attaching | P::Starting | P::Checking => crate::style::muted(),
+        P::Canceled => crate::style::faint(),
     }
 }
 
@@ -1756,23 +1628,7 @@ fn pending(
     label: Option<String>,
     choice: Option<LaunchChoice>,
 ) -> PendingLaunch {
-    let (origin_host, origin_session) = origin.unzip();
-    PendingLaunch {
-        request_id: launch.request_id,
-        project: launch.project.0.clone(),
-        branch: match &launch.target {
-            rampant_protocol::LaunchTarget::NewWorktree { name, base, .. } => {
-                name.clone().or_else(|| base.clone())
-            }
-            rampant_protocol::LaunchTarget::Existing { path } => Some(path.clone()),
-        },
-        created_at_ms: now_ms(),
-        label,
-        origin_host,
-        origin_session,
-        cancel_requested: false,
-        choice,
-    }
+    PendingLaunch::of(launch, origin, label, choice, now_ms())
 }
 
 fn describe_rejection(reason: &Rejection) -> String {
@@ -1794,6 +1650,7 @@ pub(crate) mod tests {
     use rampant_client::{ConnState, Event};
     use rampant_model::InstanceId;
     use rampant_protocol::{DaemonPhase, FetchBody};
+    use rampant_protocol::{ProjectId, TransferPreviewToken};
 
     fn daemon_ready_events(store_id: &str) -> Vec<Event> {
         vec![
@@ -2294,57 +2151,6 @@ pub(crate) mod tests {
         reopened(cx).read_with(cx, |c, _| {
             assert!(c.for_origin(&HostId::Local, draft).is_none());
         });
-    }
-
-    #[test]
-    fn phase_labels_match_spec() {
-        assert_eq!(
-            RemoteLaunchPhase::Starting.label("build"),
-            "Starting on build"
-        );
-        assert_eq!(
-            RemoteLaunchPhase::Checking.label("build"),
-            "Checking launch…"
-        );
-        assert_eq!(
-            RemoteLaunchPhase::Uncertain {
-                reason: "dropped".into()
-            }
-            .label("build"),
-            "Checking launch…"
-        );
-        assert_eq!(
-            RemoteLaunchPhase::Accepted {
-                session: format!("{:026}", 1).parse().unwrap(),
-                prompt: rampant_client::new_action_id(),
-                worktree: WorktreeRef {
-                    project: ProjectId("p".into()),
-                    path: "/w".into(),
-                },
-                branch: None,
-            }
-            .label("build"),
-            "Accepted by build"
-        );
-        assert_eq!(
-            RemoteLaunchPhase::Running {
-                session: format!("{:026}", 1).parse().unwrap(),
-                worktree: WorktreeRef {
-                    project: ProjectId("p".into()),
-                    path: "/w".into(),
-                },
-                branch: None,
-            }
-            .label("build"),
-            "Running on build"
-        );
-        assert_eq!(
-            RemoteLaunchPhase::NeedsSetup {
-                reason: "auth".into()
-            }
-            .label("build"),
-            "Didn't start on build"
-        );
     }
 
     #[gpui::test]

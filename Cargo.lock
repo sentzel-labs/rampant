@@ -6052,10 +6052,15 @@ dependencies = [
  "rampant-build",
  "rampant-client",
  "rampant-core",
+ "rampant-model",
  "rampant-protocol",
+ "rampant-run",
  "rampant-update",
  "semver",
+ "serde",
+ "serde_json",
  "tempfile",
+ "url",
 ]
 
 [[package]]

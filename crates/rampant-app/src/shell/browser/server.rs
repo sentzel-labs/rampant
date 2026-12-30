@@ -93,7 +93,7 @@ fn not_free(port: u16) -> String {
 impl Server {
     pub fn new(host: &crate::hosts::HostId, cx: &App) -> Option<Self> {
         Some(Self {
-            ports: ServerPorts::of(host, cx)?,
+            ports: remote_ports::of(host, cx)?,
             ..Self::default()
         })
     }
@@ -573,7 +573,7 @@ impl Browser {
 
     /// Keeps the page to the ports forwarded now.
     fn guard(&mut self, cx: &mut Context<Self>) {
-        let Some(ports) = ServerPorts::of(self.owner_host.id(), cx) else {
+        let Some(ports) = remote_ports::of(self.owner_host.id(), cx) else {
             return;
         };
         let Some(server) = &mut self.server else {
@@ -595,7 +595,7 @@ impl Browser {
     /// jobs listen on, and whether it is there.
     pub(super) fn follow(&mut self, cx: &mut Context<Self>) {
         let ready = self.host_status(cx).is_some_and(|s| s.is_ready());
-        let ports = ServerPorts::of(self.owner_host.id(), cx);
+        let ports = remote_ports::of(self.owner_host.id(), cx);
         let (Some(server), Some(ports)) = (&mut self.server, ports) else {
             return;
         };

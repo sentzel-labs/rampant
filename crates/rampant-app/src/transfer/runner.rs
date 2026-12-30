@@ -18,8 +18,8 @@ use gpui::{App, Context, Entity, WeakEntity};
 use rampant_client::ssh::SshConfig;
 use rampant_model::{Attachment, SessionId};
 use rampant_protocol::{
-    ActResult, Action, Created, FetchBody, FetchError, FetchReq, ProjectId, Rejection,
-    TransferAction, TransferCreated, TransferFetch, TransferFetchBody, TransferId,
+    ActResult, Action, Created, FetchBody, FetchError, FetchReq, ProjectId, TransferAction,
+    TransferCreated, TransferFetch, TransferFetchBody,
 };
 use rampant_remote::transfer::{
     git_objects_size, list_local_candidate_commits, run_download_bundle, run_upload_bundle,
@@ -35,6 +35,8 @@ use crate::transfer::machine::{
     new_project_root,
 };
 use crate::transfer::origin::TransferOriginStore;
+pub(crate) use rampant_remote::transfer::runner::new_transfer_id;
+use rampant_remote::transfer::runner::{FetchKind, classify_rejection};
 
 /// Immediate UI effects returned by [`run_effects`] for the caller to emit
 /// without re-entering its own GPUI borrow.
@@ -53,83 +55,6 @@ pub(crate) enum UiEffect {
     },
     OpenLocalWorktree(rampant_protocol::WorktreeRef),
     Close,
-}
-
-#[derive(Clone, Copy)]
-enum FetchKind {
-    Preview,
-    Pairings,
-    Suggestions,
-    CommonCommits,
-}
-
-impl FetchKind {
-    fn of(query: &TransferFetch) -> Self {
-        match query {
-            TransferFetch::ListPairings { .. } => Self::Pairings,
-            TransferFetch::SuggestPairings { .. } => Self::Suggestions,
-            TransferFetch::CommonCommits { .. } => Self::CommonCommits,
-            _ => Self::Preview,
-        }
-    }
-
-    fn err(self, op_gen: u64, message: String) -> RunnerReply {
-        match self {
-            Self::Preview => RunnerReply::Preview {
-                op_gen,
-                result: Err(message),
-            },
-            Self::Pairings => RunnerReply::Pairings {
-                op_gen,
-                result: Err(message),
-            },
-            Self::Suggestions => RunnerReply::Suggestions {
-                op_gen,
-                result: Err(message),
-            },
-            Self::CommonCommits => RunnerReply::CommonCommits {
-                op_gen,
-                result: Err(message),
-            },
-        }
-    }
-}
-
-/// Converts a daemon [`Rejection`] into user-facing text.
-pub(crate) fn rejection_text(reason: &Rejection) -> String {
-    match reason {
-        Rejection::NotFound {} => "Not found on the target host.".to_owned(),
-        Rejection::PayloadMismatch {} => {
-            "Transfer request conflicted with an existing record.".to_owned()
-        }
-        Rejection::CreateProjectFailed { message, .. } => message.clone(),
-        Rejection::Internal { message } => message.clone(),
-        other => format!("{other:?}"),
-    }
-}
-
-/// Classifies a daemon rejection message into a typed [`TransferFailure`],
-/// isolating legacy preview-drift string matching at the runner boundary.
-pub(crate) fn classify_rejection(reason: &Rejection) -> TransferFailure {
-    let message = rejection_text(reason);
-    if is_preview_changed_message(&message) {
-        TransferFailure::PreviewChanged(message)
-    } else {
-        TransferFailure::Rejected(message)
-    }
-}
-
-fn is_preview_changed_message(err: &str) -> bool {
-    let lower = err.to_ascii_lowercase();
-    lower.contains("previewchanged")
-        || lower.contains("changed since preview")
-        || lower.contains("working tree changed")
-        || lower.contains("head changed")
-}
-
-/// Generates a fresh, safe transfer ID matching daemon validation rules.
-pub(crate) fn new_transfer_id() -> TransferId {
-    TransferId(format!("tr-{}", rampant_client::new_action_id().0))
 }
 
 fn host_name(host: &HostId, cx: &App) -> String {
@@ -755,6 +680,7 @@ fn spawn_candidate_commits<V: 'static>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rampant_protocol::Rejection;
 
     #[test]
     fn classify_rejection_maps_preview_drift_strings_at_runner_boundary() {

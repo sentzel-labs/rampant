@@ -1,14 +1,9 @@
 //! Optional file copies, repository seeding/pairing, reverse return, and
 //! `Since departure` provenance tracking (Plan E.3).
 //!
-//! Architecture:
-//! - [`origin`]: durable `(HostId, ProjectId, worktree_path)` provenance store
-//!   (`<data_dir>/transfer-origins.json`) linking remote snapshot tasks and
-//!   returned local review worktrees back to their `TransferId` and
-//!   `departure_tip`.
-//! - [`machine`]: pure, sans-IO state machines for `Copy from This Mac…`,
-//!   `Use current files`, and `Bring changes back…`, tagged with an `op_gen`
-//!   epoch counter to drop stale async replies unconditionally.
+//! The state machines, the failure text and the provenance store are in
+//! [`rampant_remote::transfer`]; here are the GPUI parts:
+//! - [`origin`]: the provenance store installed as a GPUI global.
 //! - [`runner`]: thin GPUI orchestrator executing `SyncHub` RPCs via
 //!   `fetch_then`/`act_then`, running the blocking SSH bundle transfers of
 //!   [`rampant_remote::transfer`] off the command stream on background
@@ -17,8 +12,7 @@
 //! - [`sheet`]: GPUI modal sheets rendering the state machines with shared
 //!   [`crate::sheet`] widgets, `style::ty` roles, and theme color tokens.
 
-mod failure;
-pub(crate) mod machine;
+pub(crate) use rampant_remote::transfer::{failure, machine};
 pub(crate) mod origin;
 pub(crate) mod runner;
 pub(crate) mod sheet;

@@ -25,72 +25,11 @@ use crate::hosts::{HostId, HostRegistry};
 use crate::remote_files::{ServerStore, reason, run_blocking};
 use crate::remote_ports::Forwards;
 
+use rampant_remote::files::{Copies, away, outdated, seen, unwritten};
+pub use rampant_remote::files::{Failure, For, ServerCopy, Shown, Want};
+
 /// How long a preview shows before a look whether its file changed.
 const RECHECK: Duration = Duration::from_secs(5);
-/// How many bytes of copies are kept.
-const KEPT_BYTES: u64 = 256 << 20;
-
-/// How much of a file is wanted.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Want {
-    /// All of it, or nothing of one larger than a server gives.
-    Whole,
-    /// Its first bytes, this many at most.
-    Start(u64),
-}
-
-/// What a read is for. Those for one thing take turns, so that together
-/// they don't crowd out the chat's connection, and none waits for a read
-/// for something else.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum For {
-    /// A file the user opened.
-    Opening,
-    /// An image that a chat or a document shows.
-    Preview,
-    /// A project's icon.
-    Icon,
-    /// The files `@` completes.
-    List,
-}
-
-/// Why there is no file to show.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Failure {
-    /// As a sentence.
-    pub why: String,
-    /// The file itself is why, rather than the way to it.
-    pub sure: bool,
-}
-
-/// A copy of a server's file, or of its start.
-#[derive(Clone, Debug, PartialEq)]
-pub struct ServerCopy {
-    /// Where it is on this machine.
-    pub path: PathBuf,
-    /// The file as it was when it was read.
-    pub facts: Facts,
-}
-
-struct Kept {
-    /// What the copy is in, deleted with this.
-    _folder: TempDir,
-    host: HostId,
-    path: String,
-    /// The commit or tree that has it so, if it isn't the file now.
-    rev: Option<String>,
-    want: Want,
-    copy: ServerCopy,
-    bytes: u64,
-    used: Instant,
-}
-
-impl Kept {
-    /// It is of the file at `path` on `host`, as `rev` has it if given.
-    fn is(&self, host: &HostId, path: &str, rev: Option<&str>) -> bool {
-        self.path == path && self.host == *host && self.rev.as_deref() == rev
-    }
-}
 
 /// An image a view asked for with [`ServerFiles::preview`].
 #[derive(Default)]
@@ -101,20 +40,10 @@ struct Preview {
     reading: Option<Task<()>>,
 }
 
-/// What there is to show of an image on a server.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Shown {
-    Reading,
-    Failed,
-    /// The copy to show.
-    Ready(PathBuf),
-}
-
 /// The copies; it notifies when a preview arrives, changes or fails.
 #[derive(Default)]
 pub struct ServerFiles {
-    dir: Option<TempDir>,
-    kept: Vec<Kept>,
+    copies: Copies,
     previews: HashMap<(HostId, String), Preview>,
 }
 
@@ -163,7 +92,7 @@ impl ServerFiles {
         let files = cx.new(|cx: &mut Context<Self>| {
             // Statics and globals aren't dropped as the app quits.
             cx.on_app_quit(|this: &mut Self, _| {
-                this.dir.take();
+                this.copies.end();
                 async {}
             })
             .detach();
@@ -179,17 +108,13 @@ impl ServerFiles {
 
     /// The server's file that `path`, on this machine, is a copy of.
     pub fn origin(path: &Path, cx: &App) -> Option<(HostId, PathBuf)> {
-        (Self::try_global(cx)?.kept.iter())
-            .find(|kept| kept.copy.path == path && kept.rev.is_none())
-            .map(|kept| (kept.host.clone(), kept.path.clone().into()))
+        Self::try_global(cx)?.copies.origin(path)
     }
 
     /// The latest whole copy of the file at `path` on `host`, if there is
     /// one.
     pub fn at_hand(host: &HostId, path: &str, cx: &App) -> Option<PathBuf> {
-        (Self::try_global(cx)?.kept.iter().rev())
-            .find(|k| k.is(host, path, None) && k.want == Want::Whole)
-            .map(|kept| kept.copy.path.clone())
+        Self::try_global(cx)?.copies.at_hand(host, path)
     }
 
     /// What is at each of `paths` on `host`.
@@ -246,7 +171,7 @@ impl ServerFiles {
             let started = this.update(cx, |this, cx| {
                 let store = ServerStore::of(&host, cx).ok_or_else(gone)?;
                 let now = seen(fact, store.name())?;
-                if let Some(copy) = this.reuse(&host, &path, want, now) {
+                if let Some(copy) = this.copies.reuse(&host, &path, want, now) {
                     return Ok(Err(copy));
                 }
                 if want == Want::Whole && now.size > MAX_READ_BYTES {
@@ -275,7 +200,7 @@ impl ServerFiles {
             let (folder, copy) = started.copy().await?;
             let kept = copy.clone();
             let _ = this.update(cx, |this, _| {
-                this.keep(folder, host, path, None, want, kept)
+                this.copies.keep(folder, host, path, None, want, kept)
             });
             Ok(copy)
         })
@@ -300,10 +225,8 @@ impl ServerFiles {
             let gone = || away("The server");
             let turn = turn(&host, what).lock_arc().await;
             let started = this.update(cx, |this, cx| {
-                let kept = (this.kept.iter_mut()).find(|k| k.is(&host, &there, Some(&rev)));
-                if let Some(kept) = kept {
-                    kept.used = Instant::now();
-                    return Ok(Err(kept.copy.clone()));
+                if let Some(copy) = this.copies.revision(&host, &there, &rev) {
+                    return Ok(Err(copy));
                 }
                 let store = ServerStore::of(&host, cx).ok_or_else(gone)?;
                 let at = rev.clone();
@@ -319,7 +242,8 @@ impl ServerFiles {
             let (folder, copy) = started.copy().await?;
             let kept = copy.clone();
             let _ = this.update(cx, |this, _| {
-                this.keep(folder, host, there, Some(rev), Want::Whole, kept)
+                this.copies
+                    .keep(folder, host, there, Some(rev), Want::Whole, kept)
             });
             Ok(copy)
         })
@@ -337,7 +261,7 @@ impl ServerFiles {
         + Send
         + 'static,
     ) -> Result<Started, Failure> {
-        let (folder, into) = self.place(path)?;
+        let (folder, into) = self.copies.place(path)?;
         let forwards = store.forwards().map_err(|_| away(store.name()))?.clone();
         let stop = Stop(Arc::default());
         let (stopped, to) = (stop.0.clone(), into.clone());
@@ -356,60 +280,6 @@ impl ServerFiles {
             into,
             _stop: stop,
         })
-    }
-
-    /// The copy of a file that is still as `now`.
-    fn reuse(&mut self, host: &HostId, path: &str, want: Want, now: Facts) -> Option<ServerCopy> {
-        let kept = (self.kept.iter_mut())
-            .find(|k| k.is(host, path, None) && k.want == want && k.copy.facts == now)?;
-        kept.used = Instant::now();
-        Some(kept.copy.clone())
-    }
-
-    /// Where the next copy goes, of the file at `path`, and the folder of
-    /// its own it is in.
-    fn place(&mut self, path: &str) -> Result<(TempDir, PathBuf), Failure> {
-        if self.dir.is_none() {
-            let dir = tempfile::Builder::new().prefix("rampant-files-").tempdir();
-            self.dir = Some(dir.map_err(|e| unwritten(&e))?);
-        }
-        let dir = self.dir.as_ref().expect("just made").path();
-        let folder = tempfile::tempdir_in(dir).map_err(|e| unwritten(&e))?;
-        // Windows takes the others for separators, or for a drive's.
-        let name = path.rsplit(['/', '\\', ':']).next();
-        let name = name.filter(|name| !matches!(*name, "" | "." | ".."));
-        let into = folder.path().join(name.unwrap_or("file"));
-        Ok((folder, into))
-    }
-
-    fn keep(
-        &mut self,
-        folder: TempDir,
-        host: HostId,
-        path: String,
-        rev: Option<String>,
-        want: Want,
-        copy: ServerCopy,
-    ) {
-        self.kept.push(Kept {
-            _folder: folder,
-            bytes: match want {
-                Want::Whole => copy.facts.size,
-                Want::Start(max) => copy.facts.size.min(max),
-            },
-            host,
-            path,
-            rev,
-            want,
-            copy,
-            used: Instant::now(),
-        });
-        while self.kept.iter().map(|k| k.bytes).sum::<u64>() > KEPT_BYTES && self.kept.len() > 1 {
-            let oldest = (self.kept.iter().enumerate())
-                .min_by_key(|(_, kept)| kept.used)
-                .map_or(0, |(at, _)| at);
-            self.kept.remove(oldest);
-        }
     }
 
     /// The image at `path` on `host` as there is to show now, reading it
@@ -485,48 +355,6 @@ impl ServerFiles {
             let _stop = stop;
             read.await.unwrap_or_else(|| Err(away("The server")))
         })
-    }
-}
-
-/// The regular file that `fact` says `server` has, or what is there
-/// instead.
-fn seen(fact: FileFact, server: &str) -> Result<Facts, Failure> {
-    let why = match fact {
-        FileFact::File { bytes, modified_ms } => {
-            return Ok(Facts {
-                size: bytes,
-                modified_ms,
-            });
-        }
-        FileFact::Missing {} => format!("The file doesn't exist on {server}."),
-        FileFact::Outside {} => {
-            format!("The file is outside the folders of the projects on {server}.")
-        }
-        FileFact::Folder {} | FileFact::Other {} => "It isn't a file.".into(),
-    };
-    Err(Failure { why, sure: true })
-}
-
-fn away(server: &str) -> Failure {
-    Failure {
-        why: format!("{server} isn't connected."),
-        sure: false,
-    }
-}
-
-fn outdated(server: &str) -> Failure {
-    Failure {
-        why: format!(
-            "Rampant on {server} is too old to show its files. Update it there and try again."
-        ),
-        sure: true,
-    }
-}
-
-fn unwritten(e: &std::io::Error) -> Failure {
-    Failure {
-        why: format!("The file can't be copied to this machine: {e}."),
-        sure: false,
     }
 }
 

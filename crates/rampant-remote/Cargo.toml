@@ -19,11 +19,16 @@ update-test = ["rampant-update/update-test"]
 rampant-build = { path = "../rampant-build" }
 rampant-client = { path = "../rampant-client" }
 rampant-core = { path = "../rampant-core" }
+rampant-model = { path = "../rampant-model" }
 rampant-protocol = { path = "../rampant-protocol" }
+rampant-run = { path = "../rampant-run" }
 rampant-update = { path = "../rampant-update" }
 glob = "0.3"
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+tempfile.workspace = true
+url.workspace = true
 
 [dev-dependencies]
 minisign.workspace = true
 semver.workspace = true
-tempfile.workspace = true

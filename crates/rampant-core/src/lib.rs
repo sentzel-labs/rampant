@@ -11,6 +11,7 @@ pub mod crash;
 pub mod daemon;
 pub mod fds;
 pub mod files;
+pub mod fmt;
 pub mod fuzzy;
 pub mod ipc;
 pub mod new_project;

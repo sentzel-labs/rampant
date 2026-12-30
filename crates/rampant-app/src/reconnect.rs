@@ -25,10 +25,9 @@ use crate::sidebar::hosts::{
 use crate::sidebar::model::{AgentRow, SidebarModel};
 use crate::workspace::Selection;
 
-pub use rampant_remote::reconnect::{ACTIVITY_PAGE_LIMIT, RecoveryTracker, is_request_expired};
-
-/// The causes for attention of a server's agents.
-pub type Causes = BTreeSet<(SessionId, String)>;
+pub use rampant_remote::reconnect::{
+    ACTIVITY_PAGE_LIMIT, Causes, RecoveryTracker, is_request_expired,
+};
 
 pub fn causes(model: &SidebarModel) -> Causes {
     (model.agents())

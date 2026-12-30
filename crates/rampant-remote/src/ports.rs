@@ -1,4 +1,7 @@
-//! What opens one server's ports on this machine and takes files to it.
+//! What opens one server's ports on this machine and takes files to it,
+//! and what the ports are as this machine reaches them: what a frontend says
+//! of them, and how an address on the server is rewritten to one that works
+//! here, and back.
 
 use std::collections::BTreeSet;
 use std::io::Write;
@@ -9,6 +12,7 @@ use rampant_client::read_file::{self, Facts, Listing};
 use rampant_client::send_file::{Transfer, send_file};
 use rampant_client::ssh::{SshError, put_attachment, put_picture};
 use rampant_client::tunnel::{ForwardError, Forwarded, PortForwarder};
+use serde_json::json;
 
 /// What opens one server's ports on this machine's loopback, and takes
 /// files to it.
@@ -145,5 +149,404 @@ impl Forwards for PortForwarder {
     }
     fn end(&self) {
         self.end();
+    }
+}
+
+/// A server's name and which of its ports are forwarded now.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ServerPorts {
+    pub server: String,
+    pub forwarded: Vec<Forwarded>,
+}
+
+impl ServerPorts {
+    /// The port on this machine that stands for the server's `port`.
+    pub fn local(&self, port: u16) -> Option<u16> {
+        (self.forwarded.iter())
+            .find(|f| f.remote == port)
+            .map(|f| f.local)
+    }
+
+    /// Where the server's `port` is, and where it is here if forwarded.
+    pub fn place(&self, port: u16) -> String {
+        match self.local(port) {
+            Some(local) => arrow(
+                &self.server,
+                Forwarded {
+                    remote: port,
+                    local,
+                },
+            ),
+            None => format!(":{port} on {}", self.server),
+        }
+    }
+
+    /// The forward whose port on this machine is `local`.
+    pub fn at(&self, local: u16) -> Option<Forwarded> {
+        (self.forwarded.iter().copied()).find(|f| f.local == local)
+    }
+
+    /// What `url`, a loopback address that a page of the server names,
+    /// is on the server. `page` is the port the page itself loaded from
+    /// here, if one did.
+    ///
+    /// A page knows no other port of this machine, so its own port is the
+    /// one that stands for the server's, as in its links, and any other is
+    /// the server's own number. One that the server doesn't use but which
+    /// stands for another here is that other's: a page elsewhere on the
+    /// server was told it, as a sign-in page is where to return to.
+    pub fn there(&self, url: &str, page: Option<u16>) -> Option<String> {
+        let port = own_port(url)?;
+        let own = page == Some(port);
+        let known = self.local(port).is_some();
+        let stands = self.at(port).filter(|_| own || !known);
+        match stands {
+            Some(f) if f.remote != port => with_port(url, f.remote),
+            _ => Some(url.to_owned()),
+        }
+    }
+
+    /// The forwards whose number on this machine isn't the server's, which
+    /// something else here has.
+    pub fn moved(&self) -> impl Iterator<Item = Forwarded> + '_ {
+        (self.forwarded.iter().copied()).filter(|f| f.local != f.remote)
+    }
+
+    /// WebKit content rules that keep a page of the server from this
+    /// machine's own services: of the loopback ports, whatever they are
+    /// asked for by, it reaches only the forwarded ones. One that stands
+    /// for a port of another number is only for the pages it serves, as
+    /// any other page would mean the server's port of that number.
+    ///
+    /// A name that isn't loopback's but resolves to it isn't caught.
+    pub fn rules(&self) -> String {
+        // WebKit's expressions have no alternation.
+        const START: &str = "^[a-z]+://([^/]*@)?";
+        const OWN: [&str; 4] = [
+            r"([^/]*\.)?localhost\.?[:/]",
+            r"127\.[0-9]+\.[0-9]+\.[0-9]+[:/]",
+            r"0\.0\.0\.0[:/]",
+            r"\[::[^/]*\][:/]",
+        ];
+        // The addresses a forward is bound to, and names for them.
+        const BOUND: [&str; 3] = [r"([^/]*\.)?localhost", r"127\.0\.0\.1", r"\[::1\]"];
+        let blocks = (OWN.iter()).map(|host| {
+            json!({
+                "trigger": { "url-filter": format!("{START}{host}") },
+                "action": { "type": "block" },
+            })
+        });
+        let allows = (self.forwarded.iter()).flat_map(|f| {
+            // WebKit leaves out the port that a scheme stands for.
+            let implied: &[&str] = match f.local {
+                80 => &["http", "ws"],
+                443 => &["https", "wss"],
+                _ => &[],
+            };
+            BOUND
+                .iter()
+                .flat_map(move |host| {
+                    let named = format!("{START}{host}:{}/", f.local);
+                    let implied = (implied.iter()).map(move |s| format!("^{s}://([^/]*@)?{host}/"));
+                    std::iter::once(named).chain(implied)
+                })
+                .map(move |filter| {
+                    let mut trigger = json!({ "url-filter": filter });
+                    if f.local != f.remote {
+                        trigger["if-top-url"] = json!([format!("{START}[^/]*:{}/", f.local)]);
+                    }
+                    json!({
+                        "trigger": trigger,
+                        "action": { "type": "ignore-previous-rules" },
+                    })
+                })
+        });
+        serde_json::Value::from_iter(blocks.chain(allows)).to_string()
+    }
+}
+
+/// `text`, which a page that loaded from `own.local` here gave, with the
+/// page's own port as the server numbers it wherever it follows a name of
+/// this machine.
+pub fn text_there(text: &str, own: Forwarded) -> String {
+    if own.local == own.remote {
+        return text.to_owned();
+    }
+    let port = format!(":{}", own.local);
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(&port) {
+        out.push_str(&rest[..at]);
+        rest = &rest[at + port.len()..];
+        let named = ["localhost", "127.0.0.1", "[::1]"]
+            .iter()
+            .any(|host| out.ends_with(host));
+        match named && !rest.starts_with(|c: char| c.is_ascii_digit()) {
+            true => out.push_str(&format!(":{}", own.remote)),
+            false => out.push_str(&port),
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// How the app says that a port of this machine stands for a server's.
+pub fn arrow(server: &str, f: Forwarded) -> String {
+    format!("localhost:{} → {server} :{}", f.local, f.remote)
+}
+
+/// What the app says when the server's `port` couldn't be opened; `None` if
+/// the user stopped it.
+pub fn failure(server: &str, port: u16, error: &ForwardError) -> Option<String> {
+    Some(match error {
+        ForwardError::NothingListens => format!("Nothing listens on port {port} on {server}."),
+        ForwardError::NoAnswer => format!("Port {port} on {server} doesn't answer."),
+        ForwardError::NoLocalPort(why) => {
+            format!("Can't open port {port} of {server}: no port is free on this machine ({why}).")
+        }
+        ForwardError::Outdated => format!(
+            "Rampant on {server} is too old to open its ports here. Update it there and try again."
+        ),
+        ForwardError::Unreachable(why) => {
+            format!("Can't open port {port} of {server}: the server can't be reached ({why}).")
+        }
+        ForwardError::Disconnected => {
+            format!("{server} is disconnected. Reconnect it to open its ports.")
+        }
+        ForwardError::Stopped => return None,
+    })
+}
+
+/// The port a server's web address names on the server itself; `None` for
+/// any other address.
+pub fn own_port(url: &str) -> Option<u16> {
+    let parsed = url::Url::parse(url).ok()?;
+    (matches!(parsed.scheme(), "http" | "https") && is_loopback(&parsed))
+        .then(|| parsed.port_or_known_default())?
+        .filter(|p| *p != 0)
+}
+
+/// `url`, an address on the server itself, with `port` of this machine in
+/// place of its own. The rest stays, a name under `localhost` too, which a
+/// server may tell its sites apart by.
+pub fn here(url: &str, port: u16) -> Option<String> {
+    let mut url = url::Url::parse(url).ok()?;
+    let keeps = match url.host()? {
+        url::Host::Domain(_) => true,
+        // Only these two are bound here.
+        url::Host::Ipv4(ip) => ip == std::net::Ipv4Addr::LOCALHOST,
+        url::Host::Ipv6(ip) => ip == std::net::Ipv6Addr::LOCALHOST,
+    };
+    if !keeps {
+        url.set_host(Some("localhost")).ok()?;
+    }
+    url.set_port(Some(port)).ok()?;
+    Some(url.into())
+}
+
+fn with_port(url: &str, port: u16) -> Option<String> {
+    let mut url = url::Url::parse(url).ok()?;
+    url.set_port(Some(port)).ok()?;
+    Some(url.into())
+}
+
+/// The address of the server's `port` as its own browser would open it.
+pub fn page(port: u16) -> String {
+    format!("http://localhost:{port}")
+}
+
+/// Whether `url` names this machine, as only a page here could reach it.
+/// Like the app's link policy for web addresses, which this module can't
+/// depend on.
+fn is_loopback(url: &url::Url) -> bool {
+    match url.host() {
+        Some(url::Host::Domain(host)) => {
+            let h = host.trim_end_matches('.').to_ascii_lowercase();
+            h == "localhost" || h.ends_with(".localhost")
+        }
+        Some(url::Host::Ipv4(ip)) => ip.is_loopback() || ip.is_unspecified(),
+        Some(url::Host::Ipv6(ip)) => {
+            ip.is_loopback()
+                || ip.is_unspecified()
+                || ip
+                    .to_ipv4_mapped()
+                    .is_some_and(|v4| v4.is_loopback() || v4.is_unspecified())
+        }
+        None => false,
+    }
+}
+
+#[cfg(test)]
+mod server_ports_tests {
+    use super::*;
+
+    #[test]
+    fn a_server_s_own_web_addresses_are_told_from_others() {
+        for (url, port) in [
+            ("http://localhost:5173/app?x=1#top", 5173),
+            ("http://127.0.0.1:3000", 3000),
+            ("http://[::1]:4000/", 4000),
+            ("http://0.0.0.0:8000/", 8000),
+            ("http://app.localhost:8080/", 8080),
+            ("http://localhost/", 80),
+            ("https://localhost/", 443),
+        ] {
+            assert_eq!(own_port(url), Some(port), "{url}");
+        }
+        for url in [
+            "https://example.com:5173/",
+            "file:///home/dev/index.html",
+            "ftp://localhost:21/",
+            "localhost:5173",
+            "/etc/hosts",
+        ] {
+            assert_eq!(own_port(url), None, "{url}");
+        }
+    }
+
+    #[test]
+    fn an_address_keeps_all_but_what_this_machine_changes() {
+        for (url, now) in [
+            (
+                "http://localhost:5173/a/b?q=1&r=%20#top",
+                "http://localhost:5174/a/b?q=1&r=%20#top",
+            ),
+            ("http://127.0.0.1:5173/", "http://127.0.0.1:5174/"),
+            ("http://[::1]:5173/", "http://[::1]:5174/"),
+            ("http://0.0.0.0:5173/x", "http://localhost:5174/x"),
+            ("http://127.0.0.2:5173/x", "http://localhost:5174/x"),
+            ("http://[::]:5173/x", "http://localhost:5174/x"),
+            ("http://shop.localhost:5173/", "http://shop.localhost:5174/"),
+            ("https://localhost/x", "https://localhost:5174/x"),
+        ] {
+            assert_eq!(here(url, 5174).as_deref(), Some(now));
+        }
+    }
+
+    fn ports(forwarded: &[(u16, u16)]) -> ServerPorts {
+        ServerPorts {
+            server: "build-box".into(),
+            forwarded: (forwarded.iter())
+                .map(|&(remote, local)| Forwarded { remote, local })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn a_page_s_addresses_are_the_server_s() {
+        let ports = ports(&[(5173, 5174), (3000, 3000), (8080, 8081), (80, 8088)]);
+        for (url, page, there) in [
+            // Its own port, as its links and the address bar have it.
+            (
+                "http://localhost:5174/a?b#c",
+                5174,
+                "http://localhost:5173/a?b#c",
+            ),
+            ("http://127.0.0.1:5174/", 5174, "http://127.0.0.1:5173/"),
+            ("http://localhost:8088/x", 8088, "http://localhost/x"),
+            // The server's numbers, forwarded or not, taken here or not.
+            ("http://localhost:3000/", 5174, "http://localhost:3000/"),
+            ("http://localhost:8080/", 5174, "http://localhost:8080/"),
+            ("http://localhost:4000/", 5174, "http://localhost:4000/"),
+            // What another page was told of where the first one is.
+            (
+                "http://localhost:5174/back",
+                3000,
+                "http://localhost:5173/back",
+            ),
+        ] {
+            assert_eq!(ports.there(url, Some(page)).as_deref(), Some(there));
+        }
+        assert_eq!(ports.there("https://example.com/", Some(5174)), None);
+    }
+
+    #[test]
+    fn text_names_the_page_s_own_port_as_the_server_does() {
+        let own = Forwarded {
+            remote: 5173,
+            local: 5174,
+        };
+        for (text, there) in [
+            (
+                "at App@http://localhost:5174/src/App.tsx:5174:9",
+                "at App@http://localhost:5173/src/App.tsx:5174:9",
+            ),
+            (
+                "ws://127.0.0.1:5174, http://[::1]:5174/ and http://shop.localhost:5174",
+                "ws://127.0.0.1:5173, http://[::1]:5173/ and http://shop.localhost:5173",
+            ),
+            (
+                "localhost:51740 localhost:3000 example.com:5174 é:5174",
+                "localhost:51740 localhost:3000 example.com:5174 é:5174",
+            ),
+        ] {
+            assert_eq!(text_there(text, own), there);
+        }
+    }
+
+    #[test]
+    fn a_number_that_is_both_the_server_s_and_a_stand_in_is_the_server_s() {
+        let ports = ports(&[(5173, 5174), (5174, 5175)]);
+        let url = "http://localhost:5174/";
+        assert_eq!(ports.there(url, Some(5175)).as_deref(), Some(url));
+        assert_eq!(
+            ports.there(url, Some(5174)).as_deref(),
+            Some("http://localhost:5173/"),
+            "but the page's own port is its own"
+        );
+    }
+
+    #[test]
+    fn rules_let_a_page_reach_forwarded_ports_alone() {
+        let rules: Vec<serde_json::Value> =
+            serde_json::from_str(&ports(&[(3000, 3000), (5173, 5174)]).rules()).unwrap();
+        let of = |action: &str| {
+            (rules.iter())
+                .filter(|r| r["action"]["type"] == action)
+                .map(|r| r["trigger"].clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(rules.len(), 10);
+        assert_eq!(of("block").len(), 4);
+        // Blocks come first, as an allowance undoes only those before it.
+        assert!(rules[..4].iter().all(|r| r["action"]["type"] == "block"));
+        for trigger in of("ignore-previous-rules") {
+            let filter = trigger["url-filter"].as_str().unwrap();
+            match filter.ends_with(":3000/") {
+                true => assert!(trigger.get("if-top-url").is_none()),
+                false => {
+                    assert!(filter.ends_with(":5174/"), "{filter}");
+                    let top = trigger["if-top-url"][0].as_str().unwrap();
+                    assert!(top.ends_with(":5174/"), "{top}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_scheme_s_own_port_is_allowed_without_its_number() {
+        let rules = ports(&[(80, 80)]).rules();
+        assert!(
+            rules.contains(r"^http://([^/]*@)?127\\.0\\.0\\.1/"),
+            "{rules}"
+        );
+        assert!(rules.contains("^ws://"), "{rules}");
+        assert!(!rules.contains("https"), "{rules}");
+    }
+
+    #[test]
+    fn every_failure_names_the_server() {
+        for error in [
+            ForwardError::NothingListens,
+            ForwardError::NoAnswer,
+            ForwardError::NoLocalPort("in use".into()),
+            ForwardError::Outdated,
+            ForwardError::Unreachable("timed out".into()),
+            ForwardError::Disconnected,
+        ] {
+            let said = failure("build-box", 5173, &error).unwrap();
+            assert!(said.contains("build-box"), "{said}");
+        }
+        assert_eq!(failure("build-box", 1, &ForwardError::Stopped), None);
     }
 }

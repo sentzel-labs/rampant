@@ -449,7 +449,7 @@ impl HostRegistry {
         let Some(record) = entry.record.clone() else {
             return;
         };
-        let hub_status = HostStatus::from_hub(entry.hub().read(cx));
+        let hub_status = HostStatus::from_state(entry.hub().read(cx).state());
         let still_skewed = is_version_skew(&hub_status);
         let older_build = matches!(
             hub_status,
@@ -1104,7 +1104,8 @@ mod tests {
         }
 
         fn status(&self, cx: &mut gpui::TestAppContext) -> HostStatus {
-            self.hub.read_with(cx, |h, _| HostStatus::from_hub(h))
+            self.hub
+                .read_with(cx, |h, _| HostStatus::from_state(h.state()))
         }
     }
 

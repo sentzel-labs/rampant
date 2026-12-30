@@ -7,9 +7,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use rampant_model::SessionId;
 use rampant_protocol::RemoteActivity;
 
 use crate::ServerId;
+
+/// The causes for attention of a server's agents, as a frontend last knew
+/// them: what is new after a reconnect is what isn't among them.
+pub type Causes = BTreeSet<(SessionId, String)>;
 
 /// Maximum number of pages fetched in one reconnect catch-up pass so a
 /// misbehaving or rapidly growing log cannot spin forever.

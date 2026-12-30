@@ -2,6 +2,22 @@
 //! and fetching its Git bundles over SSH, sizing a local repository for a
 //! first copy, and the commits a return may start from. A frontend runs
 //! these off its UI thread.
+//!
+//! - [`machine`]: pure, sans-IO state machines for `Copy from This Mac…`,
+//!   `Use current files`, and `Bring changes back…`, tagged with an `op_gen`
+//!   epoch counter to drop stale async replies unconditionally.
+//! - [`origin`]: durable `(HostId, ProjectId, worktree_path)` provenance
+//!   store (`<data_dir>/transfer-origins.json`).
+//! - [`failure`]: what a failed transfer tells the user.
+//! - [`runner`]: what a refusal says and which reply a failed fetch makes.
+
+pub mod failure;
+pub mod machine;
+pub mod origin;
+pub mod runner;
+
+#[cfg(test)]
+mod machine_tests;
 
 use std::path::Path;
 use std::sync::Arc;

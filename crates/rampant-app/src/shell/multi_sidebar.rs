@@ -705,7 +705,7 @@ impl Render for MultiSidebar {
                         .or(launch.label.as_deref())
                         .or(launch.branch.as_deref())
                         .map(str::to_owned);
-                    let color = launch.phase.tone();
+                    let color = crate::remote_launch::tone(&launch.phase);
                     let request_id = launch.request_id;
                     let mut actions = Vec::new();
                     if matches!(

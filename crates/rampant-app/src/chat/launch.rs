@@ -2976,7 +2976,7 @@ impl ChatView {
                 }
                 None => detail,
             };
-            let tone = launch.phase.tone();
+            let tone = crate::remote_launch::tone(&launch.phase);
             let mut actions = Vec::new();
             if let Some(left) = left {
                 let open = OpenLeftWorktree {

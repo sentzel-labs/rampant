@@ -1,10 +1,10 @@
 //! What a failed transfer tells the user: a plain sentence first, then what
 //! the program said, for whoever has to look into it.
 
-use crate::fmt;
+use rampant_core::fmt;
 
 /// Where each of a transfer's two machines stands in a failure.
-pub(crate) struct Machines<'a> {
+pub struct Machines<'a> {
     /// The machine that said it, whose disk or folder it is about.
     pub on: &'a str,
     /// The server the transfer goes to or comes from.
@@ -13,7 +13,7 @@ pub(crate) struct Machines<'a> {
 
 /// `said`, a failure's own words, under a sentence that says what happened.
 /// Words that are plain already stay as they are.
-pub(crate) fn explain(said: &str, machines: &Machines<'_>) -> String {
+pub fn explain(said: &str, machines: &Machines<'_>) -> String {
     let lower = said.to_lowercase();
     if PLAIN.iter().any(|start| lower.starts_with(start)) {
         return said.to_owned();
@@ -22,7 +22,7 @@ pub(crate) fn explain(said: &str, machines: &Machines<'_>) -> String {
 }
 
 /// Like [`explain`], but `None` for a failure it has no sentence for.
-pub(crate) fn recognised(said: &str, machines: &Machines<'_>) -> Option<String> {
+pub fn recognised(said: &str, machines: &Machines<'_>) -> Option<String> {
     let lower = said.to_lowercase();
     let has = |words: &[&str]| words.iter().any(|w| lower.contains(w));
     let Machines { on, server } = machines;
@@ -80,7 +80,7 @@ fn number_after(text: &str, word: &str) -> Option<u64> {
 }
 
 /// The sentence of an [`explain`]ed failure, and the program's words.
-pub(crate) fn parts(error: &str) -> (&str, Option<&str>) {
+pub fn parts(error: &str) -> (&str, Option<&str>) {
     match error.split_once('\n') {
         Some((sentence, said)) => (sentence, Some(said.trim())),
         None => (error, None),

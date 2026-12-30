@@ -18,36 +18,37 @@ use rampant_protocol::{
     TransferRecord, WorktreeRef,
 };
 
-use crate::hosts::{HostId, ServerId};
-use crate::remote_launch::{CurrentFiles, LaunchChoice, LaunchPlace};
+use crate::ServerId;
+use crate::hosts::HostId;
+use crate::launch::{CurrentFiles, LaunchChoice, LaunchPlace};
 use crate::transfer::failure::{Machines, explain};
 use crate::transfer::origin::TransferOrigin;
 
 /// Threshold above which initial transfers show an explicit large-size notice.
-pub(crate) const LARGE_TRANSFER_BYTES: u64 = 32 * 1024 * 1024;
+pub const LARGE_TRANSFER_BYTES: u64 = 32 * 1024 * 1024;
 
 /// Said before sending files: the branch they go on starts at this machine's
 /// commit, `unpushed` commits ahead of every remote.
-pub(crate) fn publishing_notice(unpushed: u64) -> Option<String> {
+pub fn publishing_notice(unpushed: u64) -> Option<String> {
     let unpushed = usize::try_from(unpushed).unwrap_or(usize::MAX);
     (unpushed > 0).then(|| {
-        let commits = crate::fmt::plural(unpushed, "commit", "commits");
+        let commits = rampant_core::fmt::plural(unpushed, "commit", "commits");
         format!("Pushing the new branch also publishes {commits} you haven't pushed.")
     })
 }
 
 /// Incoming ref prefix expected by `rampant-daemon` for incoming/seed imports.
-pub(crate) const INCOMING_REF_PREFIX: &str = "refs/rampant/incoming/";
+pub const INCOMING_REF_PREFIX: &str = "refs/rampant/incoming/";
 /// Return ref prefix expected by `rampant-daemon` for reverse-return imports.
-pub(crate) const RETURNS_REF_PREFIX: &str = "refs/rampant/returns/";
+pub const RETURNS_REF_PREFIX: &str = "refs/rampant/returns/";
 
 /// Whether `bytes` warrants a prominent large-transfer preview notice.
-pub(crate) fn is_large_transfer(bytes: u64) -> bool {
+pub fn is_large_transfer(bytes: u64) -> bool {
     bytes >= LARGE_TRANSFER_BYTES
 }
 
 /// Whether `name` is a valid Git branch name for a transfer destination.
-pub(crate) fn validate_destination_branch(name: &str, existing: &[String]) -> Option<String> {
+pub fn validate_destination_branch(name: &str, existing: &[String]) -> Option<String> {
     let trimmed = name.trim();
     if trimmed.is_empty() {
         return Some("Enter a destination branch name.".to_owned());
@@ -83,7 +84,7 @@ pub(crate) fn validate_destination_branch(name: &str, existing: &[String]) -> Op
 
 /// Proposes a unique branch name based on `base` that does not collide with
 /// `existing`.
-pub(crate) fn unique_branch_name(base: &str, suffix: &str, existing: &[String]) -> String {
+pub fn unique_branch_name(base: &str, suffix: &str, existing: &[String]) -> String {
     let clean: String = base
         .trim()
         .trim_start_matches("refs/heads/")
@@ -114,14 +115,14 @@ pub(crate) fn unique_branch_name(base: &str, suffix: &str, existing: &[String]) 
 /// Shared destination branch input, loaded branch list, and derived validation
 /// error used by both `UseCurrentFilesMachine` and `BringBackMachine`.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct BranchSelection {
+pub struct BranchSelection {
     pub name: String,
     pub error: Option<String>,
     pub existing: Load<Vec<String>>,
 }
 
 impl BranchSelection {
-    pub(crate) fn new(name: String, existing: Load<Vec<String>>) -> Self {
+    pub fn new(name: String, existing: Load<Vec<String>>) -> Self {
         let error = match &existing {
             Load::Ready(list) => validate_destination_branch(&name, list),
             _ => None,
@@ -133,7 +134,7 @@ impl BranchSelection {
         }
     }
 
-    pub(crate) fn from_cached(
+    pub fn from_cached(
         existing_name: Option<String>,
         base: &str,
         suffix: &str,
@@ -154,7 +155,7 @@ impl BranchSelection {
         }
     }
 
-    pub(crate) fn set_name(&mut self, next: String) {
+    pub fn set_name(&mut self, next: String) {
         let list = match &self.existing {
             Load::Ready(list) => list.as_slice(),
             _ => &[],
@@ -166,7 +167,7 @@ impl BranchSelection {
     /// Updates the existing branch list, automatically deduplicating `self.name`
     /// if it collides with one of the loaded branches. Returns a copy of the
     /// loaded branch list on success for optional caching.
-    pub(crate) fn apply_existing(
+    pub fn apply_existing(
         &mut self,
         result: Result<Vec<String>, String>,
         base: &str,
@@ -190,14 +191,14 @@ impl BranchSelection {
     }
 
     /// What is wrong with the name, or why it can't be checked.
-    pub(crate) fn why_not(&self) -> Option<&str> {
+    pub fn why_not(&self) -> Option<&str> {
         match &self.existing {
             Load::Failed(why) => Some(why),
             _ => self.error.as_deref(),
         }
     }
 
-    pub(crate) fn is_ready_valid(&self) -> bool {
+    pub fn is_ready_valid(&self) -> bool {
         matches!(self.existing, Load::Ready(_))
             && self.error.is_none()
             && !self.name.trim().is_empty()
@@ -206,7 +207,7 @@ impl BranchSelection {
 
 /// A local Git project offered by **Copy from This Mac…**.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct LocalGitProject {
+pub struct LocalGitProject {
     pub project: ProjectId,
     pub name: String,
     /// Full filesystem path to the repository's main checkout.
@@ -216,9 +217,7 @@ pub(crate) struct LocalGitProject {
 
 /// This machine's Git projects among `rows`, by name. One whose folder is
 /// gone has nothing to copy, and nowhere for changes to go.
-pub(crate) fn local_git_projects<'a>(
-    rows: impl Iterator<Item = &'a Row> + Clone,
-) -> Vec<LocalGitProject> {
+pub fn local_git_projects<'a>(rows: impl Iterator<Item = &'a Row> + Clone) -> Vec<LocalGitProject> {
     let main_of = |project: &ProjectId| {
         rows.clone().find_map(|row| match row {
             Row::Worktree(w) if w.project == *project && w.main => Some(w),
@@ -247,7 +246,7 @@ pub(crate) fn local_git_projects<'a>(
 
 /// Simple async load wrapper used by all three state machines.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Load<T> {
+pub enum Load<T> {
     Loading,
     Ready(T),
     Failed(String),
@@ -256,7 +255,7 @@ pub(crate) enum Load<T> {
 /// Explicit intent attached to every dispatched `ActLocal` / `ActRemote` effect
 /// so replies are routed without inspecting action payloads or current stage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ActionPurpose {
+pub enum ActionPurpose {
     ConfirmLocalPairing,
     ConfirmRemotePairing,
     Prepare,
@@ -271,7 +270,7 @@ pub(crate) enum ActionPurpose {
 /// Typed failure surfaced at the runner boundary so state machines never match
 /// raw error substrings.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum TransferFailure {
+pub enum TransferFailure {
     PreviewChanged(String),
     Rejected(String),
     Transport(String),
@@ -280,7 +279,7 @@ pub(crate) enum TransferFailure {
 impl TransferFailure {
     /// The failure with a plain sentence before its own words. A changed
     /// preview has a sentence in each flow.
-    pub(crate) fn explained(self, machines: &Machines<'_>) -> Self {
+    pub fn explained(self, machines: &Machines<'_>) -> Self {
         match self {
             Self::Rejected(said) => Self::Rejected(explain(&said, machines)),
             Self::Transport(said) => Self::Transport(explain(&said, machines)),
@@ -288,7 +287,7 @@ impl TransferFailure {
         }
     }
 
-    pub(crate) fn into_message(self) -> String {
+    pub fn into_message(self) -> String {
         match self {
             Self::PreviewChanged(msg) | Self::Rejected(msg) | Self::Transport(msg) => msg,
         }
@@ -297,7 +296,7 @@ impl TransferFailure {
 
 /// Normalized result payload of a dispatched transfer action.
 #[derive(Clone, Debug)]
-pub(crate) enum ActionOutcome {
+pub enum ActionOutcome {
     Pairing(RepoPairing),
     Prepared {
         record: Box<TransferRecord>,
@@ -310,7 +309,7 @@ pub(crate) enum ActionOutcome {
 /// Result callback payload for asynchronous operations routed through
 /// [`crate::transfer::runner::run_effects`].
 #[derive(Clone, Debug)]
-pub(crate) enum RunnerReply {
+pub enum RunnerReply {
     Preview {
         op_gen: u64,
         result: Result<TransferPreview, String>,
@@ -402,7 +401,7 @@ fn expect_updated(
 
 /// Target host for a state-machine action effect.
 #[derive(Clone, Debug)]
-pub(crate) enum HostTarget {
+pub enum HostTarget {
     Local,
     Remote(ServerId),
 }
@@ -427,14 +426,14 @@ impl HostTarget {
 
 /// Direction of a [`BundleTransfer`] byte copy.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum BundleDirection {
+pub enum BundleDirection {
     Upload,
     Download,
 }
 
 /// Valid transport states shared by seed, send, and reverse-return flows.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum BundlePhase {
+pub enum BundlePhase {
     Preparing,
     Staging {
         manifest: TransferManifest,
@@ -455,14 +454,14 @@ pub(crate) enum BundlePhase {
 /// base negotiation/launch, return review-worktree creation) stay in the
 /// owning machine outside this type.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct BundleTransfer {
+pub struct BundleTransfer {
     pub transfer_id: TransferId,
     pub direction: BundleDirection,
     pub phase: BundlePhase,
 }
 
 impl BundleTransfer {
-    pub(crate) fn start_prepare(
+    pub fn start_prepare(
         transfer_id: TransferId,
         direction: BundleDirection,
         op_gen: u64,
@@ -485,7 +484,7 @@ impl BundleTransfer {
     }
 
     /// Transitions `Preparing -> Staging` once `PrepareOutgoing` succeeds.
-    pub(crate) fn mark_staging(&mut self, manifest: TransferManifest) -> bool {
+    pub fn mark_staging(&mut self, manifest: TransferManifest) -> bool {
         if !matches!(self.phase, BundlePhase::Preparing) {
             return false;
         }
@@ -495,7 +494,7 @@ impl BundleTransfer {
 
     /// Emits `StageBegin` for the manifest held in `Staging`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn stage_effect(
+    pub fn stage_effect(
         &self,
         op_gen: u64,
         dest: HostTarget,
@@ -526,7 +525,7 @@ impl BundleTransfer {
     }
 
     /// Transitions `Staging -> Copying` and emits the upload or download effect.
-    pub(crate) fn advance_to_copying(
+    pub fn advance_to_copying(
         &mut self,
         op_gen: u64,
         server_id: ServerId,
@@ -562,14 +561,14 @@ impl BundleTransfer {
         Some(effect)
     }
 
-    pub(crate) fn record_progress(&mut self, bytes: u64) {
+    pub fn record_progress(&mut self, bytes: u64) {
         if let BundlePhase::Copying { bytes_moved, .. } = &mut self.phase {
             *bytes_moved = (*bytes_moved).max(bytes);
         }
     }
 
     /// Transitions `Copying -> Importing` and emits `ImportStaged`.
-    pub(crate) fn advance_to_importing(
+    pub fn advance_to_importing(
         &mut self,
         op_gen: u64,
         dest: HostTarget,
@@ -606,7 +605,7 @@ impl BundleTransfer {
         Some(effect)
     }
 
-    pub(crate) fn manifest(&self) -> Option<&TransferManifest> {
+    pub fn manifest(&self) -> Option<&TransferManifest> {
         match &self.phase {
             BundlePhase::Preparing => None,
             BundlePhase::Staging { manifest }
@@ -615,11 +614,11 @@ impl BundleTransfer {
         }
     }
 
-    pub(crate) fn take_manifest(&self) -> Option<TransferManifest> {
+    pub fn take_manifest(&self) -> Option<TransferManifest> {
         self.manifest().cloned()
     }
 
-    pub(crate) fn progress(&self) -> Option<(u64, u64)> {
+    pub fn progress(&self) -> Option<(u64, u64)> {
         match &self.phase {
             BundlePhase::Copying {
                 bytes_moved,
@@ -634,7 +633,7 @@ impl BundleTransfer {
 /// Side effects emitted by pure state machines and executed by
 /// [`crate::transfer::runner`].
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Effect {
+pub enum Effect {
     FetchLocal {
         op_gen: u64,
         query: TransferFetch,
@@ -733,14 +732,14 @@ pub(crate) enum Effect {
 }
 
 /// Shortens a full commit OID for compact display.
-pub(crate) fn short_oid(oid: &str) -> &str {
+pub fn short_oid(oid: &str) -> &str {
     &oid[..oid.len().min(8)]
 }
 
 /// The folder new projects go in on a server, from its listing: its first
 /// project folder that can be read, else its home directory. `None` when it
 /// lists neither.
-pub(crate) fn new_project_root(repos: &[Repo], roots: &[RepoRoot]) -> Option<String> {
+pub fn new_project_root(repos: &[Repo], roots: &[RepoRoot]) -> Option<String> {
     (roots.iter())
         .find(|r| matches!(r.status, RootStatus::Scanned { .. }))
         .map(|r| r.path.clone())
@@ -753,14 +752,14 @@ pub(crate) fn new_project_root(repos: &[Repo], roots: &[RepoRoot]) -> Option<Str
 }
 
 /// The destination suggested for a copy of `repo_name` into `root`.
-pub(crate) fn default_remote_dest(root: &str, repo_name: &str) -> String {
+pub fn default_remote_dest(root: &str, repo_name: &str) -> String {
     let leaf = repo_name.trim().trim_matches('/');
     format!("{}/{leaf}", root.trim_end_matches('/'))
 }
 
 /// What to say of a destination the server has something at.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum DestFound {
+pub enum DestFound {
     /// Nothing is there.
     Free,
     /// A copy may work; the server refuses it unless the folder is empty.
@@ -770,7 +769,7 @@ pub(crate) enum DestFound {
 }
 
 /// Judges what the server `found` at the destination `path`.
-pub(crate) fn judge_remote_dest(host: &str, path: &str, found: &CheckoutValidation) -> DestFound {
+pub fn judge_remote_dest(host: &str, path: &str, found: &CheckoutValidation) -> DestFound {
     const OTHER: &str = "Choose another folder.";
     match found {
         CheckoutValidation::Missing {} => DestFound::Free,
@@ -801,7 +800,7 @@ pub(crate) fn judge_remote_dest(host: &str, path: &str, found: &CheckoutValidati
 }
 
 /// Returns whether `path` is a safe absolute POSIX destination path.
-pub(crate) fn validate_remote_dest(path: &str) -> Option<String> {
+pub fn validate_remote_dest(path: &str) -> Option<String> {
     let trimmed = path.trim();
     if trimmed.is_empty() {
         return Some("Enter a destination folder on the server.".to_owned());
@@ -835,7 +834,7 @@ fn filter_projects<'a>(projects: &'a [LocalGitProject], filter: &str) -> Vec<&'a
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Debug)]
-pub(crate) struct SeedContext {
+pub struct SeedContext {
     pub server_id: ServerId,
     pub host_name: String,
     pub dest_store_id: String,
@@ -850,7 +849,7 @@ pub(crate) struct SeedContext {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum SeedStage {
+pub enum SeedStage {
     PreparingBundle,
     RegisteringDestination,
     StagingRemote,
@@ -861,7 +860,7 @@ pub(crate) enum SeedStage {
 }
 
 impl SeedStage {
-    pub(crate) fn label(self, host: &str) -> String {
+    pub fn label(self, host: &str) -> String {
         match self {
             Self::PreparingBundle => format!(
                 "Preparing history bundle on {}…",
@@ -887,7 +886,7 @@ impl SeedStage {
 /// Couples each step's exact data to its phase so placeholder pairing IDs and
 /// manifests cannot exist in invalid combinations.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum SeedPhase {
+pub enum SeedPhase {
     /// Preparing the local seed bundle, or running `Staging -> Copying -> Importing`
     /// with an optional remote placeholder pairing owned until `ImportStaged`
     /// returns the real project.
@@ -908,7 +907,7 @@ pub(crate) enum SeedPhase {
 }
 
 impl SeedPhase {
-    pub(crate) fn stage(&self) -> SeedStage {
+    pub fn stage(&self) -> SeedStage {
         match self {
             Self::Transfer { transfer, .. } => match transfer.phase {
                 BundlePhase::Preparing => SeedStage::PreparingBundle,
@@ -922,7 +921,7 @@ impl SeedPhase {
         }
     }
 
-    pub(crate) fn progress(&self) -> Option<(u64, u64)> {
+    pub fn progress(&self) -> Option<(u64, u64)> {
         match self {
             Self::Transfer { transfer, .. } => transfer.progress(),
             _ => None,
@@ -932,12 +931,12 @@ impl SeedPhase {
 
 /// Placeholder destination project ID used while seeding a brand-new server
 /// repository before `ImportStaged` opens and registers the real project.
-pub(crate) fn seed_placeholder_project(transfer_id: &TransferId) -> ProjectId {
+pub fn seed_placeholder_project(transfer_id: &TransferId) -> ProjectId {
     ProjectId(format!("seed-{}", transfer_id.0))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum SeedState {
+pub enum SeedState {
     /// Step 1: explicit local project selection. No project is pre-selected.
     PickingLocalRepo { filter: String },
     /// Step 2: confirm selected repo, server, destination folder, and size.
@@ -981,7 +980,7 @@ pub(crate) enum SeedState {
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct SeedMachine {
+pub struct SeedMachine {
     pub ctx: SeedContext,
     pub state: SeedState,
     /// The server's home directory, which a typed `~` stands for.
@@ -990,7 +989,7 @@ pub(crate) struct SeedMachine {
 }
 
 #[derive(Clone, Debug)]
-pub(crate) enum SeedEvent {
+pub enum SeedEvent {
     SetFilter(String),
     SelectRepo {
         project: ProjectId,
@@ -1059,7 +1058,7 @@ pub(crate) enum SeedEvent {
 }
 
 impl SeedMachine {
-    pub(crate) fn new(ctx: SeedContext) -> Self {
+    pub fn new(ctx: SeedContext) -> Self {
         Self {
             ctx,
             state: SeedState::PickingLocalRepo {
@@ -1070,7 +1069,7 @@ impl SeedMachine {
         }
     }
 
-    pub(crate) fn handle_reply(&mut self, reply: RunnerReply) -> Vec<Effect> {
+    pub fn handle_reply(&mut self, reply: RunnerReply) -> Vec<Effect> {
         let event = match reply {
             RunnerReply::Preview { op_gen, result } => SeedEvent::PreviewReady { op_gen, result },
             RunnerReply::RepoSize { op_gen, bytes } => SeedEvent::RepoSizeReady { op_gen, bytes },
@@ -1244,7 +1243,7 @@ impl SeedMachine {
     }
 
     /// Asks the server again what it didn't answer while it was away.
-    pub(crate) fn server_back(&mut self) -> Vec<Effect> {
+    pub fn server_back(&mut self) -> Vec<Effect> {
         let SeedState::Confirming {
             dest_path,
             dest_edited,
@@ -1332,7 +1331,7 @@ impl SeedMachine {
 
     /// Returns filtered local Git projects; empty filter lists all.
     /// Whether the copy can start as things are.
-    pub(crate) fn can_confirm(&self) -> bool {
+    pub fn can_confirm(&self) -> bool {
         matches!(
             &self.state,
             SeedState::Confirming {
@@ -1343,7 +1342,7 @@ impl SeedMachine {
         )
     }
 
-    pub(crate) fn filtered_projects(&self) -> Vec<&LocalGitProject> {
+    pub fn filtered_projects(&self) -> Vec<&LocalGitProject> {
         let filter = match &self.state {
             SeedState::PickingLocalRepo { filter } => filter.as_str(),
             _ => "",
@@ -1351,7 +1350,7 @@ impl SeedMachine {
         filter_projects(&self.ctx.local_projects, filter)
     }
 
-    pub(crate) fn apply(&mut self, event: SeedEvent) -> Vec<Effect> {
+    pub fn apply(&mut self, event: SeedEvent) -> Vec<Effect> {
         match event {
             SeedEvent::SetFilter(filter) => {
                 if let SeedState::PickingLocalRepo { filter: slot } = &mut self.state {
@@ -1939,7 +1938,7 @@ impl SeedMachine {
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct UseCurrentFilesContext {
+pub struct UseCurrentFilesContext {
     pub server_id: ServerId,
     pub host_name: String,
     pub dest_store_id: String,
@@ -1963,7 +1962,7 @@ pub(crate) struct UseCurrentFilesContext {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum PairingStatus {
+pub enum PairingStatus {
     Loading,
     /// Matching origin-URL checkout(s) on server awaiting explicit confirmation.
     Suggestions {
@@ -1975,7 +1974,7 @@ pub(crate) enum PairingStatus {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum SendStage {
+pub enum SendStage {
     NegotiatingBase,
     PreparingBundle,
     StagingRemote,
@@ -1984,7 +1983,7 @@ pub(crate) enum SendStage {
 }
 
 impl SendStage {
-    pub(crate) fn label(self, host: &str) -> String {
+    pub fn label(self, host: &str) -> String {
         match self {
             Self::NegotiatingBase => format!("Checking shared history with {host}…"),
             Self::PreparingBundle => "Rechecking and freezing local files…".to_owned(),
@@ -1999,13 +1998,13 @@ impl SendStage {
 /// strictly inside `NegotiatingBase` and `manifest`/progress strictly inside
 /// [`BundleTransfer`].
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum SendPhase {
+pub enum SendPhase {
     NegotiatingBase { preview_token: TransferPreviewToken },
     Transfer(BundleTransfer),
 }
 
 impl SendPhase {
-    pub(crate) fn stage(&self) -> SendStage {
+    pub fn stage(&self) -> SendStage {
         match self {
             Self::NegotiatingBase { .. } => SendStage::NegotiatingBase,
             Self::Transfer(transfer) => match transfer.phase {
@@ -2017,7 +2016,7 @@ impl SendPhase {
         }
     }
 
-    pub(crate) fn progress(&self) -> Option<(u64, u64)> {
+    pub fn progress(&self) -> Option<(u64, u64)> {
         match self {
             Self::NegotiatingBase { .. } => None,
             Self::Transfer(transfer) => transfer.progress(),
@@ -2026,7 +2025,7 @@ impl SendPhase {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum UseCurrentFilesState {
+pub enum UseCurrentFilesState {
     ResolvingPairing {
         status: PairingStatus,
         error: Option<String>,
@@ -2065,7 +2064,7 @@ pub(crate) enum UseCurrentFilesState {
 }
 
 #[derive(Clone, Debug)]
-pub(crate) enum UseCurrentFilesEvent {
+pub enum UseCurrentFilesEvent {
     PairingsLoaded {
         op_gen: u64,
         result: Result<Vec<RepoPairing>, String>,
@@ -2131,7 +2130,7 @@ pub(crate) enum UseCurrentFilesEvent {
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct UseCurrentFilesMachine {
+pub struct UseCurrentFilesMachine {
     pub ctx: UseCurrentFilesContext,
     pub state: UseCurrentFilesState,
     pub op_gen: u64,
@@ -2141,7 +2140,7 @@ pub(crate) struct UseCurrentFilesMachine {
 }
 
 impl UseCurrentFilesMachine {
-    pub(crate) fn new(ctx: UseCurrentFilesContext) -> (Self, Vec<Effect>) {
+    pub fn new(ctx: UseCurrentFilesContext) -> (Self, Vec<Effect>) {
         let query = TransferFetch::ListPairings {
             source_project: Some(ctx.local_project.clone()),
             dest_store_id: Some(ctx.dest_store_id.clone()),
@@ -2160,7 +2159,7 @@ impl UseCurrentFilesMachine {
         (this, vec![Effect::FetchLocal { op_gen: 1, query }])
     }
 
-    pub(crate) fn handle_reply(&mut self, reply: RunnerReply) -> Vec<Effect> {
+    pub fn handle_reply(&mut self, reply: RunnerReply) -> Vec<Effect> {
         let event = match reply {
             RunnerReply::Pairings { op_gen, result } => {
                 UseCurrentFilesEvent::PairingsLoaded { op_gen, result }
@@ -2221,7 +2220,7 @@ impl UseCurrentFilesMachine {
     }
 
     /// Asks the server again what it didn't answer while it was away.
-    pub(crate) fn server_back(&mut self) -> Vec<Effect> {
+    pub fn server_back(&mut self) -> Vec<Effect> {
         match &mut self.state {
             UseCurrentFilesState::ResolvingPairing {
                 status: status @ PairingStatus::NoMatch,
@@ -2256,7 +2255,7 @@ impl UseCurrentFilesMachine {
     }
 
     /// Returns whether the Send button should be enabled right now.
-    pub(crate) fn can_send(&self) -> bool {
+    pub fn can_send(&self) -> bool {
         let UseCurrentFilesState::Previewing {
             preview: Load::Ready(p),
             branch,
@@ -2278,12 +2277,12 @@ impl UseCurrentFilesMachine {
 
     /// Whether the files of a launch tried again are being checked, so that
     /// there is nothing for the user to fill in yet.
-    pub(crate) fn checking_again(&self) -> bool {
+    pub fn checking_again(&self) -> bool {
         self.ctx.again.is_some() && matches!(self.state, UseCurrentFilesState::Previewing { .. })
     }
 
     /// Whether a launch tried again can go: its files are as they were.
-    pub(crate) fn sends_again(&self) -> bool {
+    pub fn sends_again(&self) -> bool {
         let UseCurrentFilesState::Previewing { branch, .. } = &self.state else {
             return false;
         };
@@ -2457,7 +2456,7 @@ impl UseCurrentFilesMachine {
         vec![effect]
     }
 
-    pub(crate) fn apply(&mut self, event: UseCurrentFilesEvent) -> Vec<Effect> {
+    pub fn apply(&mut self, event: UseCurrentFilesEvent) -> Vec<Effect> {
         match event {
             UseCurrentFilesEvent::PairingsLoaded { op_gen, result } => {
                 if op_gen != self.op_gen {
@@ -2718,8 +2717,8 @@ impl UseCurrentFilesMachine {
                     if let UseCurrentFilesState::Previewing { error, .. } = &mut self.state {
                         *error = Some(format!(
                             "Files ({}) exceed the {} transfer limit.",
-                            crate::fmt::bytes(preview.total_bytes),
-                            crate::fmt::bytes(MAX_TRANSFER_BUNDLE_BYTES)
+                            rampant_core::fmt::bytes(preview.total_bytes),
+                            rampant_core::fmt::bytes(MAX_TRANSFER_BUNDLE_BYTES)
                         ));
                     }
                     return Vec::new();
@@ -3099,7 +3098,7 @@ impl UseCurrentFilesMachine {
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Debug)]
-pub(crate) struct BringBackContext {
+pub struct BringBackContext {
     pub server_id: ServerId,
     pub host_name: String,
     pub dest_store_id: String,
@@ -3124,7 +3123,7 @@ pub(crate) struct BringBackContext {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ReturnStage {
+pub enum ReturnStage {
     PreparingRemote,
     StagingLocal,
     Downloading,
@@ -3133,7 +3132,7 @@ pub(crate) enum ReturnStage {
 }
 
 impl ReturnStage {
-    pub(crate) fn label(self, host: &str) -> String {
+    pub fn label(self, host: &str) -> String {
         match self {
             Self::PreparingRemote => format!("Preparing return bundle on {host}…"),
             Self::StagingLocal => {
@@ -3148,13 +3147,13 @@ impl ReturnStage {
 
 /// Active return phase for [`BringBackMachine`].
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum ReturnPhase {
+pub enum ReturnPhase {
     Transfer(BundleTransfer),
     CreatingWorktree { manifest: TransferManifest },
 }
 
 impl ReturnPhase {
-    pub(crate) fn stage(&self) -> ReturnStage {
+    pub fn stage(&self) -> ReturnStage {
         match self {
             Self::Transfer(transfer) => match transfer.phase {
                 BundlePhase::Preparing => ReturnStage::PreparingRemote,
@@ -3166,7 +3165,7 @@ impl ReturnPhase {
         }
     }
 
-    pub(crate) fn progress(&self) -> Option<(u64, u64)> {
+    pub fn progress(&self) -> Option<(u64, u64)> {
         match self {
             Self::Transfer(transfer) => transfer.progress(),
             Self::CreatingWorktree { .. } => None,
@@ -3175,7 +3174,7 @@ impl ReturnPhase {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum BringBackState {
+pub enum BringBackState {
     /// Explicit local-repository picker shown when a remote worktree has no
     /// verified `TransferOrigin` or unique confirmed `RepoPairing`.
     PickingLocalRepo {
@@ -3202,7 +3201,7 @@ pub(crate) enum BringBackState {
 }
 
 #[derive(Clone, Debug)]
-pub(crate) enum BringBackEvent {
+pub enum BringBackEvent {
     SetFilter(String),
     PairingsLoaded {
         op_gen: u64,
@@ -3252,7 +3251,7 @@ pub(crate) enum BringBackEvent {
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct BringBackMachine {
+pub struct BringBackMachine {
     pub ctx: BringBackContext,
     pub state: BringBackState,
     pub op_gen: u64,
@@ -3262,7 +3261,7 @@ pub(crate) struct BringBackMachine {
 }
 
 impl BringBackMachine {
-    pub(crate) fn new(ctx: BringBackContext) -> (Self, Vec<Effect>) {
+    pub fn new(ctx: BringBackContext) -> (Self, Vec<Effect>) {
         if ctx.local_project.is_some() {
             let mut this = Self {
                 ctx,
@@ -3303,7 +3302,7 @@ impl BringBackMachine {
         (this, effects)
     }
 
-    pub(crate) fn handle_reply(&mut self, reply: RunnerReply) -> Vec<Effect> {
+    pub fn handle_reply(&mut self, reply: RunnerReply) -> Vec<Effect> {
         let event = match reply {
             RunnerReply::Pairings { op_gen, result } => {
                 BringBackEvent::PairingsLoaded { op_gen, result }
@@ -3353,7 +3352,7 @@ impl BringBackMachine {
     }
 
     /// Whether `preview` holds nothing but what was sent.
-    pub(crate) fn nothing_new(&self, preview: &TransferPreview) -> bool {
+    pub fn nothing_new(&self, preview: &TransferPreview) -> bool {
         let none = (preview.committed.as_ref()).is_some_and(|c| c.commits == 0);
         let sent = self
             .ctx
@@ -3364,7 +3363,7 @@ impl BringBackMachine {
         files == 0 && (none || sent == Some(&preview.token.head))
     }
 
-    pub(crate) fn filtered_projects(&self) -> Vec<&LocalGitProject> {
+    pub fn filtered_projects(&self) -> Vec<&LocalGitProject> {
         let filter = match &self.state {
             BringBackState::PickingLocalRepo { filter, .. } => filter.as_str(),
             _ => "",
@@ -3394,7 +3393,7 @@ impl BringBackMachine {
     }
 
     /// Looks at the changes again if the server was away when it was asked.
-    pub(crate) fn server_back(&mut self) -> Vec<Effect> {
+    pub fn server_back(&mut self) -> Vec<Effect> {
         match self.state.clone() {
             BringBackState::Inspecting {
                 mode,
@@ -3406,7 +3405,7 @@ impl BringBackMachine {
         }
     }
 
-    pub(crate) fn can_confirm(&self) -> bool {
+    pub fn can_confirm(&self) -> bool {
         self.ctx.local_project.is_some()
             && matches!(
                 &self.state,
@@ -3463,7 +3462,7 @@ impl BringBackMachine {
         ]
     }
 
-    pub(crate) fn apply(&mut self, event: BringBackEvent) -> Vec<Effect> {
+    pub fn apply(&mut self, event: BringBackEvent) -> Vec<Effect> {
         match event {
             BringBackEvent::SetFilter(next) => {
                 if let BringBackState::PickingLocalRepo { filter, .. } = &mut self.state {
@@ -3895,10 +3894,7 @@ impl BringBackMachine {
 
 /// Computes the local staging bundle file path matching `rampant-daemon`'s
 /// `transfers/staging/<transfer_id>.bundle` layout.
-pub(crate) fn local_staging_bundle_path(
-    data_dir: &std::path::Path,
-    transfer_id: &TransferId,
-) -> PathBuf {
+pub fn local_staging_bundle_path(data_dir: &std::path::Path, transfer_id: &TransferId) -> PathBuf {
     data_dir
         .join("transfers")
         .join("staging")

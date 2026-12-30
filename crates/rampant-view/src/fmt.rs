@@ -1,9 +1,6 @@
 //! Text formatting shared across the app.
 
-/// "1 file", "3 files": `n` with `one` or `many`, whichever agrees.
-pub fn plural(n: usize, one: &str, many: &str) -> String {
-    format!("{n} {}", if n == 1 { one } else { many })
-}
+pub use rampant_core::fmt::{bytes, gib, plural};
 
 /// `secs` as `42s`, `3m 05s` or `1h 02m`.
 pub fn duration(secs: i64) -> String {
@@ -41,34 +38,6 @@ pub fn capitalised(text: &str) -> String {
         .collect()
 }
 
-const KIB: f64 = 1024.;
-const MIB: f64 = KIB * 1024.;
-const GIB: f64 = MIB * 1024.;
-
-/// `n` bytes in gibibytes.
-pub fn gib(n: u64) -> f64 {
-    n as f64 / GIB
-}
-
-/// A size in binary units, to three digits or so: "61 KB", "1.5 MB",
-/// "412 MB", "8.4 GB", "12 GB".
-pub fn bytes(n: u64) -> String {
-    let n = n as f64;
-    if n < 1000. * KIB {
-        return format!("{} KB", (n / KIB).ceil().max(1.));
-    }
-    let mb = n / MIB;
-    if mb < 9.95 {
-        format!("{mb:.1} MB")
-    } else if mb < 1023.5 {
-        format!("{} MB", mb.round())
-    } else if mb < 10_188.8 {
-        format!("{:.1} GB", mb / KIB)
-    } else {
-        format!("{} GB", (mb / KIB).round())
-    }
-}
-
 /// `ms` as the local time of day, with the date when it isn't today.
 pub fn clock(ms: i64, now: i64) -> String {
     use chrono::{Local, TimeZone as _};
@@ -100,17 +69,5 @@ mod tests {
         assert_eq!(thousands(999), "999");
         assert_eq!(thousands(1284), "1,284");
         assert_eq!(thousands(1_234_567), "1,234,567");
-    }
-
-    #[test]
-    fn bytes_picks_a_unit() {
-        let mb = 1024 * 1024;
-        assert_eq!(bytes(0), "1 KB");
-        assert_eq!(bytes(61 * 1024), "61 KB");
-        assert_eq!(bytes(mb + mb / 2), "1.5 MB");
-        assert_eq!(bytes(412 * mb), "412 MB");
-        assert_eq!(bytes(1023 * mb + mb * 3 / 4), "1.0 GB");
-        assert_eq!(bytes(8 * 1024 * mb + 410 * mb), "8.4 GB");
-        assert_eq!(bytes(12 * 1024 * mb), "12 GB");
     }
 }

@@ -123,7 +123,7 @@ impl Shell {
     /// This shell's server and its forwarded ports; `None` for this
     /// machine.
     pub(super) fn server_ports(&self, cx: &App) -> Option<ServerPorts> {
-        ServerPorts::of(self.host.id(), cx)
+        remote_ports::of(self.host.id(), cx)
     }
 }
 
