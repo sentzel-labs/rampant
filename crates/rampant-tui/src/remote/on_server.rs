@@ -1,0 +1,338 @@
+//! [`OnServer`]: one of this machine's views (a chat, a changes panel, a
+//! terminal) shown for a server's agent, worktree or shell, as the
+//! desktop app picks the client by [`HostId`](super::HostId).
+//!
+//! The view inside reads the server's [`Sync`](crate::sync::Sync) and
+//! sidebar in place of this machine's, and what it asks goes to the
+//! server: its topics are held on the server, its actions, fetches and
+//! pages of older rows go to the server's client, and its results come
+//! back through [`View::server_news`] and the acks [`super::flush`]
+//! hands every view. What it opens opens on the server too; a web page
+//! of the server's opens at the port forwarded here.
+//!
+//! Files on the server aren't here: the view inside has no channel
+//! folder of this machine's ([`Env::paths`](crate::views::Env)), so it
+//! stores no attachments here and opens no file of the server's here.
+
+use rampant_protocol::{FetchBody, FetchError, FetchId, FetchReq, Topic};
+use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
+use ratatui::text::Line;
+use ratatui::widgets::{Paragraph, Widget, Wrap};
+
+use super::hosts::{Server, Why};
+use super::ports::Then;
+use super::{Effect, Request, ServerId};
+use crate::app::Effect as AppEffect;
+use crate::sidebar::Item;
+use crate::status::Tone;
+use crate::views::{Ctx, Env, Key, Out, Ui, View};
+
+/// Something of a server's for the views shown of it.
+#[derive(Debug)]
+pub struct News {
+    pub server: ServerId,
+    pub what: What,
+}
+
+#[derive(Debug)]
+pub enum What {
+    /// The server's held topics changed.
+    Changed(Vec<Topic>),
+    /// A fetch a view asked of the server was sent as this ID.
+    Sent(FetchId, FetchReq),
+    /// A fetch a view asked of the server was answered.
+    Fetched(FetchId, Result<FetchBody, FetchError>),
+}
+
+/// A view of this machine's, reading a server's and acting on it.
+pub struct OnServer {
+    server: ServerId,
+    inner: Box<dyn View>,
+    /// The topics held on the server for it.
+    held: Vec<Topic>,
+}
+
+impl OnServer {
+    pub fn new(server: ServerId, inner: Box<dyn View>) -> Self {
+        Self {
+            server,
+            inner,
+            held: Vec::new(),
+        }
+    }
+
+    /// The view for `item` on `server`, as [`crate::views::open`] picks
+    /// this machine's.
+    pub fn open(server: ServerId, item: &Item) -> Self {
+        let inner: Box<dyn View> = match item {
+            Item::Shell(id) => Box::new(crate::terminal::TerminalView::on_server(
+                *id,
+                server.clone(),
+            )),
+            other => crate::views::open(other),
+        };
+        Self::new(server, inner)
+    }
+
+    pub fn server(&self) -> &ServerId {
+        &self.server
+    }
+
+    /// Runs `f` on the view inside with the server's context, and passes
+    /// on what it asked; `None` without the server.
+    fn with<R>(
+        &mut self,
+        ctx: &Ctx,
+        out: &mut Out,
+        f: impl FnOnce(&mut dyn View, &Ctx, &mut Out) -> R,
+    ) -> Option<R> {
+        let server = ctx.hosts.get(&self.server)?;
+        let env = env(ctx.env);
+        let inner_ctx = on(ctx, server, &env);
+        let mut inner = Out::default();
+        let r = f(self.inner.as_mut(), &inner_ctx, &mut inner);
+        let name = server.name().to_owned();
+        self.pass(&name, inner, out);
+        Some(r)
+    }
+
+    /// Passes on what the view inside asked, sent to the server.
+    fn pass(&self, name: &str, inner: Out, out: &mut Out) {
+        let server = &self.server;
+        for effect in inner.effects {
+            match effect {
+                AppEffect::Act { id, action } => out.effect(AppEffect::Remote(Effect::Act {
+                    server: server.clone(),
+                    id,
+                    action,
+                })),
+                AppEffect::Fetch(req) => out.effect(AppEffect::Remote(Effect::Fetch {
+                    server: server.clone(),
+                    req,
+                    why: Why::View,
+                })),
+                AppEffect::LoadOlder(topic) => {
+                    out.effect(AppEffect::Remote(Effect::LoadOlder(server.clone(), topic)));
+                }
+                AppEffect::OpenUrl(url) => open_url(server, name, url, out),
+                effect @ (AppEffect::Copy(_)
+                | AppEffect::Bell
+                | AppEffect::Notify(_)
+                | AppEffect::Run(_)) => out.effect(effect),
+                // What only this machine's views and the app ask.
+                _ => {}
+            }
+        }
+        for ui in inner.ui {
+            match ui {
+                Ui::Open(view) => out.ui(Ui::Open(Box::new(Self::new(server.clone(), view)))),
+                Ui::Overlay(view) => {
+                    out.ui(Ui::Overlay(Box::new(Self::new(server.clone(), view))));
+                }
+                Ui::Select(item) => out.ui(Ui::Remote(Request::Open(server.clone(), item))),
+                Ui::Shell(_) => out.message(Tone::Plain, "Not on servers in the TUI yet"),
+                other => out.ui(other),
+            }
+        }
+    }
+}
+
+/// `ctx` reading `server`'s in place of this machine's.
+fn on<'a>(ctx: &Ctx<'a>, server: &'a Server, env: &'a Env) -> Ctx<'a> {
+    Ctx {
+        env,
+        sync: &server.sync,
+        sidebar: &server.model,
+        ..*ctx
+    }
+}
+
+/// `env` without this machine's channel folder, which a server's files
+/// aren't in.
+fn env(env: &Env) -> Env {
+    Env {
+        paths: None,
+        ..env.clone()
+    }
+}
+
+/// Opens a page of the server's: one on the server itself at the port
+/// forwarded here, once it is; one elsewhere as it is. A file of the
+/// server's isn't here to open.
+pub fn open_url(server: &ServerId, name: &str, url: String, out: &mut Out) {
+    if let Some(port) = rampant_remote::ports::own_port(&url) {
+        out.effect(AppEffect::Remote(Effect::Forward {
+            server: server.clone(),
+            port,
+            then: Then::Open(url),
+        }));
+        return;
+    }
+    if url.starts_with("http://") || url.starts_with("https://") {
+        crate::external::browser::show(url, out);
+    } else {
+        out.message(Tone::Plain, format!("{url} is on {name}, not here"));
+    }
+}
+
+impl View for OnServer {
+    fn title(&self, ctx: &Ctx) -> String {
+        let Some(server) = ctx.hosts.get(&self.server) else {
+            return "A server no longer registered".to_owned();
+        };
+        let env = env(ctx.env);
+        let title = self.inner.title(&on(ctx, server, &env));
+        format!("{title} · {}", server.name())
+    }
+
+    fn opened(&mut self, ctx: &Ctx, out: &mut Out) {
+        self.held = self.inner.topics();
+        for topic in &self.held {
+            out.ui(Ui::Remote(Request::Hold(
+                self.server.clone(),
+                topic.clone(),
+            )));
+        }
+        self.with(ctx, out, |v, ctx, out| v.opened(ctx, out));
+    }
+
+    fn closed(&mut self, ctx: &Ctx, out: &mut Out) {
+        self.with(ctx, out, |v, ctx, out| v.closed(ctx, out));
+        for topic in std::mem::take(&mut self.held) {
+            out.ui(Ui::Remote(Request::Release(self.server.clone(), topic)));
+        }
+    }
+
+    fn woken(&mut self, ctx: &Ctx, out: &mut Out) {
+        self.with(ctx, out, |v, ctx, out| v.woken(ctx, out));
+    }
+
+    fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
+        let Some(server) = ctx.hosts.get(&self.server) else {
+            Paragraph::new(Line::styled(" The server was removed.", ctx.theme.muted()))
+                .wrap(Wrap { trim: false })
+                .render(area, buf);
+            return;
+        };
+        let env = env(ctx.env);
+        self.inner.render(&on(ctx, server, &env), area, buf);
+    }
+
+    fn cursor(&self, ctx: &Ctx, area: Rect) -> Option<(u16, u16)> {
+        let server = ctx.hosts.get(&self.server)?;
+        let env = env(ctx.env);
+        self.inner.cursor(&on(ctx, server, &env), area)
+    }
+
+    fn takes_focus(&self) -> bool {
+        self.inner.takes_focus()
+    }
+
+    fn key(&mut self, ctx: &Ctx, key: &Key, out: &mut Out) -> bool {
+        (self.with(ctx, out, |v, ctx, out| v.key(ctx, key, out))).unwrap_or(false)
+    }
+
+    fn paste(&mut self, ctx: &Ctx, text: &str, out: &mut Out) -> bool {
+        (self.with(ctx, out, |v, ctx, out| v.paste(ctx, text, out))).unwrap_or(false)
+    }
+
+    fn command(&mut self, ctx: &Ctx, cmd: rampant_keymap::Cmd, out: &mut Out) -> bool {
+        (self.with(ctx, out, |v, ctx, out| v.command(ctx, cmd, out))).unwrap_or(false)
+    }
+
+    fn acked(
+        &mut self,
+        ctx: &Ctx,
+        id: rampant_model::ActionId,
+        result: &rampant_protocol::ActResult,
+        out: &mut Out,
+    ) {
+        // Action IDs are unique across hosts: the view inside looks for
+        // its own.
+        self.with(ctx, out, |v, ctx, out| v.acked(ctx, id, result, out));
+    }
+
+    fn poll(&mut self, ctx: &Ctx, out: &mut Out) -> bool {
+        (self.with(ctx, out, |v, ctx, out| v.poll(ctx, out))).unwrap_or(false)
+    }
+
+    fn server_news(&mut self, ctx: &Ctx, news: &News, out: &mut Out) {
+        if news.server != self.server {
+            return;
+        }
+        self.with(ctx, out, |v, ctx, out| match &news.what {
+            What::Changed(topics) => v.changed(ctx, topics, out),
+            What::Sent(id, req) => v.fetch_sent(*id, req),
+            What::Fetched(id, body) => v.fetched(ctx, *id, body, out),
+        });
+    }
+}
+
+/// Shows `item` of `server`'s in the main pane: an agent's chat, a
+/// worktree's changes, a shell; a project folds or unfolds.
+pub fn show(app: &mut crate::app::App, server: ServerId, item: &Item, out: &mut Out) {
+    match item {
+        Item::Session(_) | Item::Shell(_) | Item::Worktree(_) => {
+            if app.hosts.get(&server).is_none() {
+                return out.message(Tone::Bad, "That server isn't registered");
+            }
+            out.ui(Ui::Open(Box::new(OnServer::open(server, item))));
+        }
+        Item::Project(p) => {
+            app.hosts.toggle_project(&server, p);
+        }
+        Item::Other => {}
+    }
+}
+
+/// The server's agents asked to show these pages: each is answered at
+/// once, as this machine's are ([`crate::external::browser`]), and opens
+/// at the port forwarded here; one without a page opens the agent's last.
+pub fn requested(
+    app: &mut crate::app::App,
+    server: &ServerId,
+    opens: &[rampant_protocol::OpenBrowser],
+    out: &mut Out,
+) {
+    for open in opens {
+        if let Some(call) = open.call {
+            out.effect(AppEffect::Remote(Effect::BrowserReply {
+                server: server.clone(),
+                call,
+                result: Ok(Default::default()),
+            }));
+        }
+        let Some(s) = app.hosts.get_mut(server) else {
+            continue;
+        };
+        let name = s.name().to_owned();
+        let url = match &open.url {
+            Some(url) => {
+                let url = url.as_str().to_owned();
+                s.pages.insert(open.session, url.clone());
+                url
+            }
+            None => match s.pages.get(&open.session) {
+                Some(url) => url.clone(),
+                None => {
+                    out.message(Tone::Plain, format!("No page yet of the agent on {name}"));
+                    continue;
+                }
+            },
+        };
+        open_url(server, &name, url, out);
+    }
+}
+
+/// Tells the views shown of `server` `what`, outside the app's loop;
+/// returns the effects they ask.
+pub fn tell(app: &mut crate::app::App, server: ServerId, what: What) -> Vec<AppEffect> {
+    let news = News { server, what };
+    let mut out = Out::default();
+    let now = std::time::Instant::now();
+    app.each_view(now, &mut out, |view, ctx, out| {
+        view.server_news(ctx, &news, out)
+    });
+    app.apply(out)
+}

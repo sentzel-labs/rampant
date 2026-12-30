@@ -64,6 +64,7 @@ impl Connect for Local {
             client,
             events,
             forwards: None,
+            shims: Some(self.0.clone()),
         })
     }
 }

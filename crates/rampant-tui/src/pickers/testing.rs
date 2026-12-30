@@ -60,6 +60,7 @@ impl Parts {
             theme: &self.theme,
             keymap: &self.keymap,
             env: &self.env,
+            hosts: crate::remote::Hosts::none(),
             focused: true,
             now: Instant::now(),
         }

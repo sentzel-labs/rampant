@@ -67,6 +67,9 @@ pub struct Ctx<'a> {
     pub sidebar: &'a SidebarModel,
     pub theme: &'a Theme,
     pub keymap: &'a Keymap,
+    /// The registered servers, whose views read a server's [`Sync`] in
+    /// place of [`Self::sync`] ([`crate::remote::OnServer`]).
+    pub hosts: &'a crate::remote::Hosts,
     /// Whether the view has the keyboard.
     pub focused: bool,
     pub now: Instant,
@@ -263,6 +266,13 @@ pub trait View {
         out: &mut Out,
     ) {
         let _ = (ctx, id, body, out);
+    }
+
+    /// Something of a server's came: its topics changed, or a fetch a
+    /// view sent it was sent or answered. Only a view of that server's
+    /// ([`crate::remote::OnServer`]) looks.
+    fn server_news(&mut self, ctx: &Ctx, news: &crate::remote::News, out: &mut Out) {
+        let _ = (ctx, news, out);
     }
 }
 

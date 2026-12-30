@@ -58,6 +58,7 @@ pub fn draw(app: &App, area: Rect, buf: &mut Buffer) -> Option<(u16, u16)> {
         sidebar: &app.sidebar.model,
         theme,
         keymap: &app.keymap,
+        hosts: &app.hosts,
         focused,
         now,
     };

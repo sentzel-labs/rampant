@@ -24,6 +24,7 @@ fn ctx(app: &App) -> Ctx<'_> {
         sidebar: &app.sidebar.model,
         theme: &app.theme,
         keymap: &app.keymap,
+        hosts: &app.hosts,
         focused: true,
         now: Instant::now(),
     }

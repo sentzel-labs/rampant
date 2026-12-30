@@ -254,6 +254,7 @@ impl App {
             sidebar: &self.sidebar.model,
             theme: &self.theme,
             keymap: &self.keymap,
+            hosts: &self.hosts,
             focused,
             now,
         }

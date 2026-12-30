@@ -22,7 +22,6 @@ use rampant_keymap::Pressed;
 use rampant_protocol::LaunchRequestId;
 use rampant_remote::hosts::{HostId, HostStatus, local_display_name};
 use rampant_view::sidebar::focus::{FocusModel, Presentation};
-use rampant_view::workspace::Selection;
 use ratatui::text::Span;
 
 use super::{Hosts, ServerId, health};
@@ -359,19 +358,13 @@ fn open(app: &mut App, server: &ServerId, inner: &RowKey, out: &mut Out) {
             app.hosts.toggle_project(server, p);
             super::publish(app);
         }
-        RowKey::Line(Selection::Agent(session)) => {
-            let Some(s) = app.hosts.get(server) else {
-                return;
-            };
-            let view = super::view::RemoteAgent::new(s, *session);
-            out.ui(Ui::Open(Box::new(view)));
+        RowKey::Line(selection) => {
+            let item = crate::sidebar::Item::from(*selection);
+            super::on_server::show(app, server.clone(), &item, out);
         }
         RowKey::Card(worktree) => {
-            let Some(s) = app.hosts.get(server) else {
-                return;
-            };
-            let view = super::view::RemoteWorktree::new(s, worktree);
-            out.ui(Ui::Open(Box::new(view)));
+            let item = crate::sidebar::Item::Worktree(worktree.clone());
+            super::on_server::show(app, server.clone(), &item, out);
         }
         RowKey::Workers(lead) => {
             if let Some(s) = app.hosts.get_mut(server) {

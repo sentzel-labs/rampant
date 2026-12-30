@@ -25,6 +25,9 @@ pub struct Started {
     /// What forwards its ports here; `None` where there are none, as for
     /// a server on this machine in tests.
     pub forwards: Option<Arc<dyn Forwards>>,
+    /// The channel whose shells on this machine stand for the server's,
+    /// in tests; `None` attaches to the server's over SSH.
+    pub shims: Option<rampant_core::channel::ChannelPaths>,
 }
 
 /// What connects to a server's rampantd: over SSH ([`SshConnect`]), or
@@ -59,6 +62,7 @@ impl Connect for SshConnect {
             client,
             events,
             forwards: Some(Arc::new(forwards)),
+            shims: None,
         })
     }
 }
@@ -172,8 +176,32 @@ impl Clients {
             },
             Effect::Fetch { server, req, why } => {
                 if let Some(remote) = self.servers.get(&server) {
-                    let fetch = remote.client.fetch(req);
+                    let fetch = remote.client.fetch(req.clone());
+                    let view = why == super::hosts::Why::View;
                     app.hosts.fetch_sent(&server, fetch, why);
+                    if view {
+                        let what = super::on_server::What::Sent(fetch, req);
+                        more.extend(super::on_server::tell(app, server, what));
+                    }
+                }
+            }
+            Effect::LoadOlder(server, topic) => {
+                if let Some(remote) = self.servers.get(&server)
+                    && let Some(s) = app.hosts.get_mut(&server)
+                    && let Some(handle) = s.sync.handle(&topic)
+                    && let Some((sub, cursor)) =
+                        s.sync.state_mut().store_mut().begin_load_older(handle)
+                {
+                    remote.client.load_older(handle, sub, cursor, None);
+                }
+            }
+            Effect::BrowserReply {
+                server,
+                call,
+                result,
+            } => {
+                if let Some(remote) = self.servers.get(&server) {
+                    remote.client.browser_reply(call, result);
                 }
             }
             Effect::Save(records) => {
@@ -236,6 +264,7 @@ impl Clients {
                         }
                     })
                     .expect("spawn a server's event thread");
+                app.hosts.set_shims(&id, started.shims);
                 let remote = Remote {
                     client: started.client,
                     forwards: started.forwards,

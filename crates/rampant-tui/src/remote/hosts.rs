@@ -32,6 +32,8 @@ pub enum Why {
     /// The server's latest activity, on the first connection to it: what
     /// it did before counts as seen.
     ActivityMark,
+    /// A view shown of the server asked it ([`super::OnServer`]).
+    View,
 }
 
 /// One registered server.
@@ -57,6 +59,11 @@ pub struct Server {
     /// The connection it was last ready on, so that a reconnect catches up
     /// once.
     ready_on: Option<u64>,
+    /// The page each of its agents last asked to show, as the server has
+    /// it.
+    pub pages: HashMap<rampant_model::SessionId, String>,
+    /// The channel on this machine whose shells stand for its, in tests.
+    pub shims: Option<rampant_core::channel::ChannelPaths>,
 }
 
 impl Server {
@@ -85,6 +92,8 @@ impl Server {
             fetches: HashMap::new(),
             away: None,
             ready_on: None,
+            pages: HashMap::new(),
+            shims: None,
         };
         (server, effects)
     }
@@ -152,6 +161,11 @@ pub struct Flushed {
     /// The servers' results of actions no launch sent, for the views that
     /// sent them.
     pub acks: Vec<(ActionId, ActResult)>,
+    /// What the views shown of the servers hear: topics changed, fetches
+    /// answered.
+    pub news: Vec<super::News>,
+    /// The pages the servers' agents asked to show.
+    pub browsers: Vec<(ServerId, Vec<rampant_protocol::OpenBrowser>)>,
 }
 
 #[derive(Default)]
@@ -167,6 +181,14 @@ pub struct Hosts {
 }
 
 impl Hosts {
+    /// No servers, for a view's context outside the app, as in tests.
+    pub fn none() -> &'static Hosts {
+        thread_local! {
+            static NONE: &'static Hosts = Box::leak(Box::default());
+        }
+        NONE.with(|h| *h)
+    }
+
     pub fn servers(&self) -> &[Server] {
         &self.servers
     }
@@ -460,6 +482,15 @@ impl Hosts {
         }
     }
 
+    /// Attaches to the server's shells through `shims`' sockets here, in
+    /// place of SSH.
+    pub fn set_shims(&mut self, id: &ServerId, shims: Option<rampant_core::channel::ChannelPaths>) {
+        if let Some(server) = self.get_mut(id) {
+            server.shims = shims;
+            self.dirty = true;
+        }
+    }
+
     pub fn set_ports(&mut self, id: &ServerId, ports: Vec<Forwarded>) {
         if let Some(server) = self.get_mut(id)
             && server.ports != ports
@@ -488,6 +519,15 @@ impl Hosts {
             if !topics.is_empty() {
                 server.rebuild();
                 self.dirty = true;
+                flushed.news.push(super::News {
+                    server: id.clone(),
+                    what: super::on_server::What::Changed(topics.clone()),
+                });
+            }
+            if !changes.browsers.is_empty() {
+                flushed
+                    .browsers
+                    .push((id.clone(), changes.browsers.clone()));
             }
             if !server.listening.is_empty() && topics.contains(&Topic::Jobs {}) {
                 effects.push(Effect::Listening(id.clone(), server.listening.clone()));
@@ -515,7 +555,7 @@ impl Hosts {
                 let Some(why) = server.fetches.remove(&fetch) else {
                     continue;
                 };
-                let (more, changed) = self.fetched(at, why, body, &mut flushed);
+                let (more, changed) = self.fetched(at, fetch, why, body, &mut flushed);
                 effects.extend(more);
                 save |= changed;
             }
@@ -545,6 +585,7 @@ impl Hosts {
     fn fetched(
         &mut self,
         at: usize,
+        fetch: FetchId,
         why: Why,
         body: Result<FetchBody, FetchError>,
         flushed: &mut Flushed,
@@ -567,6 +608,13 @@ impl Hosts {
                 (effects, changed)
             }
             Why::ActivityMark => (Vec::new(), away::marked(server, body)),
+            Why::View => {
+                flushed.news.push(super::News {
+                    server: server.record.id.clone(),
+                    what: super::on_server::What::Fetched(fetch, body),
+                });
+                (Vec::new(), false)
+            }
         }
     }
 
@@ -586,6 +634,7 @@ impl Hosts {
                 failed: s.failed.clone(),
                 ports: s.ports.clone(),
                 listening: s.listening.clone(),
+                shims: s.shims.clone(),
                 projects: launch::projects(&s.model),
             })
             .collect()

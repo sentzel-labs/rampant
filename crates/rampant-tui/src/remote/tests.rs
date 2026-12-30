@@ -157,11 +157,28 @@ fn the_cursor_goes_through_a_server_s_rows_and_enter_opens_its_agent() {
         "{:?}",
         app.sidebar.cursor()
     );
-    press(&mut app, KeyCode::Enter, KeyModifiers::NONE);
+    let effects = app.update(
+        AppEvent::Key(crossterm::event::KeyEvent::new(
+            KeyCode::Enter,
+            KeyModifiers::NONE,
+        )),
+        now,
+    );
     let text = screen(&app);
     assert!(text.contains("remote work · build"), "{text}");
-    assert!(text.contains("Server    build"), "{text}");
-    // Up to the server's header, which folds its rows away.
+    // Its chat reads the server's: its topics are held there, not here.
+    let live = Topic::Live { session: sid(7) };
+    assert!(
+        remote(&effects).contains(&Effect::Subscribe(id(), live.clone())),
+        "{effects:?}"
+    );
+    assert!(
+        !effects.contains(&crate::app::Effect::Subscribe(live)),
+        "{effects:?}"
+    );
+    // The chat took the keyboard; back to the sidebar, up to the
+    // server's header, which folds its rows away.
+    app.focus = crate::app::Focus::Sidebar;
     while !matches!(
         app.sidebar.cursor(),
         Some(RowKey::Remote(sidebar::RowId::Host(HostId::Remote(_))))
@@ -721,4 +738,99 @@ fn what_a_server_did_while_away_shows_under_its_header() {
     type_text(&mut app, "dismiss");
     press(&mut app, KeyCode::Enter, KeyModifiers::NONE);
     assert!(!screen(&app).contains("While away"));
+}
+
+/// The app with the server's agent's chat open in the main pane.
+fn server_chat() -> App {
+    let mut app = with_server();
+    serve(&mut app, server_rows());
+    let mut out = Out::default();
+    super::request(
+        &mut app,
+        Request::Open(id(), crate::sidebar::Item::Session(sid(7))),
+        Instant::now(),
+        &mut out,
+    );
+    app.apply(out);
+    app
+}
+
+#[test]
+fn a_server_s_chat_sends_what_it_asks_to_the_server() {
+    let mut app = server_chat();
+    app.focus = crate::app::Focus::Main;
+    type_text(&mut app, "hello there");
+    let effects = app.update(
+        AppEvent::Key(crossterm::event::KeyEvent::new(
+            KeyCode::Enter,
+            KeyModifiers::NONE,
+        )),
+        Instant::now(),
+    );
+    let to_server = remote(&effects)
+        .into_iter()
+        .any(|e| matches!(e, Effect::Act { server, .. } if server == id()));
+    assert!(to_server, "{effects:?}");
+    let here = (effects.iter()).any(|e| matches!(e, crate::app::Effect::Act { .. }));
+    assert!(!here, "{effects:?}");
+}
+
+#[test]
+fn closing_a_server_s_view_lets_go_of_its_topics_there() {
+    let mut app = server_chat();
+    let mut out = Out::default();
+    app.set_main(Box::new(crate::views::Home), &mut out);
+    let effects = app.apply(out);
+    let live = Topic::Live { session: sid(7) };
+    let held = (app.hosts.get(&id()).unwrap().sync).handle(&live);
+    assert_eq!(held, None, "{effects:?}");
+}
+
+#[test]
+fn a_server_s_page_opens_at_the_port_forwarded_here() {
+    let mut app = with_server();
+    serve(&mut app, server_rows());
+    let now = Instant::now();
+    let url =
+        rampant_protocol::BrowserUrl::try_from("http://localhost:5173/app".to_owned()).unwrap();
+    let open = rampant_protocol::OpenBrowser {
+        session: sid(7),
+        split: None,
+        url: Some(url),
+        call: Some(3),
+    };
+    let event = rampant_client::Event::OpenBrowser(open);
+    let mut effects = app.update(AppEvent::Remote(Event::Sync(id(), event)), now);
+    effects.extend(app.flush(now));
+    let effects = remote(&effects);
+    assert!(
+        effects.contains(&Effect::BrowserReply {
+            server: id(),
+            call: 3,
+            result: Ok(Default::default()),
+        }),
+        "{effects:?}"
+    );
+    let then = ports::Then::Open("http://localhost:5173/app".into());
+    assert!(
+        effects.contains(&Effect::Forward {
+            server: id(),
+            port: 5173,
+            then: then.clone(),
+        }),
+        "{effects:?}"
+    );
+    let f = rampant_client::tunnel::Forwarded {
+        remote: 5173,
+        local: 6001,
+    };
+    let mut out = Out::default();
+    ports::forwarded(&mut app, &id(), 5173, then, Ok(f), &mut out);
+    assert!(
+        out.effects.contains(&crate::app::Effect::OpenUrl(
+            "http://localhost:6001/app".into()
+        )),
+        "{:?}",
+        out.effects
+    );
 }

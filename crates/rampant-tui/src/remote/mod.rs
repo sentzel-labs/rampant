@@ -39,17 +39,21 @@
 //!   call, tracked until the server has decided on them.
 //! - [`ports`]: a server's ports forwarded here.
 //! - [`away`]: what a server's workers did while it was away.
+//! - [`on_server`]: a server's agent, worktree or shell in this machine's
+//!   chat, changes and terminal views, which read the server's and act on
+//!   it; and the pages its agents ask to show, at the ports forwarded
+//!   here.
 
 mod away;
 mod clients;
 mod hosts;
 pub mod launch;
 mod menu;
+pub mod on_server;
 pub mod ports;
 pub mod setup;
 pub mod sidebar;
 mod status;
-mod view;
 
 #[cfg(test)]
 mod tests;
@@ -67,6 +71,7 @@ use rampant_remote::servers::ServerRunner;
 
 pub use clients::{Clients, Connect, SshConnect, Started};
 pub use hosts::{Hosts, Server};
+pub use on_server::{News, OnServer};
 pub use rampant_remote::ServerId;
 pub use rampant_remote::hosts::{HostId, HostStatus, ServerRecord};
 pub use status::{Health, health};
@@ -123,6 +128,15 @@ pub enum Effect {
     },
     /// Tells the server's forwards which ports its jobs listen on.
     Listening(ServerId, Vec<u16>),
+    /// Asks the server for the page before its held timeline topic's
+    /// first rows.
+    LoadOlder(ServerId, Topic),
+    /// Answers the server's agent's request to show a page.
+    BrowserReply {
+        server: ServerId,
+        call: u64,
+        result: Result<rampant_protocol::BrowserReply, String>,
+    },
 }
 
 /// What the clients tell the registry.
@@ -191,6 +205,8 @@ pub enum Request {
     Dismiss(rampant_protocol::LaunchRequestId),
     /// Forgets what a server did while away, once read.
     DismissAway(ServerId),
+    /// Opens a server's agent, worktree or shell in the main pane.
+    Open(ServerId, crate::sidebar::Item),
 }
 
 /// The registry as views read it: a snapshot of each server, in the
@@ -239,6 +255,28 @@ pub struct Info {
     /// The server's projects, as a launch can start in them: its id, its
     /// name and its worktrees' paths and branches.
     pub projects: Vec<launch::Project>,
+    /// The channel on this machine whose shells stand for its, in tests.
+    pub shims: Option<rampant_core::channel::ChannelPaths>,
+}
+
+impl Info {
+    /// A viewer of run `run` of its shell `terminal`, over SSH unless a
+    /// test stands a channel here in for it.
+    pub fn viewer(
+        &self,
+        terminal: rampant_model::TerminalId,
+        run: rampant_model::RunSeq,
+        wake: impl Fn() + Send + Sync + 'static,
+    ) -> Result<rampant_client::terminal::Viewer, String> {
+        use rampant_client::terminal::{Target, Viewer};
+        if let Some(paths) = &self.shims {
+            return Ok(Viewer::open(paths.clone(), terminal, run, wake));
+        }
+        let connector =
+            rampant_client::ssh::RemoteTerminalConnector::new(self.record.ssh_config())?;
+        let target = Target::for_channel(self.record.channel.clone(), terminal, run);
+        Ok(Viewer::attach(target, connector, wake))
+    }
 }
 
 impl Info {
@@ -291,6 +329,12 @@ pub fn flush(app: &mut App, now: Instant, out: &mut Out) -> bool {
     for (id, result) in &flushed.acks {
         app.each_view(now, out, |view, ctx, out| view.acked(ctx, *id, result, out));
     }
+    for news in &flushed.news {
+        app.each_view(now, out, |view, ctx, out| view.server_news(ctx, news, out));
+    }
+    for (server, opens) in &flushed.browsers {
+        on_server::requested(app, server, opens, out);
+    }
     publish(app)
 }
 
@@ -338,6 +382,10 @@ pub fn request(app: &mut App, request: Request, now: Instant, out: &mut Out) {
         Request::Dismiss(request) => launch::dismiss(&mut app.hosts, request),
         Request::DismissAway(id) => {
             app.hosts.dismiss_away(&id);
+            Ok(Vec::new())
+        }
+        Request::Open(server, item) => {
+            on_server::show(app, server, &item, out);
             Ok(Vec::new())
         }
     };

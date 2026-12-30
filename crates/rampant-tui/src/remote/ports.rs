@@ -19,12 +19,14 @@ use crate::status::Tone;
 use crate::views::{Ctx, Key, Out, Ui, View};
 
 /// What to do once a port is forwarded.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Then {
     /// Say where it is.
     Say,
     /// Copy the address of its page here.
     CopyUrl,
+    /// Open this page of the server's at the port forwarded here.
+    Open(String),
 }
 
 /// A port was forwarded, or couldn't be.
@@ -42,6 +44,11 @@ pub fn forwarded(
             let arrow = arrow(&name, f);
             match then {
                 Then::Say => out.message(Tone::Good, arrow),
+                Then::Open(url) => {
+                    let url = here(&url, f.local).unwrap_or_else(|| page(f.local));
+                    out.message(Tone::Good, format!("Opened {url} in the browser ({arrow})"));
+                    out.effect(crate::app::Effect::OpenUrl(url));
+                }
                 Then::CopyUrl => {
                     let url = here(&page(port), f.local).unwrap_or_else(|| page(f.local));
                     let url = url.trim_end_matches('/').to_owned();

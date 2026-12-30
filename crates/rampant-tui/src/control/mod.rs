@@ -450,6 +450,7 @@ fn state_json(app: &App, size: (u16, u16)) -> Value {
         theme: &app.theme,
         keymap: &app.keymap,
         env: &app.env,
+        hosts: &app.hosts,
         focused: app.overlay.is_none() && app.focus == Focus::Main,
         now: Instant::now(),
     };

@@ -86,6 +86,9 @@ pub struct TerminalView {
     notice: Option<String>,
     /// A reopen or start sent, and not answered yet.
     asked: Option<ActionId>,
+    /// The server whose shell it is, attached to over SSH; `None` for
+    /// this machine's.
+    server: Option<crate::remote::ServerId>,
 }
 
 impl TerminalView {
@@ -107,6 +110,16 @@ impl TerminalView {
             copying: None,
             notice: None,
             asked: None,
+            server: None,
+        }
+    }
+
+    /// The shell `id` of `server`'s, shown here through
+    /// [`OnServer`](crate::remote::OnServer).
+    pub fn on_server(id: TerminalId, server: crate::remote::ServerId) -> Self {
+        Self {
+            server: Some(server),
+            ..Self::new(id)
         }
     }
 
@@ -150,11 +163,33 @@ impl TerminalView {
         if matches!(row.lifecycle, TerminalLifecycle::Waiting {}) || self.run == Some(row.run) {
             return;
         }
-        let Some(paths) = ctx.env.paths.clone() else {
-            return;
-        };
         let waker = ctx.env.waker.clone();
-        let viewer = Viewer::open(paths, self.id, row.run, move || waker.wake());
+        let wake = move || waker.wake();
+        let viewer = match &self.server {
+            None => {
+                let Some(paths) = ctx.env.paths.clone() else {
+                    return;
+                };
+                Viewer::open(paths, self.id, row.run, wake)
+            }
+            Some(server) => {
+                let Some(info) = ctx.env.hosts.get(server) else {
+                    return;
+                };
+                match info.viewer(self.id, row.run, wake) {
+                    Ok(viewer) => viewer,
+                    Err(why) => {
+                        // Not tried again until the run changes.
+                        self.run = Some(row.run);
+                        self.status = Status::Failed(
+                            rampant_client::terminal::Failure::Unreachable(why.clone()),
+                        );
+                        self.notice = Some(why);
+                        return;
+                    }
+                }
+            }
+        };
         let t = &ctx.theme.scheme.terminal;
         let rgb = |[r, g, b]: [u8; 3]| Rgb { r, g, b };
         viewer
