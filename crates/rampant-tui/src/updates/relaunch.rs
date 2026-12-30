@@ -14,7 +14,7 @@
 //! A TUI rampantd still serves is never restarted without being asked: see
 //! [Restart to update](super::Updates::restart).
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -142,7 +142,7 @@ pub fn poll(app: &mut App, out: &mut Out) {
 }
 
 /// Waits up to `wait` for the binary at `exe` to be another build.
-fn wait_for_another_build(exe: &PathBuf, wait: Duration) -> bool {
+fn wait_for_another_build(exe: &Path, wait: Duration) -> bool {
     let deadline = Instant::now() + wait;
     loop {
         if another_build(build_of(exe).as_deref()) {

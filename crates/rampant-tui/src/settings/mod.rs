@@ -495,10 +495,10 @@ impl View for Settings {
             self.step_section(true, out);
         } else if is(p, "shift-tab") || is(p, "[") {
             self.step_section(false, out);
-        } else if (is(p, "right") || is(p, "l")) && row.is_some() {
-            self.step(ctx, config, row.expect("checked"), true, out);
-        } else if (is(p, "left") || is(p, "h")) && row.is_some() {
-            self.step(ctx, config, row.expect("checked"), false, out);
+        } else if let (Some(row), true) = (row, is(p, "right") || is(p, "l")) {
+            self.step(ctx, config, row, true, out);
+        } else if let (Some(row), true) = (row, is(p, "left") || is(p, "h")) {
+            self.step(ctx, config, row, false, out);
         } else if is(p, "enter") || is(p, "space") {
             match stop {
                 Some(Stop::Row(_)) => self.enter(ctx, config, row.expect("a row"), out),
