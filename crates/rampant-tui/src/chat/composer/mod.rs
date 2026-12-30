@@ -239,7 +239,8 @@ impl Composer {
     }
 
     /// Attaches the terminal texts that wait for this chat
-    /// ([`crate::terminal::to_chat`]), once rampantd's draft is known, so
+    /// ([`crate::terminal::to_chat`]), and puts a command popup's result at
+    /// the caret, once rampantd's draft is known, so
     /// as not to compete with it. Returns whether it took any.
     pub fn take_terminal_texts(&mut self, ctx: &Ctx, out: &mut Out) -> bool {
         if self.machine().base().is_none() {
@@ -250,7 +251,13 @@ impl Composer {
             return false;
         }
         for text in texts {
-            self.attach(text);
+            match text {
+                crate::terminal::handoff::ForChat::Attachment(a) => self.attach(a),
+                crate::terminal::handoff::ForChat::Text(text) => {
+                    self.editor.insert(&text);
+                    self.edited(ctx, out, false);
+                }
+            }
         }
         self.poll_drafts(ctx, out);
         true

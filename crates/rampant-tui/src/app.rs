@@ -271,6 +271,7 @@ impl App {
             overlay.fetch_sent(id, req);
         }
         self.main.fetch_sent(id, req);
+        self.env.handoffs.fetch_sent(id, req);
         crate::notify::fetch_sent(self, id, req);
         self.shell.work.fetch_sent(id, req);
         for view in self.panes.views_mut() {
@@ -369,7 +370,9 @@ impl App {
         crate::notify::flush(self, &changes.edges, now, &mut out);
         for (id, body) in &changes.fetches {
             crate::notify::fetched(self, *id, body, &mut out);
-            if crate::worktree::fetched(self, *id, body, &mut out) {
+            if crate::worktree::fetched(self, *id, body, &mut out)
+                || crate::terminal::command::fetched(self, *id, body, &mut out)
+            {
                 continue;
             }
             self.each_view(now, &mut out, |view, ctx, out| {

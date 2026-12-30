@@ -60,6 +60,9 @@ pub enum Pick {
     CloseTab(WorktreeRef, WindowId),
     /// Worktree work and new agents ([`crate::worktree::run`]).
     Work(Box<crate::worktree::Do>),
+    /// Runs the configured popup of this name, with these arguments
+    /// ([`crate::terminal::command`]).
+    Popup(String, String),
 }
 
 impl App {
@@ -150,6 +153,7 @@ impl App {
             }
             Pick::NewAgent(worktree) => crate::worktree::new_agent(self, worktree, false, out),
             Pick::Work(what) => crate::worktree::run(self, *what, out),
+            Pick::Popup(name, args) => crate::terminal::command::run_popup(self, &name, &args, out),
             Pick::CloseTab(worktree, window) => {
                 let panes = (self.sync.workspace())
                     .and_then(|v| v.layouts.get(&worktree)?.window(window).cloned())

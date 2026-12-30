@@ -23,7 +23,9 @@
 //! (`toggle-popup`) and opens it.
 
 pub mod colors;
+pub mod command;
 pub mod find;
+pub mod handoff;
 pub mod keys;
 pub mod links;
 pub mod marks;
@@ -468,6 +470,44 @@ impl TerminalView {
         out.message(tone, format!("Copied {lines} {what}{part}"));
     }
 
+    /// Takes a command popup's result for the program: as a paste, or as
+    /// typed keys; one that ended gets nothing, and the text goes to the
+    /// clipboard.
+    fn take_handed(&mut self, ctx: &Ctx, out: &mut Out) {
+        use rampant_model::config::Paste;
+        use rampant_shim_protocol::{Key as ShimKey, KeyKind, Mods};
+        for (text, paste) in ctx.env.handoffs.take_for_terminal(self.id) {
+            if self.screen.is_none() || self.ended() || self.gone {
+                out.effect(Effect::Copy(text));
+                out.message(Tone::Plain, "Copied the popup's result");
+                continue;
+            }
+            match paste {
+                Paste::Paste => self.send(InputEvent::Paste(text)),
+                Paste::Typed => {
+                    for c in text.chars() {
+                        let (key, text) = match c {
+                            '\n' | '\r' => (ShimKey::Enter, None),
+                            '\t' => (ShimKey::Tab, None),
+                            c => (
+                                ShimKey::Char(c.to_lowercase().to_string()),
+                                Some(c.to_string()),
+                            ),
+                        };
+                        self.send(InputEvent::Key {
+                            key,
+                            mods: Mods(0),
+                            text,
+                            kind: KeyKind::Press,
+                            shifted_key: None,
+                            base_layout_key: None,
+                        });
+                    }
+                }
+            }
+        }
+    }
+
     /// Gives the selection read for a chat to it.
     fn give_to_chat(&mut self, ctx: &Ctx, out: &mut Out) {
         if !matches!(self.to_chat, Some((_, Some(_)))) {
@@ -756,6 +796,7 @@ impl View for TerminalView {
     fn woken(&mut self, ctx: &Ctx, out: &mut Out) {
         self.pump(out);
         self.give_to_chat(ctx, out);
+        self.take_handed(ctx, out);
     }
 
     fn acked(&mut self, _: &Ctx, id: ActionId, result: &ActResult, out: &mut Out) {

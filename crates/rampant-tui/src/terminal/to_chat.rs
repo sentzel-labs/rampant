@@ -4,16 +4,14 @@
 //!
 //! The chat is chosen as the command runs: an agent beside the terminal in
 //! its tab, else the one active last in its worktree, else a new agent
-//! there. The text waits in [`Waiting`] until that chat's composer has its
+//! there. The text waits in [`Handoffs`](super::handoff::Handoffs) until that chat's composer has its
 //! draft from rampantd, which then takes it and the keyboard.
-
-use std::cell::RefCell;
-use std::rc::Rc;
 
 use rampant_model::{Attachment, SessionId, TerminalId, TerminalSource};
 use rampant_protocol::WorktreeRef;
 use rampant_view::workspace::{self, Selection};
 
+use super::handoff::{For, ForChat};
 use crate::sidebar::Item;
 use crate::status::Tone;
 use crate::views::{Ctx, Out, Ui};
@@ -29,58 +27,9 @@ pub enum AddTo {
     New(Option<WorktreeRef>),
 }
 
-/// Who a text waits for.
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum For {
-    Session(SessionId),
-    /// The first new agent in `worktree` made since `after_ms`.
-    New {
-        worktree: WorktreeRef,
-        after_ms: i64,
-    },
-}
-
-/// Texts on their way to chats' drafts, shared by the views through
-/// [`Env`](crate::views::Env).
-#[derive(Clone, Debug, Default)]
-pub struct Waiting(Rc<RefCell<Vec<(For, Attachment)>>>);
-
-impl Waiting {
-    fn add(&self, to: For, text: Attachment) {
-        self.0.borrow_mut().push((to, text));
-    }
-
-    /// Has `text` wait for `session`, as [`add`] does.
-    #[cfg(test)]
-    pub fn wait_for(&self, session: SessionId, text: Attachment) {
-        self.add(For::Session(session), text);
-    }
-
-    /// Whether anything waits.
-    pub fn is_empty(&self) -> bool {
-        self.0.borrow().is_empty()
-    }
-}
-
 /// Takes the texts that wait for `session`'s composer.
-pub fn take(ctx: &Ctx, session: SessionId) -> Vec<Attachment> {
-    let waiting = &ctx.env.to_chat;
-    if waiting.is_empty() {
-        return Vec::new();
-    }
-    let agent = ctx.sidebar.agent(session);
-    let mine = |to: &For| match to {
-        For::Session(s) => *s == session,
-        For::New { worktree, after_ms } => agent.is_some_and(|a| {
-            a.worktree.as_ref() == Some(worktree) && a.created_ms >= *after_ms && a.unprompted
-        }),
-    };
-    let mut all = waiting.0.borrow_mut();
-    let (taken, kept) = std::mem::take(&mut *all)
-        .into_iter()
-        .partition(|(to, _)| mine(to));
-    *all = kept;
-    taken.into_iter().map(|(_, text)| text).collect()
+pub fn take(ctx: &Ctx, session: SessionId) -> Vec<ForChat> {
+    ctx.env.handoffs.take_for_chat(ctx, session)
 }
 
 /// The chat terminal `id`'s text goes to: an agent beside it in its tab,
@@ -151,18 +100,20 @@ pub fn add(ctx: &Ctx, id: TerminalId, text: &str, to: AddTo, out: &mut Out) {
     };
     match to {
         AddTo::Chat { session, title } => {
-            ctx.env.to_chat.add(For::Session(session), attachment);
+            ctx.env
+                .handoffs
+                .for_chat(For::Session(session), ForChat::Attachment(attachment));
             out.ui(Ui::Select(Item::Session(session)));
             out.message(Tone::Good, format!("Added to {title}"));
         }
         AddTo::New(Some(worktree)) => {
             let after_ms = rampant_view::sidebar::now_ms();
-            ctx.env.to_chat.add(
+            ctx.env.handoffs.for_chat(
                 For::New {
                     worktree: worktree.clone(),
                     after_ms,
                 },
-                attachment,
+                ForChat::Attachment(attachment),
             );
             out.ui(Ui::Shell(crate::shell::Pick::Work(Box::new(
                 crate::worktree::Do::NewAgent {

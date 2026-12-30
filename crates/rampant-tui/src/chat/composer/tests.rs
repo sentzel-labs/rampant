@@ -682,12 +682,15 @@ fn a_terminal_s_text_joins_the_draft_once_rampantd_s_is_known() {
         lines: 1,
         terminal: Some(rampant_model::TerminalSource::new("zsh", "/p")),
     };
-    world.parts.env.to_chat.wait_for(sid(SESSION), text.clone());
+    world.parts.env.handoffs.for_chat(
+        crate::terminal::handoff::For::Session(sid(SESSION)),
+        crate::terminal::handoff::ForChat::Attachment(text.clone()),
+    );
     let mut took = false;
     let out = world.out(|c, ctx, out| took = c.take_terminal_texts(ctx, out));
     assert!(took);
-    assert_eq!(world.composer.attachments(), [text.clone()]);
-    assert!(world.parts.env.to_chat.is_empty());
+    assert_eq!(world.composer.attachments(), std::slice::from_ref(&text));
+    assert!(world.parts.env.handoffs.no_chat_waits());
     assert!(
         actions(&out).iter().any(|a| matches!(
             a,

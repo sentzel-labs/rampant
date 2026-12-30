@@ -554,14 +554,14 @@ fn the_selection_goes_to_the_chat_beside_the_terminal() {
     // Nothing selected, nothing added.
     let mut out = Out::default();
     assert!(view.command(&ctx(&app), Cmd::TerminalAddToChat, &mut out));
-    assert!(app.env.to_chat.is_empty());
+    assert!(app.env.handoffs.no_chat_waits());
     let none = KeyModifiers::NONE;
     mouse(&mut view, &app, K::Down(MouseButton::Left), (0, 1), none);
     mouse(&mut view, &app, K::Drag(MouseButton::Left), (1, 1), none);
     mouse(&mut view, &app, K::Up(MouseButton::Left), (1, 1), none);
     let mut out = Out::default();
     view.command(&ctx(&app), Cmd::TerminalAddToChat, &mut out);
-    assert!(!app.env.to_chat.is_empty());
+    assert!(!app.env.handoffs.no_chat_waits());
     // Its worktree's chat is shown, and takes the text.
     let shown = (out.ui.iter()).find_map(|ui| match ui {
         Ui::Select(Item::Session(s)) => Some(*s),
@@ -570,15 +570,17 @@ fn the_selection_goes_to_the_chat_beside_the_terminal() {
     let session = shown.expect("a chat");
     let texts = super::to_chat::take(&ctx(&app), session);
     let [
-        rampant_model::Attachment::Text {
-            lines, terminal, ..
-        },
+        super::handoff::ForChat::Attachment(rampant_model::Attachment::Text {
+            lines,
+            terminal,
+            ..
+        }),
     ] = texts.as_slice()
     else {
         panic!("{texts:?}");
     };
     assert_eq!(*lines, 1);
     assert_eq!(terminal.as_ref().map(|t| t.name.as_str()), Some("zsh"));
-    assert!(app.env.to_chat.is_empty());
+    assert!(app.env.handoffs.no_chat_waits());
     assert!(view.selection.is_none());
 }

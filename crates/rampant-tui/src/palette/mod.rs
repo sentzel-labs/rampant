@@ -27,7 +27,6 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
 use crate::pickers::list::{Entry, Filter, FuzzyList, Outcome, ranked};
-use crate::status::Tone;
 use crate::views::{Ctx, Key, Out, Ui, View};
 use specs::{GROUPS, Group, MENUS, SPECS};
 
@@ -318,7 +317,7 @@ impl View for Palette {
                 match item.run.clone() {
                     Run::Cmd(cmd) => out.ui(Ui::Command(cmd)),
                     Run::Popup(name) => {
-                        out.message(Tone::Plain, format!("popup {name} is not in the TUI yet"))
+                        out.ui(Ui::Shell(crate::shell::Pick::Popup(name, String::new())))
                     }
                 }
             }
