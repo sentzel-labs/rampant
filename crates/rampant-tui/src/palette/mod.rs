@@ -13,6 +13,7 @@
 //! Choosing one closes the palette and runs the command as its key would
 //! ([`Ui::Command`]): one the TUI doesn't have yet says so.
 
+pub mod available;
 pub mod keys;
 pub mod specs;
 
@@ -52,10 +53,32 @@ impl Recent {
     }
 }
 
-/// What a toggle command does now, which its title says.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// What a toggle command does now, which its title says, and which
+/// commands can't run now and why ([`available`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct State {
     pub sidebar_hidden: bool,
+    pub blocked: Vec<(Cmd, String)>,
+}
+
+impl State {
+    /// The state of `app` now.
+    pub fn of(app: &crate::app::App) -> Self {
+        let blocked = (SPECS.iter())
+            .filter_map(|spec| Cmd::from_name(spec.name))
+            .filter_map(|cmd| Some((cmd, available::blocked(app, cmd)?)))
+            .collect();
+        Self {
+            sidebar_hidden: !app.sidebar_shown,
+            blocked,
+        }
+    }
+
+    fn why(&self, cmd: Cmd) -> Option<String> {
+        (self.blocked.iter())
+            .find(|(c, _)| *c == cmd)
+            .map(|(_, why)| why.clone())
+    }
 }
 
 /// What choosing an entry runs.
@@ -76,6 +99,8 @@ struct Item {
     keywords: String,
     run: Run,
     keys: Vec<String>,
+    /// Why it can't run now, if it can't.
+    dim: Option<String>,
 }
 
 /// How the keys of `bound` show: those after the prefix first, as the
@@ -99,7 +124,7 @@ pub fn keycaps(keymap: &Keymap, bound: &[Bound]) -> Vec<String> {
 
 /// Every command to list: each of [`SPECS`], then the popups and the
 /// scripts, with their keys now.
-fn items(keymap: &Keymap, popups: &BTreeMap<String, Popup>, state: State) -> Vec<Item> {
+fn items(keymap: &Keymap, popups: &BTreeMap<String, Popup>, state: &State) -> Vec<Item> {
     let commands = SPECS.iter().filter_map(|spec| {
         let cmd = Cmd::from_name(spec.name)?;
         let on = match spec.name {
@@ -117,6 +142,7 @@ fn items(keymap: &Keymap, popups: &BTreeMap<String, Popup>, state: State) -> Vec
             keywords: spec.keywords.to_owned(),
             run: Run::Cmd(cmd),
             keys: keycaps(keymap, &keymap.bound_to(cmd)),
+            dim: state.why(cmd),
         })
     });
     let popups = popups.iter().map(|(name, popup)| {
@@ -130,6 +156,7 @@ fn items(keymap: &Keymap, popups: &BTreeMap<String, Popup>, state: State) -> Vec
             title: popup.title.clone().unwrap_or_else(|| name.clone()),
             group: Group::Popups,
             keywords: format!("popup {name}"),
+            dim: matches!(run, Run::Popup(_)).then(|| "Not in the TUI yet.".to_owned()),
             run,
             keys: keycaps(keymap, &keymap.bound_to_popup(name)),
         }
@@ -145,6 +172,7 @@ fn items(keymap: &Keymap, popups: &BTreeMap<String, Popup>, state: State) -> Vec
             keywords: "script".to_owned(),
             run: Run::Cmd(Cmd::Script(i)),
             keys: keycaps(keymap, &keymap.bound_to(Cmd::Script(i))),
+            dim: None,
         });
     commands.chain(popups).chain(scripts).collect()
 }
@@ -174,7 +202,7 @@ impl Palette {
         state: State,
     ) -> Self {
         let mut palette = Self {
-            items: items(keymap, popups, state),
+            items: items(keymap, popups, &state),
             list: FuzzyList::new("› ", "Run a command…").filter(Filter::AsGiven),
             recent,
             by: By::Group,
@@ -192,6 +220,7 @@ impl Palette {
                 .group(group)
                 .keywords(keywords)
                 .keys(item.keys.clone())
+                .dim(item.dim.clone())
         };
         let typed = !self.list.query().trim().is_empty();
         let mut entries = Vec::new();
@@ -312,6 +341,11 @@ impl View for Palette {
                     return true;
                 };
                 let item = &self.items[at];
+                // One that can't run says why, the palette left open.
+                if let Some(why) = &item.dim {
+                    out.message(Tone::Plain, why.clone());
+                    return true;
+                }
                 self.recent.remember(&item.name);
                 out.ui(Ui::Close);
                 match item.run.clone() {
@@ -492,6 +526,7 @@ mod tests {
             recent,
             State {
                 sidebar_hidden: true,
+                ..State::default()
             },
         );
         let lines = texts(palette.list());

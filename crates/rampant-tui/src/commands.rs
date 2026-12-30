@@ -55,9 +55,7 @@ pub fn run(app: &mut App, cmd: Cmd, out: &mut Out) -> bool {
             out.ui(Ui::Overlay(Box::new(NewShell::popup(at))));
         }
         Cmd::CommandPalette => {
-            let state = crate::palette::State {
-                sidebar_hidden: !app.sidebar_shown,
-            };
+            let state = crate::palette::State::of(app);
             let palette = crate::palette::Palette::new(
                 &app.keymap,
                 &app.popups(),
