@@ -896,6 +896,12 @@ impl Timeline {
             && let Some(action) = self.cursor_act(data, k("x"))
         {
             out.act(action);
+        } else if k("i") {
+            let row = self.cursor_ix().map(|ix| &self.rows[ix]);
+            match row.and_then(|r| r.images.first()) {
+                Some(item) => return Some(Taken::Image(item.clone())),
+                None => out.message(crate::status::Tone::Plain, "No image on this row"),
+            }
         } else if k("/") {
             self.find = Some(Find::default());
         } else if k("f") {
@@ -1135,4 +1141,6 @@ pub enum Taken {
     Hints,
     /// Opens this subagent's own transcript, from its handoff or report.
     Agent(rampant_model::TaskId),
+    /// Opens the first image this call showed the agent.
+    Image(ItemId),
 }

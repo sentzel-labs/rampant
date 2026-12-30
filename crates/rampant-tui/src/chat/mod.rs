@@ -25,6 +25,7 @@ mod follow_up;
 mod found;
 mod reading;
 pub mod timeline;
+pub mod tool_image;
 
 #[cfg(test)]
 pub mod tests;
@@ -500,6 +501,11 @@ impl ChatView {
                 if !self.timeline.hinting() {
                     out.message(Tone::Plain, "No links in view");
                 }
+                true
+            }
+            Some(Taken::Image(item)) => {
+                let image = tool_image::ToolImage::new(self.session, item, 0);
+                out.ui(Ui::Overlay(Box::new(image)));
                 true
             }
             Some(Taken::Agent(task)) => {

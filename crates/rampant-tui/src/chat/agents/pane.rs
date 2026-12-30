@@ -269,6 +269,11 @@ impl View for AgentPane {
                 out.ui(Ui::Overlay(Box::new(AgentPane::new(self.session, task))));
                 true
             }
+            Some(Taken::Image(item)) => {
+                let image = crate::chat::tool_image::ToolImage::new(self.session, item, 0);
+                out.ui(Ui::Overlay(Box::new(image)));
+                true
+            }
             Some(Taken::Done) => true,
             None => false,
         }

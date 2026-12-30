@@ -140,6 +140,8 @@ pub fn render(scene: &Scene, row: &Row, width: usize) -> Lines {
                 .map_or("image".to_owned(), |(w, h)| format!("image {w}×{h}"));
             let mut spans = pad.clone();
             spans.push(Span::styled(format!("  [{size}]"), theme.faint()));
+            spans.push(Span::styled("  i", theme.key()));
+            spans.push(Span::styled(" opens it", theme.faint()));
             out.line(spans);
         }
     }

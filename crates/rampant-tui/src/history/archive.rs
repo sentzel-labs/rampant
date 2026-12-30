@@ -163,6 +163,10 @@ impl View for ArchiveView {
                     out.message(Tone::Plain, "No links in view");
                 }
             }
+            Some(Taken::Image(item)) => {
+                let image = crate::chat::tool_image::ToolImage::new(self.session, item, 0);
+                out.ui(Ui::Overlay(Box::new(image)));
+            }
             Some(Taken::Agent(task)) => {
                 let pane = crate::chat::agents::pane::AgentPane::new(self.session, task);
                 out.ui(Ui::Overlay(Box::new(pane)));
