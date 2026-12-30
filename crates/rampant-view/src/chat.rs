@@ -5,6 +5,7 @@
 pub mod activation;
 pub mod agent_report;
 pub mod attachments;
+pub mod away;
 pub mod completion;
 pub mod diff;
 pub mod facts;
