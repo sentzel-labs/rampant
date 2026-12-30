@@ -1,8 +1,15 @@
 //! What a session's subagents are called, and what its lead and they do
 //! together ([`status`]).
 
+pub mod agents;
 pub mod status;
 
+#[cfg(any(test, feature = "test-support"))]
+pub mod fixtures;
+#[cfg(test)]
+mod tests;
+
+pub use agents::{Subagent, Tape, phase_word, stop_action, subagents};
 pub use status::{Crew, Status};
 
 use rampant_model::Harness;

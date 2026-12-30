@@ -57,4 +57,5 @@ libc.workspace = true
 [dev-dependencies]
 rampant-fake = { path = "../rampant-fake" }
 rampant-run = { path = "../rampant-run" }
+rampant-view = { path = "../rampant-view", features = ["test-support"] }
 tempfile.workspace = true

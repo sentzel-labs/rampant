@@ -75,6 +75,11 @@ const LABELS: &str = "asdfghjklqwertyuiopzxcvbnm";
 
 pub struct Timeline {
     session: SessionId,
+    /// The transcript shown: the lead's, or a subagent's own in the agent
+    /// pane ([`crate::chat::agents`]).
+    pub scope: ScopeId,
+    /// The subagent shown works: its last run shows its latest call.
+    pub working: bool,
     pub model: ChatModel,
     markdown: MarkdownCache,
     parsed: HashMap<ItemId, Parsed>,
@@ -102,6 +107,8 @@ impl Timeline {
     pub fn new(session: SessionId) -> Self {
         Self {
             session,
+            scope: ScopeId::Main {},
+            working: false,
             model: ChatModel::default(),
             markdown: MarkdownCache::default(),
             parsed: HashMap::new(),
@@ -120,9 +127,14 @@ impl Timeline {
     }
 
     pub fn topic(session: SessionId) -> Topic {
+        Self::scope_topic(session, ScopeId::Main {})
+    }
+
+    /// The topic of `scope`'s transcript: the lead's, or a subagent's.
+    pub fn scope_topic(session: SessionId, scope: ScopeId) -> Topic {
         Topic::Timeline {
             session,
-            scope: ScopeId::Main {},
+            scope,
             tail: super::TAIL,
         }
     }
@@ -144,79 +156,18 @@ impl Timeline {
             .collect();
         self.model.set_skills(skills);
         self.dirs = data.dirs.clone();
-        let sent_ms = data.pending.first().map(|p| p.sent_ms);
-        let mut status = live.and_then(|l| model::status(&l.state, sent_ms));
-        let quiet = (live.and_then(|l| l.state.last_turn))
-            .zip(data.main)
-            .is_some_and(|(turn, view)| model::context_only(view, turn));
-        if quiet && data.pending.is_empty() {
-            status = None;
-        }
-        let prompts = (data.pending.iter())
-            .map(|p| {
-                let mut h = DefaultHasher::new();
-                p.text.hash(&mut h);
-                for a in &p.attachments {
-                    a.label().hash(&mut h);
-                }
-                (ItemId::for_action(p.id), h.finish())
-            })
-            .collect();
-        let tail = Tail { prompts, status };
         let main = data.main;
-        let mut rows = self.model.project(main, &tail);
-        // CI notices and running watches go by time among the items.
-        let footer_at = match status {
-            Some(model::Status::Ended { .. }) => (live
-                .and_then(|l| l.state.last_turn_end.as_ref()))
-            .map_or(i64::MIN, |end| end.at_ms),
-            _ => i64::MAX,
+        let rows = match self.scope.clone() {
+            ScopeId::Main {} => self.main_rows(data),
+            scope => self.model.project_scope(&scope, main, self.working),
         };
-        let main_at = |key: &RowKey| match key {
-            RowKey::Item(ScopeId::Main {}, item)
-            | RowKey::Run(ScopeId::Main {}, item)
-            | RowKey::Explored(ScopeId::Main {}, item) => {
-                main.and_then(|m| m.get(item)).map(|r| r.item.at_ms)
-            }
-            _ => None,
-        };
-        if main.is_some()
-            && let Some(live) = live
-        {
-            let notices = (live.ci_notices.iter())
-                .map(|(id, at, text)| (*at, model::ci_notice(*id, text.clone())));
-            let cards = live.findings.iter().map(|card| {
-                let offers = findings::offers(card, &live.watches);
-                (card.at_ms, model::finding_card(card, offers, false))
-            });
-            let watches = (live.watches.iter())
-                .filter(|w| findings::runs(w))
-                .map(|w| {
-                    let paused = match &w.state {
-                        rampant_protocol::WatchState::Paused { reason, .. } => Some(reason.text()),
-                        _ => None,
-                    };
-                    (
-                        w.created_ms,
-                        model::watch_card(w, rampant_view::chat::watches::Loaded::Not, paused),
-                    )
-                });
-            findings::place(
-                &mut rows,
-                notices.chain(cards).chain(watches),
-                main_at,
-                footer_at,
-            );
-        }
         // Each reply cut into a row per part.
         let (markdown, parsed) = (&mut self.markdown, &mut self.parsed);
         let mut seen = HashSet::new();
         markdown.begin_projection();
-        let rows = model::split(rows, |_, scope, id| {
-            let Some(row) = (match scope {
-                ScopeId::Main {} => main.and_then(|v| v.get(id)),
-                ScopeId::Agent { .. } => None,
-            }) else {
+        // The view shown is the scope's, the lead's or a subagent's.
+        let rows = model::split(rows, |_, _, id| {
+            let Some(row) = main.and_then(|v| v.get(id)) else {
                 return Vec::new();
             };
             let ItemBody::AssistantText { text, .. } = &row.item.body else {
@@ -281,6 +232,77 @@ impl Timeline {
             find.stale = true;
         }
         self.load_older_in_view(data, out);
+    }
+
+    /// The lead's transcript's rows: its items, the prompts on their way,
+    /// the latest turn's status, CI notices and the watches' cards.
+    fn main_rows(&mut self, data: &Data) -> Vec<Row> {
+        let live = data.live;
+        let sent_ms = data.pending.first().map(|p| p.sent_ms);
+        let mut status = live.and_then(|l| model::status(&l.state, sent_ms));
+        let quiet = (live.and_then(|l| l.state.last_turn))
+            .zip(data.main)
+            .is_some_and(|(turn, view)| model::context_only(view, turn));
+        if quiet && data.pending.is_empty() {
+            status = None;
+        }
+        let prompts = (data.pending.iter())
+            .map(|p| {
+                let mut h = DefaultHasher::new();
+                p.text.hash(&mut h);
+                for a in &p.attachments {
+                    a.label().hash(&mut h);
+                }
+                (ItemId::for_action(p.id), h.finish())
+            })
+            .collect();
+        let tail = Tail { prompts, status };
+        let main = data.main;
+        let mut rows = self.model.project(main, &tail);
+        // CI notices and running watches go by time among the items.
+        let footer_at = match status {
+            Some(model::Status::Ended { .. }) => (live
+                .and_then(|l| l.state.last_turn_end.as_ref()))
+            .map_or(i64::MIN, |end| end.at_ms),
+            _ => i64::MAX,
+        };
+        let main_at = |key: &RowKey| match key {
+            RowKey::Item(ScopeId::Main {}, item)
+            | RowKey::Run(ScopeId::Main {}, item)
+            | RowKey::Explored(ScopeId::Main {}, item) => {
+                main.and_then(|m| m.get(item)).map(|r| r.item.at_ms)
+            }
+            _ => None,
+        };
+        if main.is_some()
+            && let Some(live) = live
+        {
+            let notices = (live.ci_notices.iter())
+                .map(|(id, at, text)| (*at, model::ci_notice(*id, text.clone())));
+            let cards = live.findings.iter().map(|card| {
+                let offers = findings::offers(card, &live.watches);
+                (card.at_ms, model::finding_card(card, offers, false))
+            });
+            let watches = (live.watches.iter())
+                .filter(|w| findings::runs(w))
+                .map(|w| {
+                    let paused = match &w.state {
+                        rampant_protocol::WatchState::Paused { reason, .. } => Some(reason.text()),
+                        _ => None,
+                    };
+                    (
+                        w.created_ms,
+                        model::watch_card(w, rampant_view::chat::watches::Loaded::Not, paused),
+                    )
+                });
+            findings::place(
+                &mut rows,
+                notices.chain(cards).chain(watches),
+                main_at,
+                footer_at,
+            );
+        }
+        rows
     }
 
     /// Lays out row `ix` again on its next draw.
@@ -483,12 +505,13 @@ impl Timeline {
     /// it is in view.
     pub fn load_older_in_view(&mut self, data: &Data, out: &mut Out) {
         let Some(Row {
-            key: RowKey::Older(ScopeId::Main {}),
+            key: RowKey::Older(scope),
             ..
         }) = self.rows.first()
         else {
             return;
         };
+        let topic = Self::scope_topic(self.session, scope.clone());
         if self.width.get() == 0 {
             return;
         }
@@ -500,7 +523,7 @@ impl Timeline {
             .is_some_and(|s| s.ix == 0);
         // The store asks for one page at a time.
         if in_view {
-            out.effect(Effect::LoadOlder(Self::topic(self.session)));
+            out.effect(Effect::LoadOlder(topic));
         }
     }
 
@@ -712,6 +735,20 @@ impl Timeline {
     }
 
     /// Opens or closes the cursor's row.
+    /// The subagent the cursor's row hands off to or reports from, in the
+    /// lead's transcript.
+    fn cursor_agent(&self, data: &Data) -> Option<rampant_model::TaskId> {
+        if self.scope != (ScopeId::Main {}) {
+            return None;
+        }
+        let (_, id) = self.cursor_item()?;
+        match &data.main?.get(&id)?.item.body {
+            ItemBody::Subagent { task, .. } => task.clone(),
+            ItemBody::SubagentReport { task, .. } => Some(task.clone()),
+            _ => None,
+        }
+    }
+
     pub fn toggle(&mut self) {
         let Some(ix) = self.cursor_ix() else {
             return;
@@ -766,6 +803,10 @@ impl Timeline {
         } else if k("end") || k("shift-g") {
             self.cursor = self.rows.last().map(|r| r.key.clone());
             self.to_bottom();
+        } else if k("enter")
+            && let Some(task) = self.cursor_agent(data)
+        {
+            return Some(Taken::Agent(task));
         } else if k("enter") || k("space") {
             self.toggle();
         } else if k("[") {
@@ -1032,4 +1073,6 @@ pub enum Taken {
     Link(String),
     /// Labels the links in view.
     Hints,
+    /// Opens this subagent's own transcript, from its handoff or report.
+    Agent(rampant_model::TaskId),
 }

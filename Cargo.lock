@@ -5741,6 +5741,7 @@ dependencies = [
  "proc-macro2",
  "quote",
  "rampant-build",
+ "rampant-view",
  "rand 0.10.4",
  "rusqlite",
  "rustix 1.1.6",

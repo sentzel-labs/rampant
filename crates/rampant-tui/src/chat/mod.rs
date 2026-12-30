@@ -17,6 +17,7 @@
 //! marks the latest turn seen once it is over while the chat has the
 //! keyboard, as the desktop's active chat does.
 
+pub mod agents;
 pub mod composer;
 pub mod dock;
 mod follow_up;
@@ -149,6 +150,8 @@ fn on_the_way(
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Part {
     Timeline,
+    /// The agents dock ([`agents`]).
+    Agents,
     Dock,
     Composer,
 }
@@ -157,6 +160,7 @@ pub struct ChatView {
     session: SessionId,
     pub timeline: Timeline,
     pub dock: Dock,
+    pub agents: agents::Agents,
     pub composer: Composer,
     pub part: Part,
     /// The prompts the composer sent, until the transcript has them.
@@ -186,6 +190,7 @@ impl ChatView {
             session,
             timeline: Timeline::new(session),
             dock: Dock::new(session),
+            agents: agents::Agents::new(session),
             composer: Composer::new(session),
             part: Part::Composer,
             prompts: Prompts::default(),
@@ -249,6 +254,9 @@ impl ChatView {
     fn parts(&self, ctx: &Ctx) -> Vec<Part> {
         let data = self.data(ctx);
         let mut parts = vec![Part::Timeline];
+        if self.agents.height(&data) > 0 {
+            parts.push(Part::Agents);
+        }
         if !self.dock.is_empty(&data) {
             parts.push(Part::Dock);
         }
@@ -376,6 +384,23 @@ impl ChatView {
             if let Some(model) = &live.state.model {
                 spans.push(Span::styled(format!(" · {model}"), theme.faint()));
             }
+            // Who works, counting the subagents.
+            let lead = rampant_view::subagents::status::lead_name(
+                live.state.model.as_deref(),
+                data.harness,
+            );
+            let crew = rampant_view::subagents::Crew::of_live(&live.state, &lead, data.harness)
+                .named_in(data.harness, live.models());
+            if let Some(status) = crew.status() {
+                let tone = match status.tone {
+                    rampant_view::subagents::status::Tone::Run => s.run,
+                    rampant_view::subagents::status::Tone::Wait => s.wait,
+                };
+                spans.push(Span::styled(format!(" · {}", status.text), theme.fg(tone)));
+                if let Some(also) = status.also {
+                    spans.push(Span::styled(format!(", {also}"), theme.faint()));
+                }
+            }
             let todos = &live.state.todos;
             if !todos.is_empty() {
                 let done = (todos.iter())
@@ -402,19 +427,29 @@ impl ChatView {
         Line::from(spans)
     }
 
-    /// The header, the transcript, the dock and the composer's areas.
-    fn areas(&self, ctx: &Ctx, data: &Data, area: Rect) -> [Rect; 4] {
+    /// The header, the transcript, the agents dock, the dock and the
+    /// composer's areas.
+    fn areas(&self, ctx: &Ctx, data: &Data, area: Rect) -> [Rect; 5] {
         let header = Rect::new(area.x, area.y, area.width, area.height.min(1));
         let rest = area.height.saturating_sub(1);
         let composer_h = self.composer.height(area.width).min(rest);
         let dock_want = (self.dock).height(data, ctx.theme, area.width, self.part == Part::Dock);
-        // The transcript keeps a few rows, the dock may take the rest.
-        let dock_h = dock_want.min(rest.saturating_sub(composer_h).saturating_sub(3));
-        let timeline_h = rest - composer_h - dock_h;
+        // The transcript keeps a few rows, the docks may take the rest.
+        let room = rest.saturating_sub(composer_h).saturating_sub(3);
+        let dock_h = dock_want.min(room);
+        let agents_h = self.agents.height(data).min(room - dock_h);
+        let timeline_h = rest - composer_h - dock_h - agents_h;
         let timeline = Rect::new(area.x, area.y + 1, area.width, timeline_h);
-        let dock = Rect::new(area.x, timeline.y + timeline_h, area.width, dock_h);
+        let agents = Rect::new(area.x, timeline.y + timeline_h, area.width, agents_h);
+        let dock = Rect::new(area.x, agents.y + agents_h, area.width, dock_h);
         let composer = Rect::new(area.x, dock.y + dock_h, area.width, composer_h);
-        [header, timeline, dock, composer]
+        [header, timeline, agents, dock, composer]
+    }
+
+    /// Opens subagent `task`'s own transcript in the agent pane.
+    fn open_agent(&self, task: rampant_model::TaskId, out: &mut Out) {
+        let pane = agents::pane::AgentPane::new(self.session, task);
+        out.ui(Ui::Overlay(Box::new(pane)));
     }
 
     fn timeline_key(&mut self, ctx: &Ctx, key: &Key, out: &mut Out) -> bool {
@@ -464,6 +499,11 @@ impl ChatView {
                 if !self.timeline.hinting() {
                     out.message(Tone::Plain, "No links in view");
                 }
+                true
+            }
+            Some(Taken::Agent(task)) => {
+                drop(data);
+                self.open_agent(task, out);
                 true
             }
             None => {
@@ -566,11 +606,14 @@ impl View for ChatView {
 
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
         let data = self.data(ctx);
-        let [header, timeline, dock, composer] = self.areas(ctx, &data, area);
+        let [header, timeline, agents, dock, composer] = self.areas(ctx, &data, area);
         buf.set_line(header.x, header.y, &self.header(ctx, &data), header.width);
         let focused = ctx.focused;
         let on = |part| focused && self.part == part;
         (self.timeline).render(&data, ctx.theme, on(Part::Timeline), timeline, buf);
+        if agents.height > 0 {
+            (self.agents).render(&data, ctx.theme, on(Part::Agents), agents, buf);
+        }
         if dock.height > 0 {
             (self.dock).render(&data, ctx.theme, on(Part::Dock), dock, buf);
         }
@@ -584,14 +627,14 @@ impl View for ChatView {
 
     fn cursor(&self, ctx: &Ctx, area: Rect) -> Option<(u16, u16)> {
         let data = self.data(ctx);
-        let [_, _, dock, composer] = self.areas(ctx, &data, area);
+        let [_, _, _, dock, composer] = self.areas(ctx, &data, area);
         match self.part {
             Part::Composer => self.composer.cursor(composer),
             Part::Dock => {
                 let mut scratch = Buffer::empty(dock);
                 self.dock.render(&data, ctx.theme, true, dock, &mut scratch)
             }
-            Part::Timeline => None,
+            Part::Timeline | Part::Agents => None,
         }
     }
 
@@ -610,6 +653,23 @@ impl View for ChatView {
                 false
             }
             Part::Timeline => self.timeline_key(ctx, key, out),
+            Part::Agents => {
+                let data = Data::of(ctx, self.session, &self.asked, &self.prompts);
+                let asked = self.agents.key(&data, key, out);
+                drop(data);
+                match asked {
+                    Some(agents::Asked::Open(task)) => {
+                        self.open_agent(task, out);
+                        true
+                    }
+                    Some(agents::Asked::Done) => true,
+                    None if is(p, "escape") => {
+                        self.focus(ctx, Part::Composer, out);
+                        true
+                    }
+                    None => false,
+                }
+            }
             Part::Dock => {
                 let typing = self.dock.typing();
                 let data = Data::of(ctx, self.session, &self.asked, &self.prompts);
@@ -739,6 +799,9 @@ impl View for ChatView {
         if !docked && self.part == Part::Dock {
             self.part = Part::Composer;
         }
+        if self.part == Part::Agents && self.agents.height(&self.data(ctx)) == 0 {
+            self.part = Part::Composer;
+        }
         self.docked = docked;
         self.composer.changed(ctx, topics, out);
         self.seek_on(ctx, out);
@@ -748,6 +811,7 @@ impl View for ChatView {
     fn acked(&mut self, ctx: &Ctx, id: ActionId, result: &ActResult, out: &mut Out) {
         self.composer.acked(ctx, id, result, out);
         self.dock.acked(id, result, out);
+        self.agents.acked(id, result, out);
         if !matches!(result, ActResult::Done { .. }) {
             self.prompts.remove(self.session, id);
         }

@@ -45,11 +45,10 @@ pub struct Scene<'a> {
 }
 
 impl Scene<'_> {
-    fn get(&self, scope: &ScopeId, id: &ItemId) -> Option<&TimelineRow> {
-        match scope {
-            ScopeId::Main {} => self.main?.get(id),
-            ScopeId::Agent { .. } => None,
-        }
+    /// Item `id` of `scope`: `main` is the view of the scope shown, the
+    /// lead's transcript or a subagent's own.
+    fn get(&self, _scope: &ScopeId, id: &ItemId) -> Option<&TimelineRow> {
+        self.main?.get(id)
     }
 
     fn members<'s>(&'s self, row: &Row, scope: &ScopeId) -> Vec<&'s TimelineRow> {

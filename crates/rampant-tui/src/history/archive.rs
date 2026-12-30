@@ -163,6 +163,10 @@ impl View for ArchiveView {
                     out.message(Tone::Plain, "No links in view");
                 }
             }
+            Some(Taken::Agent(task)) => {
+                let pane = crate::chat::agents::pane::AgentPane::new(self.session, task);
+                out.ui(Ui::Overlay(Box::new(pane)));
+            }
             None if is(p, "escape") || is(p, "q") => out.ui(Ui::FocusSidebar),
             None => return false,
         }
