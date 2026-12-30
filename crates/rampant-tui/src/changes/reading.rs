@@ -25,7 +25,7 @@ use super::{ChangesView, Listing, settled};
 use crate::views::{Ctx, Out};
 
 /// Patches asked for at once.
-const FETCHES: usize = 3;
+pub(super) const FETCHES: usize = 3;
 
 /// Files either side of the selected one whose patches are asked for
 /// ahead of a pick.

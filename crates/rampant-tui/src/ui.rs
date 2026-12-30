@@ -51,7 +51,8 @@ pub fn draw(app: &App, area: Rect, buf: &mut Buffer) -> Option<(u16, u16)> {
     } else {
         body
     };
-    let focused = app.focus == Focus::Main && app.overlay.is_none();
+    let side_keys = crate::changes::side::has_keys(app);
+    let focused = app.focus == Focus::Main && app.overlay.is_none() && !side_keys;
     let ctx = Ctx {
         env: &app.env,
         sync: &app.sync,
@@ -64,9 +65,19 @@ pub fn draw(app: &App, area: Rect, buf: &mut Buffer) -> Option<(u16, u16)> {
     };
     let banners = crate::shell::banner::banners(app);
     let main = crate::shell::banner::render(app, &banners, main, buf);
-    let [title, pane] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(main);
+    let (tabs, beside) = crate::changes::side::split(app, main);
     let mut cursor = None;
+    if let Some(rect) = beside {
+        let ctx = Ctx {
+            focused: side_keys && app.overlay.is_none(),
+            ..ctx
+        };
+        cursor = crate::changes::side::render(app, &ctx, rect, tabs.is_some(), buf);
+    }
+    let [title, pane] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)])
+        .areas(tabs.unwrap_or_default());
     match (app.shown_window(), app.selected_worktree()) {
+        _ if tabs.is_none() => {}
         (Some((worktree, window)), _) => {
             crate::shell::layout::tab_strip(app, &ctx, &worktree, title, buf);
             cursor = crate::shell::layout::panes(app, &ctx, &window, pane, buf);

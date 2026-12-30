@@ -128,6 +128,21 @@ pub(super) fn render(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer
     }
     let theme = ctx.theme;
     let parts = parts(view, area);
+    if view.held_back() {
+        let label = (ctx.sidebar.worktree(&view.worktree))
+            .map_or_else(|| view.worktree.path.clone(), |(_, w)| w.label.clone());
+        let line = Rect {
+            y: area.y + 1,
+            height: 1,
+            ..area
+        };
+        Paragraph::new(Line::from(Span::styled(
+            format!(" Reading the changes of {label}…"),
+            ctx.theme.faint(),
+        )))
+        .render(line, buf);
+        return;
+    }
     header(view, ctx, parts.header, buf);
     if let Some(rect) = parts.timeline {
         timeline(view, ctx, rect, buf);

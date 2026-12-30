@@ -138,6 +138,8 @@ pub struct App {
     pub(crate) main_topics: Vec<Topic>,
     /// The sidebar item the loose main view shows, if it shows one.
     pub opened: Option<Item>,
+    /// The changes panel beside the main area ([`crate::changes::side`]).
+    pub changes: Option<crate::changes::side::Side>,
     /// What is open over everything, taking the keyboard.
     pub overlay: Option<Box<dyn View>>,
     overlay_topics: Vec<Topic>,
@@ -179,6 +181,7 @@ impl App {
             main: Box::new(Home),
             main_topics: Vec::new(),
             opened: None,
+            changes: None,
             overlay: None,
             overlay_topics: Vec::new(),
             focus: Focus::Sidebar,
@@ -287,6 +290,7 @@ impl App {
         self.shell.work.fetch_sent(id, req);
         crate::shell::recent::fetch_sent(self, id, req);
         crate::shell::worktree_log::fetch_sent(self, id, req);
+        crate::changes::side::fetch_sent(self, id, req);
         for view in self.panes.views_mut() {
             view.fetch_sent(id, req);
         }
@@ -444,6 +448,14 @@ impl App {
     /// Runs `f` on the view that has the keyboard while the main area
     /// does, with its context.
     fn with_focused<R>(&mut self, now: Instant, f: impl FnOnce(&mut dyn View, &Ctx) -> R) -> R {
+        if crate::changes::side::has_keys(self) {
+            let mut side = self.changes.take().expect("checked");
+            let r = f(&mut side.view, &self.ctx(true, now));
+            if self.changes.is_none() {
+                self.changes = Some(side);
+            }
+            return r;
+        }
         // Asked before the panes are taken out, as it looks among them.
         let shown = self.focused_pane();
         let mut panes = std::mem::take(&mut self.panes);
@@ -473,13 +485,23 @@ impl App {
     ) {
         let focus = self.focus;
         let focused_pane = self.focused_pane();
+        let side_keys = crate::changes::side::has_keys(self);
         let mut main = std::mem::replace(&mut self.main, Box::new(Home));
+        let mut side = self.changes.take();
         let mut overlay = self.overlay.take();
         let mut panes = std::mem::take(&mut self.panes);
         if let Some(overlay) = &mut overlay {
             f(overlay.as_mut(), &self.ctx(true, now), out);
         }
         let main_focused = overlay.is_none() && focus == Focus::Main;
+        if let Some(side) = &mut side {
+            f(
+                &mut side.view,
+                &self.ctx(main_focused && side_keys, now),
+                out,
+            );
+        }
+        let main_focused = main_focused && !side_keys;
         f(
             main.as_mut(),
             &self.ctx(main_focused && focused_pane.is_none(), now),
@@ -493,6 +515,9 @@ impl App {
         self.main = main;
         self.overlay = overlay;
         self.panes = panes;
+        if self.changes.is_none() {
+            self.changes = side;
+        }
     }
 
     /// Makes the keymap and the theme of the config rampantd sent, when it
@@ -719,7 +744,10 @@ impl App {
                 view.command(&ctx, cmd, out)
             });
         }
-        if !handled && !crate::commands::run(self, cmd, out) {
+        if !handled
+            && !crate::changes::side::command(self, cmd, out)
+            && !crate::commands::run(self, cmd, out)
+        {
             let name = self.keymap.name_of(cmd);
             out.message(Tone::Plain, format!("{name} is not in the TUI yet"));
         }
@@ -735,6 +763,7 @@ impl App {
     fn finish(&mut self, mut out: Out, now: Instant) -> Vec<Effect> {
         self.apply_ui(&mut out, now);
         self.settle(&mut out);
+        crate::changes::side::follow(self, &mut out);
         self.apply_ui(&mut out, now);
         crate::terminal::marks::update(self);
         self.watch_jobs(&mut out);

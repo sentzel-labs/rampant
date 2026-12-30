@@ -24,6 +24,7 @@
 //! writes; `/` finds and ⌃G goes to a line ([`find`]).
 
 mod acting;
+mod arrival;
 mod comments;
 mod departure;
 mod find;
@@ -32,6 +33,7 @@ mod reading;
 mod render;
 pub mod rows;
 mod shown;
+pub mod side;
 mod unchanged;
 mod whole;
 
@@ -172,6 +174,14 @@ pub struct ChangesView {
     /// Set by a timer thread when the wait for the files to change is to
     /// be asked again.
     retry: Arc<AtomicBool>,
+    /// Beside the main area ([`side`]) rather than in it.
+    pub(crate) side: bool,
+    /// Another worktree's changes, held back until they show together
+    /// ([`arrival`]).
+    arrival: Option<arrival::Arrival>,
+    /// Set by a timer thread when the parts held back are waited for no
+    /// longer.
+    late: Arc<AtomicBool>,
 }
 
 impl ChangesView {
@@ -229,6 +239,9 @@ impl ChangesView {
             viewing: None,
             keys_open: false,
             retry: Arc::default(),
+            side: false,
+            arrival: None,
+            late: Arc::default(),
         }
     }
 
@@ -505,6 +518,7 @@ impl View for ChangesView {
 
     fn woken(&mut self, _ctx: &Ctx, out: &mut Out) {
         self.poll_departure();
+        self.arrival_woken();
         if self.retry.swap(false, std::sync::atomic::Ordering::SeqCst) {
             self.watch(out);
         }
@@ -543,6 +557,8 @@ impl View for ChangesView {
 
     fn command(&mut self, ctx: &Ctx, cmd: Cmd, out: &mut Out) -> bool {
         match cmd {
+            // Beside the main area, the app shows and hides it.
+            Cmd::ToggleChanges | Cmd::MaximiseChanges if self.side => false,
             Cmd::ToggleChanges | Cmd::MaximiseChanges => {
                 self.close(out);
                 true
@@ -572,6 +588,7 @@ impl View for ChangesView {
         out: &mut Out,
     ) {
         self.took(ctx, id, body, out);
+        self.arrived(ctx, out);
     }
 
     fn acked(&mut self, ctx: &Ctx, id: ActionId, result: &ActResult, out: &mut Out) {
@@ -584,6 +601,9 @@ impl ChangesView {
     /// Closes the panel: back to what it was opened from, else the
     /// sidebar.
     fn close(&mut self, out: &mut Out) {
+        if self.side {
+            return out.ui(Ui::Command(Cmd::ToggleChanges));
+        }
         match self.back.clone() {
             Some(item) => out.ui(Ui::Select(item)),
             None => out.ui(Ui::FocusSidebar),

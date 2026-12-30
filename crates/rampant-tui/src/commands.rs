@@ -114,22 +114,8 @@ pub fn run(app: &mut App, cmd: Cmd, out: &mut Out) -> bool {
             };
             out.ui(Ui::Overlay(view));
         }
-        Cmd::ToggleChanges | Cmd::MaximiseChanges => {
-            let item = app.here();
-            let model = &app.sidebar.model;
-            let at = crate::terminal::worktree_of(item.as_ref(), model);
-            let recipient = match &item {
-                Some(Item::Session(id)) => Some(*id),
-                _ => None,
-            };
-            match at {
-                Some(at) => {
-                    let view = crate::changes::ChangesView::new(at, recipient, item);
-                    out.ui(Ui::Open(Box::new(view)));
-                }
-                None => out.message(Tone::Plain, "Choose a worktree or an agent in one first"),
-            }
-        }
+        Cmd::ToggleChanges => crate::changes::side::toggle(app, out),
+        Cmd::MaximiseChanges => crate::changes::side::maximise(app, out),
         Cmd::Search => {
             let profile = app.sync.workspace().and_then(|w| w.profile.clone());
             let picker = crate::pickers::history::History::new(profile, out);

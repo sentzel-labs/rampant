@@ -60,6 +60,8 @@ impl Harness {
         h.out.clear();
         h.key(KeyCode::Char('f'), KeyModifiers::CONTROL);
         h.key(KeyCode::Char('d'), KeyModifiers::NONE);
+        // Over the tabs, for the room.
+        h.command(rampant_keymap::Cmd::MaximiseChanges);
         // Only the panel's own fetches count.
         h.out.retain(|(_, r)| {
             matches!(
@@ -92,6 +94,13 @@ impl Harness {
     fn key(&mut self, code: KeyCode, modifiers: KeyModifiers) {
         let event = Event::Key(KeyEvent::new(code, modifiers));
         let effects = self.app.update(event, Instant::now());
+        self.take(effects);
+    }
+
+    fn command(&mut self, cmd: rampant_keymap::Cmd) {
+        let mut out = crate::views::Out::default();
+        out.ui(crate::views::Ui::Command(cmd));
+        let effects = self.app.apply(out);
         self.take(effects);
     }
 
@@ -553,6 +562,7 @@ fn comments_stay_with_the_worktree_while_no_panel_shows_it() {
     h.key(KeyCode::Char('d'), KeyModifiers::NONE);
     h.key(KeyCode::Char('f'), KeyModifiers::CONTROL);
     h.key(KeyCode::Char('d'), KeyModifiers::NONE);
+    h.command(rampant_keymap::Cmd::MaximiseChanges);
     assert!(h.screen().contains("1 comment"), "{}", h.screen());
 }
 
@@ -808,3 +818,6 @@ fn file_mode_shows_the_file_whole_with_its_changes_marked() {
 
 #[path = "tests_shown.rs"]
 mod shown;
+
+#[path = "tests_side.rs"]
+mod side;
