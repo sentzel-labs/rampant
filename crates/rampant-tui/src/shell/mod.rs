@@ -198,6 +198,8 @@ impl App {
                 return self.show_loose(selection, out);
             }
             self.leave_loose(out);
+            // The keyboard goes to it, as to one shown by itself.
+            self.focus = crate::app::Focus::Main;
             self.layout(LayoutAction::SelectPane {
                 target: workspace::target(&place.worktree),
                 window: place.window,

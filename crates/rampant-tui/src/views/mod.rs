@@ -252,8 +252,7 @@ pub trait View {
 /// The main-pane view for `item`, selected in the sidebar.
 pub fn open(item: &Item) -> Box<dyn View> {
     match item {
-        // The chat view goes here.
-        Item::Session(id) => Box::new(Placeholder::Session(*id)),
+        Item::Session(id) => Box::new(crate::chat::ChatView::new(*id)),
         Item::Shell(id) => Box::new(crate::terminal::TerminalView::new(*id)),
         Item::Worktree(at) => Box::new(crate::changes::ChangesView::new(
             at.clone(),

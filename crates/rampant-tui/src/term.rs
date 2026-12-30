@@ -136,6 +136,24 @@ pub fn write(seq: &str) {
     let _ = stdout.flush();
 }
 
+/// Opens `url` in the system's browser, in the background; one that
+/// doesn't open says nothing, as there is nowhere to say it.
+pub fn open_url(url: &str) {
+    let opener = if cfg!(target_os = "macos") {
+        "open"
+    } else if cfg!(windows) {
+        "explorer"
+    } else {
+        "xdg-open"
+    };
+    let _ = std::process::Command::new(opener)
+        .arg(url)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
+}
+
 /// Rings the terminal's bell.
 pub fn bell() {
     let mut stdout = io::stdout();

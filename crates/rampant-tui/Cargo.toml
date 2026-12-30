@@ -13,6 +13,8 @@ crossterm.workspace = true
 grep-matcher = "0.1"
 grep-regex = "0.1"
 grep-searcher = "0.1"
+# The chat's Markdown blocks and code highlighting.
+markup = { package = "rampant-markup", path = "../rampant-markup" }
 ratatui = { workspace = true, features = ["crossterm", "layout-cache", "underline-color"] }
 rampant-build = { path = "../rampant-build" }
 rampant-client = { path = "../rampant-client" }

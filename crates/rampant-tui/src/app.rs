@@ -79,6 +79,10 @@ pub enum Effect {
     /// Runs a program on the terminal, the TUI suspended until it ends: the
     /// editor on the config file, a pager on a log.
     Run(crate::diagnostics::External),
+    /// Asks for the page before the held timeline topic's first rows.
+    LoadOlder(Topic),
+    /// Opens a web page in the system's browser, on a real terminal.
+    OpenUrl(String),
 }
 
 /// Why the app ended.
@@ -739,10 +743,11 @@ pub(crate) mod tests {
             None,
             workspace,
         ) {
-            // Before the views are in, nothing but what is shown is told.
+            // Before the views are in, nothing but what is shown is told,
+            // and the topics of the chats shown held.
             let effects = app.update(Event::Sync(event), now);
             assert!(
-                effects.iter().all(|e| matches!(e, Effect::Showing(_))),
+                (effects.iter()).all(|e| matches!(e, Effect::Showing(_) | Effect::Subscribe(_))),
                 "{effects:?}"
             );
         }

@@ -196,7 +196,8 @@ mod tests {
         assert!(lines[0].contains("fix the bug"), "{text}");
         assert!(text.contains("Claude Code"), "{text}");
         assert!(text.contains("idle"), "{text}");
-        assert!(text.contains("The chat comes to the TUI later."), "{text}");
+        // The chat, still loading its transcript.
+        assert!(text.contains("loading"), "{text}");
     }
 
     #[test]

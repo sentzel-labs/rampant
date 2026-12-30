@@ -1,3 +1,663 @@
-//! The chat: its timeline and the composer under it.
+//! The chat: the main-pane view of a session, laid out top to bottom as
+//! a header (the agent, its harness, what it is doing), the transcript
+//! ([`timeline`]), the dock of what the agent waits on the user for
+//! ([`dock`]) and the composer ([`composer`]).
+//!
+//! The keyboard is with one of the three: Tab and Shift+Tab move it
+//! round (the dock only while it shows something). Esc in the composer
+//! goes to the dock when that waits on the user (rather than stopping
+//! the turn), Esc in the dock back to the composer, Page Up from the
+//! composer to the transcript (↑ there recalls earlier prompts). Typing in the transcript writes in the
+//! composer. While a question waits, digits pick its options from the
+//! transcript or the dock; the prefix's approve and deny commands answer
+//! the first approval from anywhere in the chat.
+//!
+//! The chat holds the session's `Live` and the tail of its `Timeline`,
+//! shows the prompts the composer sent until the transcript has them, and
+//! marks the latest turn seen once it is over while the chat has the
+//! keyboard, as the desktop's active chat does.
 
 pub mod composer;
+pub mod dock;
+pub mod timeline;
+
+#[cfg(test)]
+pub mod tests;
+
+use std::collections::HashMap;
+use std::time::Instant;
+
+use rampant_client::{TimelineView, View as SyncView};
+use rampant_keymap::Cmd;
+use rampant_model::{ActionId, Harness, ItemId, SessionId, TurnId, TurnState};
+use rampant_protocol::{
+    ActResult, Action, FetchBody, FetchError, FetchId, FetchReq, Key as IndexKey, LiveSnapshot,
+    Row as IndexRow, Topic,
+};
+use rampant_view::actions::draft::Goes;
+use rampant_view::actions::prompts::{Echo, Gate, Pending, Prompts};
+use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
+use ratatui::text::{Line, Span};
+
+use self::composer::Composer;
+use self::dock::asked::{self as asked_states, AsyncState};
+use self::dock::{Dock, Reply};
+use self::timeline::{Taken, Timeline};
+use crate::app::Effect;
+use crate::keys::is;
+use crate::status::Tone;
+use crate::views::{Ctx, Key, Out, Ui, View};
+
+/// The rows of the transcript held from its end, as the desktop's.
+pub const TAIL: u32 = 150;
+
+/// What the chat's parts read of the session, gathered once per use.
+pub struct Data<'a> {
+    pub main: Option<&'a TimelineView>,
+    pub live: Option<&'a LiveSnapshot>,
+    pub index: Option<&'a HashMap<IndexKey, IndexRow>>,
+    pub harness: Harness,
+    /// The session's directories, which paths are shown within.
+    pub dirs: Vec<String>,
+    /// Prompts on their way that the transcript doesn't show yet.
+    pub on_the_way: Vec<String>,
+    /// The prompts sent from here to show until the transcript has them.
+    pub pending: Vec<Pending>,
+    /// Where each async question stands.
+    pub asked: &'a HashMap<String, AsyncState>,
+    pub can_act: bool,
+    pub now: Instant,
+    pub now_ms: i64,
+}
+
+impl<'a> Data<'a> {
+    pub fn of(
+        ctx: &Ctx<'a>,
+        session: SessionId,
+        asked: &'a HashMap<String, AsyncState>,
+        prompts: &Prompts,
+    ) -> Self {
+        let main = match ctx.sync.view(&Timeline::topic(session)) {
+            Some((SyncView::Timeline(view), _)) => Some(view),
+            _ => None,
+        };
+        let live = match ctx.sync.view(&Topic::Live { session }) {
+            Some((SyncView::Live(Some(live)), _)) => Some(&**live),
+            _ => None,
+        };
+        let agent = ctx.sidebar.agent(session);
+        let harness = agent.map_or(Harness::Claude, |a| a.harness);
+        let dirs = agent.map(|a| vec![a.cwd.clone()]).unwrap_or_default();
+        let pending = match live {
+            Some(live) => (prompts.transcript(session, live, gate(harness)).into_iter())
+                .filter(|p| {
+                    !rampant_view::chat::sender::goes_on(p.source.as_ref())
+                        && harness.context_command(&p.text).is_none()
+                })
+                .cloned()
+                .collect(),
+            None => Vec::new(),
+        };
+        Self {
+            main,
+            live,
+            index: ctx.sync.index(),
+            harness,
+            dirs,
+            on_the_way: on_the_way(main, live, harness),
+            pending,
+            asked,
+            can_act: ctx.sync.state().can_act(),
+            now: ctx.now,
+            now_ms: rampant_view::sidebar::now_ms(),
+        }
+    }
+}
+
+fn gate(harness: Harness) -> Gate {
+    Gate {
+        held: false,
+        asking_holds: !harness.prompts_while_asking(),
+    }
+}
+
+/// The prompts sent that the transcript doesn't show yet.
+fn on_the_way(
+    main: Option<&TimelineView>,
+    live: Option<&LiveSnapshot>,
+    harness: Harness,
+) -> Vec<String> {
+    let queued =
+        (live.iter()).flat_map(|l| l.queued.iter().map(|p| (Some(p.action), p.text.as_str())));
+    let outbox = live
+        .iter()
+        .flat_map(|l| (l.outbox.iter()).filter_map(|r| Some((r.action, r.text.as_deref()?))));
+    queued
+        .chain(outbox)
+        .filter(|(id, _)| {
+            id.is_none_or(|id| main.is_none_or(|v| v.get(&ItemId::for_action(id)).is_none()))
+        })
+        .filter(|(_, text)| harness.context_command(text).is_none())
+        .map(|(_, text)| text.to_owned())
+        .collect()
+}
+
+/// The part of the chat with the keyboard.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    Timeline,
+    Dock,
+    Composer,
+}
+
+pub struct ChatView {
+    session: SessionId,
+    pub timeline: Timeline,
+    pub dock: Dock,
+    pub composer: Composer,
+    pub part: Part,
+    /// The prompts the composer sent, until the transcript has them.
+    prompts: Prompts,
+    asked: HashMap<String, AsyncState>,
+    /// The turn last marked seen.
+    seen: Option<TurnId>,
+    /// Whether the dock showed something at the last change.
+    docked: bool,
+}
+
+impl ChatView {
+    pub fn new(session: SessionId) -> Self {
+        Self {
+            session,
+            timeline: Timeline::new(session),
+            dock: Dock::new(session),
+            composer: Composer::new(session),
+            part: Part::Composer,
+            prompts: Prompts::default(),
+            asked: HashMap::new(),
+            seen: None,
+            docked: false,
+        }
+    }
+
+    pub fn session(&self) -> SessionId {
+        self.session
+    }
+
+    fn data<'a>(&'a self, ctx: &Ctx<'a>) -> Data<'a> {
+        Data::of(ctx, self.session, &self.asked, &self.prompts)
+    }
+
+    /// The parts Tab goes round, in order.
+    fn parts(&self, ctx: &Ctx) -> Vec<Part> {
+        let data = self.data(ctx);
+        let mut parts = vec![Part::Timeline];
+        if !self.dock.is_empty(&data) {
+            parts.push(Part::Dock);
+        }
+        parts.push(Part::Composer);
+        parts
+    }
+
+    fn cycle(&mut self, ctx: &Ctx, by: isize, out: &mut Out) {
+        let parts = self.parts(ctx);
+        let at = parts.iter().position(|p| *p == self.part).unwrap_or(0) as isize;
+        let n = parts.len() as isize;
+        let next = parts[((at + by).rem_euclid(n)) as usize];
+        self.focus(ctx, next, out);
+    }
+
+    /// Gives `part` the keyboard; the composer saves its draft as it
+    /// gives it up.
+    fn focus(&mut self, ctx: &Ctx, part: Part, out: &mut Out) {
+        if self.part == Part::Composer && part != Part::Composer {
+            self.composer.flush(ctx, out);
+        }
+        self.part = part;
+    }
+
+    /// Takes the prompts the composer sent, to show them until the
+    /// transcript has them.
+    fn take_sent(&mut self) -> bool {
+        let mut any = false;
+        for sent in self.composer.take_sent() {
+            if let Goes::Prompt(mode) = sent.goes {
+                (self.prompts).add(self.session, sent.id, sent.text, sent.attachments, mode);
+                any = true;
+            }
+        }
+        any
+    }
+
+    /// Brings the prompts sent up to date with `Live` and the transcript.
+    fn reconcile(&mut self, ctx: &Ctx) {
+        let data = self.data(ctx);
+        let (Some(live), main, harness) = (data.live.cloned(), data.main, data.harness) else {
+            return;
+        };
+        let echoes: Vec<(ActionId, Echo)> = (self.prompts.all(self.session))
+            .map(|p| {
+                let echo = match main {
+                    None => Echo::Missing,
+                    Some(view) => match view.get(&ItemId::for_action(p.id)) {
+                        Some(row) => Echo::Shown(row.item.turn),
+                        None => {
+                            let first = view.rows.values().next();
+                            match view.older.is_some()
+                                && first.is_some_and(|r| r.item.at_ms > p.sent_ms)
+                            {
+                                true => Echo::Unloaded,
+                                false => Echo::Missing,
+                            }
+                        }
+                    },
+                };
+                (p.id, echo)
+            })
+            .collect();
+        let head = |id: ActionId| {
+            main.and_then(|v| v.get(&ItemId::for_action(id)))
+                .map(|row| Echo::Shown(row.item.turn))
+        };
+        let shown: Vec<(ActionId, Option<Echo>)> = (live.queued.iter())
+            .map(|q| (q.action, head(q.action)))
+            .collect();
+        drop(data);
+        self.prompts
+            .reconcile(self.session, &live, gate(harness), |id, _| {
+                if let Some((_, echo)) = echoes.iter().find(|(e, _)| *e == id) {
+                    return *echo;
+                }
+                (shown.iter().find(|(e, _)| *e == id))
+                    .and_then(|(_, e)| *e)
+                    .unwrap_or(Echo::Missing)
+            });
+    }
+
+    /// Marks the latest turn seen once it is over, while the chat has the
+    /// keyboard.
+    fn mark_seen(&mut self, ctx: &Ctx, out: &mut Out) {
+        if !ctx.focused {
+            return;
+        }
+        let data = self.data(ctx);
+        let Some(live) = data.live else {
+            return;
+        };
+        let turn = match (&live.state.turn, live.state.last_turn) {
+            (TurnState::Idle {}, Some(seen)) => seen,
+            _ => return,
+        };
+        if self.seen == Some(turn) {
+            return;
+        }
+        self.seen = Some(turn);
+        out.act(Action::MarkSeen {
+            session: self.session,
+            turn: Some(turn),
+        });
+    }
+
+    fn header(&self, ctx: &Ctx, data: &Data) -> Line<'static> {
+        let theme = ctx.theme;
+        let agent = ctx.sidebar.agent(self.session);
+        let name = rampant_view::sidebar::model::agent_name(agent);
+        let mut spans = vec![
+            Span::styled(format!(" {name}"), theme.strong()),
+            Span::styled(format!("  {}", data.harness.display_name()), theme.muted()),
+        ];
+        if let Some(live) = data.live {
+            let s = theme.scheme;
+            let (word, style) = match &live.state.turn {
+                TurnState::Running { .. } if !live.state.open_requests.is_empty() => {
+                    ("waiting on you", theme.fg(s.wait))
+                }
+                TurnState::Running { .. } => ("working", theme.fg(s.run)),
+                TurnState::Idle {} => ("idle", theme.faint()),
+            };
+            spans.push(Span::styled(format!(" · {word}"), style));
+            if let Some(model) = &live.state.model {
+                spans.push(Span::styled(format!(" · {model}"), theme.faint()));
+            }
+            let todos = &live.state.todos;
+            if !todos.is_empty() {
+                let done = (todos.iter())
+                    .filter(|t| t.status == rampant_model::TodoStatus::Completed)
+                    .count();
+                spans.push(Span::styled(
+                    format!(" · tasks {done}/{}", todos.len()),
+                    theme.faint(),
+                ));
+            }
+            let watching = live.watches.len();
+            if watching > 0 {
+                spans.push(Span::styled(
+                    format!(" · {watching} watching"),
+                    theme.faint(),
+                ));
+            }
+        } else {
+            // What the sidebar knows, until `Live` comes.
+            let (glyph, _) = rampant_view::sidebar::agent_status(agent);
+            let word = crate::sidebar::state_word(glyph);
+            spans.push(Span::styled(format!(" · {word} · loading…"), theme.faint()));
+        }
+        Line::from(spans)
+    }
+
+    /// The header, the transcript, the dock and the composer's areas.
+    fn areas(&self, ctx: &Ctx, data: &Data, area: Rect) -> [Rect; 4] {
+        let header = Rect::new(area.x, area.y, area.width, area.height.min(1));
+        let rest = area.height.saturating_sub(1);
+        let composer_h = self.composer.height(area.width).min(rest);
+        let dock_want = (self.dock).height(data, ctx.theme, area.width, self.part == Part::Dock);
+        // The transcript keeps a few rows, the dock may take the rest.
+        let dock_h = dock_want.min(rest.saturating_sub(composer_h).saturating_sub(3));
+        let timeline_h = rest - composer_h - dock_h;
+        let timeline = Rect::new(area.x, area.y + 1, area.width, timeline_h);
+        let dock = Rect::new(area.x, timeline.y + timeline_h, area.width, dock_h);
+        let composer = Rect::new(area.x, dock.y + dock_h, area.width, composer_h);
+        [header, timeline, dock, composer]
+    }
+
+    fn timeline_key(&mut self, ctx: &Ctx, key: &Key, out: &mut Out) -> bool {
+        let data = Data::of(ctx, self.session, &self.asked, &self.prompts);
+        if let Some(d) = (key.pressed.typed.as_deref()).and_then(|t| t.parse::<usize>().ok())
+            && (1..=9).contains(&d)
+            && self.timeline.find.is_none()
+            && self.dock.picking(&data)
+            && self.dock.digit(&data, d, out)
+        {
+            if self.dock.typing() {
+                self.part = Part::Dock;
+            }
+            return true;
+        }
+        match self.timeline.key(&data, ctx.theme, key, out) {
+            Some(Taken::Done) => true,
+            Some(Taken::Output(item)) => {
+                let pager = timeline::pager::Pager::new(self.session, item, "Output".into());
+                out.ui(Ui::Overlay(Box::new(pager)));
+                true
+            }
+            Some(Taken::Quote(text)) => {
+                match self.timeline.quote_action(&data, &text) {
+                    Some(action) => {
+                        out.act(action);
+                        self.part = Part::Composer;
+                    }
+                    None => out.message(Tone::Busy, "The draft is still loading."),
+                }
+                true
+            }
+            Some(Taken::Link(url)) => {
+                if url.starts_with("http://") || url.starts_with("https://") {
+                    out.effect(Effect::OpenUrl(url));
+                } else {
+                    out.effect(Effect::Copy(url));
+                    out.message(Tone::Plain, "Copied the link");
+                }
+                true
+            }
+            Some(Taken::Hints) => {
+                self.timeline.take_hints(&data, ctx.theme);
+                if !self.timeline.hinting() {
+                    out.message(Tone::Plain, "No links in view");
+                }
+                true
+            }
+            None => {
+                // Typing goes to the composer.
+                let p = key.pressed;
+                let typed = p.typed.is_some() && !p.key.ctrl && !p.key.alt && !is(p, "q");
+                if typed {
+                    self.part = Part::Composer;
+                    return self.composer.key(ctx, key, out);
+                }
+                false
+            }
+        }
+    }
+
+    fn composer_key(&mut self, ctx: &Ctx, key: &Key, out: &mut Out) -> bool {
+        let p = key.pressed;
+        // While the agent waits on the user, Esc goes to what it waits
+        // on rather than stopping the turn.
+        if is(p, "escape") {
+            let data = self.data(ctx);
+            if !self.dock.is_empty(&data) {
+                drop(data);
+                self.focus(ctx, Part::Dock, out);
+                return true;
+            }
+        }
+        if self.composer.key(ctx, key, out) {
+            return true;
+        }
+        if is(p, "up") || is(p, "pageup") {
+            // Up from the composer reads the transcript.
+            self.focus(ctx, Part::Timeline, out);
+            let data = Data::of(ctx, self.session, &self.asked, &self.prompts);
+            if is(p, "pageup") {
+                let page = self.timeline.page();
+                self.timeline.scroll_by(&data, ctx.theme, page, out);
+            } else {
+                self.timeline.step(&data, ctx.theme, -1, out);
+            }
+            return true;
+        }
+        false
+    }
+
+    /// After anything the composer may have sent from.
+    fn after(&mut self, ctx: &Ctx, out: &mut Out) {
+        if self.take_sent() {
+            // The prompt shows at once, at the end.
+            let data = Data::of(ctx, self.session, &self.asked, &self.prompts);
+            self.timeline.project(&data, out);
+            drop(data);
+            self.timeline.to_bottom();
+        }
+        self.mark_seen(ctx, out);
+    }
+}
+
+impl View for ChatView {
+    fn title(&self, ctx: &Ctx) -> String {
+        rampant_view::sidebar::model::agent_name(ctx.sidebar.agent(self.session))
+    }
+
+    fn topics(&self) -> Vec<Topic> {
+        let mut topics = vec![
+            Topic::Live {
+                session: self.session,
+            },
+            Timeline::topic(self.session),
+        ];
+        for topic in self.composer.topics() {
+            if !topics.contains(&topic) {
+                topics.push(topic);
+            }
+        }
+        topics
+    }
+
+    fn closed(&mut self, ctx: &Ctx, out: &mut Out) {
+        self.composer.flush(ctx, out);
+    }
+
+    fn woken(&mut self, ctx: &Ctx, out: &mut Out) {
+        self.composer.woken(ctx, out);
+        self.after(ctx, out);
+    }
+
+    fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
+        let data = self.data(ctx);
+        let [header, timeline, dock, composer] = self.areas(ctx, &data, area);
+        buf.set_line(header.x, header.y, &self.header(ctx, &data), header.width);
+        let focused = ctx.focused;
+        let on = |part| focused && self.part == part;
+        (self.timeline).render(&data, ctx.theme, on(Part::Timeline), timeline, buf);
+        if dock.height > 0 {
+            (self.dock).render(&data, ctx.theme, on(Part::Dock), dock, buf);
+        }
+        let composer_ctx = Ctx {
+            focused: on(Part::Composer),
+            ..*ctx
+        };
+        self.composer.render(&composer_ctx, composer, buf);
+        self.composer.popup(&composer_ctx, timeline, buf);
+    }
+
+    fn cursor(&self, ctx: &Ctx, area: Rect) -> Option<(u16, u16)> {
+        let data = self.data(ctx);
+        let [_, _, dock, composer] = self.areas(ctx, &data, area);
+        match self.part {
+            Part::Composer => self.composer.cursor(composer),
+            Part::Dock => {
+                let mut scratch = Buffer::empty(dock);
+                self.dock.render(&data, ctx.theme, true, dock, &mut scratch)
+            }
+            Part::Timeline => None,
+        }
+    }
+
+    fn takes_focus(&self) -> bool {
+        true
+    }
+
+    fn key(&mut self, ctx: &Ctx, key: &Key, out: &mut Out) -> bool {
+        let p = key.pressed;
+        let took = match self.part {
+            Part::Composer => self.composer_key(ctx, key, out),
+            _ if (is(p, "tab") || is(p, "shift-tab"))
+                && !(self.part == Part::Timeline && self.timeline.find.is_some()) =>
+            {
+                false
+            }
+            Part::Timeline => self.timeline_key(ctx, key, out),
+            Part::Dock => {
+                let typing = self.dock.typing();
+                let data = Data::of(ctx, self.session, &self.asked, &self.prompts);
+                let took = self.dock.key(&data, key, ctx.now, out);
+                drop(data);
+                if !took && !typing && is(p, "escape") {
+                    self.focus(ctx, Part::Composer, out);
+                    true
+                } else {
+                    took
+                }
+            }
+        };
+        // Tab the parts didn't take goes round them.
+        let took = took || {
+            let tab = is(p, "tab") || is(p, "shift-tab");
+            if tab {
+                self.cycle(ctx, if is(p, "tab") { 1 } else { -1 }, out);
+            }
+            tab
+        };
+        self.after(ctx, out);
+        took
+    }
+
+    fn paste(&mut self, ctx: &Ctx, text: &str, out: &mut Out) -> bool {
+        if self.part == Part::Dock && self.dock.paste(text) {
+            return true;
+        }
+        self.part = Part::Composer;
+        self.composer.paste(ctx, text, out);
+        self.after(ctx, out);
+        true
+    }
+
+    fn command(&mut self, ctx: &Ctx, cmd: Cmd, out: &mut Out) -> bool {
+        let data = Data::of(ctx, self.session, &self.asked, &self.prompts);
+        let took = match cmd {
+            Cmd::ApproveRequest | Cmd::DenyRequest => {
+                let reply = match cmd {
+                    Cmd::ApproveRequest => Reply::Allow,
+                    _ => Reply::Deny,
+                };
+                if let Err(why) = self.dock.reply(&data, reply, ctx.now, out) {
+                    out.message(Tone::Busy, why);
+                }
+                true
+            }
+            Cmd::Find => {
+                drop(data);
+                self.focus(ctx, Part::Timeline, out);
+                if self.timeline.find.is_none() {
+                    self.timeline.find = Some(timeline::find::Find::default());
+                }
+                true
+            }
+            Cmd::StepMessage { forward } => {
+                self.timeline.step_prompt(&data, ctx.theme, forward, out);
+                drop(data);
+                self.focus(ctx, Part::Timeline, out);
+                true
+            }
+            _ => {
+                drop(data);
+                self.composer.command(ctx, cmd, out)
+            }
+        };
+        self.after(ctx, out);
+        took
+    }
+
+    fn changed(&mut self, ctx: &Ctx, topics: &[Topic], out: &mut Out) {
+        self.reconcile(ctx);
+        let asked = {
+            let data = self.data(ctx);
+            (data.main).map_or_else(HashMap::new, |view| {
+                asked_states::states(view, &data.on_the_way)
+            })
+        };
+        self.asked = asked;
+        let data = Data::of(ctx, self.session, &self.asked, &self.prompts);
+        self.timeline.project(&data, out);
+        self.dock.sync(&data, out);
+        let docked = !self.dock.is_empty(&data);
+        drop(data);
+        // A card that comes while the transcript has the keys takes them,
+        // as nothing is being written there.
+        if docked && !self.docked && self.part == Part::Timeline {
+            self.part = Part::Dock;
+        }
+        if !docked && self.part == Part::Dock {
+            self.part = Part::Composer;
+        }
+        self.docked = docked;
+        self.composer.changed(ctx, topics, out);
+        self.after(ctx, out);
+    }
+
+    fn acked(&mut self, ctx: &Ctx, id: ActionId, result: &ActResult, out: &mut Out) {
+        self.composer.acked(ctx, id, result, out);
+        self.dock.acked(id, result, out);
+        if !matches!(result, ActResult::Done { .. }) {
+            self.prompts.remove(self.session, id);
+        }
+        self.after(ctx, out);
+    }
+
+    fn fetch_sent(&mut self, id: FetchId, req: &FetchReq) {
+        self.composer.fetch_sent(id, req);
+        self.dock.fetch_sent(id, req);
+    }
+
+    fn fetched(
+        &mut self,
+        ctx: &Ctx,
+        id: FetchId,
+        body: &Result<FetchBody, FetchError>,
+        out: &mut Out,
+    ) {
+        self.composer.fetched(ctx, id, body, out);
+        self.dock.fetched(id, body, out);
+        self.after(ctx, out);
+    }
+}

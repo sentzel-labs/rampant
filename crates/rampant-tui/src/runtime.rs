@@ -114,6 +114,17 @@ impl Driver {
                     let effects = self.app.apply(out);
                     queue.extend(effects);
                 }
+                Effect::LoadOlder(topic) => {
+                    let sync = &mut self.app.sync;
+                    if let Some(handle) = sync.handle(&topic)
+                        && let Some((sub, cursor)) =
+                            sync.state_mut().store_mut().begin_load_older(handle)
+                    {
+                        self.client.load_older(handle, sub, cursor, None);
+                    }
+                }
+                Effect::OpenUrl(url) if self.on_terminal => crate::term::open_url(&url),
+                Effect::OpenUrl(_) => {}
             }
         }
     }

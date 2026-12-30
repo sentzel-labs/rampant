@@ -6174,6 +6174,7 @@ dependencies = [
  "rampant-doctor",
  "rampant-fake",
  "rampant-keymap",
+ "rampant-markup",
  "rampant-model",
  "rampant-protocol",
  "rampant-remote",
