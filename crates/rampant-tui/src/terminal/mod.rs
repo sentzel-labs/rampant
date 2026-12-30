@@ -26,6 +26,7 @@ pub mod colors;
 pub mod find;
 pub mod keys;
 pub mod links;
+pub mod marks;
 pub mod mouse;
 mod new;
 pub mod render;

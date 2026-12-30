@@ -679,6 +679,7 @@ impl App {
         self.apply_ui(&mut out, now);
         self.settle(&mut out);
         self.apply_ui(&mut out, now);
+        crate::terminal::marks::update(self);
         self.watch_jobs(&mut out);
         out.effects
     }

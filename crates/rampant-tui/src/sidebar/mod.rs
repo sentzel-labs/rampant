@@ -160,6 +160,9 @@ pub struct Sidebar {
     ui_sent: Option<ActionId>,
     /// It was built from both the `Index` and the `Workspace`.
     built: bool,
+    /// The terminals' bells and finished commands while out of view
+    /// ([`crate::terminal::marks`]).
+    pub marks: crate::terminal::marks::Marks,
 }
 
 impl Sidebar {

@@ -2,7 +2,7 @@
 //! (brighter while the sidebar has the keyboard), the line the main pane
 //! shows marked at the left edge, and chosen rows marked with a dot.
 
-use rampant_view::sidebar::{GlyphTone, StatusGlyph};
+use rampant_view::sidebar::{GlyphTone, Mark, StatusGlyph};
 use rampant_view::workspace::Selection;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -233,6 +233,13 @@ fn spans<'a>(
             left.push(Span::styled("$", theme.muted()));
             left.push(Span::raw(" "));
             left.push(Span::styled(name.as_str(), theme.text()));
+            if let RowKey::Line(Selection::Terminal(id)) = row.key {
+                match sidebar.marks.get(id) {
+                    Mark::Bell => left.push(Span::styled(" 🔔", theme.fg(theme.scheme.wait))),
+                    Mark::Command => left.push(Span::styled(" •", theme.muted())),
+                    Mark::None => {}
+                }
+            }
             right.extend(number(*shortcut));
         }
         RowKind::Workers { count } => {
