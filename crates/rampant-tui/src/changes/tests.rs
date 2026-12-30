@@ -816,6 +816,43 @@ fn file_mode_shows_the_file_whole_with_its_changes_marked() {
     assert!(h.screen().contains("+     new();"), "{}", h.screen());
 }
 
+#[test]
+fn a_markdown_file_shows_rendered_and_its_source_by_r() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().to_str().unwrap().to_owned();
+    std::fs::write(
+        dir.path().join("README.md"),
+        "# Title\n\nSome **bold** text.\n\n- one\n- two\n",
+    )
+    .unwrap();
+    let mut h = Harness::with(&path, SessionStatus::Idle {});
+    let changes = Changes {
+        files: vec![file("README.md", 'A', (6, 0))],
+        ..Changes::default()
+    };
+    let readme = hunks(vec![hunk(0, 1, &["+# Title", "+", "+Some **bold** text."])]);
+    h.read(history(), changes, &[("README.md", readme)]);
+    h.press('o');
+    let screen = h.screen();
+    assert!(screen.contains("· r source"), "{screen}");
+    // Rendered: no markers, the list's bullets.
+    assert!(screen.contains("Some bold text."), "{screen}");
+    assert!(screen.contains("• one"), "{screen}");
+    assert!(!screen.contains("# Title"), "{screen}");
+    // Its source, numbered, at the same part of it.
+    h.press('r');
+    let screen = h.screen();
+    assert!(screen.contains("# Title"), "{screen}");
+    assert!(screen.contains("Some **bold** text."), "{screen}");
+    assert!(screen.contains("r rendered"), "{screen}");
+    // The choice holds for the file when it is opened again.
+    h.press('o');
+    h.press('o');
+    assert!(h.screen().contains("Some **bold** text."), "{}", h.screen());
+    h.press('r');
+    assert!(h.screen().contains("• two"), "{}", h.screen());
+}
+
 #[path = "tests_shown.rs"]
 mod shown;
 

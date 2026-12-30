@@ -63,66 +63,15 @@ pub(super) struct Rendered {
     front_style: Rc<MarkupStyle>,
 }
 
-/// Whether the file at `path` is Markdown, which shows rendered.
-pub(super) fn is_markdown(path: &Path) -> bool {
-    path.extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown"))
-}
+pub(super) use rampant_view::changes::rendered::is_markdown;
 
 /// The blocks of `lines`, a Markdown file's, off the main thread.
 pub(super) fn parse(lines: &[String]) -> Parsed {
-    let Some(close) = front_matter_end(lines) else {
-        return Parsed {
-            blocks: markup::github::parse_file_lines(&lines.join("\n")),
-            front_matter: false,
-        };
-    };
-    let front = Block::Code {
-        lang: None,
-        filename: None,
-        text: lines[1..close].join("\n"),
-        trailing_blank_lines: String::new(),
-    };
-    let after = close + 1;
-    let body = markup::github::parse_file_lines(&lines[after..].join("\n"));
-    let body = (body.into_iter()).map(|(line, block)| (line + after as u32, block));
+    let (blocks, front_matter) = rampant_view::changes::rendered::parse(lines);
     Parsed {
-        blocks: std::iter::once((1, front)).chain(body).collect(),
-        front_matter: true,
+        blocks,
+        front_matter,
     }
-}
-
-/// The index of the line that closes the front matter `lines` start with:
-/// YAML between `---` lines or TOML between `+++` lines.
-///
-/// `---` is also a horizontal line, so what is between two of them must
-/// read as YAML keys: a key right after the first, and every line that
-/// isn't indented a key, a list item, a comment or a closing bracket.
-fn front_matter_end(lines: &[String]) -> Option<usize> {
-    let fence = lines.first()?.trim_start_matches('\u{feff}').trim_end();
-    if fence != "---" && fence != "+++" {
-        return None;
-    }
-    let close = 1 + lines[1..].iter().position(|l| l.trim_end() == fence)?;
-    let inside = &lines[1..close];
-    let key = |line: &str| line.ends_with(':') || line.contains(": ");
-    let yaml = |line: &String| {
-        let line = line.trim_end();
-        line.is_empty()
-            || line.starts_with([' ', '\t', '#', ']', '}'])
-            || line == "-"
-            || line.starts_with("- ")
-            || key(line)
-    };
-    let holds = match fence {
-        "+++" => inside.iter().any(|line| !line.trim().is_empty()),
-        _ => {
-            let first = inside.iter().find(|line| !line.starts_with('#'));
-            first.is_some_and(|line| !line.starts_with([' ', '\t', '-']) && key(line.trim_end()))
-                && inside.iter().all(yaml)
-        }
-    };
-    holds.then_some(close)
 }
 
 impl Rendered {

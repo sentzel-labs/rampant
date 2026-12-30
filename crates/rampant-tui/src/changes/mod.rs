@@ -172,6 +172,8 @@ pub struct ChangesView {
     menu: Option<usize>,
     find: Option<Find>,
     viewing: Option<Viewing>,
+    /// The Markdown files switched to their source in file mode.
+    sources: HashSet<String>,
     /// The sheet of the panel's keys shows.
     keys_open: bool,
     /// Set by a timer thread when the wait for the files to change is to
@@ -241,6 +243,7 @@ impl ChangesView {
             menu: None,
             find: None,
             viewing: None,
+            sources: HashSet::new(),
             keys_open: false,
             retry: Arc::default(),
             side: false,

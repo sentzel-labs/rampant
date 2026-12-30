@@ -39,6 +39,7 @@ pub const LISTED: &[(&str, &str)] = &[
     ("C", "List the comments, to go to, remove or send them"),
     ("S  ⌃Enter", "Send the comments"),
     ("o", "Open the whole file"),
+    ("r", "In the whole file: Markdown rendered, or its source"),
     ("D", "Discard the file's changes"),
     ("U", "Undo the last discard or rebase"),
     ("P", "Push"),
@@ -170,6 +171,39 @@ fn menu_key(view: &mut ChangesView, ctx: &Ctx, at: usize, pressed: &Pressed, out
 
 fn whole_key(view: &mut ChangesView, pressed: &Pressed) -> bool {
     let page = view.height.get().max(2) as isize - 1;
+    let Some(viewing) = &mut view.viewing else {
+        return false;
+    };
+    if is(pressed, "r") && viewing.switch() {
+        let path = viewing.path.clone();
+        match viewing.rendering().is_some() {
+            true => view.sources.remove(&path),
+            false => view.sources.insert(path),
+        };
+        return true;
+    }
+    if let Some(rendered) = viewing.rendering() {
+        let by = match () {
+            _ if is(pressed, "down") || is(pressed, "j") => 1,
+            _ if is(pressed, "up") || is(pressed, "k") => -1,
+            _ if is(pressed, "pagedown") || is(pressed, "space") || is(pressed, "ctrl-d") => page,
+            _ if is(pressed, "pageup") || is(pressed, "shift-space") || is(pressed, "ctrl-u") => {
+                -page
+            }
+            _ if is(pressed, "home") || is(pressed, "g") => isize::MIN / 2,
+            _ if is(pressed, "end") || is(pressed, "shift-g") => isize::MAX / 2,
+            _ => 0,
+        };
+        if by != 0 {
+            rendered.step(by);
+            return true;
+        }
+        // Find and going to a line are of the source.
+        if is(pressed, "/") || is(pressed, "ctrl-g") {
+            viewing.switch();
+            view.sources.insert(viewing.path.clone());
+        }
+    }
     let Some(viewing) = &mut view.viewing else {
         return false;
     };

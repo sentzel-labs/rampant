@@ -12,6 +12,7 @@ pub mod drafts;
 pub mod items;
 pub mod prefs;
 pub mod reading;
+pub mod rendered;
 pub mod review;
 pub mod timeline;
 pub mod tree;

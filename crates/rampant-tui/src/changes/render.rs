@@ -947,6 +947,11 @@ fn whole(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
     if viewing.picture {
         head.push(Span::styled(" · Enter opens it outside", theme.faint()));
     }
+    match viewing.rendered.as_ref().map(|r| r.shown) {
+        Some(true) => head.push(Span::styled(" · r source", theme.faint())),
+        Some(false) => head.push(Span::styled(" · r rendered", theme.faint())),
+        None => {}
+    }
     let head = Line::from(head);
     Paragraph::new(head).render(Rect { height: 1, ..area }, buf);
     let body = Rect {
@@ -954,6 +959,19 @@ fn whole(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
         height: area.height.saturating_sub(1),
         ..area
     };
+    if let Some(rendered) = viewing.rendering() {
+        let page = Rect {
+            x: body.x + 1,
+            width: body.width.saturating_sub(2),
+            ..body
+        };
+        let drawn = rendered.lines(theme, page.width);
+        let height = usize::from(page.height);
+        let top = rendered.top.get().min(drawn.0.len().saturating_sub(1));
+        let shown: Vec<Line> = (drawn.0.iter()).skip(top).take(height).cloned().collect();
+        Paragraph::new(shown).render(page, buf);
+        return;
+    }
     let lines = match &viewing.text {
         _ if viewing.picture => {
             let picture = (viewing.image).get_or_init(|| ctx.env.pictures.load(&viewing.full));
