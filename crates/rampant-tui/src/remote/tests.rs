@@ -928,3 +928,32 @@ fn copying_a_project_asks_the_server_where_projects_go() {
     assert!(text.contains("alpha ("), "{text}");
     assert!(text.contains("Folder there: /srv/code/alpha"), "{text}");
 }
+
+#[test]
+fn the_server_is_told_what_of_its_is_shown() {
+    let mut app = with_server();
+    serve(&mut app, server_rows());
+    let mut out = Out::default();
+    let item = crate::sidebar::Item::Session(sid(7));
+    super::request(
+        &mut app,
+        Request::Open(id(), item),
+        Instant::now(),
+        &mut out,
+    );
+    let effects = remote(&app.apply(out));
+    let showing = (effects.iter()).find_map(|e| match e {
+        Effect::Showing(s, showing) if *s == id() => Some(showing.clone()),
+        _ => None,
+    });
+    let showing = showing.unwrap_or_else(|| panic!("{effects:?}"));
+    assert_eq!(showing.sessions, [sid(7)]);
+    assert_eq!(showing.worktrees.len(), 1, "{showing:?}");
+    let mut out = Out::default();
+    app.set_main(Box::new(crate::views::Home), &mut out);
+    let effects = remote(&app.apply(out));
+    assert!(
+        effects.contains(&Effect::Showing(id(), Default::default())),
+        "{effects:?}"
+    );
+}

@@ -195,6 +195,16 @@ impl Clients {
                     remote.client.load_older(handle, sub, cursor, None);
                 }
             }
+            Effect::Showing(server, showing) => {
+                if let Some(remote) = self.servers.get(&server) {
+                    remote.client.showing(showing);
+                }
+            }
+            Effect::StatusFocus(server, focus) => {
+                if let Some(remote) = self.servers.get(&server) {
+                    remote.client.status_focus(focus);
+                }
+            }
             Effect::BrowserReply {
                 server,
                 call,

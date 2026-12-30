@@ -51,6 +51,9 @@ pub struct OnServer {
     inner: Box<dyn View>,
     /// The topics held on the server for it.
     held: Vec<Topic>,
+    /// What of the server's it shows, which the server is told while it
+    /// is open.
+    item: Option<Item>,
 }
 
 impl OnServer {
@@ -59,6 +62,7 @@ impl OnServer {
             server,
             inner,
             held: Vec::new(),
+            item: None,
         }
     }
 
@@ -72,7 +76,58 @@ impl OnServer {
             )),
             other => crate::views::open(other),
         };
-        Self::new(server, inner)
+        Self {
+            item: Some(item.clone()),
+            ..Self::new(server, inner)
+        }
+    }
+
+    /// Tells the server what it shows and where the user is, as the
+    /// desktop app tells the host of the window; nothing once it closes.
+    fn tell(&self, ctx: &Ctx, open: bool, out: &mut Out) {
+        let Some(item) = self.item.as_ref().filter(|_| open) else {
+            if self.item.is_some() {
+                out.effect(AppEffect::Remote(Effect::Showing(
+                    self.server.clone(),
+                    Default::default(),
+                )));
+                out.effect(AppEffect::Remote(Effect::StatusFocus(
+                    self.server.clone(),
+                    Default::default(),
+                )));
+            }
+            return;
+        };
+        let Some(server) = ctx.hosts.get(&self.server) else {
+            return;
+        };
+        let model = &server.model;
+        let mut showing = rampant_client::Showing::default();
+        let worktree = match item {
+            Item::Session(id) => {
+                showing.sessions.push(*id);
+                model.agent(*id).and_then(|a| a.worktree.clone())
+            }
+            Item::Shell(id) => {
+                showing.terminals.push(*id);
+                model.any_shell(*id).map(|s| s.worktree.clone())
+            }
+            Item::Worktree(at) => Some(at.clone()),
+            _ => None,
+        };
+        let focus = (worktree.as_ref())
+            .and_then(|at| model.worktree(at))
+            .map(|(project, w)| rampant_model::status_bar::Focus {
+                project: Some(project.name.clone()),
+                path: Some(project.root.clone()),
+                worktree: (!w.folder).then(|| w.path.clone()),
+                branch: (!w.detached).then(|| w.label.clone()),
+            })
+            .unwrap_or_default();
+        showing.worktrees.extend(worktree);
+        let server = self.server.clone();
+        out.effect(AppEffect::Remote(Effect::Showing(server.clone(), showing)));
+        out.effect(AppEffect::Remote(Effect::StatusFocus(server, focus)));
     }
 
     pub fn server(&self) -> &ServerId {
@@ -195,10 +250,12 @@ impl View for OnServer {
             )));
         }
         self.with(ctx, out, |v, ctx, out| v.opened(ctx, out));
+        self.tell(ctx, true, out);
     }
 
     fn closed(&mut self, ctx: &Ctx, out: &mut Out) {
         self.with(ctx, out, |v, ctx, out| v.closed(ctx, out));
+        self.tell(ctx, false, out);
         for topic in std::mem::take(&mut self.held) {
             out.ui(Ui::Remote(Request::Release(self.server.clone(), topic)));
         }

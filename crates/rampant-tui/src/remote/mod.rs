@@ -132,6 +132,10 @@ pub enum Effect {
     /// Asks the server for the page before its held timeline topic's
     /// first rows.
     LoadOlder(ServerId, Topic),
+    /// Tells the server what of its is shown here.
+    Showing(ServerId, rampant_client::Showing),
+    /// Tells the server where the user is, for its status items.
+    StatusFocus(ServerId, rampant_model::status_bar::Focus),
     /// Answers the server's agent's request to show a page.
     BrowserReply {
         server: ServerId,

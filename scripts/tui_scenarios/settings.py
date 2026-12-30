@@ -30,7 +30,7 @@ def run(tui):
         tui.wait(appears="agents.auto_continue · default", timeout=30)
 
     with tui.step("the theme picker previews and Escape goes back"):
-        tui.keys("Tab", "Tab")
+        tui.keys("Tab", "Tab", "Tab")
         tui.wait(appears="Settings · Appearance")
         tui.keys("Enter")
         tui.wait(appears="Theme · All")
