@@ -66,8 +66,11 @@ pub fn run(app: &mut App, cmd: Cmd, out: &mut Out) -> bool {
         }
         Cmd::ChooseWindow => {
             let current = app.here();
-            let chooser =
-                crate::pickers::window::Chooser::new(&app.sidebar.model, current.as_ref());
+            let chooser = crate::pickers::window::Chooser::new(
+                &app.sidebar.model,
+                &app.sidebar.all,
+                current.as_ref(),
+            );
             out.ui(Ui::Overlay(Box::new(chooser)));
         }
         Cmd::SwitchProject => {

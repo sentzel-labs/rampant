@@ -98,6 +98,9 @@ pub enum Pick {
         main: bool,
         seen: Option<rampant_protocol::SeenItem>,
     },
+    /// Makes the profile active, then opens what another profile's
+    /// window chooser chose.
+    JumpTo(String, Item),
     /// Moves the tab in front of another, or to the end.
     MoveTab(WorktreeRef, WindowId, Option<WindowId>),
     /// The clean-up sheet on the worktrees chosen together.
@@ -276,6 +279,14 @@ impl App {
                 "Couldn't change what counts as new on GitHub",
                 out,
             ),
+            Pick::JumpTo(profile, item) => {
+                self.sidebar.jump = Some((profile.clone(), item));
+                self.act(
+                    Action::SetActiveProfile { profile },
+                    "Couldn't switch profile",
+                    out,
+                );
+            }
             Pick::OpenUrl(url) => out.effect(crate::app::Effect::OpenUrl(url)),
             Pick::StartOnGithub {
                 project,

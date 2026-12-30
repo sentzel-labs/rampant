@@ -137,6 +137,11 @@ pub struct Shown<'a> {
 pub struct Sidebar {
     /// The active profile's model.
     pub model: SidebarModel,
+    /// Every profile's, for the window chooser's second press.
+    pub all: SidebarModel,
+    /// What to open once the profile it names is active: a window of
+    /// another profile chosen.
+    pub jump: Option<(String, Item)>,
     pub folds: Folds,
     rows: Vec<Row>,
     cursor: Option<RowKey>,
@@ -181,9 +186,11 @@ impl Sidebar {
     pub fn rebuild(&mut self, index: &HashMap<Key, IndexRow>, workspace: Option<&WorkspaceView>) {
         let all = SidebarModel::rebuild(index.values(), None);
         let profile = workspace.and_then(|w| w.profile.as_deref());
-        self.model = match profile {
-            Some(p) => all.scoped_with(p, None),
-            None => all,
+        // Every profile's is kept only while there are several.
+        (self.model, self.all) = match profile {
+            Some(p) if all.multi() => (all.scoped_with(p, None), all),
+            Some(p) => (all.scoped_with(p, None), SidebarModel::default()),
+            None => (all, SidebarModel::default()),
         };
         let Some(view) = workspace else {
             return;

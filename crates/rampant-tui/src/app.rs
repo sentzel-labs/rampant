@@ -362,6 +362,18 @@ impl App {
                 let workspace = self.sync.workspace();
                 self.sidebar.rebuild(index, workspace);
             }
+            // A window of another profile chosen opens once that profile
+            // is the active one.
+            let active = self.sync.workspace().and_then(|w| w.profile.clone());
+            if let Some((profile, item)) = self.sidebar.jump.take() {
+                match active.as_deref() == Some(profile.as_str()) {
+                    true => {
+                        out.ui(crate::views::Ui::Select(item));
+                        out.ui(crate::views::Ui::FocusMain);
+                    }
+                    false => self.sidebar.jump = Some((profile, item)),
+                }
+            }
         }
         if !topics.is_empty() {
             self.each_view(now, &mut out, |view, ctx, out| {
