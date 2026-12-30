@@ -210,6 +210,8 @@ pub enum Request {
     Open(ServerId, crate::sidebar::Item),
     /// Sends a launch made whole elsewhere ([`launch::Submit`]).
     Submit(Box<launch::Submit>),
+    /// Opens the server's menu, as `m` on its header does.
+    Menu(ServerId),
 }
 
 /// The registry as views read it: a snapshot of each server, in the
@@ -393,6 +395,11 @@ pub fn request(app: &mut App, request: Request, now: Instant, out: &mut Out) {
         Request::Dismiss(request) => launch::dismiss(&mut app.hosts, request),
         Request::DismissAway(id) => {
             app.hosts.dismiss_away(&id);
+            Ok(Vec::new())
+        }
+        Request::Menu(id) => {
+            let row = sidebar::RowId::Host(HostId::Remote(id));
+            out.ui(Ui::Overlay(Box::new(menu::Menu::for_row(app, &row))));
             Ok(Vec::new())
         }
         Request::Submit(submit) => launch::submit_launch(app, *submit, out).map(|_| Vec::new()),

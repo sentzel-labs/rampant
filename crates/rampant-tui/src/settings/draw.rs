@@ -139,6 +139,71 @@ fn scroll(page: &Settings, built: &Page, height: u16) -> usize {
     top
 }
 
+/// The registered servers, each with how it is, and adding one; returns
+/// the index of the next stop. Enter on one opens its menu.
+fn servers(ctx: &Ctx, at: usize, mut index: usize, width: usize, out: &mut Page) -> usize {
+    let theme = ctx.theme;
+    out.lines.push(Line::default());
+    out.lines
+        .push(Line::from(Span::styled("Servers", theme.strong())));
+    let servers = ctx.env.hosts.servers();
+    if servers.is_empty() {
+        out.lines
+            .push(Line::from(Span::styled("  No servers yet.", theme.faint())));
+    }
+    for info in servers {
+        out.stops.push(out.lines.len());
+        let selected = index == at;
+        let h = info.health();
+        let mut spans = vec![
+            Span::styled(mark(selected), theme.accent()),
+            Span::styled(info.name().to_owned(), theme.text()),
+            Span::raw("  "),
+            Span::styled(h.label, h.tone.style(theme)),
+            Span::styled(format!("  {}", info.record.destination), theme.faint()),
+        ];
+        let pending = info.record.pending_launches.len();
+        if pending > 0 {
+            spans.push(Span::styled(
+                format!(
+                    "  · {} waiting",
+                    rampant_view::fmt::plural(pending, "launch", "launches")
+                ),
+                crate::status::Tone::Busy.style(theme),
+            ));
+        }
+        if info.outdated {
+            spans.push(Span::styled(
+                "  · an update is ready for it",
+                crate::status::Tone::Busy.style(theme),
+            ));
+        }
+        out.lines
+            .push(styled_line(theme, spans, selected, ctx.focused));
+        if let (true, Some(detail)) = (selected, h.detail) {
+            for line in wrap(&detail, width.saturating_sub(4)) {
+                out.lines.push(Line::from(Span::styled(
+                    format!("    {line}"),
+                    theme.faint(),
+                )));
+            }
+        }
+        index += 1;
+    }
+    out.stops.push(out.lines.len());
+    let selected = index == at;
+    out.lines.push(styled_line(
+        theme,
+        vec![
+            Span::styled(mark(selected), theme.accent()),
+            Span::styled("+ Add a server…", theme.accent()),
+        ],
+        selected,
+        ctx.focused,
+    ));
+    index + 1
+}
+
 /// `text` broken into lines of at most `width` columns, at spaces.
 pub fn wrap(text: &str, width: usize) -> Vec<String> {
     let width = width.max(10);
@@ -217,7 +282,7 @@ fn build(page: &Settings, ctx: &Ctx, width: u16) -> Page {
         }
         None => {}
     }
-    let stops = page.stops(Some(config));
+    let stops = page.stops(ctx.env.hosts.servers(), Some(config));
     let at = page.at.min(stops.len().saturating_sub(1));
     let mut index = 0;
     for group in section.groups() {
@@ -311,6 +376,9 @@ fn build(page: &Settings, ctx: &Ctx, width: u16) -> Page {
             ctx.focused,
         ));
         index += 1;
+    }
+    if section == Section::Servers {
+        index = servers(ctx, at, index, width, &mut out);
     }
     let listed: Vec<&Setting> = (config.settings.iter())
         .filter(|s| section.lists(s) && !super::gui_only(&s.key))

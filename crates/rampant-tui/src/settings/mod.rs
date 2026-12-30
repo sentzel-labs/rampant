@@ -62,11 +62,10 @@ pub fn gui_only(key: &str) -> bool {
 }
 
 /// The sections the TUI offers, in order: the desktop app's, but for
-/// Servers (remote hosts have their own place) and, off macOS, Devices.
+/// Devices off macOS.
 pub fn sections() -> Vec<Section> {
     (Section::ORDINARY.into_iter())
         .chain(Section::ADVANCED)
-        .filter(|s| *s != Section::Servers)
         .filter(|s| *s != Section::Devices || cfg!(target_os = "macos"))
         .collect()
 }
@@ -85,6 +84,9 @@ pub enum Stop {
     /// One of the project roots, by path.
     Root(String),
     AddRoot,
+    /// A registered server, whose menu Enter opens ([`crate::remote`]).
+    Server(crate::remote::ServerId),
+    AddServer,
 }
 
 /// Why every control is read-only.
@@ -178,8 +180,12 @@ impl Settings {
     }
 
     /// The section's stops, in order.
-    pub fn stops(&self, config: Option<&AppConfig>) -> Vec<Stop> {
+    pub fn stops(&self, servers: &[crate::remote::Info], config: Option<&AppConfig>) -> Vec<Stop> {
         let mut stops: Vec<Stop> = rows(self.section).map(|r| Stop::Row(r.key)).collect();
+        if self.section == Section::Servers {
+            stops.extend(servers.iter().map(|s| Stop::Server(s.id().clone())));
+            stops.push(Stop::AddServer);
+        }
         if self.section == Section::Projects {
             for root in self.roots.listed.iter().flatten() {
                 stops.push(Stop::Root(root.path.clone()));
@@ -196,8 +202,8 @@ impl Settings {
         stops
     }
 
-    fn stop(&self, config: Option<&AppConfig>) -> Option<Stop> {
-        let stops = self.stops(config);
+    fn stop(&self, servers: &[crate::remote::Info], config: Option<&AppConfig>) -> Option<Stop> {
+        let stops = self.stops(servers, config);
         stops
             .get(self.at.min(stops.len().saturating_sub(1)))
             .cloned()
@@ -473,8 +479,9 @@ impl View for Settings {
             }
             return false;
         };
-        let stops = self.stops(Some(config));
-        let stop = self.stop(Some(config));
+        let servers = ctx.env.hosts.servers();
+        let stops = self.stops(servers, Some(config));
+        let stop = self.stop(servers, Some(config));
         let row = match &stop {
             Some(Stop::Row(key)) => rows(self.section).find(|r| r.key == *key),
             _ => None,
@@ -505,6 +512,10 @@ impl View for Settings {
                 Some(Stop::Listed(key)) => self.open_at(config, Some(&key), out),
                 Some(Stop::Root(path)) => self.root(ctx, config, path, out),
                 Some(Stop::AddRoot) => out.ui(Ui::Command(Cmd::AddProjectRoot)),
+                Some(Stop::Server(id)) => {
+                    out.ui(Ui::Remote(crate::remote::Request::Menu(id)));
+                }
+                Some(Stop::AddServer) => out.ui(Ui::Command(Cmd::AddServer)),
                 None => {}
             }
         } else if is(p, "r") || is(p, "backspace") || is(p, "delete") {
@@ -532,7 +543,7 @@ impl View for Settings {
         } else {
             return false;
         }
-        if !matches!(self.stop(Some(config)), Some(Stop::Root(_))) {
+        if !matches!(self.stop(servers, Some(config)), Some(Stop::Root(_))) {
             self.roots.confirming = None;
         }
         true

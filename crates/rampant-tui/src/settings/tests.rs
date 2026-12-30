@@ -156,7 +156,7 @@ fn rows_only_a_window_draws_are_left_out() {
         assert!(!terminal.contains(&gone), "{gone}");
     }
     assert!(terminal.contains(&"terminal.copy_on_select"));
-    assert!(!sections().contains(&Section::Servers));
+    assert!(sections().contains(&Section::Servers));
     assert!(sections().contains(&Section::All));
 }
 
@@ -346,4 +346,30 @@ fn nothing_is_written_while_rampantd_is_away() {
     assert!(text.contains("read-only"), "{text}");
     assert!(writes(&key(&mut app, KeyCode::Down)).is_empty());
     assert!(writes(&key(&mut app, KeyCode::Enter)).is_empty());
+}
+
+#[test]
+fn the_servers_section_lists_them_and_opens_one_s_menu() {
+    let mut app = connected(config(defaults()));
+    let record = rampant_remote::hosts::ServerRecord::new(
+        crate::remote::ServerId::parse("server-1").unwrap(),
+        "build",
+        "dev@build",
+        "store-1",
+        "stable",
+    );
+    let mut out = Out::default();
+    let request = crate::remote::Request::Add(Box::new(record));
+    crate::remote::request(&mut app, request, Instant::now(), &mut out);
+    app.apply(out);
+    app.update(Event::Tick, Instant::now());
+    run(&mut app, Cmd::ShowSettings);
+    go_to(&mut app, Section::Servers);
+    let text = screen(&app);
+    assert!(text.contains("build"), "{text}");
+    assert!(text.contains("dev@build"), "{text}");
+    assert!(text.contains("+ Add a server…"), "{text}");
+    key(&mut app, KeyCode::Enter);
+    let text = screen(&app);
+    assert!(text.contains("Rename build…"), "{text}");
 }
