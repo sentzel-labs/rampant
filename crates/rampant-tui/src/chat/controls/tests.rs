@@ -1,0 +1,254 @@
+//! The chat's controls: heartbeats, watches, MCP servers and speeds, as
+//! the desktop's header popovers and composer pills change them.
+
+use crossterm::event::{KeyCode, KeyModifiers};
+use rampant_model::{RunSeq, RunState};
+use rampant_protocol::{
+    Action, BrowserAuth, FetchBody, FetchId, FetchReq, Heartbeat, HeartbeatCadence, LiveSnapshot,
+    McpKey, McpServer, McpStatus, WatchId, WatchLifetime, WatchState, WatchSummary, WatchTrigger,
+};
+
+use super::Controls;
+use crate::app::Effect;
+use crate::chat::tests::{Press, World, live, running};
+use crate::testing::sid;
+use crate::views::{Out, Ui, View};
+
+fn heartbeat(id: &str, prompt: &str) -> Heartbeat {
+    Heartbeat {
+        id: id.into(),
+        name: None,
+        prompt: prompt.into(),
+        cadence: HeartbeatCadence::Every { every_ms: 600_000 },
+        created_ms: 0,
+        next_ms: None,
+        pending_ms: None,
+        runs: 0,
+        max_runs: None,
+        expires_ms: None,
+        last_coalesced_ms: None,
+        ended: None,
+        wake: None,
+    }
+}
+
+fn watch(id: &str, state: WatchState) -> WatchSummary {
+    WatchSummary {
+        id: WatchId(id.into()),
+        session: sid(1),
+        profile: "default".into(),
+        title: format!("Crash reports {id}"),
+        state,
+        trigger: WatchTrigger::New {},
+        lifetime: WatchLifetime::Ongoing {},
+        repeat: rampant_protocol::Repeat::Every { every_ms: 900_000 },
+        model: None,
+        created_ms: 0,
+        next_ms: None,
+        last_attempt_ms: None,
+        last_ok_ms: None,
+        attempts: 0,
+        failures: 0,
+        max_runs: None,
+        expires_ms: None,
+        findings: 0,
+        baselined: false,
+    }
+}
+
+fn mcp(name: &str, status: McpStatus) -> McpServer {
+    McpServer {
+        key: McpKey {
+            name: name.into(),
+            environment: None,
+        },
+        status,
+        can_sign_in: true,
+        sign_in_failed: false,
+        account: false,
+    }
+}
+
+fn snapshot() -> LiveSnapshot {
+    let mut l = running(live());
+    l.state.run = RunState::Running { run: RunSeq(1) };
+    l.heartbeats = vec![heartbeat("h1", "Check the build")];
+    l.watches = vec![watch("w1", WatchState::Active {})];
+    l.mcp = vec![mcp("linear", McpStatus::NeedsSignIn)];
+    l
+}
+
+/// The chat with `live`, its controls opened with `m` from the transcript.
+fn opened(live: LiveSnapshot) -> (World, Controls, Out) {
+    let mut w = World::new(live, Vec::new());
+    w.screen(100, 24);
+    w.code(KeyCode::Tab);
+    w.press(Press::char('m'));
+    let title = (w.out.ui.iter()).find_map(|u| match u {
+        Ui::Overlay(view) => Some(view.title(&w.ctx())),
+        _ => None,
+    });
+    assert_eq!(title.as_deref(), Some("Chat controls"));
+    let mut controls = Controls::new(sid(1));
+    let mut out = Out::default();
+    controls.opened(&w.ctx(), &mut out);
+    (w, controls, out)
+}
+
+fn screen(w: &World, c: &Controls) -> String {
+    let area = ratatui::layout::Rect::new(0, 0, 100, 12);
+    let mut buf = ratatui::buffer::Buffer::empty(area);
+    c.render(&w.ctx(), area, &mut buf);
+    let mut text = String::new();
+    for y in 0..area.height {
+        for x in 0..area.width {
+            text.push_str(buf[(x, y)].symbol());
+        }
+        text.push('\n');
+    }
+    text
+}
+
+fn key(w: &World, c: &mut Controls, press: Press) -> Out {
+    let mut out = Out::default();
+    c.key(&w.ctx(), &press.key(), &mut out);
+    out
+}
+
+fn ch(c: char) -> Press {
+    Press::char(c)
+}
+
+fn code(code: KeyCode) -> Press {
+    Press::new(code, KeyModifiers::NONE)
+}
+
+fn acts(out: &Out) -> Vec<Action> {
+    (out.effects.iter())
+        .filter_map(|e| match e {
+            Effect::Act { action, .. } => Some(action.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn heartbeats_watches_and_servers_show_with_their_keys() {
+    let (w, c, out) = opened(snapshot());
+    let text = screen(&w, &c);
+    assert!(text.contains("Heartbeat  Check the build"), "{text}");
+    assert!(text.contains("x remove"), "{text}");
+    assert!(text.contains("Watch  Crash reports w1"), "{text}");
+    assert!(text.contains("p pause"), "{text}");
+    assert!(text.contains("MCP  linear · needs sign-in"), "{text}");
+    assert!(text.contains("enter sign in"), "{text}");
+    // Opening asks the servers' state.
+    assert!(
+        out.effects
+            .iter()
+            .any(|e| matches!(e, Effect::Fetch(FetchReq::Mcp { sign_in: None, .. })))
+    );
+}
+
+#[test]
+fn x_removes_a_heartbeat_and_p_and_x_pause_and_stop_a_watch() {
+    let (w, mut c, _) = opened(snapshot());
+    let out = key(&w, &mut c, ch('x'));
+    assert_eq!(
+        acts(&out),
+        [Action::RemoveHeartbeat {
+            session: sid(1),
+            heartbeat: "h1".into(),
+        }]
+    );
+    key(&w, &mut c, code(KeyCode::Down));
+    let out = key(&w, &mut c, ch('p'));
+    assert_eq!(
+        acts(&out),
+        [Action::PauseWatch {
+            session: sid(1),
+            watch: WatchId("w1".into()),
+        }]
+    );
+    let out = key(&w, &mut c, ch('x'));
+    assert_eq!(
+        acts(&out),
+        [Action::StopWatch {
+            session: sid(1),
+            watch: WatchId("w1".into()),
+        }]
+    );
+}
+
+#[test]
+fn a_paused_watch_resumes() {
+    let mut l = snapshot();
+    l.heartbeats.clear();
+    l.watches = vec![watch(
+        "w1",
+        WatchState::Paused {
+            reason: rampant_protocol::WatchPause::User {},
+            since_ms: 0,
+        },
+    )];
+    let (w, mut c, _) = opened(l);
+    assert!(screen(&w, &c).contains("p resume"));
+    let out = key(&w, &mut c, ch('p'));
+    assert_eq!(
+        acts(&out),
+        [Action::ResumeWatch {
+            session: sid(1),
+            watch: WatchId("w1".into()),
+        }]
+    );
+}
+
+#[test]
+fn enter_on_a_server_signs_in_in_the_browser() {
+    let (w, mut c, mut out) = opened(snapshot());
+    // The refresh asked on opening comes back with nothing to open.
+    let refresh = out.effects.pop();
+    assert!(matches!(refresh, Some(Effect::Fetch(_))));
+    let req = FetchReq::Mcp {
+        session: sid(1),
+        run: RunSeq(1),
+        sign_in: None,
+        callback: None,
+    };
+    c.fetch_sent(FetchId(1), &req);
+    let body = Ok(FetchBody::Mcp {
+        browser: None,
+        callback_expected: false,
+    });
+    c.fetched(&w.ctx(), FetchId(1), &body, &mut Out::default());
+
+    key(&w, &mut c, code(KeyCode::Down));
+    key(&w, &mut c, code(KeyCode::Down));
+    let out = key(&w, &mut c, code(KeyCode::Enter));
+    let Some(Effect::Fetch(req @ FetchReq::Mcp { sign_in, .. })) = out.effects.last() else {
+        panic!("no sign-in asked: {:?}", out.effects.len());
+    };
+    assert_eq!(sign_in.as_ref().map(|k| k.name.as_str()), Some("linear"));
+    c.fetch_sent(FetchId(2), req);
+    let url = BrowserAuth::try_from("https://example.com/sign-in".to_owned()).unwrap();
+    let body = Ok(FetchBody::Mcp {
+        browser: Some(url),
+        callback_expected: false,
+    });
+    let mut out = Out::default();
+    c.fetched(&w.ctx(), FetchId(2), &body, &mut out);
+    assert!(out.effects.iter().any(|e| matches!(
+        e,
+        Effect::OpenUrl(url) if url == "https://example.com/sign-in"
+    )));
+}
+
+#[test]
+fn esc_closes_and_an_ended_heartbeat_is_left_out() {
+    let mut l = snapshot();
+    l.heartbeats[0].ended = Some((rampant_protocol::HeartbeatEnd::Removed {}, 1));
+    let (w, mut c, _) = opened(l);
+    assert!(!screen(&w, &c).contains("Check the build"));
+    let out = key(&w, &mut c, code(KeyCode::Esc));
+    assert!(out.ui.iter().any(|u| matches!(u, Ui::Close)));
+}

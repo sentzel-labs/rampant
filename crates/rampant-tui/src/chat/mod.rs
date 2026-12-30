@@ -19,6 +19,7 @@
 
 pub mod agents;
 pub mod composer;
+pub mod controls;
 pub mod dock;
 mod follow_up;
 mod found;
@@ -509,6 +510,11 @@ impl ChatView {
             None => {
                 // Typing goes to the composer.
                 let p = key.pressed;
+                if is(p, "m") {
+                    let controls = controls::Controls::new(self.session);
+                    out.ui(Ui::Overlay(Box::new(controls)));
+                    return true;
+                }
                 let typed = p.typed.is_some() && !p.key.ctrl && !p.key.alt && !is(p, "q");
                 if typed {
                     self.part = Part::Composer;
