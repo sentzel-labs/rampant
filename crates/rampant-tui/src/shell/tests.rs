@@ -594,3 +594,82 @@ fn a_project_s_icon_is_chosen_from_its_menu_and_its_emoji_heads_its_row() {
         )
     });
 }
+
+#[test]
+fn the_tab_strip_takes_clicks_and_its_plus_opens_the_new_tab_menu() {
+    use crate::shell::layout::StripHit;
+    use crate::testing::{pid, wid};
+    use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+    use rampant_protocol::layout::{Binding, LayoutAction, Node, Window};
+    let mut workspace = crate::testing::layout_rows("p1", "/a", 1, None);
+    if let rampant_protocol::Row::WorktreeLayout(layout) = &mut workspace[0] {
+        layout.windows.push(Window {
+            id: wid(2),
+            name: None,
+            root: Node::leaf(pid(2), Binding::Agent { session: sid(2) }),
+            selected: pid(2),
+            zoomed: false,
+        });
+    }
+    let rows = vec![
+        project("p1", "alpha"),
+        worktree("p1", "/a", Some("main"), true),
+        session(1, Some(("p1", "/a")), "one", SessionStatus::Idle {}),
+        session(2, Some(("p1", "/a")), "two", SessionStatus::Idle {}),
+    ];
+    let mut h = Harness::of_app(crate::app::tests::connected_with(rows, workspace));
+    h.app.focus = Focus::Sidebar;
+    h.app.sidebar.select(Item::Session(sid(1)));
+    let text = h.screen();
+    assert!(text.contains(" + "), "{text}");
+    let at = |h: &Harness, pick: &dyn Fn(&StripHit) -> bool| {
+        let strip = h.app.shell.strip.borrow();
+        let (rect, _) = strip
+            .iter()
+            .find(|(_, hit)| pick(hit))
+            .expect("in the strip");
+        (rect.x, rect.y)
+    };
+    let click = |h: &mut Harness, (column, row): (u16, u16), button| {
+        let down = MouseEvent {
+            kind: MouseEventKind::Down(button),
+            column,
+            row,
+            modifiers: crossterm::event::KeyModifiers::NONE,
+        };
+        let effects = h
+            .app
+            .update(crate::event::Event::Mouse(down), std::time::Instant::now());
+        h.take(effects);
+        let effects = h.app.flush(std::time::Instant::now());
+        h.take(effects);
+    };
+    // A click on the second tab selects it and gives the main area the keys.
+    let second = at(
+        &h,
+        &|hit| matches!(hit, StripHit::Tab(_, w, _) if *w == wid(2)),
+    );
+    click(&mut h, second, MouseButton::Left);
+    let selects = |a: &Action| matches!(a, Action::Layout(LayoutAction::SelectTab { window, .. }) if *window == wid(2));
+    let (id, _) = h.sent(selects);
+    h.ack(id, done(None));
+    assert_eq!(h.app.focus, Focus::Main);
+    // The + opens the menu of new tabs.
+    h.screen();
+    let plus = at(&h, &|hit| matches!(hit, StripHit::New(_)));
+    click(&mut h, plus, MouseButton::Left);
+    let text = h.screen();
+    assert!(text.contains("New tab"), "{text}");
+    assert!(text.contains("New agent"), "{text}");
+    assert!(text.contains("New shell"), "{text}");
+    h.ui(crate::views::Ui::Close);
+    // A middle click closes a tab.
+    h.screen();
+    let second = at(
+        &h,
+        &|hit| matches!(hit, StripHit::Tab(_, w, _) if *w == wid(2)),
+    );
+    click(&mut h, second, MouseButton::Middle);
+    let closes = |a: &Action| matches!(a, Action::Layout(LayoutAction::CloseTab { window, .. }) if *window == wid(2));
+    h.sent(closes);
+}

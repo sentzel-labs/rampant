@@ -510,6 +510,9 @@ pub fn route(app: &mut App, event: &MouseEvent, now: Instant, out: &mut Out) -> 
         app.overlay = Some(overlay);
         return took;
     }
+    if crate::shell::layout::strip_mouse(app, event, out) {
+        return true;
+    }
     let pressed = matches!(event.kind, MouseEventKind::Down(_));
     let main_focused = app.focus == Focus::Main;
     let focused_pane = app.focused_pane();

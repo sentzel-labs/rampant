@@ -96,6 +96,8 @@ pub struct Shell {
     pub place_profile: place_profile::Asking,
     /// What is typed for a chat or terminal on its way.
     pub type_ahead: Option<type_ahead::TypeAhead>,
+    /// Where the tab strip drew each tab and button, for the mouse.
+    pub strip: std::cell::RefCell<Vec<(ratatui::layout::Rect, layout::StripHit)>>,
 }
 
 /// Whether a `display` blob keeps the sidebar hidden; it shows when the

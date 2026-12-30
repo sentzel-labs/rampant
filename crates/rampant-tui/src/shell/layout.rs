@@ -102,7 +102,33 @@ pub fn leaves(window: &Window, area: Rect) -> Placed {
     (leaves, rules)
 }
 
-/// Draws the tab strip of `worktree` in the row `area`.
+/// What a click in the tab strip lands on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StripHit {
+    Tab(WorktreeRef, rampant_model::WindowId, Vec<PaneId>),
+    /// The new tab menu's button.
+    New(WorktreeRef),
+    /// The worktree's popup shell's chip.
+    Popup,
+}
+
+/// The popup shell ⌃F p shows over `worktree`, as `terminal.popup_scope`
+/// says, while it runs: its name, for the strip's chip.
+pub fn popup_chip(ctx: &Ctx, worktree: &WorktreeRef) -> Option<String> {
+    let global = (ctx.sync.workspace().and_then(|w| w.config.as_ref())).is_some_and(|c| {
+        c.interaction.popup_shell_scope == rampant_model::config::PopupScope::Global
+    });
+    let row = match global {
+        true => ctx.sidebar.global_popup(None),
+        false => ctx.sidebar.popup(worktree),
+    };
+    row.filter(|p| p.is_live()).map(|p| p.name().to_owned())
+}
+
+/// Draws the tab strip of `worktree` in the row `area`: its tabs numbered
+/// as the keys pick them, the new tab menu's `+`, and the chip of its
+/// popup shell while one runs. Where each is goes to
+/// [`super::Shell::strip`], for the mouse.
 pub fn tab_strip(app: &App, ctx: &Ctx, worktree: &WorktreeRef, area: Rect, buf: &mut Buffer) {
     let theme = ctx.theme;
     let Some(view) = app.workspace_view() else {
@@ -115,6 +141,14 @@ pub fn tab_strip(app: &App, ctx: &Ctx, worktree: &WorktreeRef, area: Rect, buf: 
         Span::styled(label, theme.muted()),
         Span::styled(" │", theme.faint()),
     ];
+    let mut hits = Vec::new();
+    let x = |spans: &[Span]| area.x + spans.iter().map(|s| s.width() as u16).sum::<u16>();
+    let mut hit = |spans: &[Span], from: u16, what: StripHit| {
+        let to = x(spans).min(area.right());
+        if from < to {
+            hits.push((Rect::new(from, area.y, to - from, 1), what));
+        }
+    };
     if let Some(layout) = view.layouts.get(worktree) {
         for tab in workspace::tabs(layout, ctx.sidebar, |_| Mark::None) {
             let style = match tab.active {
@@ -122,6 +156,7 @@ pub fn tab_strip(app: &App, ctx: &Ctx, worktree: &WorktreeRef, area: Rect, buf: 
                 false => theme.muted(),
             };
             spans.push(Span::raw(" "));
+            let from = x(&spans);
             let attention = match tab.attention {
                 Some(rampant_protocol::AttentionRank::NeedsYou) => {
                     Some(Span::styled("!", theme.fg(theme.scheme.ask)))
@@ -136,9 +171,99 @@ pub fn tab_strip(app: &App, ctx: &Ctx, worktree: &WorktreeRef, area: Rect, buf: 
                 style,
             ));
             spans.extend(attention);
+            hit(
+                &spans,
+                from,
+                StripHit::Tab(worktree.clone(), tab.id, tab.panes),
+            );
         }
     }
+    spans.push(Span::raw(" "));
+    let from = x(&spans);
+    spans.push(Span::styled(" + ", theme.faint()));
+    hit(&spans, from, StripHit::New(worktree.clone()));
+    if let Some(name) = popup_chip(ctx, worktree) {
+        spans.push(Span::raw("  "));
+        let from = x(&spans);
+        spans.push(Span::styled("●", theme.fg(theme.scheme.done)));
+        spans.push(Span::styled(format!(" popup · {name} "), theme.muted()));
+        hit(&spans, from, StripHit::Popup);
+    }
+    *app.shell.strip.borrow_mut() = hits;
     Paragraph::new(Line::from(spans)).render(area, buf);
+}
+
+/// The new tab menu of `worktree`, as the strip's `+` opens it: a new
+/// agent or shell tab, with the keys that make one.
+pub fn new_tab_menu(app: &App, worktree: &WorktreeRef) -> super::menu::Menu {
+    let keys = |cmd: Cmd| {
+        let caps = crate::palette::keycaps(&app.keymap, &app.keymap.bound_to(cmd));
+        match caps.first() {
+            Some(key) => format!("  {key}"),
+            None => String::new(),
+        }
+    };
+    let entry = |label: String, pick| super::menu::Entry {
+        label,
+        disabled: None,
+        pick,
+    };
+    super::menu::Menu::new(
+        "New tab",
+        vec![
+            entry(
+                format!("New agent{}", keys(Cmd::NewAgentTab)),
+                super::Pick::NewAgent(worktree.clone()),
+            ),
+            entry(
+                format!("New shell{}", keys(Cmd::NewShellTab)),
+                super::Pick::NewShell(worktree.clone()),
+            ),
+        ],
+    )
+}
+
+/// A click in the tab strip: a tab selects it or, with the middle button,
+/// closes it; `+` opens the new tab menu; the chip shows or hides the
+/// popup shell. Returns whether it was in the strip.
+pub fn strip_mouse(
+    app: &mut App,
+    event: &crossterm::event::MouseEvent,
+    out: &mut crate::views::Out,
+) -> bool {
+    use crossterm::event::{MouseButton, MouseEventKind};
+    let button = match event.kind {
+        MouseEventKind::Down(button) => button,
+        _ => return false,
+    };
+    let at = (event.column, event.row);
+    let hit = (app.shell.strip.borrow().iter())
+        .find(|(r, _)| r.contains(ratatui::layout::Position::new(at.0, at.1)))
+        .map(|(_, hit)| hit.clone());
+    let Some(hit) = hit else {
+        return false;
+    };
+    match (hit, button) {
+        (StripHit::Tab(worktree, window, _), MouseButton::Left) => {
+            app.layout(rampant_protocol::layout::LayoutAction::SelectTab {
+                target: workspace::target(&worktree),
+                window,
+            });
+            app.focus = crate::app::Focus::Main;
+        }
+        (StripHit::Tab(worktree, window, _), MouseButton::Middle) => app.pick(
+            super::Pick::CloseTab(worktree, window),
+            std::time::Instant::now(),
+            out,
+        ),
+        (StripHit::New(worktree), MouseButton::Left) => {
+            let menu = new_tab_menu(app, &worktree);
+            out.ui(crate::views::Ui::Overlay(Box::new(menu)));
+        }
+        (StripHit::Popup, MouseButton::Left) => out.ui(crate::views::Ui::Command(Cmd::TogglePopup)),
+        _ => {}
+    }
+    true
 }
 
 /// The header of a pane showing `binding`: its status and its view's
