@@ -15,13 +15,14 @@ use rampant_protocol::{ActResult, Action};
 use rampant_ui::tip::Beside as _;
 
 use super::ChatView;
-use super::dock::duration;
 use super::ui::text_button;
 use crate::actions::Busy;
 use crate::icons::{Icon, icon};
 use crate::style;
 use crate::style::Typed as _;
 use crate::tooltip::text as tip;
+pub(super) use rampant_view::chat::goal::label;
+use rampant_view::chat::goal::{preview, spent};
 
 /// What starts a goal command in the draft.
 const TOKEN: &str = "/goal";
@@ -125,20 +126,6 @@ fn refusal(change: &GoalChange, goal: Option<&Goal>) -> Option<&'static str> {
     }
 }
 
-/// What the strip and the transcript call a goal at `status`, `working`
-/// on it in a turn now.
-pub(super) fn label(status: GoalStatus, working: bool) -> &'static str {
-    match status {
-        GoalStatus::Active if working => "Pursuing goal",
-        GoalStatus::Active => "Goal set",
-        GoalStatus::Paused => "Goal paused",
-        GoalStatus::Blocked => "Goal blocked",
-        GoalStatus::UsageLimited => "Goal hit a usage limit",
-        GoalStatus::BudgetLimited => "Goal reached its token budget",
-        GoalStatus::Complete => "Goal complete",
-    }
-}
-
 /// The color a goal at `status` shows in.
 pub(super) fn tint(status: GoalStatus) -> Rgba {
     match status {
@@ -146,22 +133,6 @@ pub(super) fn tint(status: GoalStatus) -> Rgba {
         GoalStatus::Complete => style::run(),
         GoalStatus::Paused => style::muted(),
         GoalStatus::Blocked | GoalStatus::UsageLimited | GoalStatus::BudgetLimited => style::wait(),
-    }
-}
-
-/// The first nonempty line, with an ellipsis if any content is hidden.
-fn preview(objective: &str) -> String {
-    const SHOWN: usize = 80;
-    let objective = objective.trim();
-    let first = objective
-        .split(['\n', '\r', '\u{2028}', '\u{2029}'])
-        .next()
-        .unwrap_or_default();
-    let shown: String = first.chars().take(SHOWN).collect();
-    if shown.len() < objective.len() {
-        format!("{}…", shown.trim_end())
-    } else {
-        shown
     }
 }
 
@@ -179,29 +150,6 @@ pub(super) fn notice_text(objective: &str, status: Option<GoalStatus>) -> (Strin
         ),
         None => (format!("Goal cleared · {objective}"), style::faint()),
     }
-}
-
-/// What the goal has spent: its time, and its tokens against its budget
-/// if it has one.
-fn spent(goal: &Goal) -> Option<String> {
-    let tokens = |n: u64| match n {
-        n if n >= 1000 => format!("{}k", (n + 500) / 1000),
-        n => n.to_string(),
-    };
-    let mut parts = Vec::new();
-    if goal.time_used_secs > 0 {
-        parts.push(duration(goal.time_used_secs as i64));
-    }
-    match goal.token_budget {
-        Some(budget) => parts.push(format!(
-            "{} / {} tokens",
-            tokens(goal.tokens_used),
-            tokens(budget)
-        )),
-        None if goal.tokens_used > 0 => parts.push(format!("{} tokens", tokens(goal.tokens_used))),
-        None => {}
-    }
-    (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
 impl ChatView {

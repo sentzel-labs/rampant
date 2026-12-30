@@ -12,6 +12,8 @@
 //!   to the next, a costlier one asked twice.
 //! - The mode in force as the harness's default for new chats.
 //! - A side chat deletes itself, asked twice.
+//! - How full the context is: Enter shows its figures and what the chat
+//!   used ([`super::context`]).
 
 use rampant_model::{
     ActionId, AgentMode, GoalChange, GoalStatus, Harness, ModelOption, RunSeq, RunState, SessionId,
@@ -42,6 +44,7 @@ pub enum Row {
     Speed,
     DefaultMode,
     DeleteSideChat,
+    Context,
 }
 
 pub struct Controls {
@@ -140,6 +143,9 @@ impl Controls {
         }
         if self.facts(ctx).is_some_and(|f| f.side_chat_of.is_some()) {
             rows.push(Row::DeleteSideChat);
+        }
+        if live.state.context.is_some() || live.usage.is_some() {
+            rows.push(Row::Context);
         }
         rows
     }
@@ -291,6 +297,26 @@ impl Controls {
                 spans.push(Span::styled(format!("{mode}, for this chat"), theme.text()));
                 keys.push(("enter", "make it the default"));
             }
+            Row::Context => {
+                spans.push(Span::styled("Context  ", theme.muted()));
+                let harness = self.harness(ctx);
+                let said = live
+                    .and_then(|l| super::context::figures(l, harness))
+                    .map(|f| {
+                        let ktok = rampant_view::chat::context::ktok;
+                        format!(
+                            "{}% · {} / {}",
+                            (f.full() * 100.).round() as u8,
+                            ktok(f.tokens),
+                            ktok(f.window)
+                        )
+                    });
+                spans.push(Span::styled(
+                    said.unwrap_or_else(|| "what this chat used".into()),
+                    theme.text(),
+                ));
+                keys.push(("enter", "details"));
+            }
             Row::DeleteSideChat => {
                 spans.push(Span::styled("Side chat  ", theme.muted()));
                 match self.confirm == Some(Row::DeleteSideChat) {
@@ -328,6 +354,10 @@ impl Controls {
     fn enter(&mut self, ctx: &Ctx, row: &Row, out: &mut Out) {
         let live = self.live(ctx);
         match row {
+            Row::Context => {
+                let view = super::context::ContextView::new(self.session);
+                out.ui(Ui::Overlay(Box::new(view)));
+            }
             Row::Goal => match self.goal.take() {
                 Some(field) => {
                     let objective = field.text.trim().to_owned();

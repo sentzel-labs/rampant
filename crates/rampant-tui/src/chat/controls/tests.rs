@@ -406,3 +406,114 @@ fn p_and_x_on_a_watch_card_pause_and_stop_it() {
         ]
     );
 }
+
+// ---- The header and the goal's banner.
+
+fn header(w: &World) -> String {
+    w.screen(120, 24)
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .to_owned()
+}
+
+#[test]
+fn the_header_marks_the_next_wake_up_and_the_heartbeats_that_repeat() {
+    let mut l = live();
+    let mut wake = heartbeat("w1", "Check CI");
+    wake.cadence = HeartbeatCadence::At { at_ms: 1 };
+    wake.next_ms = Some(1);
+    let mut later = heartbeat("w2", "Check again");
+    later.cadence = HeartbeatCadence::At { at_ms: 2 };
+    later.next_ms = Some(2);
+    let mut ended = heartbeat("h0", "Old");
+    ended.ended = Some((rampant_protocol::HeartbeatEnd::Removed {}, 1));
+    l.heartbeats = vec![wake, later, heartbeat("h1", "Build"), ended];
+    let w = World::new(l, Vec::new());
+    let line = header(&w);
+    assert!(line.contains(" · ⏰ "), "{line}");
+    assert!(line.contains(" +1"), "{line}");
+    assert!(line.contains(" · ↻ 1"), "{line}");
+    let w = World::new(live(), Vec::new());
+    assert!(!header(&w).contains('⏰'));
+}
+
+#[test]
+fn the_goal_shows_over_the_composer_until_it_is_met() {
+    use rampant_model::{Goal, GoalStatus};
+    let goal = |status| Goal {
+        objective: "Ship the release\nwith notes".into(),
+        status,
+        tokens_used: 12_400,
+        token_budget: Some(50_000),
+        time_used_secs: 190,
+    };
+    let mut l = running(live());
+    l.state.goal = Some(goal(GoalStatus::Active));
+    let w = World::new(l.clone(), Vec::new());
+    let text = w.screen(120, 24);
+    assert!(
+        text.contains("◎ Pursuing goal · Ship the release… · 3m 10s · 12k / 50k tokens"),
+        "{text}"
+    );
+    assert!(text.contains("m pause, resume or clear"), "{text}");
+    l.state.goal = Some(goal(GoalStatus::Complete));
+    let w = World::new(l, Vec::new());
+    assert!(!w.screen(120, 24).contains('◎'));
+}
+
+#[test]
+fn a_prompt_sent_has_the_header_say_working_before_its_turn_is_told_of() {
+    let mut w = World::new(live(), Vec::new());
+    assert!(header(&w).contains("· idle"), "{}", header(&w));
+    w.typed("hello");
+    w.code(KeyCode::Enter);
+    let line = header(&w);
+    assert!(line.contains("· working"), "{line}");
+}
+
+#[test]
+fn the_context_row_opens_its_figures_and_what_the_chat_used() {
+    let mut l = live();
+    l.state.context = Some(rampant_model::ContextUsage {
+        tokens: Some(150_000),
+        window: Some(200_000),
+        system: Some(30_000),
+        compacts_at: Some(160_000),
+    });
+    l.usage = Some(rampant_protocol::ChatUsage {
+        input: 1_200_000,
+        cached: 900_000,
+        output: 40_000,
+        cost_usd: Some(3.2),
+        cost_partial: false,
+        continued: false,
+    });
+    let (w, mut c, _) = opened(l.clone());
+    let text = screen(&w, &c);
+    assert!(text.contains("Context  75% · 150k / 200k"), "{text}");
+    let out = key(&w, &mut c, code(KeyCode::Enter));
+    let opened = (out.ui.iter()).find_map(|u| match u {
+        Ui::Overlay(view) => Some(view.title(&w.ctx())),
+        _ => None,
+    });
+    assert_eq!(opened.as_deref(), Some("Context"));
+    let lines = crate::chat::context::lines(w.ctx().theme, &l, rampant_model::Harness::Claude, 50);
+    let text: Vec<String> = (lines.iter())
+        .map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect())
+        .collect();
+    let text = text.join("\n");
+    assert!(text.contains("150k / 200k"), "{text}");
+    assert!(text.contains("75%"), "{text}");
+    assert!(text.contains("Messages") && text.contains("120k"), "{text}");
+    assert!(
+        text.contains("Compacts automatically at about 160k"),
+        "{text}"
+    );
+    assert!(text.contains("Used by this chat"), "{text}");
+    assert!(
+        text.contains("Tokens in") && text.contains("1.2M"),
+        "{text}"
+    );
+    assert!(text.contains("about $3.20"), "{text}");
+}

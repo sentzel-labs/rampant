@@ -713,36 +713,4 @@ impl View for UsageView {
     }
 }
 
-/// Tokens in thousands, or tenths of millions or billions from one up,
-/// rounded: `148k`, `1M`, `1.2M`, `4.1B`; fewer than 500 as they are.
-pub fn ktok(n: u64) -> String {
-    let tenths = |tenth: u64, unit: &str| {
-        let tenths = (n + tenth / 2) / tenth;
-        match tenths % 10 {
-            0 => format!("{}{unit}", tenths / 10),
-            t => format!("{}.{t}{unit}", tenths / 10),
-        }
-    };
-    match n {
-        0..500 => n.to_string(),
-        500..999_500 => format!("{}k", (n + 500) / 1_000),
-        999_500..999_950_000 => tenths(100_000, "M"),
-        _ => tenths(100_000_000, "B"),
-    }
-}
-
-/// `cost` in dollars, without cents from a hundred up.
-pub fn cost_amount(cost: f64) -> String {
-    if cost < 99.995 {
-        return format!("${cost:.2}");
-    }
-    let whole = format!("{cost:.0}");
-    let mut out = String::from("$");
-    for (at, digit) in whole.chars().enumerate() {
-        if at > 0 && (whole.len() - at).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(digit);
-    }
-    out
-}
+pub use rampant_view::chat::context::{cost_amount, ktok};

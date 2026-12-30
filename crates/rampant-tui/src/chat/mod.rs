@@ -19,10 +19,12 @@
 
 pub mod agents;
 pub mod composer;
+pub mod context;
 pub mod controls;
 pub mod dock;
 mod follow_up;
 mod found;
+mod goal;
 pub mod links;
 pub mod prompts;
 mod reading;
@@ -210,6 +212,11 @@ pub struct ChatView {
     /// Coming back to the session: where it was left, or that it has an
     /// unread turn, until the transcript is there to mark.
     returning: Option<Option<Departure>>,
+    /// How far the prompts sent from here have come, which have the agent
+    /// at work before the `Index` says so.
+    underway: rampant_view::actions::prompts::Underway,
+    /// A prompt sent from here has the agent at work.
+    at_work: bool,
 }
 
 impl ChatView {
@@ -233,6 +240,8 @@ impl ChatView {
             prompt_list: None,
             departed: None,
             returning: None,
+            underway: Default::default(),
+            at_work: false,
         }
     }
 
@@ -379,6 +388,29 @@ impl ChatView {
             });
     }
 
+    /// Follows the prompts sent from here until the `Index` tells of their
+    /// turn: until then the header says the agent is at work, as the
+    /// desktop's does from when a prompt goes out.
+    fn follow_underway(&mut self, ctx: &Ctx) {
+        let agent = ctx.sidebar.agent(self.session);
+        let working =
+            agent.is_some_and(|a| a.status == rampant_protocol::SessionStatus::Working {});
+        let held = ctx.sidebar.setup_of(self.session).is_some();
+        let harness = agent.map_or(Harness::Claude, |a| a.harness);
+        let gate = Gate {
+            held,
+            ..gate(harness)
+        };
+        let live = match ctx.sync.view(&Topic::Live {
+            session: self.session,
+        }) {
+            Some((SyncView::Live(Some(live)), _)) => Some(&**live),
+            _ => None,
+        };
+        self.at_work =
+            (self.underway).follow(&self.prompts, self.session, live, gate, working, |_| false);
+    }
+
     /// Marks the latest turn seen once it is over, while the chat has the
     /// keyboard.
     fn mark_seen(&mut self, ctx: &Ctx, out: &mut Out) {
@@ -418,6 +450,8 @@ impl ChatView {
                     ("waiting on you", theme.fg(s.wait))
                 }
                 TurnState::Running { .. } => ("working", theme.fg(s.run)),
+                // A prompt sent from here, before its turn is told of.
+                TurnState::Idle {} if self.at_work => ("working", theme.fg(s.run)),
                 TurnState::Idle {} => ("idle", theme.faint()),
             };
             spans.push(Span::styled(format!(" · {word}"), style));
@@ -451,6 +485,24 @@ impl ChatView {
                     theme.faint(),
                 ));
             }
+            // The next wake-up and the heartbeats that repeat; the chat's
+            // controls (`m`) list them.
+            let (wakes, repeats) = rampant_view::chat::heartbeats::live(&live.heartbeats);
+            if let Some(wake) = wakes.first() {
+                let next = rampant_view::chat::heartbeats::next(wake);
+                let at = rampant_view::fmt::clock(next, data.now_ms);
+                let more = match wakes.len() {
+                    1 => String::new(),
+                    n => format!(" +{}", n - 1),
+                };
+                spans.push(Span::styled(format!(" · ⏰ {at}{more}"), theme.accent()));
+            }
+            if !repeats.is_empty() {
+                spans.push(Span::styled(
+                    format!(" · ↻ {}", repeats.len()),
+                    theme.accent(),
+                ));
+            }
             let watching = live.watches.len();
             if watching > 0 {
                 spans.push(Span::styled(
@@ -459,20 +511,49 @@ impl ChatView {
                 ));
             }
         } else {
-            // What the sidebar knows, until `Live` comes.
-            let (glyph, _) = rampant_view::sidebar::agent_status(agent);
-            let word = crate::sidebar::state_word(glyph);
-            spans.push(Span::styled(format!(" · {word} · loading…"), theme.faint()));
+            // What the sidebar knows, until `Live` comes: its subagents at
+            // work, else its state.
+            match agent.and_then(|a| a.crew().status()) {
+                Some(crew) => spans.push(Span::styled(format!(" · {}", crew.text), theme.faint())),
+                None => {
+                    let (glyph, _) = rampant_view::sidebar::agent_status(agent);
+                    let word = match self.at_work {
+                        true => "working",
+                        false => crate::sidebar::state_word(glyph),
+                    };
+                    spans.push(Span::styled(format!(" · {word}"), theme.faint()));
+                }
+            }
+            spans.push(Span::styled(" · loading…", theme.faint()));
+        }
+        // The worktree's setup the agent waits on: its step and how far.
+        if let Some(op) = ctx.sidebar.setup_of(self.session) {
+            let s = theme.scheme;
+            let style = match &op.state {
+                rampant_protocol::WorktreeOpState::Failed { .. } => theme.fg(s.fail),
+                rampant_protocol::WorktreeOpState::Interrupted {} => theme.fg(s.wait),
+                _ => theme.fg(s.run),
+            };
+            spans.push(Span::styled(
+                format!(" · {}", crate::worktree::setup::status(op)),
+                style,
+            ));
+            let detail = crate::worktree::setup::detail(op, data.now_ms);
+            if !detail.is_empty() {
+                spans.push(Span::styled(format!(" · {detail}"), theme.faint()));
+            }
         }
         Line::from(spans)
     }
 
-    /// The header, the transcript, the agents dock, the dock and the
-    /// composer's areas.
-    fn areas(&self, ctx: &Ctx, data: &Data, area: Rect) -> [Rect; 5] {
+    /// The header, the transcript, the agents dock, the dock, the goal's
+    /// banner and the composer's areas.
+    fn areas(&self, ctx: &Ctx, data: &Data, area: Rect) -> [Rect; 6] {
         let header = Rect::new(area.x, area.y, area.width, area.height.min(1));
         let rest = area.height.saturating_sub(1);
         let composer_h = self.composer.height(area.width).min(rest);
+        let goal_h = u16::from(goal::shown(data).is_some()).min(rest - composer_h);
+        let rest = rest - goal_h;
         let dock_want = (self.dock).height(data, ctx.theme, area.width, self.part == Part::Dock);
         // The transcript keeps a few rows, the docks may take the rest.
         let room = rest.saturating_sub(composer_h).saturating_sub(3);
@@ -482,8 +563,9 @@ impl ChatView {
         let timeline = Rect::new(area.x, area.y + 1, area.width, timeline_h);
         let agents = Rect::new(area.x, timeline.y + timeline_h, area.width, agents_h);
         let dock = Rect::new(area.x, agents.y + agents_h, area.width, dock_h);
-        let composer = Rect::new(area.x, dock.y + dock_h, area.width, composer_h);
-        [header, timeline, agents, dock, composer]
+        let goal = Rect::new(area.x, dock.y + dock_h, area.width, goal_h);
+        let composer = Rect::new(area.x, goal.y + goal_h, area.width, composer_h);
+        [header, timeline, agents, dock, goal, composer]
     }
 
     /// Opens subagent `task`'s own transcript in the agent pane.
@@ -658,6 +740,7 @@ impl ChatView {
         }
         self.mark_seen(ctx, out);
         self.show_on_send(ctx);
+        self.follow_underway(ctx);
     }
 }
 
@@ -697,7 +780,10 @@ impl View for ChatView {
 
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
         let data = self.data(ctx);
-        let [header, timeline, agents, dock, composer] = self.areas(ctx, &data, area);
+        let [header, timeline, agents, dock, goal_area, composer] = self.areas(ctx, &data, area);
+        if goal_area.height > 0 {
+            goal::render(&data, ctx.theme, goal_area, buf);
+        }
         buf.set_line(header.x, header.y, &self.header(ctx, &data), header.width);
         let focused = ctx.focused;
         let on = |part| focused && self.part == part;
@@ -721,7 +807,7 @@ impl View for ChatView {
 
     fn cursor(&self, ctx: &Ctx, area: Rect) -> Option<(u16, u16)> {
         let data = self.data(ctx);
-        let [_, _, _, dock, composer] = self.areas(ctx, &data, area);
+        let [_, _, _, dock, _, composer] = self.areas(ctx, &data, area);
         match self.part {
             Part::Composer => self.composer.cursor(composer),
             Part::Dock => {

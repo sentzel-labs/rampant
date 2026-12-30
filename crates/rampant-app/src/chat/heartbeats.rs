@@ -17,7 +17,7 @@ use crate::style::Typed as _;
 /// The longest a prompt shows in the popover and the row, in lines.
 const PROMPT_LINES: usize = 2;
 
-pub(crate) use rampant_view::chat::heartbeats::{wake_parts, wake_up_set};
+pub(crate) use rampant_view::chat::heartbeats::{live, next, wake_parts, wake_up_set};
 
 pub(crate) use rampant_view::fmt::clock;
 
@@ -97,22 +97,6 @@ fn waits_for(live: &LiveState, now: i64) -> &'static str {
     } else {
         "about to be sent"
     }
-}
-
-/// When the heartbeat next wakes the agent: now if a wake is due.
-fn next(beat: &Heartbeat) -> i64 {
-    beat.pending_ms.or(beat.next_ms).unwrap_or(i64::MAX)
-}
-
-/// The live wake-ups, then the live repeating heartbeats, each by when
-/// they wake next.
-pub(crate) fn live(beats: &[Heartbeat]) -> (Vec<&Heartbeat>, Vec<&Heartbeat>) {
-    let (mut wakes, mut repeats): (Vec<_>, Vec<_>) = (beats.iter())
-        .filter(|b| b.ended.is_none())
-        .partition(|b| b.cadence.once());
-    wakes.sort_by_key(|b| next(b));
-    repeats.sort_by_key(|b| next(b));
-    (wakes, repeats)
 }
 
 pub(super) fn button(id: impl Into<ElementId>, label: &'static str) -> gpui::Stateful<Div> {

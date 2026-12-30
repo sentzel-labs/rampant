@@ -1,7 +1,8 @@
-//! How heartbeats read in the chat: the call that set a wake-up, and the
-//! parts of a prompt a heartbeat sent.
+//! How heartbeats read in the chat: the call that set a wake-up, the
+//! parts of a prompt a heartbeat sent, and those to come.
 
 use rampant_model::{ItemBody, ToolKind, ToolOutcome};
+use rampant_protocol::Heartbeat;
 
 /// The ID of the wake-up a finished `rampant agent heartbeat add` call set,
 /// as its output says: such a call shows as the wake-up's row instead.
@@ -40,4 +41,20 @@ pub fn wake_parts(text: &str) -> (&str, &str, Option<&str>) {
         _ if rest.starts_with("(Remove it with ") => (head, "", Some(rest)),
         _ => (head, rest, None),
     }
+}
+
+/// When the heartbeat next wakes the agent: now if a wake is due.
+pub fn next(beat: &Heartbeat) -> i64 {
+    beat.pending_ms.or(beat.next_ms).unwrap_or(i64::MAX)
+}
+
+/// The live wake-ups, then the live repeating heartbeats, each by when
+/// they wake next.
+pub fn live(beats: &[Heartbeat]) -> (Vec<&Heartbeat>, Vec<&Heartbeat>) {
+    let (mut wakes, mut repeats): (Vec<_>, Vec<_>) = (beats.iter())
+        .filter(|b| b.ended.is_none())
+        .partition(|b| b.cadence.once());
+    wakes.sort_by_key(|b| next(b));
+    repeats.sort_by_key(|b| next(b));
+    (wakes, repeats)
 }
