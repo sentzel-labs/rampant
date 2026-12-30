@@ -24,6 +24,7 @@ pub mod rows;
 pub mod sender;
 pub mod status_items;
 pub mod subagent_type;
+pub mod watch_state;
 pub mod watches;
 
 #[cfg(test)]

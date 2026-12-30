@@ -16,6 +16,7 @@
 pub mod available;
 pub mod keys;
 pub mod specs;
+pub mod watches;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -87,6 +88,8 @@ pub enum Run {
     Cmd(Cmd),
     /// A popup no key calls without arguments, by name.
     Popup(String),
+    /// Lists the profile's watches ([`watches`]).
+    Watches,
 }
 
 /// A command the palette lists, before it is laid out.
@@ -174,7 +177,17 @@ fn items(keymap: &Keymap, popups: &BTreeMap<String, Popup>, state: &State) -> Ve
             keys: keycaps(keymap, &keymap.bound_to(Cmd::Script(i))),
             dim: None,
         });
-    commands.chain(popups).chain(scripts).collect()
+    // The profile's watches, which no key opens.
+    let watches = Item {
+        name: "watches".to_owned(),
+        title: "Watches…".to_owned(),
+        group: Group::Agents,
+        keywords: "background checks monitor search paused alerts".to_owned(),
+        run: Run::Watches,
+        keys: Vec::new(),
+        dim: None,
+    };
+    (commands.chain([watches]).chain(popups).chain(scripts)).collect()
 }
 
 /// How the palette lists the commands while nothing is typed.
@@ -192,6 +205,11 @@ pub struct Palette {
     list: FuzzyList<usize>,
     recent: Recent,
     by: By,
+    /// The watches' fetch, for how many are paused beside "Watches…".
+    watches: (
+        Option<rampant_protocol::FetchReq>,
+        Option<rampant_protocol::FetchId>,
+    ),
 }
 
 impl Palette {
@@ -206,6 +224,7 @@ impl Palette {
             list: FuzzyList::new("› ", "Run a command…").filter(Filter::AsGiven),
             recent,
             by: By::Group,
+            watches: (None, None),
         };
         palette.fill();
         palette
@@ -333,6 +352,47 @@ impl View for Palette {
         true
     }
 
+    fn opened(&mut self, ctx: &Ctx, out: &mut Out) {
+        // How many watches are paused shows beside "Watches…".
+        let req = watches::request(ctx);
+        self.watches = (Some(req.clone()), None);
+        out.fetch(req);
+    }
+
+    fn fetch_sent(&mut self, id: rampant_protocol::FetchId, req: &rampant_protocol::FetchReq) {
+        if self.watches.0.as_ref() == Some(req) {
+            self.watches = (None, Some(id));
+        }
+    }
+
+    fn fetched(
+        &mut self,
+        _: &Ctx,
+        id: rampant_protocol::FetchId,
+        body: &Result<rampant_protocol::FetchBody, rampant_protocol::FetchError>,
+        _: &mut Out,
+    ) {
+        if self.watches.1 != Some(id) {
+            return;
+        }
+        self.watches.1 = None;
+        let Ok(rampant_protocol::FetchBody::Watches { watches }) = body else {
+            return;
+        };
+        let paused = watches::paused(watches);
+        if let Some(item) = self.items.iter_mut().find(|i| i.run == Run::Watches) {
+            item.keys = (paused > 0)
+                .then(|| format!("{paused} paused"))
+                .into_iter()
+                .collect();
+        }
+        let kept = self.list.selected().copied();
+        self.fill();
+        if let Some(kept) = kept {
+            self.list.select_where(|at| *at == kept);
+        }
+    }
+
     fn key(&mut self, _: &Ctx, key: &Key, out: &mut Out) -> bool {
         match self.list.key(key.pressed) {
             Outcome::Cancel => out.ui(Ui::Close),
@@ -353,6 +413,7 @@ impl View for Palette {
                     Run::Popup(name) => {
                         out.ui(Ui::Shell(crate::shell::Pick::Popup(name, String::new())))
                     }
+                    Run::Watches => out.ui(Ui::Overlay(Box::new(watches::Watches::new()))),
                 }
             }
             Outcome::Complete if self.list.query().trim().is_empty() => {
