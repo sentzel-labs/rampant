@@ -455,3 +455,76 @@ fn a_chat_s_picture_link_names_a_file_here() {
     assert_eq!(picture::local("https://example.com/a.png", None), None);
     assert_eq!(picture::local(&picture::attachment_link("abc"), None), None);
 }
+
+#[test]
+fn a_waiting_device_says_why_and_closes_the_one_in_its_way() {
+    use rampant_client::{Event as SyncEvent, TopicHandle};
+    use rampant_protocol::{ServerMsg, SubId, Topic, TopicSnapshot};
+    let mut rows = rows();
+    rows.push(worktree("p1", "/b", Some("other"), false));
+    let mut app = connected(rows);
+    let now = Instant::now();
+    app.sidebar.step(1);
+    let mut out = Out::default();
+    app.command(Cmd::ToggleDevice, now, &mut out);
+    app.apply(out);
+    let handle = TopicHandle(40);
+    app.subscribed(Topic::Devices {}, handle);
+    let sub = SubId(40);
+    let snapshot: rampant_protocol::DevicesSnapshot = serde_json::from_value(serde_json::json!({
+        "enabled": true,
+        "pool": {"limit": 1, "total": 2, "booted": 1, "elsewhere": 0},
+        "devices": [
+            {"id": "a", "worktree": {"project": "p1", "path": "/a"}, "model": "iPhone 17",
+             "system": "iOS 27.3", "phase": {"Queued": {"position": 1, "wait": {"Slot": {}}}}},
+            {"id": "b", "worktree": {"project": "p1", "path": "/b"}, "model": "iPad",
+             "system": "iOS 27.3", "phase": {"Ready": {}}},
+        ],
+    }))
+    .unwrap();
+    for event in [
+        SyncEvent::Resubscribed { handle, sub },
+        SyncEvent::Topic {
+            handle,
+            msg: ServerMsg::Snapshot {
+                sub,
+                seq: 0,
+                body: TopicSnapshot::Devices {
+                    snapshot: Box::new(snapshot),
+                },
+            },
+        },
+    ] {
+        app.update(Event::Sync(event), now);
+    }
+    app.flush(now);
+    let screen = crate::screen(&app, 120, 24);
+    for want in [
+        "Waiting for another device to close",
+        "Rampant runs one device at a time, and the one for other is running.",
+        "Close that device",
+    ] {
+        assert!(screen.contains(want), "{want}:\n{screen}");
+    }
+    let effects = app.update(
+        Event::Key(crossterm::event::KeyEvent::new(
+            crossterm::event::KeyCode::Char('1'),
+            crossterm::event::KeyModifiers::NONE,
+        )),
+        now,
+    );
+    assert!(
+        effects.iter().any(|e| matches!(
+            e,
+            Effect::Act {
+                action: rampant_protocol::Action::Device(rampant_protocol::DeviceCall {
+                    worktree: Some(w),
+                    command: rampant_protocol::DeviceCommand::Close { delete: false },
+                    ..
+                }),
+                ..
+            } if w.path == "/b"
+        )),
+        "{effects:?}"
+    );
+}

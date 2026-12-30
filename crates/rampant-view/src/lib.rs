@@ -5,6 +5,7 @@
 pub mod actions;
 pub mod changes;
 pub mod chat;
+pub mod device_wait;
 pub mod display_blob;
 pub mod fmt;
 pub mod history;

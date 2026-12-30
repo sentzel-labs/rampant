@@ -19,6 +19,8 @@ use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Widget, Wrap};
 
+use rampant_view::device_wait::{self, Wait};
+
 use crate::app::{App, Effect};
 use crate::diagnostics::External;
 use crate::keys::is;
@@ -124,6 +126,17 @@ impl Card {
         Self { worktree }
     }
 
+    /// Why the device waits, if it is queued.
+    fn wait(&self, ctx: &Ctx, all: &DevicesSnapshot, row: &DeviceRow) -> Option<Wait> {
+        let DevicePhase::Queued { position, wait } = &row.phase else {
+            return None;
+        };
+        let name = |w: &WorktreeRef| {
+            (ctx.sidebar.worktree(w)).map_or_else(|| w.path.clone(), |(_, w)| w.label.clone())
+        };
+        Some(device_wait::queued(all, row, *position, wait, &name))
+    }
+
     fn label(&self, ctx: &Ctx) -> String {
         (ctx.sidebar.worktree(&self.worktree))
             .map_or_else(|| self.worktree.path.clone(), |(_, w)| w.label.clone())
@@ -165,16 +178,35 @@ impl View for Card {
             return;
         };
         let mut keys = Vec::new();
+        let mut closers = Vec::new();
         match row_of(all, &self.worktree) {
             Some(row) => {
                 lines.push(Line::from(Span::styled(
                     format!(" {} · {}", row.model, row.system),
                     theme.strong(),
                 )));
-                lines.push(Line::from(Span::styled(
-                    format!(" {}", phase_text(row)),
-                    theme.text(),
-                )));
+                match self.wait(ctx, all, row) {
+                    Some(wait) => {
+                        let mut title = wait.title.clone();
+                        if let Some(at) = wait.until_ms {
+                            let now = rampant_view::sidebar::now_ms();
+                            title +=
+                                &format!(" · trying again {}", rampant_view::fmt::clock(at, now));
+                        }
+                        lines.push(Line::from(Span::styled(
+                            format!(" {title}"),
+                            theme.fg(theme.scheme.wait),
+                        )));
+                        if let Some(hint) = &wait.hint {
+                            lines.push(Line::from(Span::styled(format!(" {hint}"), theme.muted())));
+                        }
+                        closers = wait.closers;
+                    }
+                    None => lines.push(Line::from(Span::styled(
+                        format!(" {}", phase_text(row)),
+                        theme.text(),
+                    ))),
+                }
                 if let Some(lease) = &row.lease {
                     let who = match lease.session.and_then(|s| ctx.sidebar.agent(s)) {
                         Some(agent) => format!(" In use by {}", agent.title),
@@ -206,6 +238,17 @@ impl View for Card {
                 keys.push(key("s", "Start one"));
             }
         }
+        // Another worktree's device whose closing makes room.
+        let numbered: Vec<Vec<Span>> = (closers.iter().zip(1..=9))
+            .map(|(closer, n)| {
+                vec![
+                    Span::raw(" "),
+                    Span::styled(format!(" {n} "), theme.key()),
+                    Span::styled(format!(" {}", closer.label()), theme.text()),
+                ]
+            })
+            .collect();
+        keys.extend(numbered);
         keys.push(key("c", "Choose a kind"));
         lines.push(Line::default());
         lines.extend(keys.into_iter().map(Line::from));
@@ -230,6 +273,20 @@ impl View for Card {
             } else {
                 act(&self.worktree, DeviceCommand::Open { base: None }, out);
             }
+        } else if let Some(closer) =
+            (1..=9)
+                .position(|n| is(pressed, &n.to_string()))
+                .and_then(|at| {
+                    let row = row?;
+                    self.wait(ctx, all?, row)?.closers.into_iter().nth(at)
+                })
+        {
+            act(
+                &closer.worktree,
+                DeviceCommand::Close { delete: false },
+                out,
+            );
+            out.message(Tone::Plain, "Closing that device to make room");
         } else if is(pressed, "x") && row.is_some() {
             act(&self.worktree, DeviceCommand::Close { delete: false }, out);
         } else if is(pressed, "enter") || is(pressed, "o") {
