@@ -514,34 +514,57 @@ fn with_hits(text: String, style: Style, find: Option<&Find>) -> Vec<Span<'stati
     spans
 }
 
-/// The items of the diff drawn as lines.
-fn diff(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-    let theme = ctx.theme;
-    let s = theme.scheme;
-    let items = view.items();
-    if items.is_empty() {
-        let text = match &view.listing {
-            Listing::Loading => " Reading the changes…".to_owned(),
-            Listing::Failed(why) => format!(" {why}"),
-            Listing::Ready(_) => String::new(),
-        };
-        Paragraph::new(Span::styled(text, theme.muted())).render(area, buf);
-        return;
+/// `text` cut into pieces of `width` characters, at least one.
+fn chunks(text: &str, width: usize) -> Vec<String> {
+    let chars: Vec<char> = text.chars().collect();
+    if chars.is_empty() || width == 0 {
+        return vec![String::new()];
     }
-    let height = usize::from(area.height);
-    let at = view.diff_at.min(items.len() - 1);
-    let mut top = view.top.get().min(at);
-    if at >= top + height {
-        top = at + 1 - height;
+    chars.chunks(width).map(|c| c.iter().collect()).collect()
+}
+
+/// `spans` padded with spaces, or cut, to `width` columns.
+fn fit(mut spans: Vec<Span<'static>>, width: usize) -> Vec<Span<'static>> {
+    let mut used = 0;
+    let mut out = Vec::new();
+    for span in spans.drain(..) {
+        let left = width.saturating_sub(used);
+        if left == 0 {
+            break;
+        }
+        let n = span.content.chars().count();
+        if n <= left {
+            used += n;
+            out.push(span);
+        } else {
+            let cut: String = span.content.chars().take(left).collect();
+            used += left;
+            out.push(Span::styled(cut, span.style));
+        }
     }
-    view.top.set(top);
-    let keyed = ctx.focused && view.area() == Area::Diff && view.draft.is_none();
-    let rows = view
-        .selected
-        .and_then(|f| view.patch(f))
-        .and_then(Patch::rows);
-    let width = rows
-        .map(|r| {
+    if used < width {
+        out.push(Span::raw(" ".repeat(width - used)));
+    }
+    out
+}
+
+/// What the diff's drawing reads of the panel, once per draw.
+struct Drawing<'a> {
+    view: &'a ChangesView,
+    ctx: &'a Ctx<'a>,
+    find: Option<&'a Find>,
+    /// The rows a range being marked takes in, of the file the keys are on.
+    picked: Option<(usize, usize, usize)>,
+    /// Columns the whole diff is wide.
+    width: usize,
+    wrap: bool,
+}
+
+impl Drawing<'_> {
+    /// The widest line number of the file at `f`, for its gutter.
+    fn numbers(&self, f: usize) -> usize {
+        let rows = self.view.patch(f).and_then(Patch::rows);
+        rows.map(|r| {
             (r.rows().iter())
                 .filter_map(|row| match row {
                     Row::Line { at: (o, n), .. } => o.max(n).map(|n| n.to_string().len()),
@@ -551,21 +574,188 @@ fn diff(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
                 .unwrap_or(1)
         })
         .unwrap_or(1)
-        .max(3);
-    let picked = match (view.mark, items.get(at)) {
-        (Some(mark), Some(Item::Row(_, row))) => Some((mark.min(*row), mark.max(*row))),
-        (Some(mark), _) => Some((mark, mark)),
-        _ => None,
-    };
-    let find = view.find.as_ref();
-    for (i, item) in items.iter().enumerate().skip(top).take(height) {
-        let y = area.y + (i - top) as u16;
-        let line = match *item {
-            Item::About => Line::from(Span::styled(
+        .max(3)
+    }
+
+    /// The style and sign of a line.
+    fn sign(&self, sign: Sign) -> (char, Style) {
+        let (theme, s) = (self.ctx.theme, self.ctx.theme.scheme);
+        match sign {
+            Sign::Added => ('+', theme.fg(s.diff_added)),
+            Sign::Removed => ('-', theme.fg(s.diff_removed)),
+            Sign::Same => (' ', theme.text()),
+        }
+    }
+
+    /// The mark left of row `row` of the file at `f`: in the range being
+    /// marked, or under a comment.
+    fn gutter(&self, f: usize, row: usize) -> Span<'static> {
+        let theme = self.ctx.theme;
+        match (self.view.commented(f, row), self.picked) {
+            (_, Some((g, a, b))) if g == f && (a..=b).contains(&row) => {
+                Span::styled("┃", theme.accent())
+            }
+            (true, _) => Span::styled("▌", theme.accent()),
+            _ => Span::raw(" "),
+        }
+    }
+
+    /// A line of a file, unified: the gutter, both numbers, the sign and
+    /// the text, wrapped or scrolled.
+    fn row_lines(&self, f: usize, row: usize, rows: &super::rows::Rows) -> Vec<Line<'static>> {
+        let theme = self.ctx.theme;
+        let width = self.numbers(f);
+        let Some(Row::Line {
+            sign,
+            at: (old, new),
+            ..
+        }) = rows.rows().get(row)
+        else {
+            return vec![self.gap_line(f, row, rows, width * 2 + 1)];
+        };
+        let num = |n: Option<u32>| n.map_or(" ".repeat(width), |n| format!("{n:>width$}"));
+        let (mark, style) = self.sign(*sign);
+        let head = vec![
+            self.gutter(f, row),
+            Span::styled(format!("{} {} ", num(*old), num(*new)), theme.faint()),
+            Span::styled(format!("{mark} "), style),
+        ];
+        let text = rows.text(row).unwrap_or("");
+        if !self.wrap {
+            let mut spans = head;
+            spans.extend(with_hits(
+                visible_text(text, self.view.scroll_x),
+                style,
+                self.find,
+            ));
+            return vec![Line::from(spans)];
+        }
+        let lead = 1 + width * 2 + 2 + 2;
+        let text = text.replace('\t', "    ");
+        (chunks(&text, self.width.saturating_sub(lead).max(8)).into_iter())
+            .enumerate()
+            .map(|(k, chunk)| {
+                let mut spans = match k {
+                    0 => head.clone(),
+                    _ => vec![Span::raw(" ".repeat(lead))],
+                };
+                spans.extend(with_hits(chunk, style, self.find));
+                Line::from(spans)
+            })
+            .collect()
+    }
+
+    /// A row between hunks: lines not shown, and git's name for where
+    /// the next hunk is.
+    fn gap_line(
+        &self,
+        f: usize,
+        row: usize,
+        rows: &super::rows::Rows,
+        indent: usize,
+    ) -> Line<'static> {
+        let theme = self.ctx.theme;
+        let within = match self.view.patch(f) {
+            Some(Patch::Ready { within, .. }) => Some(within),
+            _ => None,
+        };
+        let next = rows.hunk_of(row + 1);
+        let name = next
+            .and_then(|k| within.and_then(|w| w.get(k)))
+            .filter(|w| !w.is_empty())
+            .map_or(String::new(), |w| format!(" {w}"));
+        let hidden = match rows.rows().get(row) {
+            Some(Row::Hidden(lines)) => {
+                format!(" {} · Enter shows them", super::unchanged::says(*lines))
+            }
+            _ => String::new(),
+        };
+        Line::from(vec![
+            Span::styled(format!(" {}⋯{name}", " ".repeat(indent)), theme.faint()),
+            Span::styled(hidden, theme.faint()),
+        ])
+    }
+
+    /// A pair of rows side by side: the old line left, the new right,
+    /// each wrapped or cut to its half.
+    fn pair_lines(&self, f: usize, k: usize, rows: &super::rows::Rows) -> Vec<Line<'static>> {
+        let theme = self.ctx.theme;
+        let Some(pair) = self.view.pairs_of(f).get(k).copied() else {
+            return vec![Line::default()];
+        };
+        let width = self.numbers(f);
+        if let Some(row) = pair
+            .old
+            .filter(|r| !matches!(rows.rows().get(*r), Some(Row::Line { .. })))
+        {
+            return vec![self.gap_line(f, row, rows, width + 2)];
+        }
+        let half = self.width.saturating_sub(1) / 2;
+        let lead = width + 3;
+        let room = half.saturating_sub(lead).max(4);
+        // A side's lines: its number and sign, then its text in pieces.
+        let side = |row: Option<usize>, old: bool| -> Vec<Vec<Span<'static>>> {
+            let Some(row) = row else {
+                return vec![vec![Span::styled(" ".repeat(half), theme.faint())]];
+            };
+            let Some(Row::Line { sign, at, .. }) = rows.rows().get(row) else {
+                return vec![Vec::new()];
+            };
+            let n = if old { at.0 } else { at.1 };
+            let num = n.map_or(" ".repeat(width), |n| format!("{n:>width$}"));
+            let (mark, style) = self.sign(*sign);
+            let text = rows.text(row).unwrap_or("").replace('\t', "    ");
+            let pieces = match self.wrap {
+                true => chunks(&text, room),
+                false => vec![text.chars().skip(self.view.scroll_x).collect()],
+            };
+            (pieces.into_iter().enumerate())
+                .map(|(i, piece)| {
+                    let mut spans = match i {
+                        0 => vec![
+                            Span::styled(format!("{num} "), theme.faint()),
+                            Span::styled(format!("{mark} "), style),
+                        ],
+                        _ => vec![Span::raw(" ".repeat(lead))],
+                    };
+                    spans.extend(with_hits(piece, style, self.find));
+                    fit(spans, half)
+                })
+                .collect()
+        };
+        let (left, right) = (side(pair.old, true), side(pair.new, false));
+        let gutter = pair
+            .new
+            .or(pair.old)
+            .map_or(Span::raw(" "), |row| self.gutter(f, row));
+        (0..left.len().max(right.len()))
+            .map(|i| {
+                let blank = || vec![Span::raw(" ".repeat(half))];
+                let mut spans = vec![match i {
+                    0 => gutter.clone(),
+                    _ => Span::raw(" "),
+                }];
+                spans.extend(left.get(i).cloned().unwrap_or_else(blank));
+                spans.push(Span::styled("│", theme.faint()));
+                spans.extend(right.get(i).cloned().unwrap_or_default());
+                Line::from(spans)
+            })
+            .collect()
+    }
+
+    /// The lines `item` is drawn as.
+    fn lines(&self, item: Item) -> Vec<Line<'static>> {
+        let (view, theme) = (self.view, self.ctx.theme);
+        let s = theme.scheme;
+        let find = self.find;
+        let indent = |f: usize| " ".repeat(self.numbers(f) * 2 + 1);
+        let one = |line: Line<'static>| vec![line];
+        match item {
+            Item::About => one(Line::from(Span::styled(
                 format!(" {}", view.about().unwrap_or_default()),
                 theme.accent(),
-            )),
-            Item::Nothing => Line::from(Span::styled(
+            ))),
+            Item::Nothing => one(Line::from(Span::styled(
                 match &view.listing {
                     Listing::Ready(c) => c
                         .unavailable
@@ -574,10 +764,10 @@ fn diff(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
                     _ => String::new(),
                 },
                 theme.muted(),
-            )),
+            ))),
             Item::Header(f) => {
                 let Some(file) = view.files().get(f) else {
-                    continue;
+                    return one(Line::default());
                 };
                 let mut spans = vec![Span::styled(
                     format!(" {} ", file.status),
@@ -594,88 +784,44 @@ fn diff(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
                 if view.patch(f).is_some_and(|p| !p.is_current()) {
                     spans.push(Span::styled("  reading again…", theme.faint()));
                 }
-                Line::from(spans)
+                one(Line::from(spans))
             }
             Item::Note(f) => {
                 let text = match view.patch(f) {
                     Some(Patch::Note(why)) => why.clone(),
                     _ => "Reading its changes…".into(),
                 };
-                Line::from(Span::styled(format!("   {text}"), theme.muted()))
+                one(Line::from(Span::styled(
+                    format!("   {text}"),
+                    theme.muted(),
+                )))
             }
-            Item::Whitespace(_) => Line::from(Span::styled(
+            Item::Whitespace(_) => one(Line::from(Span::styled(
                 "   Only its whitespace changed, and whitespace changes are hidden.",
                 theme.muted(),
-            )),
+            ))),
             Item::Hunk(f, k) => {
                 let name = view.hunks_of(f).map(|s| s.name(k)).unwrap_or_default();
-                Line::from(vec![
-                    Span::styled(
-                        format!(" {}─ {name}", " ".repeat(width * 2 + 1)),
-                        theme.faint(),
-                    ),
+                one(Line::from(vec![
+                    Span::styled(format!(" {}─ {name}", indent(f)), theme.faint()),
                     Span::styled("  Enter discards this part", theme.faint()),
-                ])
+                ]))
             }
-            Item::Row(f, row) => {
-                let Some(rows) = rows else { continue };
-                let within = match view.patch(f) {
-                    Some(Patch::Ready { within, .. }) => Some(within),
-                    _ => None,
-                };
-                match rows.rows().get(row) {
-                    Some(Row::Line {
-                        sign,
-                        at: (old, new),
-                        ..
-                    }) => {
-                        let num = |n: Option<u32>| {
-                            n.map_or(" ".repeat(width), |n| format!("{n:>width$}"))
-                        };
-                        let (mark, style) = match sign {
-                            Sign::Added => ('+', theme.fg(s.diff_added)),
-                            Sign::Removed => ('-', theme.fg(s.diff_removed)),
-                            Sign::Same => (' ', theme.text()),
-                        };
-                        let gutter = match (view.commented(f, row), picked) {
-                            (_, Some((a, b))) if (a..=b).contains(&row) => {
-                                Span::styled("┃", theme.accent())
-                            }
-                            (true, _) => Span::styled("▌", theme.accent()),
-                            _ => Span::raw(" "),
-                        };
-                        let text = visible_text(rows.text(row).unwrap_or(""), view.scroll_x);
-                        let mut spans = vec![
-                            gutter,
-                            Span::styled(format!("{} {} ", num(*old), num(*new)), theme.faint()),
-                            Span::styled(format!("{mark} "), style),
-                        ];
-                        spans.extend(with_hits(text, style, find));
-                        Line::from(spans)
-                    }
-                    _ => {
-                        let next = rows.hunk_of(row + 1);
-                        let name = next
-                            .and_then(|k| within.and_then(|w| w.get(k)))
-                            .filter(|w| !w.is_empty())
-                            .map_or(String::new(), |w| format!(" {w}"));
-                        Line::from(Span::styled(
-                            format!(" {}⋯{name}", " ".repeat(width * 2 + 1)),
-                            theme.faint(),
-                        ))
-                    }
-                }
-            }
-            Item::Card(_, id) => {
+            Item::Row(f, row) => match view.patch(f).and_then(Patch::rows) {
+                Some(rows) => self.row_lines(f, row, rows),
+                None => one(Line::default()),
+            },
+            Item::Pair(f, k) => match view.patch(f).and_then(Patch::rows) {
+                Some(rows) => self.pair_lines(f, k, rows),
+                None => one(Line::default()),
+            },
+            Item::Card(f, id) => {
                 let text = view.comment(id).map_or(String::new(), |c| c.text.clone());
-                let mut spans = vec![Span::styled(
-                    format!(" {}▎ ", " ".repeat(width * 2 + 1)),
-                    theme.accent(),
-                )];
+                let mut spans = vec![Span::styled(format!(" {}▎ ", indent(f)), theme.accent())];
                 spans.extend(with_hits(text, theme.text(), find));
-                Line::from(spans)
+                one(Line::from(spans))
             }
-            Item::Draft(_) => {
+            Item::Draft(f) => {
                 let text = view
                     .draft
                     .as_ref()
@@ -685,25 +831,81 @@ fn diff(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
                     true => Span::styled("Write the comment below", theme.faint()),
                     false => Span::styled(text, theme.text()),
                 };
-                Line::from(vec![
-                    Span::styled(format!(" {}✎ ", " ".repeat(width * 2 + 1)), theme.accent()),
+                one(Line::from(vec![
+                    Span::styled(format!(" {}✎ ", indent(f)), theme.accent()),
                     shown,
-                ])
+                ]))
             }
-            Item::Pair(..) | Item::More(_) | Item::Next => Line::default(),
-        };
-        let mut paragraph = Paragraph::new(line);
-        if i == at {
-            paragraph = paragraph.style(theme.selected(keyed));
+            Item::More(_) | Item::Next => one(Line::default()),
         }
-        paragraph.render(
-            Rect {
-                y,
-                height: 1,
-                ..area
-            },
-            buf,
-        );
+    }
+}
+
+/// The items of the diff drawn as lines, a wrapped one over several.
+fn diff(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
+    let theme = ctx.theme;
+    view.width.set(area.width);
+    let items = view.items();
+    if items.is_empty() {
+        let text = match &view.listing {
+            Listing::Loading => " Reading the changes…".to_owned(),
+            Listing::Failed(why) => format!(" {why}"),
+            Listing::Ready(_) => String::new(),
+        };
+        Paragraph::new(Span::styled(text, theme.muted())).render(area, buf);
+        return;
+    }
+    let height = usize::from(area.height);
+    let at = view.diff_at.min(items.len() - 1);
+    let keyed = ctx.focused && view.area() == Area::Diff && view.draft.is_none();
+    let line = items.get(at).and_then(|i| view.line_of(*i));
+    let picked = match (view.mark, line) {
+        (Some(mark), Some((f, row))) => Some((f, mark.min(row), mark.max(row))),
+        (Some(mark), None) => Some((usize::MAX, mark, mark)),
+        _ => None,
+    };
+    let drawing = Drawing {
+        view,
+        ctx,
+        find: view.find.as_ref(),
+        picked,
+        width: usize::from(area.width),
+        wrap: view.wraps(),
+    };
+    // The keys' item in view, whole if it fits.
+    let mut top = view.top.get().min(at);
+    let tall = |i: usize| drawing.lines(items[i]).len();
+    loop {
+        let below: usize = (top..=at).map(tall).sum();
+        if below <= height || top == at {
+            break;
+        }
+        top += 1;
+    }
+    view.top.set(top);
+    let mut y = 0usize;
+    for (i, item) in items.iter().enumerate().skip(top) {
+        if y >= height {
+            break;
+        }
+        for line in drawing.lines(*item) {
+            if y >= height {
+                break;
+            }
+            let mut paragraph = Paragraph::new(line);
+            if i == at {
+                paragraph = paragraph.style(theme.selected(keyed));
+            }
+            paragraph.render(
+                Rect {
+                    y: area.y + y as u16,
+                    height: 1,
+                    ..area
+                },
+                buf,
+            );
+            y += 1;
+        }
     }
 }
 

@@ -80,6 +80,12 @@ impl ChangesView {
                 let rows = self.patch(f).and_then(Patch::rows)?;
                 rows.text(row).map(str::to_owned)
             }
+            Item::Pair(f, k) => {
+                let rows = self.patch(f).and_then(Patch::rows)?;
+                let pair = *self.pairs_of(f).get(k)?;
+                let side = |r: Option<usize>| r.and_then(|r| rows.text(r)).unwrap_or("");
+                Some(format!("{}\n{}", side(pair.old), side(pair.new)))
+            }
             Item::Card(_, id) => Some(self.comment(id)?.text.clone()),
             _ => None,
         }
@@ -181,7 +187,7 @@ impl ChangesView {
         let Some(row) = review::nearest_row(rows, number) else {
             return;
         };
-        if let Some(at) = self.items().iter().position(|i| *i == Item::Row(f, row)) {
+        if let Some(at) = self.item_of_row(f, row) {
             self.diff_at = at;
             self.area = Area::Diff;
         }

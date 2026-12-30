@@ -11,7 +11,6 @@ use std::path::Path;
 
 use rampant_view::changes::conflict::{self, Part};
 use rampant_view::changes::diff::{DiffRows, Row, Sign};
-use rampant_view::changes::items::Item;
 
 use super::ChangesView;
 use super::rows::{Patch, Rows};
@@ -117,8 +116,12 @@ impl ChangesView {
             return;
         };
         let rows = self.patch(f).and_then(Patch::rows);
-        let line = match self.items().get(self.diff_at) {
-            Some(Item::Row(_, row)) => rows.and_then(|rows| match rows.rows().get(*row) {
+        let at = self
+            .items()
+            .get(self.diff_at)
+            .and_then(|i| self.line_of(*i));
+        let line = match at {
+            Some((_, row)) => rows.and_then(|rows| match rows.rows().get(row) {
                 Some(Row::Line { line, .. }) => *line,
                 _ => None,
             }),

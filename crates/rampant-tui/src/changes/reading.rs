@@ -46,6 +46,8 @@ enum Kind {
         seen: Option<Rc<GitState>>,
     },
     Watch,
+    /// Unchanged lines between hunks ([`super::unchanged`]).
+    Lines,
 }
 
 #[derive(Debug)]
@@ -175,6 +177,11 @@ impl ChangesView {
         }
     }
 
+    /// Asks for unchanged lines between a file's hunks.
+    pub(super) fn ask_lines(&mut self, req: FetchReq, out: &mut Out) {
+        self.ask(req, Kind::Lines, out);
+    }
+
     /// Keeps a wait for the files to change asked, unless it is already.
     pub(super) fn watch(&mut self, out: &mut Out) {
         if self.reads.asking(|k| matches!(k, Kind::Watch)) {
@@ -229,7 +236,7 @@ impl ChangesView {
     /// Asks for the patch of the file at `index` unless it has one read
     /// since the files changed, or it is asked already; past [`FETCHES`] it
     /// waits its turn.
-    fn want(&mut self, index: usize, out: &mut Out) {
+    pub(super) fn want(&mut self, index: usize, out: &mut Out) {
         let Some(file) = self.files().get(index) else {
             return;
         };
@@ -339,10 +346,17 @@ impl ChangesView {
                 }
             }
             Kind::Patch { generation, seen } => {
+                // What came in above the keys moves nothing in view.
+                let was = self.items().get(self.diff_at).copied();
+                let offset = self.diff_at.saturating_sub(self.top.get());
                 self.patched(&asked.req, generation, seen, body);
+                if self.all_files {
+                    self.keep_place(was, offset);
+                }
                 self.pump(out);
                 self.want_selected(out);
             }
+            Kind::Lines => self.lines_came(&asked.req, body),
             Kind::Watch => match body {
                 Ok(FetchBody::FilesMoved { moved }) => {
                     if self.reads.moved.replace(*moved) != Some(*moved) {
@@ -448,7 +462,8 @@ impl ChangesView {
         let stale = generation != self.generation && !settled(&self.scope);
         let mut patch = match body {
             Ok(FetchBody::ChangedFile { patch }) => {
-                let mut ready = Patch::of(patch);
+                let was = self.patches.get(path);
+                let mut ready = Patch::keeping(patch, was, self.ignore_whitespace);
                 if let Patch::Ready { source, .. } = &mut ready
                     && self.scope == (ChangeScope::Uncommitted {})
                     && !self.ignore_whitespace

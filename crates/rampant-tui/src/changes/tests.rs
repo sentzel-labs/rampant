@@ -805,3 +805,6 @@ fn file_mode_shows_the_file_whole_with_its_changes_marked() {
     h.press('o');
     assert!(h.screen().contains("+     new();"), "{}", h.screen());
 }
+
+#[path = "tests_shown.rs"]
+mod shown;

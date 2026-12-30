@@ -30,6 +30,8 @@ mod keys;
 mod reading;
 mod render;
 pub mod rows;
+mod shown;
+mod unchanged;
 mod whole;
 
 #[cfg(test)]
@@ -107,6 +109,14 @@ pub struct ChangesView {
     ignore_whitespace: bool,
     hide_tests: bool,
     by_turn: bool,
+    /// Every file in one scroll, rather than the selected one.
+    all_files: bool,
+    /// Side by side, where there is room.
+    split: bool,
+    /// Long lines wrap; none wraps them in a narrow panel.
+    wrap: Option<bool>,
+    /// The choices as last read or kept ([`shown`]).
+    kept_prefs: rampant_view::changes::prefs::ChangesPrefs,
     timeline_open: bool,
     tree_open: bool,
     area: Area,
@@ -136,6 +146,8 @@ pub struct ChangesView {
     top: Cell<usize>,
     /// The diff's height at the last draw, for paging.
     height: Cell<usize>,
+    /// The diff's width at the last draw: side by side needs room.
+    width: Cell<u16>,
     /// Columns of the lines scrolled past.
     scroll_x: usize,
     /// The row a range of lines to comment on was begun at.
@@ -177,6 +189,10 @@ impl ChangesView {
             ignore_whitespace: false,
             hide_tests: false,
             by_turn: false,
+            all_files: false,
+            split: false,
+            wrap: None,
+            kept_prefs: Default::default(),
             timeline_open: true,
             tree_open: true,
             area: Area::Files,
@@ -194,6 +210,7 @@ impl ChangesView {
             diff_at: 0,
             top: Cell::new(0),
             height: Cell::new(20),
+            width: Cell::new(80),
             scroll_x: 0,
             mark: None,
             comments,
@@ -348,8 +365,19 @@ impl ChangesView {
         }
     }
 
-    /// Shows the diff of the file at `index`, from its top.
+    /// Shows the diff of the file at `index`, from its top; with every
+    /// file in one scroll, goes to its header.
     fn select(&mut self, index: usize, out: &mut Out) {
+        if self.all_files {
+            self.selected = Some(index);
+            if let Some(at) = self.items().iter().position(|i| *i == Item::Header(index)) {
+                self.diff_at = at;
+                self.top.set(at);
+            }
+            self.mark = None;
+            self.reveal_selected();
+            return self.follow_keys(out);
+        }
         if self.selected != Some(index) {
             self.selected = Some(index);
             self.diff_at = 0;
@@ -361,7 +389,8 @@ impl ChangesView {
         self.want_selected(out);
     }
 
-    /// The diff's items, of the selected file, as drawn.
+    /// The diff's items, of the selected file or of every file, as drawn
+    /// ([`shown`]).
     fn items(&self) -> Vec<Item> {
         let mut items = Vec::new();
         if self.about().is_some() {
@@ -373,37 +402,13 @@ impl ChangesView {
             }
             return items;
         };
-        let Some(file) = self.files().get(f) else {
-            return items;
-        };
-        items.push(Item::Header(f));
-        if self.ignore_whitespace && file.whitespace_only {
-            items.push(Item::Whitespace(f));
-            return items;
-        }
-        let Some(Patch::Ready { rows, .. }) = self.patch(f) else {
-            items.push(Item::Note(f));
-            return items;
-        };
-        let hunks = self.hunks_of(f).is_some();
-        let cards = self.cards_on(f);
-        let draft = self.draft_end(f);
-        for row in 0..rampant_view::changes::diff::DiffRows::rows(rows).len() {
-            if hunks
-                && let Some(k) = rows.hunk_of(row)
-                && rows.hunk_start(k) == Some(row)
-            {
-                items.push(Item::Hunk(f, k));
+        match self.all_files {
+            true => {
+                for f in self.listed_order() {
+                    self.file_items(f, &mut items);
+                }
             }
-            items.push(Item::Row(f, row));
-            items.extend(
-                (cards.iter())
-                    .filter(|(b, _)| *b == row)
-                    .map(|(_, id)| Item::Card(f, *id)),
-            );
-            if draft == Some(row) {
-                items.push(Item::Draft(f));
-            }
+            false => self.file_items(f, &mut items),
         }
         items
     }
@@ -477,7 +482,8 @@ impl View for ChangesView {
         true
     }
 
-    fn opened(&mut self, _ctx: &Ctx, out: &mut Out) {
+    fn opened(&mut self, ctx: &Ctx, out: &mut Out) {
+        self.read_prefs(ctx);
         self.refresh(out);
     }
 
@@ -500,7 +506,12 @@ impl View for ChangesView {
     }
 
     fn key(&mut self, ctx: &Ctx, key: &Key, out: &mut Out) -> bool {
-        keys::key(self, ctx, key.pressed, out)
+        let took = keys::key(self, ctx, key.pressed, out);
+        if took && self.area() == Area::Diff {
+            self.follow_keys(out);
+        }
+        self.keep_prefs(ctx, out);
+        took
     }
 
     fn paste(&mut self, _ctx: &Ctx, text: &str, _out: &mut Out) -> bool {

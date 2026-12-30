@@ -6,9 +6,13 @@
 use std::ops::Range;
 use std::rc::Rc;
 
-use rampant_protocol::FilePatch;
+use rampant_protocol::{FilePatch, PatchEnds};
 use rampant_view::changes::acting::Source;
-use rampant_view::changes::diff::{self, DiffRows, Hunk, Row, Sign};
+use rampant_view::changes::diff::{self, DiffRows, Hidden, Hunk, Row, Sign};
+use rampant_view::changes::review;
+
+/// Unchanged lines shown, by their number in the old file.
+pub type Shown = std::collections::BTreeMap<u32, String>;
 
 /// A file's rows and their text, as the GUI's prepared diff keeps them:
 /// each line's text in the side it is of, an unchanged line in the new.
@@ -21,72 +25,204 @@ pub struct Rows {
     pub starts: Vec<Option<(u32, u32)>>,
     pub added: usize,
     pub removed: usize,
+    /// The rows side by side, worked out once.
+    pairs: PairsOnce,
+}
+
+/// [`Rows::pairs`], kept: rows that are alike are alike whether worked
+/// out or not.
+#[derive(Clone, Debug, Default)]
+struct PairsOnce(std::cell::OnceCell<Rc<Vec<review::Pair>>>);
+
+impl PartialEq for PairsOnce {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for PairsOnce {}
+
+/// What [`Rows`] are laid out of, from the top.
+enum Piece<'a> {
+    /// Between hunks whose lines between aren't known.
+    Gap,
+    /// Unchanged lines that can be shown.
+    Hidden(Hidden),
+    Line {
+        sign: Sign,
+        text: &'a str,
+        /// The old file's line and the new file's at it, before it.
+        at: (u32, u32),
+        /// The hunk of the patch it is in, or is next to.
+        hunk: usize,
+        /// The hunk says where it is.
+        known: bool,
+    },
+}
+
+/// The lines of `hunk`, the patch's `k`th, from where it starts.
+fn hunk_pieces<'a>(hunk: &'a Hunk, k: usize, out: &mut Vec<Piece<'a>>) {
+    let (mut old, mut new) = hunk.start.unwrap_or_default();
+    let known = hunk.start.is_some();
+    for (sign, text) in &hunk.lines {
+        out.push(Piece::Line {
+            sign: *sign,
+            text,
+            at: (old, new),
+            hunk: k,
+            known,
+        });
+        if *sign != Sign::Added {
+            old += 1;
+        }
+        if *sign != Sign::Removed {
+            new += 1;
+        }
+    }
 }
 
 impl Rows {
     /// The rows of `hunks`, a gap between each two.
     pub fn new(hunks: &[Hunk]) -> Self {
+        let mut pieces = Vec::new();
+        for (i, hunk) in hunks.iter().enumerate() {
+            if i > 0 {
+                pieces.push(Piece::Gap);
+            }
+            hunk_pieces(hunk, i, &mut pieces);
+        }
+        Self::of(hunks, pieces)
+    }
+
+    /// The rows of `hunks` with the unchanged lines around them: those
+    /// `shown`, by their number in the old file, as lines, the rest as
+    /// rows that stand for them ([`Row::Hidden`]); none if the hunks
+    /// don't tell what is between them. The lines shown are part of the
+    /// hunk before them, or the first, so a hunk's rows start where its
+    /// own lines do.
+    pub fn laid(hunks: &[Hunk], ends: &PatchEnds, shown: &Shown) -> Option<Self> {
+        let mut pieces = Vec::new();
+        // The next line of each file.
+        let (mut old, mut new) = (1u32, 1u32);
+        let unchanged = |pieces: &mut Vec<Piece<'_>>, (old, new): (u32, u32), end: u32, k| {
+            let mut at = old;
+            let hide = |pieces: &mut Vec<Piece<'_>>, from: u32, to: u32| {
+                if from < to {
+                    pieces.push(Piece::Hidden(Hidden {
+                        old: from,
+                        new: new + (from - old),
+                        count: to - from,
+                    }));
+                }
+            };
+            for (&line, _) in shown.range(old..end.max(old)) {
+                hide(pieces, at, line);
+                pieces.push(Piece::Line {
+                    sign: Sign::Same,
+                    text: "",
+                    at: (line, new + (line - old)),
+                    hunk: k,
+                    known: true,
+                });
+                at = line + 1;
+            }
+            hide(pieces, at, end);
+        };
+        for (k, hunk) in hunks.iter().enumerate() {
+            let count = |not: Sign| hunk.lines.iter().filter(|(s, _)| *s != not).count() as u32;
+            let (olds, news) = (count(Sign::Added), count(Sign::Removed));
+            // A side with no lines starts at the line before it.
+            let (at_old, at_new) = hunk.start?;
+            let to_old = at_old + u32::from(olds == 0);
+            let to_new = at_new + u32::from(news == 0);
+            if to_old.checked_sub(old)? != to_new.checked_sub(new)? {
+                return None;
+            }
+            unchanged(&mut pieces, (old, new), to_old, k.saturating_sub(1));
+            hunk_pieces(hunk, k, &mut pieces);
+            (old, new) = (to_old + olds, to_new + news);
+        }
+        let last = hunks.len().saturating_sub(1);
+        unchanged(&mut pieces, (old, new), old + ends.after, last);
+        // The lines shown have their text from `shown`.
+        let texts: Vec<Option<&str>> = (pieces.iter())
+            .map(|p| match p {
+                Piece::Line {
+                    sign: Sign::Same,
+                    text: "",
+                    at: (line, _),
+                    known: true,
+                    ..
+                } => shown.get(line).map(String::as_str),
+                _ => None,
+            })
+            .collect();
+        for (piece, text) in pieces.iter_mut().zip(texts) {
+            if let (Piece::Line { text: t, .. }, Some(text)) = (piece, text) {
+                *t = text;
+            }
+        }
+        Some(Self::of(hunks, pieces))
+    }
+
+    fn of(hunks: &[Hunk], pieces: Vec<Piece<'_>>) -> Self {
         let mut out = Self {
             starts: hunks.iter().map(|h| h.start).collect(),
             ..Self::default()
         };
-        for (i, hunk) in hunks.iter().enumerate() {
-            if i > 0 {
-                out.rows.push(Row::Gap);
+        for piece in pieces {
+            let (sign, text, (was, is), hunk, known) = match piece {
+                Piece::Gap => {
+                    out.rows.push(Row::Gap);
+                    continue;
+                }
+                Piece::Hidden(hidden) => {
+                    out.rows.push(Row::Hidden(hidden));
+                    continue;
+                }
+                Piece::Line {
+                    sign,
+                    text,
+                    at,
+                    hunk,
+                    known,
+                } => (sign, text, at, hunk, known),
+            };
+            match sign {
+                Sign::Added => out.added += 1,
+                Sign::Removed => out.removed += 1,
+                Sign::Same => {}
             }
-            let (mut old, mut new) = hunk.start.unwrap_or_default();
-            let known = hunk.start.is_some();
-            for (sign, text) in &hunk.lines {
-                let number = match sign {
-                    Sign::Removed => old,
-                    _ => new,
+            let mut range: Range<usize> = 0..0;
+            for (side, kept) in out.sides.iter_mut().enumerate() {
+                let wanted = match sign {
+                    Sign::Same => true,
+                    Sign::Added => side == 1,
+                    Sign::Removed => side == 0,
                 };
-                match sign {
-                    Sign::Added => out.added += 1,
-                    Sign::Removed => out.removed += 1,
-                    Sign::Same => {}
+                if wanted {
+                    range = kept.len()..kept.len() + text.len();
+                    kept.push_str(text);
+                    kept.push('\n');
                 }
-                if *sign != Sign::Added {
-                    old += 1;
-                }
-                if *sign != Sign::Removed {
-                    new += 1;
-                }
-                let mut range: Range<usize> = 0..0;
-                for (side, kept) in out.sides.iter_mut().enumerate() {
-                    let wanted = match sign {
-                        Sign::Same => true,
-                        Sign::Added => side == 1,
-                        Sign::Removed => side == 0,
-                    };
-                    if wanted {
-                        range = kept.len()..kept.len() + text.len();
-                        kept.push_str(text);
-                        kept.push('\n');
-                    }
-                }
-                let (was, is) = (
-                    old - u32::from(*sign != Sign::Added),
-                    new - u32::from(*sign != Sign::Removed),
-                );
-                out.rows.push(Row::Line {
-                    sign: *sign,
-                    number: known.then_some(number),
-                    new: *sign != Sign::Removed,
-                    range,
-                    at: match (known, sign) {
-                        (false, _) => (None, None),
-                        (true, Sign::Added) => (None, Some(is)),
-                        (true, Sign::Removed) => (Some(was), None),
-                        (true, Sign::Same) => (Some(was), Some(is)),
-                    },
-                    hunk: i,
-                    line: known.then_some(match sign {
-                        Sign::Removed => new,
-                        _ => is,
-                    }),
-                });
             }
+            out.rows.push(Row::Line {
+                sign,
+                number: known.then_some(match sign {
+                    Sign::Removed => was,
+                    _ => is,
+                }),
+                new: sign != Sign::Removed,
+                range,
+                at: match (known, sign) {
+                    (false, _) => (None, None),
+                    (true, Sign::Added) => (None, Some(is)),
+                    (true, Sign::Removed) => (Some(was), None),
+                    (true, Sign::Same) => (Some(was), Some(is)),
+                },
+                hunk,
+                line: known.then_some(is),
+            });
         }
         out
     }
@@ -98,6 +234,13 @@ impl Rows {
             start: Some((1, 1)),
             lines: lines.iter().map(|l| (Sign::Same, l.clone())).collect(),
         }])
+    }
+
+    /// The rows side by side ([`review::pairs`]).
+    pub fn pairs(&self) -> Rc<Vec<review::Pair>> {
+        (self.pairs.0)
+            .get_or_init(|| Rc::new(review::pairs(self)))
+            .clone()
     }
 
     /// The hunk row `row` is in.
@@ -160,6 +303,7 @@ impl DiffRows for Rows {
 }
 
 /// A file's patch, as far as the panel has it.
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone)]
 pub enum Patch {
     Ready {
@@ -174,27 +318,58 @@ pub enum Patch {
         /// It as rampantd gave it, of uncommitted changes with whitespace
         /// shown, whose hunks can be discarded.
         source: Option<Rc<Source>>,
+        /// Its own hunks, which the unchanged lines shown go around.
+        hunks: Rc<Vec<Hunk>>,
+        /// The versions it compares, to ask for the lines between its
+        /// hunks; none when there are none to ask for.
+        ends: Option<PatchEnds>,
+        /// The unchanged lines shown.
+        shown: Shown,
     },
     /// Why there is no diff to show.
     Note(String),
 }
 
 impl Patch {
-    /// `patch` ready to draw, as the GUI's panel says of one with no diff.
-    pub fn of(patch: &FilePatch) -> Self {
+    /// `patch` ready to draw, as the GUI's panel says of one with no diff,
+    /// with the unchanged lines `was` showed where `patch` compares the
+    /// same versions: they are the old file's, but for their whitespace
+    /// where that isn't compared.
+    pub fn keeping(patch: &FilePatch, was: Option<&Patch>, ignore_whitespace: bool) -> Self {
         match patch {
             FilePatch::Hunks {
                 hunks,
                 within,
                 truncated,
+                ends,
                 ..
-            } => Patch::Ready {
-                rows: Rows::new(&diff::patch_hunks(hunks)),
-                within: within.clone(),
-                cut: *truncated,
-                stale: false,
-                source: None,
-            },
+            } => {
+                let hunks = Rc::new(diff::patch_hunks(hunks));
+                let shown = match (was, ends) {
+                    (
+                        Some(Patch::Ready {
+                            ends: Some(was),
+                            shown,
+                            ..
+                        }),
+                        Some(ends),
+                    ) if was.old == ends.old && (!ignore_whitespace || was.new == ends.new) => {
+                        shown.clone()
+                    }
+                    _ => Shown::new(),
+                };
+                let laid = (ends.as_ref()).and_then(|e| Rows::laid(&hunks, e, &shown));
+                Patch::Ready {
+                    rows: laid.unwrap_or_else(|| Rows::new(&hunks)),
+                    within: within.clone(),
+                    cut: *truncated,
+                    stale: false,
+                    source: None,
+                    hunks,
+                    ends: ends.clone(),
+                    shown,
+                }
+            }
             FilePatch::Binary {} => Patch::Note("A binary file: its changes aren't shown.".into()),
             FilePatch::TooLarge {} => Patch::Note("Its changes are too large to show.".into()),
             FilePatch::Unchanged {} => {
@@ -221,7 +396,6 @@ impl Patch {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rampant_view::changes::review;
 
     fn hunk(start: (u32, u32), lines: &[&str]) -> Hunk {
         let sign = |l: &str| match l.as_bytes()[0] {

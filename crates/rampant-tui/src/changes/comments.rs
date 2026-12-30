@@ -128,10 +128,7 @@ impl ChangesView {
 
     /// The row the keys are on in the diff, and the file.
     fn line_at(&self) -> Option<(usize, usize)> {
-        match self.items().get(self.diff_at)? {
-            Item::Row(f, row) => Some((*f, *row)),
-            _ => None,
-        }
+        self.line_of(*self.items().get(self.diff_at)?)
     }
 
     /// Opens a comment on the line the keys are on, or on the lines from the

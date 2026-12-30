@@ -42,6 +42,10 @@ pub const LISTED: &[(&str, &str)] = &[
     ("P", "Push"),
     ("m", "What can be done"),
     ("w T", "Hide whitespace changes, test files"),
+    ("a", "Every file in one scroll, or one at a time"),
+    ("|", "Side by side, where there is room"),
+    ("z", "Wrap long lines"),
+    ("Enter  E", "On unchanged lines: show some, all"),
     ("/  ⌃G", "Find, go to a line"),
     ("← →", "Scroll the lines sideways"),
     ("r", "Read the changes again"),
@@ -284,6 +288,20 @@ fn panel_key(view: &mut ChangesView, ctx: &Ctx, pressed: &Pressed, out: &mut Out
         view.run(ctx, Do::Tests, out);
     } else if is(pressed, "r") {
         view.refresh(out);
+    } else if is(pressed, "shift-e") {
+        match view.items().get(view.diff_at).copied() {
+            Some(item) if view.hidden_in(item).is_some() => view.expand(item, true, out),
+            _ => out.message(
+                crate::status::Tone::Plain,
+                "Put the keys on a row of unchanged lines",
+            ),
+        }
+    } else if is(pressed, "a") {
+        view.toggle_all_files(out);
+    } else if is(pressed, "|") {
+        view.toggle_split();
+    } else if is(pressed, "z") {
+        view.toggle_wrap();
     } else if is(pressed, "/") {
         view.open_find(false);
     } else if is(pressed, "ctrl-g") {
@@ -406,10 +424,22 @@ impl ChangesView {
         let starts: Vec<usize> = (items.iter().enumerate())
             .filter(|(i, item)| match item {
                 Item::Hunk(..) => true,
-                Item::Row(f, row) => {
-                    let rows = self.patch(*f).and_then(super::rows::Patch::rows);
-                    let first = rows.and_then(|r| r.hunk_of(*row).and_then(|k| r.hunk_start(k)));
-                    first == Some(*row)
+                Item::Row(..) | Item::Pair(..) => {
+                    // A pair starts its hunk with its first line.
+                    let (f, row) = match **item {
+                        Item::Pair(f, k) => {
+                            let pair = self.pairs_of(f).get(k).copied();
+                            match pair.and_then(|p| p.old.into_iter().chain(p.new).min()) {
+                                Some(row) => (f, row),
+                                None => return false,
+                            }
+                        }
+                        Item::Row(f, row) => (f, row),
+                        _ => return false,
+                    };
+                    let rows = self.patch(f).and_then(super::rows::Patch::rows);
+                    let first = rows.and_then(|r| r.hunk_of(row).and_then(|k| r.hunk_start(k)));
+                    first == Some(row)
                         && !matches!(items.get(i.wrapping_sub(1)), Some(Item::Hunk(..)))
                 }
                 _ => false,
@@ -489,8 +519,12 @@ impl ChangesView {
     }
 
     fn toggle_mark(&mut self) {
-        self.mark = match (self.mark, self.items().get(self.diff_at)) {
-            (None, Some(Item::Row(_, row))) => Some(*row),
+        let line = self
+            .items()
+            .get(self.diff_at)
+            .and_then(|i| self.line_of(*i));
+        self.mark = match (self.mark, line) {
+            (None, Some((_, row))) => Some(row),
             _ => None,
         };
     }
@@ -514,7 +548,10 @@ impl ChangesView {
                 }
             }
             Area::Diff => match self.items().get(self.diff_at).copied() {
-                Some(Item::Row(..)) => self.start_comment(out),
+                Some(item) if self.gap_of(item).is_some() => self.expand(item, false, out),
+                Some(item @ (Item::Row(..) | Item::Pair(..))) if self.line_of(item).is_some() => {
+                    self.start_comment(out)
+                }
                 Some(Item::Card(_, id)) => self.edit_comment(id),
                 Some(Item::Hunk(f, k)) => self.run(ctx, Do::DiscardHunk(f, k), out),
                 Some(Item::Header(_)) => self.open_whole(),
