@@ -90,11 +90,11 @@ impl Timeline {
         let mut out: Vec<String> = Vec::new();
         for ix in from.0..=to.0 {
             let lines = self.lines(&scene, ix);
-            for line in 0..lines.len() {
+            for (line, row) in lines.lines.iter().enumerate() {
                 let Some((a, b)) = self.selected_cols(ix, line) else {
                     continue;
                 };
-                let text = cols(&text_of(&lines.lines[line]), a, b);
+                let text = cols(&text_of(row), a, b);
                 out.push(text.trim_end().to_owned());
             }
         }

@@ -121,10 +121,10 @@ pub(super) fn plan(
             }
             let config = create::config(&tools, &project, start).map_err(fail)?;
             if let Some(model) = model {
-                harness.check_model(model).map_err(&fail)?;
+                harness.check_model(model).map_err(fail)?;
             }
             if let Some(effort) = effort {
-                harness.check_effort(effort).map_err(&fail)?;
+                harness.check_effort(effort).map_err(fail)?;
             }
             if let Some(mode) = mode
                 && !harness.modes().contains(mode)
@@ -154,7 +154,7 @@ pub(super) fn plan(
                 let default = default.as_ref().map(|d| d.value());
                 harness
                     .check_listed(&listed, model.as_deref(), effort.as_deref(), default)
-                    .map_err(&fail)?;
+                    .map_err(fail)?;
             }
             let prompt = prompt.clone().filter(|p| !p.trim().is_empty());
             let first = prompt.is_some() || !attachments.is_empty();

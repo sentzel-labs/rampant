@@ -255,10 +255,7 @@ fn run() -> Result<ExitCode> {
     }
     let paths = ChannelPaths::current()?;
     match command {
-        Commands::Open(args) => {
-            open::run(&paths, args)?;
-            Ok(ExitCode::SUCCESS)
-        }
+        Commands::Open(args) => open::run(&paths, args),
         Commands::Add(args) => {
             add::run(&paths, args)?;
             Ok(ExitCode::SUCCESS)

@@ -966,6 +966,24 @@ fn resync_delay(resyncs: u32) -> Duration {
     }
 }
 
+/// What an app shows: see [`ClientMsg::Showing`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Showing {
+    pub worktrees: Vec<WorktreeRef>,
+    pub sessions: Vec<rampant_model::SessionId>,
+    pub terminals: Vec<rampant_model::TerminalId>,
+}
+
+impl Showing {
+    fn msg(&self) -> ClientMsg {
+        ClientMsg::Showing {
+            worktrees: self.worktrees.clone(),
+            sessions: self.sessions.clone(),
+            terminals: self.terminals.clone(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use rampant_protocol::{DraftRev, ResetReason, SendMode, TimelinePos};
@@ -1482,23 +1500,5 @@ mod tests {
         assert!(c.resync(h, sub, later).resync_later);
         assert!(c.unsubscribe(h).send.is_empty());
         assert_eq!(c.next_resync(), None);
-    }
-}
-
-/// What an app shows: see [`ClientMsg::Showing`].
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Showing {
-    pub worktrees: Vec<WorktreeRef>,
-    pub sessions: Vec<rampant_model::SessionId>,
-    pub terminals: Vec<rampant_model::TerminalId>,
-}
-
-impl Showing {
-    fn msg(&self) -> ClientMsg {
-        ClientMsg::Showing {
-            worktrees: self.worktrees.clone(),
-            sessions: self.sessions.clone(),
-            terminals: self.terminals.clone(),
-        }
     }
 }

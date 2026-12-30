@@ -36,7 +36,7 @@ pub fn screen(model: &str) -> Option<(f32, f32, f32)> {
     let displays = built_in(&bundle(model)?.join("Contents/Resources"));
     let of = |key| get::<NSNumber>(displays.first()?, key).map(|n| n.as_f32());
     let (width, height, scale) = (of("width")?, of("height")?, of("scale")?);
-    (width > 0. && height > 0. && scale > 0.).then(|| (width / scale, height / scale, scale))
+    (width > 0. && height > 0. && scale > 0.).then_some((width / scale, height / scale, scale))
 }
 
 fn bundle(model: &str) -> Option<PathBuf> {
@@ -198,7 +198,7 @@ mod tests {
         (0..points.len())
             .filter_map(|i| {
                 let ([ax, ay], [bx, by]) = (points[i], points[(i + 1) % points.len()]);
-                ((ay <= y) != (by <= y)).then(|| ax + (bx - ax) * (y - ay) / (by - ay))
+                ((ay <= y) != (by <= y)).then_some(ax + (bx - ax) * (y - ay) / (by - ay))
             })
             .collect()
     }

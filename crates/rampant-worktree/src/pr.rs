@@ -118,7 +118,7 @@ pub fn plan_with_config(
     // A worktree whose directory is gone isn't there to open.
     if let Some(w) = worktrees
         .iter()
-        .find(|w| w.path.is_dir() && w.branch_name().is_some_and(&ours))
+        .find(|w| w.path.is_dir() && w.branch_name().is_some_and(ours))
     {
         let rel = crate::config::scope(&w.path)?.unwrap_or_else(|| config.rel_dir.clone());
         let cwd = crate::config::checked(&w.path, &rel)?;

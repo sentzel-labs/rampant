@@ -83,3 +83,7 @@ ignored = [
     "proc-macro2", "quote", "rampant-view", "rand", "rusqlite", "rustix", "rustls", "serde", "serde_core",
     "serde_json", "simd-adler32", "smallvec", "syn", "syn-2", "thiserror", "ulid", "ureq",
 ]
+
+# No code uses the dependencies; they are here for their features.
+[lints.cargo]
+unused_dependencies = "allow"

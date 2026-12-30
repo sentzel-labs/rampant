@@ -4,6 +4,7 @@
 //! UI, or else opens the terminal UI on it, on this terminal.
 
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 
 use anyhow::{Context as _, Result, bail};
 use rampant_client::ctl::{self, Response};
@@ -21,7 +22,7 @@ pub struct Args {
     path: Option<PathBuf>,
 }
 
-pub fn run(paths: &ChannelPaths, args: Args) -> Result<()> {
+pub fn run(paths: &ChannelPaths, args: Args) -> Result<ExitCode> {
     if let Some(link) = args
         .path
         .as_deref()
@@ -47,7 +48,7 @@ pub fn run(paths: &ChannelPaths, args: Args) -> Result<()> {
     layout::open_worktree(paths, worktree, cwd)?;
     // A running UI follows the layout to the worktree.
     if app_instance::show_running(paths)? {
-        return Ok(());
+        return Ok(ExitCode::SUCCESS);
     }
     if !on_terminal() {
         bail!(
@@ -55,8 +56,7 @@ pub fn run(paths: &ChannelPaths, args: Args) -> Result<()> {
             path.display()
         );
     }
-    crate::tui::run(Vec::new())?;
-    Ok(())
+    crate::tui::run(Vec::new())
 }
 
 /// Whether this process reads and writes a terminal, where the terminal
@@ -76,16 +76,15 @@ fn is_link(text: &str) -> bool {
 }
 
 /// Hands `link` to the running UI, else runs the terminal UI on it here.
-fn open_link(paths: &ChannelPaths, link: &str) -> Result<()> {
+fn open_link(paths: &ChannelPaths, link: &str) -> Result<ExitCode> {
     let request = app_instance::Request::Open(vec![link.to_owned()]);
     if app_instance::ask_running(paths, &request)? {
-        return Ok(());
+        return Ok(ExitCode::SUCCESS);
     }
     if !on_terminal() {
         bail!("no Rampant UI is running: start `rampant tui` and paste the link into it");
     }
-    crate::tui::run(vec![link.into()])?;
-    Ok(())
+    crate::tui::run(vec![link.into()])
 }
 
 /// Registers the project holding `path`, if it isn't already, and returns

@@ -697,7 +697,8 @@ fn inspect(
         let mut tab = None;
         for r in rows {
             if json {
-                print_row(&r, true);
+                // Always a success.
+                let _ = print_row(&r, true);
                 continue;
             }
             if tab != Some(r.window) {
