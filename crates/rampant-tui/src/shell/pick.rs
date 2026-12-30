@@ -88,6 +88,8 @@ pub enum Pick {
     /// Asks which of the project's GitHub items count as new.
     GithubLevels(ProjectId),
     GithubLevel(ProjectId, Option<rampant_model::config::GithubLevel>),
+    /// Moves the tab in front of another, or to the end.
+    MoveTab(WorktreeRef, WindowId, Option<WindowId>),
     /// The clean-up sheet on the worktrees chosen together.
     RemoveWorktrees(Vec<WorktreeRef>),
 }
@@ -263,6 +265,11 @@ impl App {
                 "Couldn't change what counts as new on GitHub",
                 out,
             ),
+            Pick::MoveTab(worktree, window, before) => self.layout(LayoutAction::MoveTab {
+                target: workspace::target(&worktree),
+                window,
+                before,
+            }),
             Pick::RemoveWorktrees(worktrees) => {
                 self.sidebar.unchoose();
                 let scope = crate::worktree::cleanup::Scope::Picked(worktrees);

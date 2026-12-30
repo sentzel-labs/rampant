@@ -310,7 +310,10 @@ fn worktree_rows_chosen_together_are_cleaned_up_together() {
     h.key(KeyCode::Char('J'), KeyModifiers::SHIFT);
     let order = h.app.sidebar.worktree_order();
     let next = order[order.iter().position(|w| *w == at("/a")).unwrap() + 1].clone();
-    assert_eq!(h.app.sidebar.chosen_worktrees.ids(), [at("/a"), next.clone()]);
+    assert_eq!(
+        h.app.sidebar.chosen_worktrees.ids(),
+        [at("/a"), next.clone()]
+    );
     assert_eq!(h.app.sidebar.selected(), Some(Item::Worktree(next)));
     // Choosing a session lets go of them.
     h.app.sidebar.select(Item::Session(sid(3)));
@@ -346,4 +349,43 @@ fn worktree_rows_chosen_together_are_cleaned_up_together() {
     let text = h.screen();
     // Only those chosen are listed, each selected.
     assert!(text.contains("2 candidates, 2 selected"), "{text}");
+}
+
+#[test]
+fn a_line_s_menu_moves_its_tab_along_the_strip() {
+    use crate::testing::{pid, wid};
+    use rampant_protocol::layout::{Binding, LayoutAction, Node, Window};
+    let mut workspace = crate::testing::layout_rows("p1", "/a", 1, None);
+    if let rampant_protocol::Row::WorktreeLayout(layout) = &mut workspace[0] {
+        layout.windows.push(Window {
+            id: wid(2),
+            name: None,
+            root: Node::leaf(pid(2), Binding::Agent { session: sid(2) }),
+            selected: pid(2),
+            zoomed: false,
+        });
+    }
+    let rows = vec![
+        project("p1", "alpha"),
+        worktree("p1", "/a", Some("main"), true),
+        session(1, Some(("p1", "/a")), "one", SessionStatus::Idle {}),
+        session(2, Some(("p1", "/a")), "two", SessionStatus::Idle {}),
+    ];
+    let mut h = Harness::of_app(crate::app::tests::connected_with(rows, workspace));
+    h.app.focus = Focus::Sidebar;
+    h.app.sidebar.select(Item::Session(sid(2)));
+    h.press('m');
+    let text = h.screen();
+    assert!(text.contains("Move tab left"), "{text}");
+    assert!(!text.contains("Move tab right"), "{text}");
+    h.ui(crate::views::Ui::Close);
+    h.ui(crate::views::Ui::Shell(super::pick::Pick::MoveTab(
+        crate::worktree::tests::at("/a"),
+        wid(2),
+        Some(wid(1)),
+    )));
+    h.sent(|a| {
+        matches!(a, Action::Layout(LayoutAction::MoveTab { window, before, .. })
+            if *window == wid(2) && *before == Some(wid(1)))
+    });
 }

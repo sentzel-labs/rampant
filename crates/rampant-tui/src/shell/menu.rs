@@ -219,6 +219,7 @@ fn terminal(app: &App, id: rampant_model::TerminalId) -> Menu {
             "Rename tab…",
             Pick::RenamePrompt(Rename::Tab(place.worktree.clone(), place.window)),
         ));
+        entries.extend(tab_moves(app, &place.worktree, place.window));
     }
     entries.extend(flagged(app, |owner| {
         *owner == rampant_protocol::JobOwner::Terminal { terminal: id }
@@ -232,6 +233,34 @@ fn terminal(app: &App, id: rampant_model::TerminalId) -> Menu {
         ));
     }
     Menu::new(name, entries)
+}
+
+/// Moving `window`, a tab of `worktree`, a place left or right in its
+/// strip, where it can go.
+fn tab_moves(app: &App, worktree: &WorktreeRef, window: rampant_model::WindowId) -> Vec<Entry> {
+    let windows: Vec<_> = (app.sync.workspace())
+        .and_then(|v| v.layouts.get(worktree))
+        .map(|l| l.windows.iter().map(|w| w.id).collect())
+        .unwrap_or_default();
+    let Some(at) = windows.iter().position(|w| *w == window) else {
+        return Vec::new();
+    };
+    let mut entries = Vec::new();
+    if at > 0 {
+        let before = Some(windows[at - 1]);
+        entries.push(entry(
+            "Move tab left",
+            Pick::MoveTab(worktree.clone(), window, before),
+        ));
+    }
+    if at + 1 < windows.len() {
+        let before = windows.get(at + 2).copied();
+        entries.push(entry(
+            "Move tab right",
+            Pick::MoveTab(worktree.clone(), window, before),
+        ));
+    }
+    entries
 }
 
 /// "Don't flag it" for each runaway job `owns` names.
@@ -336,6 +365,11 @@ fn agent(app: &App, id: rampant_model::SessionId) -> Menu {
     entries.extend(flagged(app, |owner| {
         *owner == rampant_protocol::JobOwner::Agent { session: id }
     }));
+    let place =
+        (app.sync.workspace()).and_then(|v| rampant_view::workspace::find(v, Selection::Agent(id)));
+    if let Some(place) = place {
+        entries.extend(tab_moves(app, &place.worktree, place.window));
+    }
     entries.extend(crate::launch::agent_entries(app, id));
     // The link is the session's ID, so it needs nothing of rampantd.
     entries.push(entry(

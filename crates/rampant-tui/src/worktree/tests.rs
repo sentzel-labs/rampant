@@ -50,8 +50,12 @@ impl Harness {
     }
 
     pub fn of(rows: Vec<rampant_protocol::Row>) -> Self {
+        Self::of_app(connected(rows))
+    }
+
+    pub fn of_app(app: App) -> Self {
         Self {
-            app: connected(rows),
+            app,
             next: 100,
             fetches: Vec::new(),
             acts: Vec::new(),
