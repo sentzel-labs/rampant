@@ -89,7 +89,8 @@ impl Inbox {
             );
         }
         // Each starts an agent on it, in a new worktree unless the action
-        // says the main checkout; its prompt is filled in, not sent.
+        // says the main checkout, of its harness, model and effort; its
+        // prompt is filled in, and sent if it says so.
         for action in actions(ctx, item.pr) {
             let label = match action.send {
                 true => action.name.clone(),
@@ -97,8 +98,7 @@ impl Inbox {
             };
             let start = Pick::StartOnGithub {
                 project: self.project.clone(),
-                prompt: action.prompt_for(&item.url, item.number),
-                main: action.main,
+                prefill: Box::new(rampant_view::intent::Prefill::github(item, &action)),
                 seen: item.new.then(|| seen(item)),
             };
             menu.push(Entry::text(label, theme.accent()).act(Act::Pick(start)));
@@ -332,11 +332,12 @@ mod tests {
         let Some(Act::Pick(start)) = menu[1].act.clone() else {
             panic!("starts");
         };
-        let Pick::StartOnGithub { prompt, main, .. } = &start else {
+        let Pick::StartOnGithub { prefill, .. } = &start else {
             panic!("{start:?}");
         };
-        assert_eq!(prompt, "Look into https://github.com/o/r/issues/3");
-        assert!(!main);
+        assert_eq!(prefill.prompt, "Look into https://github.com/o/r/issues/3");
+        assert!(prefill.worktree);
+        assert_eq!(prefill.issue.as_ref().map(|i| i.number), Some(3));
         inbox.came = None;
         h.ui(crate::views::Ui::Shell(start));
         // It is seen, and the launch sheet opens on a new worktree of the

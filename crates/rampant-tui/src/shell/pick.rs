@@ -90,12 +90,12 @@ pub enum Pick {
     GithubLevel(ProjectId, Option<rampant_model::config::GithubLevel>),
     /// Opens the page in the system's browser.
     OpenUrl(String),
-    /// Starts an agent on a GitHub item of `project`, its prompt filled
-    /// in: in a new worktree, or in the main checkout; the item seen.
+    /// Starts an agent on a GitHub item of `project`, filled in as the
+    /// action says: in a new worktree for the item, or in the main
+    /// checkout; the item seen.
     StartOnGithub {
         project: ProjectId,
-        prompt: String,
-        main: bool,
+        prefill: Box<rampant_view::intent::Prefill>,
         seen: Option<rampant_protocol::SeenItem>,
     },
     /// Makes the profile active, then opens what another profile's
@@ -314,8 +314,7 @@ impl App {
             Pick::OpenUrl(url) => out.effect(crate::app::Effect::OpenUrl(url)),
             Pick::StartOnGithub {
                 project,
-                prompt,
-                main,
+                prefill,
                 seen,
             } => {
                 let worktree = (self.sidebar.model.projects.iter())
@@ -337,7 +336,7 @@ impl App {
                         items: vec![item],
                     });
                 }
-                crate::worktree::new_agent_with(self, worktree, !main, Some(prompt), out);
+                crate::worktree::new_agent_prefilled(self, worktree, *prefill, out);
             }
             Pick::MoveTab(worktree, window, before) => self.layout(LayoutAction::MoveTab {
                 target: workspace::target(&worktree),

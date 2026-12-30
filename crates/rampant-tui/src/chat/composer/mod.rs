@@ -500,6 +500,12 @@ impl Composer {
         }
     }
 
+    /// Sends what is written as its send key does, as a prefill that says
+    /// so sends it.
+    pub fn send_now(&mut self, ctx: &Ctx, out: &mut Out) {
+        self.send(ctx, SendMode::Queue, out);
+    }
+
     /// Runs the composer's command `name`, one of `keys.composer`'s.
     /// Whether it did anything, so a key that does nothing goes on.
     fn composer_command(&mut self, ctx: &Ctx, name: &str, out: &mut Out) -> bool {

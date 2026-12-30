@@ -429,6 +429,7 @@ fn a_new_worktrees_fields_wait_for_the_sheet_to_open_again() {
     let launching = crate::worktree::Launching {
         form: false,
         prompt: None,
+        prefill: None,
     };
     let sheet = super::Launch::with(sid(BLANK), launching);
     assert_eq!(sheet.spot, super::Spot::New);
@@ -436,4 +437,128 @@ fn a_new_worktrees_fields_wait_for_the_sheet_to_open_again() {
     assert_eq!(sheet.base.text(), "develop");
     // Taken up, it is the new sheet's alone.
     assert_eq!(crate::kept::take_form(sid(BLANK)), None);
+}
+
+/// Starts an agent on a GitHub item of alpha as `action` says, its blank
+/// session placed with the action's harness.
+fn started_on_github(h: &mut Harness, pr: bool, action: rampant_model::config::GithubAction) {
+    let item = rampant_protocol::GithubItem {
+        pr,
+        number: 7,
+        url: format!(
+            "https://github.com/o/r/{}/7",
+            if pr { "pull" } else { "issues" }
+        ),
+        title: "Login fails".into(),
+        author: "someone".into(),
+        created_ms: 0,
+        draft: false,
+        checks: None,
+        involves: None,
+        new: false,
+    };
+    let start = crate::shell::Pick::StartOnGithub {
+        project: rampant_protocol::ProjectId("p1".into()),
+        prefill: Box::new(rampant_view::intent::Prefill::github(&item, &action)),
+        seen: None,
+    };
+    h.ui(crate::views::Ui::Shell(start));
+    let (id, action) = h.sent(|a| matches!(a, Action::Layout(LayoutAction::Place { .. })));
+    assert!(
+        matches!(
+            &action,
+            Action::Layout(LayoutAction::Place {
+                resource: rampant_protocol::layout::PlaceResource::Agent {
+                    harness: rampant_model::Harness::Codex,
+                    last_picked: false,
+                    ..
+                },
+                ..
+            })
+        ),
+        "{action:?}"
+    );
+    h.ack(
+        id,
+        done(Some(Created::Placed {
+            window: "01JEB6Q8Z3M4N5P6Q7R8S9T301".parse::<WindowId>().unwrap(),
+            pane: "01JEB6Q8Z3M4N5P6Q7R8S9T401".parse::<PaneId>().unwrap(),
+            resource: Placed::Agent {
+                session: sid(BLANK),
+            },
+            row: None,
+        })),
+    );
+}
+
+fn github_action(main: bool, send: bool) -> rampant_model::config::GithubAction {
+    rampant_model::config::GithubAction {
+        name: "Fix".into(),
+        prompt: "Fix {url}".into(),
+        main,
+        send,
+        harness: Some(rampant_model::Harness::Codex),
+        model: Some("gpt-5".into()),
+        effort: None,
+    }
+}
+
+#[test]
+fn an_issue_sent_at_once_makes_a_worktree_for_it_with_the_actions_model() {
+    let mut h = harness();
+    started_on_github(&mut h, false, github_action(false, true));
+    let (_, create) = h.sent(|a| matches!(a, Action::CreateWorktree { .. }));
+    let Action::CreateWorktree {
+        issue,
+        issue_title,
+        model,
+        prompt,
+        pr,
+        ..
+    } = create
+    else {
+        unreachable!()
+    };
+    assert_eq!(issue, Some(7));
+    assert_eq!(issue_title.as_deref(), Some("Login fails"));
+    assert_eq!(model.as_deref(), Some("gpt-5"));
+    assert_eq!(
+        prompt.as_deref(),
+        Some("Fix https://github.com/o/r/issues/7")
+    );
+    assert_eq!(pr, None);
+}
+
+#[test]
+fn a_pull_request_checks_it_out_and_waits_to_be_sent() {
+    let mut h = harness();
+    started_on_github(&mut h, true, github_action(false, false));
+    h.sent(|a| matches!(a, Action::SetModel { model, picked: false, .. } if model == "gpt-5"));
+    let screen = h.screen();
+    assert!(screen.contains("#7"), "{screen}");
+    assert!(
+        !h.acts
+            .iter()
+            .any(|(_, a)| matches!(a, Action::CreateWorktree { .. })),
+        "not sent"
+    );
+    h.enter();
+    let (_, create) = h.sent(|a| matches!(a, Action::CreateWorktree { .. }));
+    let Action::CreateWorktree { pr, issue, .. } = create else {
+        unreachable!()
+    };
+    assert_eq!(pr.as_deref(), Some("https://github.com/o/r/pull/7"));
+    assert_eq!(issue, None);
+}
+
+#[test]
+fn in_the_main_checkout_the_prompt_goes_once_the_model_is_taken() {
+    let mut h = harness();
+    started_on_github(&mut h, true, github_action(true, true));
+    let (id, _) = h.sent(|a| matches!(a, Action::SetModel { .. }));
+    assert!(!h.acts.iter().any(|(_, a)| matches!(a, Action::Send { .. })));
+    h.ack(id, done(None));
+    h.sent(
+        |a| matches!(a, Action::Send { text, .. } if text == "Fix https://github.com/o/r/pull/7"),
+    );
 }

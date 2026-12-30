@@ -29,6 +29,7 @@ use rampant_remote::launch::{LaunchChoice, LaunchPlace};
 use rampant_view::actions::draft::describe;
 use rampant_view::chat::facts::{Facts, Place};
 use rampant_view::chat::harness::{availability, unavailable};
+use rampant_view::intent::Prefill;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
@@ -455,11 +456,26 @@ pub struct Launch {
     stopping: bool,
     /// The sheet is done with: the agent started or the session went.
     done: bool,
+    /// What fills the sheet in once the blank session's facts are there
+    /// and actions can go ([`Self::prefill`]).
+    prefill: Option<Prefill>,
+    /// What filled it in: the model, effort and issue the agent starts
+    /// with.
+    prefilled: Option<Prefill>,
+    /// The prompt goes once rampantd took the prefill's model and effort.
+    send_after: bool,
 }
 
 impl Launch {
     pub fn new(session: SessionId, form: bool) -> Self {
-        Self::with(session, Launching { form, prompt: None })
+        Self::with(
+            session,
+            Launching {
+                form,
+                prompt: None,
+                prefill: None,
+            },
+        )
     }
 
     pub fn with(session: SessionId, launching: Launching) -> Self {
@@ -492,7 +508,94 @@ impl Launch {
             problem: None,
             stopping: false,
             done: false,
+            prefill: launching.prefill,
+            prefilled: None,
+            send_after: false,
         }
+    }
+
+    /// Fills the sheet in as its prefill says, once the blank session's
+    /// facts are there and actions can go, as the desktop app's chat does:
+    /// a new worktree for the issue or checking out the pull request, the
+    /// model and effort, and the prompt, sent if it says so.
+    fn apply_prefill(&mut self, ctx: &Ctx, out: &mut Out) {
+        let Some(facts) = self.facts(ctx) else {
+            return;
+        };
+        if self.prefill.is_none() || !ctx.sync.state().can_act() {
+            return;
+        }
+        let Some(prefill) = self.prefill.take() else {
+            return;
+        };
+        // A session that ran meanwhile isn't the sheet's to fill in.
+        if !facts.blank {
+            return;
+        }
+        if prefill.worktree && self.project(ctx).is_some() {
+            let spot = match &prefill.pull {
+                Some(pull) => Spot::Picked(Picked::Pull {
+                    number: pull.number,
+                    url: pull.url.clone(),
+                    title: pull.title.clone(),
+                }),
+                None => Spot::New,
+            };
+            self.go_to(ctx, spot, out);
+        }
+        // The model first: it decides which efforts there are.
+        let session = self.session;
+        if let Some(model) = &prefill.model {
+            let id = out.act(Action::SetModel {
+                session,
+                model: model.clone(),
+                picked: false,
+            });
+            self.going.push(Going::Act(id));
+        }
+        if let Some(effort) = &prefill.effort {
+            let id = out.act(Action::SetEffort {
+                session,
+                effort: effort.clone(),
+                picked: false,
+            });
+            self.going.push(Going::Act(id));
+        }
+        self.composer.set_text(ctx, &prefill.prompt, out);
+        let (send, chooses) = (prefill.send, prefill.chooses());
+        self.prefilled = Some(prefill);
+        match (send, self.spot.elsewhere()) {
+            (false, _) => {}
+            // A new worktree's create carries the choices.
+            (true, true) => {
+                let prompt = self.composer.text().to_owned();
+                self.composer.set_text(ctx, "", out);
+                self.submit(ctx, prompt, Vec::new(), out);
+            }
+            (true, false) if chooses => self.send_after = true,
+            (true, false) => self.send_here(ctx, out),
+        }
+    }
+
+    /// Sends the composer's prompt in the blank session itself.
+    fn send_here(&mut self, ctx: &Ctx, out: &mut Out) {
+        self.composer.send_now(ctx, out);
+        if !self.composer.take_sent().is_empty() {
+            self.done = true;
+            out.ui(Ui::Close);
+            out.ui(Ui::FocusMain);
+        }
+    }
+
+    /// The model the agent starts with: the prefill's, else the session's.
+    fn model(&self, facts: &Facts) -> Option<String> {
+        let chosen = self.prefilled.as_ref().and_then(|p| p.model.clone());
+        chosen.or_else(|| facts.model.clone())
+    }
+
+    fn effort(&self, facts: &Facts) -> Option<String> {
+        let chosen = self.prefilled.as_ref().and_then(|p| p.effort.clone());
+        chosen.or_else(|| facts.effort.clone())
     }
 
     fn facts(&self, ctx: &Ctx) -> Option<Facts> {
@@ -751,6 +854,8 @@ impl Launch {
                     }
                 };
                 let naming = name.is_empty() && pr.is_none() && !prompt.is_empty();
+                // The issue the worktree is for, kept with it.
+                let issue = (self.prefilled.as_ref()).and_then(|p| p.issue.clone());
                 let id = out.act(Action::CreateWorktree {
                     start: None,
                     project,
@@ -762,11 +867,11 @@ impl Launch {
                     agent: true,
                     harness: facts.harness,
                     from: None,
-                    model: facts.model.clone(),
-                    effort: facts.effort.clone(),
+                    model: self.model(&facts),
+                    effort: self.effort(&facts),
                     mode: chosen_mode(&facts),
-                    issue: None,
-                    issue_title: None,
+                    issue: issue.as_ref().map(|i| i.number),
+                    issue_title: issue.map(|i| i.title),
                     last_picked: false,
                 });
                 self.going.push(Going::Create { id, naming });
@@ -781,8 +886,8 @@ impl Launch {
                     resume: None,
                     fork: false,
                     ask_approvals: matches!(facts.approvals, rampant_model::ApprovalMode::Ask),
-                    model: facts.model.clone(),
-                    effort: facts.effort.clone(),
+                    model: self.model(&facts),
+                    effort: self.effort(&facts),
                     mode: chosen_mode(&facts),
                     last_picked: false,
                 });
@@ -1072,6 +1177,7 @@ impl View for Launch {
         if let Some(prompt) = self.prompt.take() {
             self.composer.set_text(ctx, &prompt, out);
         }
+        self.apply_prefill(ctx, out);
     }
 
     fn closed(&mut self, ctx: &Ctx, out: &mut Out) {
@@ -1324,6 +1430,7 @@ impl View for Launch {
 
     fn changed(&mut self, ctx: &Ctx, topics: &[rampant_protocol::Topic], out: &mut Out) {
         self.composer.changed(ctx, topics, out);
+        self.apply_prefill(ctx, out);
     }
 
     fn acked(&mut self, ctx: &Ctx, id: ActionId, result: &ActResult, out: &mut Out) {
@@ -1337,9 +1444,16 @@ impl View for Launch {
         let going = self.going.remove(at);
         match (going, result) {
             (Going::Act(_), ActResult::Rejected { reason }) => {
+                // A choice refused leaves the held prompt for the user.
+                self.send_after = false;
                 self.problem = Some(sentence(&describe(reason)))
             }
-            (Going::Act(_), _) => {}
+            (Going::Act(_), _) => {
+                let answered = !(self.going.iter()).any(|g| matches!(g, Going::Act(_)));
+                if answered && std::mem::take(&mut self.send_after) {
+                    self.send_here(ctx, out);
+                }
+            }
             (
                 Going::Create { .. },
                 ActResult::Done {

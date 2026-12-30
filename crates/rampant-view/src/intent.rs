@@ -27,6 +27,43 @@ pub struct Prefill {
     pub last_picked: bool,
 }
 
+impl Prefill {
+    /// What a chat started by `action` on GitHub's `item` is filled in
+    /// with, as the desktop app's inbox fills it. Titles are other
+    /// people's text, so the prompt never has them.
+    pub fn github(
+        item: &rampant_protocol::GithubItem,
+        action: &rampant_model::config::GithubAction,
+    ) -> Self {
+        // The config checks a preset's model and effort as Claude's when
+        // it names no harness.
+        let chosen = action.model.is_some() || action.effort.is_some();
+        Self {
+            harness: (action.harness).or(chosen.then_some(Harness::Claude)),
+            model: action.model.clone(),
+            effort: action.effort.clone(),
+            prompt: action.prompt_for(&item.url, item.number),
+            worktree: !action.main,
+            issue: (!item.pr).then(|| Issue {
+                number: item.number,
+                title: item.title.clone(),
+            }),
+            pull: (item.pr && !action.main).then(|| Pull {
+                url: item.url.clone(),
+                number: item.number,
+                title: item.title.clone(),
+            }),
+            send: action.send,
+            last_picked: false,
+        }
+    }
+
+    /// Whether it chooses a model or an effort of its own.
+    pub fn chooses(&self) -> bool {
+        self.model.is_some() || self.effort.is_some()
+    }
+}
+
 /// An issue to make a worktree for, whose branch is named after it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Issue {
@@ -71,5 +108,59 @@ impl FoundMessage {
             message,
             find: snippet.find.clone(),
         }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(pr: bool) -> rampant_protocol::GithubItem {
+        rampant_protocol::GithubItem {
+            pr,
+            number: 7,
+            url: "https://github.com/o/r/pull/7".into(),
+            title: "Fix it".into(),
+            author: "someone".into(),
+            created_ms: 0,
+            draft: false,
+            checks: None,
+            involves: None,
+            new: true,
+        }
+    }
+
+    fn action(main: bool) -> rampant_model::config::GithubAction {
+        rampant_model::config::GithubAction {
+            name: "Review".into(),
+            prompt: "Review {url}".into(),
+            main,
+            send: true,
+            harness: None,
+            model: Some("opus".into()),
+            effort: None,
+        }
+    }
+
+    #[test]
+    fn a_pull_request_in_a_new_worktree_checks_it_out() {
+        let prefill = Prefill::github(&item(true), &action(false));
+        assert_eq!(prefill.prompt, "Review https://github.com/o/r/pull/7");
+        assert_eq!(prefill.harness, Some(Harness::Claude));
+        assert!(prefill.worktree && prefill.send && prefill.chooses());
+        assert_eq!(prefill.pull.map(|p| p.number), Some(7));
+        assert_eq!(prefill.issue, None);
+    }
+
+    #[test]
+    fn an_issue_is_kept_with_its_worktree_and_the_main_checkout_checks_out_nothing() {
+        let issue = Prefill::github(&item(false), &action(false));
+        assert_eq!(
+            issue.issue.map(|i| (i.number, i.title)),
+            Some((7, "Fix it".into()))
+        );
+        let main = Prefill::github(&item(true), &action(true));
+        assert!(!main.worktree);
+        assert_eq!(main.pull, None);
     }
 }

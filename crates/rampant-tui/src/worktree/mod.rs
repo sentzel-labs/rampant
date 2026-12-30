@@ -193,6 +193,10 @@ pub struct Launching {
     pub form: bool,
     /// The prompt it starts with, not sent.
     pub prompt: Option<String>,
+    /// What an action on a GitHub item fills it in with: its harness,
+    /// model and effort, the issue or pull request its worktree is for,
+    /// and whether the prompt goes at once.
+    pub prefill: Option<rampant_view::intent::Prefill>,
 }
 
 /// The worktree work on its way: see the [module](self).
@@ -480,15 +484,63 @@ pub fn new_agent_with(
     prompt: Option<String>,
     out: &mut Out,
 ) {
-    let opens = app.shell.work.launch(Launching { form, prompt });
-    let intent = match form {
+    let launching = Launching {
+        form,
+        prompt,
+        prefill: None,
+    };
+    place_agent(
+        app,
+        worktree,
+        launching,
+        crate::shell::pick::new_agent(),
+        out,
+    );
+}
+
+/// [`new_agent`] filled in with `prefill`, as an action on a GitHub item
+/// starts one: of its harness, in a new worktree unless it says the main
+/// checkout.
+pub fn new_agent_prefilled(
+    app: &mut App,
+    worktree: WorktreeRef,
+    prefill: rampant_view::intent::Prefill,
+    out: &mut Out,
+) {
+    let mut resource = crate::shell::pick::new_agent();
+    if let rampant_protocol::layout::PlaceResource::Agent {
+        harness,
+        last_picked,
+        ..
+    } = &mut resource
+    {
+        *harness = prefill.harness.unwrap_or(*harness);
+        *last_picked = prefill.last_picked;
+    }
+    let launching = Launching {
+        form: prefill.worktree,
+        prompt: Some(prefill.prompt.clone()),
+        prefill: Some(prefill),
+    };
+    place_agent(app, worktree, launching, resource, out);
+}
+
+fn place_agent(
+    app: &mut App,
+    worktree: WorktreeRef,
+    launching: Launching,
+    resource: rampant_protocol::layout::PlaceResource,
+    out: &mut Out,
+) {
+    let intent = match launching.form {
         true => rampant_view::workspace::AgentIntent::NewWorktree,
         false => rampant_view::workspace::AgentIntent::Chat,
     };
+    let opens = app.shell.work.launch(launching);
     app.shell.ops.push_opening(
         LayoutAction::Place {
             target: rampant_view::workspace::target(&worktree),
-            resource: crate::shell::pick::new_agent(),
+            resource,
             at: Placement::NewTab {
                 name: None,
                 activate: true,
