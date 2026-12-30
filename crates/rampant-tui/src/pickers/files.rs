@@ -173,7 +173,8 @@ impl FilePicker {
         files: Option<Vec<String>>,
         coming: Option<Receiver<Vec<String>>>,
     ) -> Self {
-        let mut list = FuzzyList::new("› ", "Open a file… (name:line)").filter(Filter::AsGiven);
+        let mut list = FuzzyList::new("› ", "Open a file… (name:line · Alt+Enter: in the editor)")
+            .filter(Filter::AsGiven);
         list.empty = "Listing files…".into();
         let mut picker = Self {
             root,
@@ -249,6 +250,22 @@ impl View for FilePicker {
     }
 
     fn key(&mut self, ctx: &Ctx, key: &Key, out: &mut Out) -> bool {
+        // open-in-editor's key, or Alt+Enter, opens it in the editor, as
+        // the desktop app's picker does with that command's key.
+        let edit = crate::keys::is(key.pressed, "alt-enter")
+            || ctx.keymap.direct_command(key.pressed) == Some(rampant_keymap::Cmd::OpenInEditor);
+        if edit && self.server.is_none() {
+            if let Some(path) = self.list.selected().cloned() {
+                let (_, line) = query(self.list.query());
+                let line = line.and_then(|n| u32::try_from(n).ok());
+                let root = self.root.to_string_lossy().into_owned();
+                out.ui(Ui::Close);
+                out.ui(Ui::Shell(crate::shell::pick::Pick::EditFile(
+                    root, path, line,
+                )));
+            }
+            return true;
+        }
         match self.list.key(key.pressed) {
             Outcome::Cancel => out.ui(Ui::Close),
             Outcome::Chose if self.server.is_some() => {
@@ -409,6 +426,33 @@ mod tests {
             panic!("not copied");
         };
         assert_eq!(opening.title(&ctx), "lib.rs");
+    }
+
+    #[test]
+    fn alt_enter_opens_the_file_in_the_editor_at_its_line() {
+        let files = ["src/a.rs"].map(String::from).to_vec();
+        let mut picker = FilePicker::with(PathBuf::from("/x"), "main".into(), Some(files), None);
+        picker.list.set_query("a.rs:7");
+        picker.fill();
+        let parts = Parts::default();
+        let ctx = parts.ctx();
+        let mut out = Out::default();
+        let pressed = crate::pickers::list::tests::p("alt-enter");
+        let event = crossterm::event::KeyEvent::from(crossterm::event::KeyCode::Enter);
+        let key = Key {
+            event: &event,
+            pressed: &pressed,
+        };
+        assert!(picker.key(&ctx, &key, &mut out));
+        assert!(
+            (out.ui.iter()).any(|u| matches!(
+                u,
+                Ui::Shell(crate::shell::pick::Pick::EditFile(root, file, Some(7)))
+                    if root == "/x" && file == "src/a.rs"
+            )),
+            "{}",
+            out.ui.len()
+        );
     }
 
     #[test]

@@ -105,6 +105,9 @@ pub enum Pick {
     MoveTab(WorktreeRef, WindowId, Option<WindowId>),
     /// The clean-up sheet on the worktrees chosen together.
     RemoveWorktrees(Vec<WorktreeRef>),
+    /// Opens a file of the worktree at the path in the `editor` config's
+    /// editor, at a line, as the file picker's open-in-editor key does.
+    EditFile(String, String, Option<u32>),
     /// A file was opened from the picker: the worktree's path and the
     /// file in it, remembered to list first next time.
     Opened(String, String),
@@ -124,6 +127,7 @@ impl Pick {
                 | Pick::Reveal(_)
                 | Pick::Copy(_)
                 | Pick::Opened(..)
+                | Pick::EditFile(..)
                 | Pick::OpenUrl(_)
                 | Pick::Processes(_)
                 | Pick::PastSessions(_)
@@ -241,6 +245,21 @@ impl App {
                 out.effect(crate::app::Effect::Run(run));
             }
             Pick::Opened(worktree, file) => self.sidebar.note_opened(&worktree, &file),
+            Pick::EditFile(root, file, line) => {
+                let model = &self.sidebar.model;
+                let at = (model.projects.iter())
+                    .flat_map(|p| p.worktrees.iter().map(move |w| (p, w)))
+                    .find(|(_, w)| w.path == root)
+                    .map(|(p, w)| crate::sidebar::worktree_at(p, w));
+                match at {
+                    Some(at) => {
+                        self.sidebar.note_opened(&root, &file);
+                        let path = std::path::Path::new(&root).join(&file);
+                        crate::external::editor::open_file(self, &at, &path, line, out);
+                    }
+                    None => out.message(Tone::Plain, "That worktree is gone"),
+                }
+            }
             Pick::Copy(text) => {
                 out.effect(crate::app::Effect::Copy(text));
                 out.message(Tone::Good, "Copied");
