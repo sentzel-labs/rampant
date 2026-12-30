@@ -950,6 +950,14 @@ impl Dock {
                     }
                     return true;
                 }
+                if k("c")
+                    && plan
+                    && let Some(text) = plan_text(&open.req)
+                {
+                    out.effect(Effect::Copy(text.to_owned()));
+                    out.message(Tone::Plain, "Copied the plan");
+                    return true;
+                }
                 if k("f") && Self::is_claude(data) && !busy {
                     self.field = Field::default();
                     self.typing = Some(Typing::Feedback(open.id.clone()));
@@ -1445,6 +1453,9 @@ impl Dock {
                     ));
                 }
                 keys.push(("n", if plan { "Keep planning" } else { "Deny" }.into()));
+                if plan && plan_text(&open.req).is_some() {
+                    keys.push(("c", "Copy plan".into()));
+                }
                 let refs: Vec<(&str, &str)> = keys.iter().map(|(k, l)| (*k, l.as_str())).collect();
                 Self::keys(out, theme, &refs);
                 if lone {
@@ -2004,6 +2015,14 @@ pub fn always_label(req: &Request) -> Option<AlwaysLabel> {
                 grants: grant.into_iter().collect(),
             })
         }
+        _ => None,
+    }
+}
+
+/// The plan a plan's approval proposes, if it says one.
+fn plan_text(req: &Request) -> Option<&str> {
+    match req {
+        Request::Approval { input, .. } => input["plan"].as_str().filter(|s| !s.trim().is_empty()),
         _ => None,
     }
 }

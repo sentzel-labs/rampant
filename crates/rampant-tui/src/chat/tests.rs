@@ -1342,3 +1342,24 @@ fn the_output_pager_numbers_its_lines() {
     let first: String = (0..40).map(|x| buf[(x, 0)].symbol().to_owned()).collect();
     assert!(first.starts_with(" 1 line 1"), "{first}");
 }
+
+#[test]
+fn a_plans_card_copies_the_plan() {
+    let plan = Request::Approval {
+        tool: "ExitPlanMode".into(),
+        input: json!({ "plan": "## Steps\n\n1. Fix it" }),
+        item: None,
+        subagent: None,
+        always: None,
+        options: None,
+        flagged: None,
+    };
+    let mut l = running(live());
+    l.state.open_requests = vec![request("p", plan)];
+    let mut w = World::new(l, Vec::new());
+    let text = w.screen(160, 24);
+    assert!(text.contains("Copy plan"), "{text}");
+    w.code(KeyCode::Esc);
+    w.press(Press::char('c'));
+    assert_eq!(copied(&w), ["## Steps\n\n1. Fix it"]);
+}
