@@ -92,6 +92,8 @@ pub enum Ui {
     Message(Tone, String),
     /// Runs the command as its key would, as the palette does.
     Command(Cmd),
+    /// Turns notification banners on or off ([`crate::notify`]).
+    Banners(bool),
     /// Ends the TUI.
     Quit,
 }
@@ -165,6 +167,12 @@ pub trait View {
     /// text is typed into it.
     fn cursor(&self, ctx: &Ctx, area: Rect) -> Option<(u16, u16)> {
         let _ = (ctx, area);
+        None
+    }
+
+    /// What rampantd should sample often while it is open, as a list of
+    /// processes wants ([`Effect::WatchJobs`]).
+    fn jobs_watch(&self) -> Option<rampant_client::JobsWatch> {
         None
     }
 

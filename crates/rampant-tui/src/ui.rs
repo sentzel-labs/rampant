@@ -30,7 +30,9 @@ pub fn draw(app: &App, area: Rect, buf: &mut Buffer) -> Option<(u16, u16)> {
     let now = Instant::now();
     let theme = &app.theme;
     buf.set_style(area, theme.base());
-    let [body, footer] = Layout::vertical([Constraint::Min(1), Constraint::Length(1)]).areas(area);
+    let rows = crate::status::height(app, area.width, area.height);
+    let [body, footer] =
+        Layout::vertical([Constraint::Min(1), Constraint::Length(rows)]).areas(area);
     let main = if app.sidebar_shown && body.width > 40 {
         let width = SIDEBAR.min(body.width / 3);
         let [side, rule, main] = Layout::horizontal([

@@ -87,6 +87,13 @@ impl Driver {
                 Effect::Showing(showing) => self.client.showing(showing),
                 Effect::StatusFocus(focus) => self.client.status_focus(focus),
                 Effect::Focused => self.client.focused(),
+                Effect::WatchJobs(watch) => self.client.watch_jobs(watch),
+                Effect::Notify(note) if self.on_terminal => {
+                    if let Some(seq) = self.app.notifier.osc.encode(&note) {
+                        crate::term::write(&seq);
+                    }
+                }
+                Effect::Notify(_) => {}
             }
         }
     }
@@ -159,6 +166,7 @@ pub(crate) fn run_tty(
     let mut guard = crate::term::Guard::enter()?;
     let mut driver = Driver::connect(paths, true, setup);
     driver.on_terminal = true;
+    driver.app.notifier.osc = crate::notify::Osc::detect(var);
     driver.events.read_terminal();
     drive(&mut driver, &mut guard.terminal, cap, hook)
 }

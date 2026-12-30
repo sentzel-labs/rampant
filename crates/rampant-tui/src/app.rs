@@ -64,6 +64,11 @@ pub enum Effect {
     /// Tells rampantd the terminal gained focus: a hint to refresh what it
     /// reads from elsewhere.
     Focused,
+    /// Asks the terminal the TUI runs in to post a desktop notification
+    /// (OSC 9 or 777).
+    Notify(crate::notify::Note),
+    /// Has rampantd sample what it names often, until told otherwise.
+    WatchJobs(rampant_client::JobsWatch),
 }
 
 /// Why the app ended.
@@ -117,6 +122,10 @@ pub struct App {
     pub sidebar_shown: bool,
     /// The commands last run from the palette.
     pub palette: crate::palette::Recent,
+    /// Banners and sounds.
+    pub notifier: crate::notify::Notifier,
+    /// What the status bar keeps between draws.
+    pub status: crate::status::Status,
     setup: Setup,
     /// The config the keymap and theme were made from.
     config: Option<AppConfig>,
@@ -146,12 +155,14 @@ impl App {
             focus: Focus::Sidebar,
             sidebar_shown: true,
             palette: Default::default(),
+            notifier: Default::default(),
+            status: Default::default(),
             setup,
             config: None,
             exit: None,
             dirty: true,
         };
-        let effects = (APP_TOPICS.iter())
+        let effects = (APP_TOPICS.iter().chain(&crate::status::TOPICS))
             .filter_map(|t| app.sync.hold(t.clone()))
             .collect();
         (app, effects)
@@ -182,6 +193,7 @@ impl App {
         let undo = (self.shell.focus_actions.undo_offer()).map(|o| o.expires);
         [
             self.messages.deadline(),
+            self.notifier.next_due(),
             undo,
             spinning.then(|| Instant::now() + SPIN),
         ]
@@ -214,6 +226,7 @@ impl App {
             overlay.fetch_sent(id, req);
         }
         self.main.fetch_sent(id, req);
+        crate::notify::fetch_sent(self, id, req);
         for view in self.panes.views_mut() {
             view.fetch_sent(id, req);
         }
@@ -227,6 +240,7 @@ impl App {
             Event::Resize(..) => self.dirty = true,
             Event::Focus(gained) => {
                 self.dirty = true;
+                self.notifier.active = gained;
                 if gained {
                     out.effect(Effect::Focused);
                 }
@@ -247,6 +261,7 @@ impl App {
                 self.dirty |= offered != self.shell.focus_actions.undo_offer().is_some();
                 // A spinner turns.
                 self.dirty |= self.deadline().is_some_and(|d| d <= now + SPIN);
+                crate::notify::tick(self, now, &mut out);
             }
             // The views hear it when the batch is flushed.
             Event::Wake => {}
@@ -290,7 +305,10 @@ impl App {
                 view.acked(ctx, *id, result, out)
             });
         }
+        self.status.sampled(crate::status::bar::jobs(&self.sync));
+        crate::notify::flush(self, &changes.edges, now, &mut out);
         for (id, body) in &changes.fetches {
+            crate::notify::fetched(self, *id, body, &mut out);
             self.each_view(now, &mut out, |view, ctx, out| {
                 view.fetched(ctx, *id, body, out)
             });
@@ -428,6 +446,9 @@ impl App {
                     }
                 }
                 let sidebar = self.focus == Focus::Sidebar && self.sidebar_shown;
+                if sidebar && crate::attention::sidebar_key(self, &pressed, out) {
+                    return;
+                }
                 if sidebar && crate::shell::commands::sidebar_key(self, &pressed, now, out) {
                     return;
                 }
@@ -559,7 +580,21 @@ impl App {
         self.apply_ui(&mut out, now);
         self.settle(&mut out);
         self.apply_ui(&mut out, now);
+        self.watch_jobs(&mut out);
         out.effects
+    }
+
+    /// Tells rampantd what the open views want sampled often, when that
+    /// changed.
+    fn watch_jobs(&mut self, out: &mut Out) {
+        let watch = (self.overlay.as_ref())
+            .and_then(|v| v.jobs_watch())
+            .or_else(|| self.main.jobs_watch())
+            .unwrap_or_default();
+        if self.status.watching.clone().unwrap_or_default() != watch {
+            self.status.watching = Some(watch.clone());
+            out.effect(Effect::WatchJobs(watch));
+        }
     }
 
     fn apply_ui(&mut self, out: &mut Out, now: Instant) {
@@ -583,6 +618,7 @@ impl App {
                     Ui::Shell(pick) => self.pick(pick, now, out),
                     Ui::Message(tone, text) => self.messages.show(tone, text, now),
                     Ui::Command(cmd) => self.command(cmd, now, out),
+                    Ui::Banners(on) => crate::attention::set_banners(self, on, now, out),
                     Ui::Quit => self.exit = Some(Exit::Quit),
                 }
             }
@@ -621,7 +657,9 @@ pub(crate) mod tests {
             effects,
             [
                 Effect::Subscribe(Topic::Index {}),
-                Effect::Subscribe(Topic::Workspace {})
+                Effect::Subscribe(Topic::Workspace {}),
+                Effect::Subscribe(Topic::Jobs {}),
+                Effect::Subscribe(Topic::StatusBar {}),
             ]
         );
         app.subscribed(Topic::Index {}, TopicHandle(1));

@@ -1,5 +1,13 @@
-//! The footer: the connection to rampantd, a brief message, and the keys
-//! the prefix offers.
+//! The footer: the status bar, a brief message, and the keys the prefix
+//! offers; and over everything on request, the bar's details.
+//!
+//! The bar is the desktop app's ([`bar`]): the connection to rampantd, the
+//! sessions and those that want the user, what Rampant's processes use,
+//! the shown worktree's branch and pull request, plan usage with its pace,
+//! the updater's word and the user's own items ([`items`]), each where the
+//! config's `status_bar.left` and `.right` put it, in a row or two
+//! ([`height`]). Where the desktop app shows a card on hover, the details
+//! ([`details`]) list it all, with what can be done to each.
 //!
 //! [`connection`] says where the connection stands, as the desktop app's
 //! status does, from [`SyncState`]'s own words ([`SyncState::launch_line`],
@@ -7,7 +15,13 @@
 //! [`Messages`] keeps one short message for a few seconds, as a command
 //! the TUI doesn't have yet leaves. [`Counts`] says how many sessions
 //! there are and which want the user, as the desktop app's agents item
-//! does, beside the focused worktree's branch and pull request.
+//! and its card group them.
+
+pub mod bar;
+pub mod details;
+pub mod items;
+
+pub use bar::{Status, TOPICS};
 
 use std::time::{Duration, Instant};
 
@@ -142,7 +156,7 @@ impl Counts {
     }
 }
 
-enum Group {
+pub(crate) enum Group {
     NeedsYou,
     Working,
     Unread,
@@ -150,7 +164,7 @@ enum Group {
 
 /// The group of `row`, as the desktop app's card has it; `None` for an
 /// idle one.
-fn group(row: &AgentRow) -> Option<Group> {
+pub(crate) fn group(row: &AgentRow) -> Option<Group> {
     let works = agent_status(Some(row)).0 == StatusGlyph::Running || !row.subagents.is_empty();
     match Key::of(row) {
         Some(Key::NeedsYou(..)) => Some(Group::NeedsYou),
@@ -158,16 +172,6 @@ fn group(row: &AgentRow) -> Option<Group> {
         Some(Key::Unread(..)) => Some(Group::Unread),
         None => None,
     }
-}
-
-/// The focused worktree's branch and pull request, for the bar.
-fn focused(app: &App) -> Option<String> {
-    let worktree = app.selected_worktree()?;
-    let (_, group) = app.sidebar.model.worktree(&worktree)?;
-    Some(match &group.pr {
-        Some(pr) => format!("⎇ {} #{}", group.label, pr.number),
-        None => format!("⎇ {}", group.label),
-    })
 }
 
 /// How long a message stays.
@@ -210,104 +214,219 @@ impl Messages {
     }
 }
 
-/// Draws the footer: the connection on the left, then the message or what
-/// the armed prefix waits for, and the keys to remember on the right.
-pub fn render(app: &App, area: Rect, buf: &mut Buffer) {
-    let theme = &app.theme;
-    buf.set_style(area, theme.bar());
-    let conn = connection(app.sync.state());
-    let dot = match conn.tone {
-        Tone::Good => "●",
-        Tone::Bad => "✗",
-        _ => "◌",
-    };
-    let mut left = vec![
-        Span::raw(" "),
-        Span::styled(dot, conn.tone.style(theme)),
-        Span::raw(" "),
-        Span::styled(conn.text, conn.tone.style(theme)),
-    ];
-    let keymap = &app.keymap;
-    let prefix = keymap.prefix_label();
-    if app.prefix.is_armed() {
-        left.push(Span::styled("  │  ", theme.faint()));
-        match app.prefix.leader() {
-            Some(leader) => {
-                let (title, entries, escape) = card::after_leader(keymap, leader);
-                left.push(Span::styled(title, theme.accent()));
-                for (keys, text) in entries {
-                    left.push(Span::raw("  "));
-                    left.push(Span::styled(format!(" {} ", keys.join(" ")), theme.key()));
-                    left.push(Span::styled(format!(" {text}"), theme.text()));
-                }
-                left.push(Span::raw("  "));
-                left.push(Span::styled(" Esc ", theme.key()));
-                left.push(Span::styled(format!(" {escape}"), theme.muted()));
-            }
-            None => {
-                left.push(Span::styled(format!("{prefix} …"), theme.accent()));
-                if let Some(key) = card::card_key(keymap).filter(|_| !app.prefix.card_open()) {
-                    left.push(Span::raw("  "));
-                    left.push(Span::styled(format!(" {key} "), theme.key()));
-                    left.push(Span::styled(" every key", theme.muted()));
-                }
-            }
-        }
-    } else if let Some(message) = app.messages.current() {
-        left.push(Span::styled("  │  ", theme.faint()));
-        left.push(Span::styled(
-            message.text.clone(),
-            message.tone.style(theme),
-        ));
+/// The rows the footer takes at `width` in a window `height` rows tall:
+/// one while the bar and the keys fit side by side, else two, the bar
+/// over the keys, where the window has room for it.
+pub fn height(app: &App, width: u16, height: u16) -> u16 {
+    if height < TWO_ROWS_FROM {
+        return 1;
     }
-    let left = Line::from(left);
-    let left_width = left.width() as u16;
-    Paragraph::new(left).render(area, buf);
-    if app.prefix.is_armed() {
-        return;
-    }
-    let mut facts = Vec::new();
-    if app.sync.state().connected() && app.sidebar.built() {
-        let fact = |facts: &mut Vec<Span<'static>>, tone: Tone, text: String| {
-            facts.push(Span::styled(text, tone.style(theme)));
-            facts.push(Span::styled("  ·  ", theme.faint()));
+    let state = bar::derive(app, now_ms());
+    let [left, right] = bar::parts(app, &state);
+    let need = joined_width(&left) + joined_width(&right) + line_width(&hints(app)) + 4;
+    if need <= usize::from(width) { 1 } else { 2 }
+}
+
+/// The least window height a two-row footer is drawn in.
+const TWO_ROWS_FROM: u16 = 12;
+
+/// What parts are set apart by.
+const GAP: &str = "  ·  ";
+
+fn now_ms() -> i64 {
+    rampant_core::clock::now_ms()
+}
+
+fn line_width(spans: &[Span]) -> usize {
+    spans.iter().map(Span::width).sum()
+}
+
+fn joined_width(parts: &[bar::Part]) -> usize {
+    let gaps = parts.len().saturating_sub(1) * GAP.chars().count();
+    parts.iter().map(bar::Part::width).sum::<usize>() + gaps
+}
+
+/// `parts` with gaps between, as many as fit in `room` from the first,
+/// those that say something is wrong kept first.
+fn join(parts: Vec<bar::Part>, room: usize, theme: &Theme) -> Vec<Span<'static>> {
+    let mut parts = parts;
+    while joined_width(&parts) > room && !parts.is_empty() {
+        // The last that isn't trouble goes first; then the last.
+        let trouble = |p: &bar::Part| {
+            matches!(
+                p.slot,
+                rampant_view::status::Slot::Own(
+                    rampant_view::status::Own::DiskFull | rampant_view::status::Own::NoSkill
+                )
+            )
         };
-        if let Some(at) = focused(app) {
-            fact(&mut facts, Tone::Plain, at);
-        }
-        for (tone, text) in Counts::of(&app.sidebar.model).text() {
-            fact(&mut facts, tone, text);
-        }
-        facts.pop();
-        facts.push(Span::raw("   "));
+        let at = (parts.iter().rposition(|p| !trouble(p))).unwrap_or(parts.len() - 1);
+        parts.remove(at);
     }
+    let mut spans = Vec::new();
+    for (i, part) in parts.into_iter().enumerate() {
+        if i > 0 {
+            spans.push(Span::styled(GAP, theme.faint()));
+        }
+        spans.extend(part.spans);
+    }
+    spans
+}
+
+/// The keys to remember, at the right.
+fn hints(app: &App) -> Vec<Span<'static>> {
+    let theme = &app.theme;
+    let keymap = &app.keymap;
     let mut right = Vec::new();
+    if app.focus == crate::app::Focus::Sidebar && app.sidebar_shown && app.overlay.is_none() {
+        right.push(Span::styled(" s ", theme.key()));
+        right.push(Span::styled(" status  ", theme.muted()));
+    }
     if keymap.prefix_key.is_some() {
-        right.push(Span::styled(format!(" {prefix} ? "), theme.key()));
+        right.push(Span::styled(
+            format!(" {} ? ", keymap.prefix_label()),
+            theme.key(),
+        ));
         right.push(Span::styled(" keys  ", theme.muted()));
     }
     right.push(Span::styled(" q ", theme.key()));
     right.push(Span::styled(" quit ", theme.muted()));
-    let mut right = Line::from(right);
-    let with_facts = Line::from(
-        facts
-            .into_iter()
-            .chain(right.spans.clone())
-            .collect::<Vec<_>>(),
-    );
-    if area.width >= with_facts.width() as u16 + left_width + 2 {
-        right = with_facts;
+    right
+}
+
+/// What the armed prefix waits for, else the message, if either shows.
+fn lead(app: &App) -> Option<Vec<Span<'static>>> {
+    let theme = &app.theme;
+    let keymap = &app.keymap;
+    let mut lead = Vec::new();
+    if app.prefix.is_armed() {
+        match app.prefix.leader() {
+            Some(leader) => {
+                let (title, entries, escape) = card::after_leader(keymap, leader);
+                lead.push(Span::styled(title, theme.accent()));
+                for (keys, text) in entries {
+                    lead.push(Span::raw("  "));
+                    lead.push(Span::styled(format!(" {} ", keys.join(" ")), theme.key()));
+                    lead.push(Span::styled(format!(" {text}"), theme.text()));
+                }
+                lead.push(Span::raw("  "));
+                lead.push(Span::styled(" Esc ", theme.key()));
+                lead.push(Span::styled(format!(" {escape}"), theme.muted()));
+            }
+            None => {
+                let prefix = keymap.prefix_label();
+                lead.push(Span::styled(format!("{prefix} …"), theme.accent()));
+                if let Some(key) = card::card_key(keymap).filter(|_| !app.prefix.card_open()) {
+                    lead.push(Span::raw("  "));
+                    lead.push(Span::styled(format!(" {key} "), theme.key()));
+                    lead.push(Span::styled(" every key", theme.muted()));
+                }
+            }
+        }
+        return Some(lead);
     }
-    let width = right.width() as u16;
-    if area.width >= width + left_width + 2 {
+    let message = app.messages.current()?;
+    lead.push(Span::styled(
+        message.text.clone(),
+        message.tone.style(theme),
+    ));
+    Some(lead)
+}
+
+/// Draws `left` from the left of `area` and `right` against its right
+/// edge, if it fits beside.
+fn line(area: Rect, left: Vec<Span<'static>>, right: Vec<Span<'static>>, buf: &mut Buffer) {
+    let mut spans = vec![Span::raw(" ")];
+    spans.extend(left);
+    let left = Line::from(spans);
+    let left_width = left.width();
+    Paragraph::new(left).render(area, buf);
+    let mut right = right;
+    right.push(Span::raw(" "));
+    let right = Line::from(right);
+    let width = right.width();
+    if usize::from(area.width) >= width + left_width + 2 {
         let at = Rect {
-            x: area.x + area.width - width,
-            width,
+            x: area.x + area.width - width as u16,
+            width: width as u16,
             ..area
         };
         Paragraph::new(right).render(at, buf);
     }
 }
+
+/// Draws the footer, a row or two ([`height`]): the status bar's parts
+/// from the config's `status_bar.left` and `.right`, as the desktop app's
+/// bar has them, the keys to remember, and the message or what the armed
+/// prefix waits for.
+pub fn render(app: &App, area: Rect, buf: &mut Buffer) {
+    let theme = &app.theme;
+    buf.set_style(area, theme.bar());
+    if area.height == 0 {
+        return;
+    }
+    let state = bar::derive(app, now_ms());
+    let [mut left, right] = bar::parts(app, &state);
+    let lead = lead(app);
+    let width = usize::from(area.width).saturating_sub(2);
+    let armed = app.prefix.is_armed();
+    // The connection, and the message or what the armed prefix waits for
+    // after it, are on the last row; the rest is over them on two rows.
+    let is_conn = |p: &bar::Part| {
+        p.slot
+            == rampant_view::status::Slot::Own(rampant_view::status::Own::Part(
+                rampant_model::config::BarPart::Connection,
+            ))
+    };
+    if area.height >= 2 {
+        let [top, bottom] = ratatui::layout::Layout::vertical([
+            ratatui::layout::Constraint::Length(1),
+            ratatui::layout::Constraint::Length(1),
+        ])
+        .areas(Rect { height: 2, ..area });
+        let conn = left.first().is_some_and(is_conn).then(|| left.remove(0));
+        let right_width = joined_width(&right);
+        let left = join(left, width.saturating_sub(right_width + 2), theme);
+        let right = join(right, width.saturating_sub(line_width(&left) + 2), theme);
+        line(top, left, right, buf);
+        let mut spans = conn.map(|p| p.spans).unwrap_or_default();
+        if let Some(lead) = lead {
+            if !spans.is_empty() {
+                spans.push(Span::styled("  │  ", theme.faint()));
+            }
+            spans.extend(lead);
+        }
+        let hints = if armed { Vec::new() } else { hints(app) };
+        line(bottom, spans, hints, buf);
+        return;
+    }
+    // One row: the message, or what the armed prefix waits for, follows the
+    // connection in place of the other parts.
+    if let Some(lead) = lead {
+        let conn = left.first().is_some_and(is_conn).then(|| left.remove(0));
+        let mut spans = conn.map(|p| p.spans).unwrap_or_default();
+        if !spans.is_empty() {
+            spans.push(Span::styled("  │  ", theme.faint()));
+        }
+        spans.extend(lead);
+        let hints = if armed { Vec::new() } else { hints(app) };
+        line(area, spans, hints, buf);
+        return;
+    }
+    // The left first, then as much of the right as fits beside it.
+    let hints = hints(app);
+    let room = width.saturating_sub(line_width(&hints) + 2);
+    let left = join(left, room, theme);
+    let mut right = join(right, room.saturating_sub(line_width(&left) + 5), theme);
+    if !right.is_empty() {
+        right.push(Span::raw("   "));
+    }
+    right.extend(hints);
+    line(area, left, right, buf);
+}
+
+#[cfg(test)]
+mod tests_bar;
 
 #[cfg(test)]
 mod tests {
@@ -362,7 +481,10 @@ mod tests {
         assert_eq!(text, ["2 sessions", "1 working"]);
         let screen = crate::screen(&app, 120, 12);
         let footer = screen.lines().last().unwrap();
-        assert!(footer.contains("2 sessions  ·  1 working"), "{footer}");
+        assert!(
+            footer.contains("● Connected  ·  2 sessions · 1 working"),
+            "{footer}"
+        );
     }
 
     #[test]

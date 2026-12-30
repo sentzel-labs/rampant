@@ -112,7 +112,7 @@ pub fn run(app: &mut App, cmd: Cmd, out: &mut Out) -> bool {
             let picker = crate::pickers::history::History::new(profile, out);
             out.ui(Ui::Overlay(Box::new(picker)));
         }
-        _ => return false,
+        _ => return crate::attention::command(cmd, out),
     }
     true
 }

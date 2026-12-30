@@ -98,6 +98,14 @@ pub fn copy(text: &str) {
     let _ = stdout.flush();
 }
 
+/// Writes `seq`, an escape sequence for the terminal itself, as a
+/// notification's.
+pub fn write(seq: &str) {
+    let mut stdout = io::stdout();
+    let _ = stdout.write_all(seq.as_bytes());
+    let _ = stdout.flush();
+}
+
 /// Rings the terminal's bell.
 pub fn bell() {
     let mut stdout = io::stdout();

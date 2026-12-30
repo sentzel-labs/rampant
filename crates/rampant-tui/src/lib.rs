@@ -25,10 +25,14 @@
 //! - [`theme`]: the configured colours as the terminal's.
 //! - [`runtime`]: the client, the terminal and the loop; [`term`] sets the
 //!   terminal up and restores it.
+//! - [`notify`]: banners through the terminal (OSC 9 and 777) and its
+//!   bell; [`attention`]: the peek, pull request, processes and GitHub
+//!   cards the sidebar's keys open.
 //! - [`control`]: the dev control socket (`--control`), by which agents
 //!   and tests drive the TUI, headless or not.
 
 pub mod app;
+pub mod attention;
 pub mod card;
 pub mod changes;
 pub mod chat;
@@ -37,6 +41,7 @@ pub mod commands;
 pub mod control;
 pub mod event;
 pub mod keys;
+pub mod notify;
 pub mod palette;
 pub mod pickers;
 pub mod runtime;
