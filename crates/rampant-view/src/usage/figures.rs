@@ -623,3 +623,6 @@ pub fn scale(max: u64) -> (u64, u64) {
         power *= 10;
     }
 }
+
+#[cfg(test)]
+mod tests;

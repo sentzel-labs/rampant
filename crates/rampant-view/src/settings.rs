@@ -649,3 +649,47 @@ impl Kinds {
         Self::EACH[(self as usize + by) % n]
     }
 }
+
+/// Copied from the GPUI app's settings page tests, for the rows kept here.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn as_many_devices_can_be_chosen_as_rampant_runs() {
+        let max = DEVICES[0].rows.iter().find(|r| r.key == "devices.max");
+        let Control::Segments(options) = max.unwrap().control else {
+            panic!("not segments");
+        };
+        let numbers = (1..=rampant_config::Devices::LIMIT).map(|n| n.to_string());
+        let all: Vec<String> = std::iter::once("auto".to_owned()).chain(numbers).collect();
+        assert!(options.iter().map(|(value, _)| *value).eq(all));
+    }
+
+    /// The app's agent list and status bar section write keys of their
+    /// own besides these rows; those stay with the app.
+    #[test]
+    fn every_row_names_a_key_of_its_own() {
+        // Every section is in the page's list, once.
+        let mut ids: Vec<_> = (Section::ORDINARY.iter().chain(&Section::ADVANCED))
+            .map(|s| s.id())
+            .collect();
+        ids.sort();
+        ids.dedup();
+        assert_eq!(ids.len(), 13);
+        let mut keys: Vec<_> = (Section::ORDINARY.iter())
+            .flat_map(|s| s.rows())
+            .map(|r| r.key)
+            .collect();
+        let rows = keys.len();
+        keys.sort();
+        keys.dedup();
+        assert_eq!(keys.len(), rows);
+        // Each is a fixed key rampantd publishes.
+        let parsed = rampant_config::Parsed::defaults();
+        let settings = rampant_config::settings(parsed.config.as_ref().unwrap(), &parsed);
+        for key in keys {
+            assert!(settings.iter().any(|s| s.key == key), "{key}");
+        }
+    }
+}

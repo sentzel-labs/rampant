@@ -88,3 +88,18 @@ pub fn is_live(scope: &ChangeScope) -> bool {
             | ChangeScope::Stopped {}
     )
 }
+
+/// Copied from the GPUI app's changes panel tests.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_comment_kept_by_an_earlier_version_is_read() {
+        let kept = r#"{"path":"a.txt","anchor":{"side":null,"first":[null,1],"last":[null,1],
+        "lines":["b"],"range":"1","excerpt":["+b"]},"press":[null,1],"edit":null,
+        "scope":"the branch's changes"}"#;
+        let drafting: Drafting = serde_json::from_str(kept).unwrap();
+        assert_eq!((drafting.home, drafting.lost), (None, false));
+    }
+}

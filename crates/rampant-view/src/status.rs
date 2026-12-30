@@ -405,3 +405,312 @@ pub fn next_reset(usage: &[HarnessUsage], now_ms: i64) -> Option<i64> {
 pub fn current_windows(usage: &HarnessUsage, now_ms: i64) -> impl Iterator<Item = &PlanWindow> {
     (usage.usage.windows.iter()).filter(move |w| ends_ms(w, usage.usage.at_ms) > now_ms)
 }
+
+/// Copied from the GPUI app's status bar tests, for what is worked out here.
+#[cfg(test)]
+mod tests {
+    use rampant_client::{ConnState, Event, Incompatible};
+    use rampant_model::PlanUsage;
+    use rampant_protocol::Refusal;
+
+    use super::*;
+
+    const HOUR: i64 = 3_600_000;
+
+    fn welcome(phase: DaemonPhase) -> Event {
+        Event::Welcome {
+            instance: "01JEB6Q8Z3M4N5P6Q7R8S9T0VW".parse().unwrap(),
+            build_id: "b".into(),
+            build_seq: 1,
+            projection_epoch: 1,
+            phase,
+            store_id: String::new(),
+        }
+    }
+
+    fn window(span: PlanSpan, used_pct: u16, resets_at_ms: i64) -> PlanWindow {
+        PlanWindow {
+            span,
+            used_pct,
+            resets_at_ms: Some(resets_at_ms),
+            group: None,
+        }
+    }
+
+    fn claude(at_ms: i64, windows: Vec<PlanWindow>) -> HarnessUsage {
+        HarnessUsage {
+            harness: Harness::Claude,
+            usage: PlanUsage { at_ms, windows },
+            account: None,
+        }
+    }
+
+    #[test]
+    fn the_connection_reads_connected_only_while_the_app_can_act() {
+        let mut sync = SyncState::default();
+        assert_eq!(Conn::of(&sync), Conn::Connecting);
+        sync.apply(Event::State(ConnState::Connecting));
+        assert_eq!(Conn::of(&sync), Conn::Connecting);
+        sync.apply(welcome(DaemonPhase::Ready {}));
+        sync.apply(Event::State(ConnState::Ready));
+        assert_eq!(Conn::of(&sync), Conn::Connected);
+
+        sync.apply(Event::State(ConnState::Disconnected));
+        assert_eq!(Conn::of(&sync), Conn::Reconnecting);
+        sync.apply(Event::State(ConnState::Connecting));
+        assert_eq!(Conn::of(&sync), Conn::Reconnecting);
+        sync.apply(Event::State(ConnState::Synchronizing));
+        assert_eq!(Conn::of(&sync), Conn::Syncing);
+
+        sync.apply(Event::State(ConnState::Incompatible(
+            Incompatible::Refused(Refusal::UiLocked {}),
+        )));
+        assert_eq!(Conn::of(&sync), Conn::Unavailable);
+    }
+
+    #[test]
+    fn a_crash_loop_reads_unavailable_before_and_after_welcome() {
+        let mut pre = SyncState::default();
+        pre.apply(Event::State(ConnState::CrashLoop {
+            detail: "exit 1".into(),
+        }));
+        assert_eq!(Conn::of(&pre), Conn::Unavailable);
+
+        let mut post = SyncState::default();
+        post.apply(welcome(DaemonPhase::Ready {}));
+        post.apply(Event::State(ConnState::Ready));
+        post.apply(Event::State(ConnState::CrashLoop {
+            detail: "exit 1".into(),
+        }));
+        assert_eq!(Conn::of(&post), Conn::Unavailable);
+    }
+
+    #[test]
+    fn a_view_awaiting_its_snapshot_leaves_the_connection_connected() {
+        let mut sync = SyncState::default();
+        sync.apply(Event::State(ConnState::Negotiating));
+        // The welcome comes before the state that follows it.
+        sync.apply(welcome(DaemonPhase::Ready {}));
+        assert_eq!(Conn::of(&sync), Conn::Syncing);
+        sync.apply(Event::State(ConnState::Ready));
+        // A chat just opened waits for its topics.
+        (sync.store_mut()).track(
+            rampant_client::TopicHandle(9),
+            rampant_protocol::Topic::Workspace {},
+        );
+        assert!(!sync.can_act());
+        assert_eq!(Conn::of(&sync), Conn::Connected);
+    }
+
+    #[test]
+    fn a_chat_still_syncing_leaves_the_connection_connected() {
+        use rampant_client::TopicHandle;
+        use rampant_protocol::{ServerMsg, SubId, Topic, TopicSnapshot};
+        let mut sync = SyncState::default();
+        let topics = [
+            (1, Topic::Index {}),
+            (2, Topic::Workspace {}),
+            (3, Topic::Jobs {}),
+        ];
+        for (n, topic) in topics {
+            sync.store_mut().track(TopicHandle(n), topic);
+        }
+        sync.apply(welcome(DaemonPhase::Ready {}));
+        sync.apply(Event::State(ConnState::Synchronizing));
+        let bodies = [
+            TopicSnapshot::Index { rows: Vec::new() },
+            TopicSnapshot::Workspace {
+                sidebar_projects: Vec::new(),
+                profile: None,
+                ui_state: None,
+                display: None,
+                config: None,
+                rows: Vec::new(),
+            },
+        ];
+        for (n, body) in (1..).zip(bodies) {
+            assert_eq!(Conn::of(&sync), Conn::Syncing);
+            let (handle, sub) = (TopicHandle(n), SubId(n));
+            sync.apply(Event::Resubscribed { handle, sub });
+            let msg = ServerMsg::Snapshot { sub, seq: 0, body };
+            sync.apply(Event::Topic { handle, msg });
+        }
+        assert_eq!(Conn::of(&sync), Conn::Connected);
+        assert!(!sync.connected() && !sync.can_act(), "no action goes early");
+    }
+
+    #[test]
+    fn a_recovering_rampantd_reads_recovering() {
+        let mut sync = SyncState::default();
+        sync.apply(welcome(DaemonPhase::Recovering { done: 1, total: 3 }));
+        sync.apply(Event::State(ConnState::Ready));
+        assert_eq!(Conn::of(&sync), Conn::Recovering { done: 1, total: 3 });
+        assert_eq!(Conn::of(&sync).label().0, "Recovering sessions 1/3");
+        sync.apply(Event::DaemonReady);
+        assert_eq!(Conn::of(&sync), Conn::Connected);
+    }
+
+    #[test]
+    fn a_meter_shows_the_fullest_window_not_yet_reset() {
+        let now = 100 * HOUR;
+        // Reported an hour ago, with two of five hours gone: 62% is ahead.
+        let usage = [claude(
+            now - HOUR,
+            vec![
+                window(PlanSpan::FiveHours, 62, now + 2 * HOUR),
+                window(PlanSpan::SevenDays, 18, now + 100 * HOUR),
+            ],
+        )];
+        let shown = meters(&usage, now);
+        assert_eq!(shown.len(), 1);
+        assert_eq!((shown[0].used_pct, shown[0].tone), (62, Pace::Ahead));
+        assert_eq!(shown[0].windows.len(), 2);
+
+        // Once the five-hour window resets, the weekly one is left, used
+        // more slowly than its time goes.
+        let later = meters(&usage, now + 2 * HOUR);
+        assert_eq!((later[0].used_pct, later[0].tone), (18, Pace::Within));
+        assert_eq!(next_reset(&usage, now), Some(now + 2 * HOUR));
+        assert_eq!(next_reset(&usage, now + 2 * HOUR), Some(now + 100 * HOUR));
+
+        // Every window reset: no meter.
+        assert!(meters(&usage, now + 100 * HOUR).is_empty());
+        assert_eq!(next_reset(&usage, now + 100 * HOUR), None);
+    }
+
+    #[test]
+    fn a_meter_is_near_from_90_percent_and_the_shorter_window_wins_a_tie() {
+        let now = 10 * HOUR;
+        let full = [claude(
+            now,
+            vec![window(PlanSpan::SevenDays, 90, now + HOUR)],
+        )];
+        let shown = meters(&full, now);
+        assert_eq!(shown[0].tone, Pace::Near);
+        // A provider that reports one window has one level.
+        assert_eq!(
+            shown[0].levels,
+            [Level {
+                span: PlanSpan::SevenDays,
+                used_pct: 90,
+                tone: Pace::Near,
+            }]
+        );
+
+        // Half used, the five-hour window is ahead of its pace with one
+        // hour of five gone; the weekly one, six days of seven gone, isn't.
+        let tie = [claude(
+            now,
+            vec![
+                window(PlanSpan::FiveHours, 50, now + 4 * HOUR),
+                window(PlanSpan::SevenDays, 50, now + 24 * HOUR),
+            ],
+        )];
+        assert_eq!(meters(&tie, now)[0].tone, Pace::Ahead);
+
+        // Without a reset time the pace is unknown, so within.
+        let unknown = PlanWindow {
+            span: PlanSpan::FiveHours,
+            used_pct: 40,
+            resets_at_ms: None,
+            group: None,
+        };
+        assert_eq!(Pace::of(&unknown, now), Pace::Within);
+    }
+
+    #[test]
+    fn a_grouped_meter_picks_the_fullest_and_faster_paced_window_across_groups() {
+        let now = 200 * HOUR;
+        let grouped = |group: &str, span, used_pct, resets_at_ms| PlanWindow {
+            span,
+            used_pct,
+            resets_at_ms,
+            group: Some(group.to_owned()),
+        };
+        let agy = [HarnessUsage {
+            harness: Harness::Agy,
+            usage: PlanUsage {
+                at_ms: now,
+                windows: vec![
+                    grouped(
+                        "Gemini Models",
+                        PlanSpan::FiveHours,
+                        3,
+                        Some(now + 3 * HOUR),
+                    ),
+                    grouped(
+                        "Gemini Models",
+                        PlanSpan::SevenDays,
+                        71,
+                        Some(now + 32 * HOUR),
+                    ),
+                    grouped("Claude and GPT models", PlanSpan::FiveHours, 0, None),
+                    grouped("Claude and GPT models", PlanSpan::SevenDays, 0, None),
+                ],
+            },
+            account: None,
+        }];
+        let shown = meters(&agy, now);
+        assert_eq!(shown.len(), 1);
+        assert_eq!(shown[0].harness, Harness::Agy);
+        assert_eq!((shown[0].used_pct, shown[0].tone), (71, Pace::Within));
+        assert_eq!(shown[0].windows.len(), 4);
+
+        // A bar for each span: the fullest of its windows across groups.
+        let levels: Vec<_> = (shown[0].levels.iter())
+            .map(|l| (l.span, l.used_pct, l.tone))
+            .collect();
+        assert_eq!(
+            levels,
+            [
+                (PlanSpan::FiveHours, 3, Pace::Within),
+                (PlanSpan::SevenDays, 71, Pace::Within),
+            ]
+        );
+
+        // Two groups tied on percentage and span: the one ahead of pace wins.
+        let tie = [HarnessUsage {
+            harness: Harness::Agy,
+            usage: PlanUsage {
+                at_ms: now,
+                windows: vec![
+                    grouped(
+                        "Gemini Models",
+                        PlanSpan::SevenDays,
+                        50,
+                        Some(now + 120 * HOUR),
+                    ),
+                    grouped(
+                        "Claude and GPT models",
+                        PlanSpan::SevenDays,
+                        50,
+                        Some(now + 24 * HOUR),
+                    ),
+                ],
+            },
+            account: None,
+        }];
+        assert_eq!(meters(&tie, now)[0].tone, Pace::Ahead);
+    }
+
+    #[test]
+    fn a_window_without_a_reset_time_is_over_once_its_length_has_passed() {
+        let at = 100 * HOUR;
+        let unused = |span| PlanWindow {
+            span,
+            used_pct: 0,
+            resets_at_ms: None,
+            group: None,
+        };
+        let usage = [claude(
+            at,
+            vec![unused(PlanSpan::FiveHours), unused(PlanSpan::SevenDays)],
+        )];
+        assert_eq!(meters(&usage, at + 4 * HOUR)[0].windows.len(), 2);
+        assert_eq!(next_reset(&usage, at), Some(at + 5 * HOUR));
+        let later = meters(&usage, at + 5 * HOUR);
+        assert_eq!(later[0].windows, [unused(PlanSpan::SevenDays)]);
+        assert_eq!(later[0].at_ms, at);
+        assert!(meters(&usage, at + 7 * 24 * HOUR).is_empty());
+    }
+}
