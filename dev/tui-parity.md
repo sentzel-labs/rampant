@@ -21,19 +21,16 @@ missing follows), ❌ a gap, ➖ dropped by a decision (§20). (The Logic column
 
 | ✅ done | 🟡 partial | ❌ gap | ➖ dropped | total |
 |---|---|---|---|---|
-| 74 | 54 | 7 | 6 | 141 |
+| 79 | 49 | 7 | 6 | 141 |
 
-The parity gate isn't met: 61 rows still miss something. Most 🟡 rows miss a detail, not the
+The parity gate isn't met: 56 rows still miss something. Most 🟡 rows miss a detail, not the
 feature. Gaps, most important first:
 
 1. **Terminal pane input** (#84–87): no mouse (reporting, wheel, click selection), no
    link/path opening or hints, no bell/finished-command marks on sidebar lines
    (`rampant_view::shell::marks` is unused), no terminal-add-to-chat.
-2. **Servers' leftovers (P4b's gaps)**: attachments in server chats don't upload (#63,
-   `rampant_client::send_file` unused), server file previews (#129), files dropped into a
-   server's terminal (#136), current-files launches from the new-agent sheet (#71), listing
-   the server worktree after a seed copy (#128), browser calls from servers' agents (#131).
-   Locally #63 also lacks clipboard images, videos, a pasted-text view and attach-files.
+2. **Servers' leftovers (P4b's gaps)**: the open-file picker doesn't list a server's
+   worktree and server images have no inline previews (#129).
 3. **Subagents** (#47, L): no agents dock, subagent pane, step tape or StopTask.
 4. **Answers that don't survive** (#79, #80, #9): the composer doesn't answer or deny an open
    request with its text as the GUI's follow-up does; dock answers, review comments and the
@@ -64,8 +61,7 @@ feature. Gaps, most important first:
     reasons, copying images, the limit sentence above the composer.
 
 `commands.rs`' test `only_the_known_gaps_are_not_in_the_tui` runs every command the keymap
-names and pins the two that still say "not in the TUI yet" (attach-files,
-terminal-add-to-chat).
+names and pins the one that still says "not in the TUI yet" (terminal-add-to-chat).
 
 ### GUI behaviour tests (§18), suite by suite
 
@@ -229,7 +225,7 @@ terminal-add-to-chat).
 | 60 | Editor & send | Multiline editor; Enter sends or steers running turn; ⌥Enter queues; Esc in empty composer interrupts; undo/redo; draft synced to rampantd | `chat/composer.rs` (4.5k), `actions/draft.rs`, `actions/mod.rs`, `rampant-editor` | A SetDraft, Send, Interrupt, StopPrompt, Resend, DiscardUntouched | ✅ `rampant-text` (buffer, movement, chips); 🟡 `actions/draft.rs`, `actions/prompts.rs`; 🔴 `actions/mod.rs` (gpui Entity) | L — editor widget on `rampant-text` (wrap, cursor, selection, bracketed paste); ⌥Enter needs kitty keyboard protocol or a fallback (Ctrl-J / `\` Enter) | ✅ |
 | 61 | Completions | `/` agent commands, `@` files/folders/chats/worktrees/sessions/agents, `#` PRs/issues; ↑↓/Tab/Enter rules | `chat/completion.rs`, `chat/mentions.rs`, `chat/references.rs`, `files.rs`, `file_search.rs`, `chat/github_mention.rs`, `chat/session_mention.rs`, `chat/git_mention.rs`, `chat/file_mention.rs` | F GithubReferences, SessionPrompts, PromptHistory | 🟡 `completion.rs`, `mentions.rs`, `references.rs`; 🔴 `files.rs`, `file_search.rs` | M — popup list above the composer | ✅ |
 | 62 | Chips | Mentions/commands drawn as pills; Backspace deletes a whole mention; attachment chips selectable with ←→ | `rampant-text/chips.rs`, `rampant-editor/chips.rs` | — | ✅ `rampant-text::chips` | S — reverse-video spans | ✅ |
-| 63 | Attachments | Paste/drop images, large pastes become tiles, videos by path, files; open pasted text view; sent to server's attachment store for remote chats | `chat/attachments.rs` (1.8k), `chat/attachments/{importing,tiles,images,video}.rs`, `chat/pasted_view.rs`, `remote_files.rs`, `image_clipboard.rs` | (attachment store on disk); `rampant_client::send_file` | 🟡 `import_image.rs`, `png_rows.rs`; ✅ `rampant_client::send_file` | M — drag-drop & paste arrive as bracketed paste: detect paths; clipboard images via `osascript`/`pngpaste`/`wl-paste`; tiles as one-line chips | 🟡 no clipboard images, videos or pasted-text view; attachments in server chats don't upload (`send_file` unused, P4b gap); attach-files (dialog) missing |
+| 63 | Attachments | Paste/drop images, large pastes become tiles, videos by path, files; open pasted text view; sent to server's attachment store for remote chats | `chat/attachments.rs` (1.8k), `chat/attachments/{importing,tiles,images,video}.rs`, `chat/pasted_view.rs`, `remote_files.rs`, `image_clipboard.rs` | (attachment store on disk); `rampant_client::send_file` | 🟡 `import_image.rs`, `png_rows.rs`; ✅ `rampant_client::send_file` | M — drag-drop & paste arrive as bracketed paste: detect paths; clipboard images via `osascript`/`pngpaste`/`wl-paste`; tiles as one-line chips | ✅ clipboard images (⌃V/⌥V), dropped or pasted image/video/file paths, large pastes as chips that open a pasted-text view, attach-files picker; in server chats and server launches attachments go to the server first (`put_attachment`/`send_file`) and sending waits for them. Videos show their length, not a poster still |
 | 64 | Image markup | Draw arrows/boxes/highlights/callouts on an attached image | `chat/markup.rs` (2.2k), `chat/markup/{marks,raster}.rs` | — | 🔴 | **Defer/drop** — or open in Preview.app "Markup" and re-import | ➖ Decided 4 |
 | 65 | Prompt recall | ↑ on first row walks earlier prompts (session then project) | `chat/recall.rs` | F PromptHistory | 🟡 | S | ✅ |
 | 66 | Queued prompts | Queue list in dock; edit in place (Esc cancels), move, send now, remove with Undo, failed delivery → resend/discard | `chat/dock.rs`, `chat/queued_edit.rs`, `actions/editing.rs`, `actions/prompts.rs` | A EditQueued, SetQueuedEdit, SaveQueuedEdit, CancelQueuedEdit, SendQueuedNow, RemoveQueued, RestoreQueued, MoveQueued, Resend, Discard | 🟡 `actions/prompts.rs`; 🔴 `actions/editing.rs` | M | ✅ |
@@ -242,7 +238,7 @@ terminal-add-to-chat).
 
 | # | Feature | User sees / does | GUI files | Protocol | Logic | TUI | P6 |
 |---|---|---|---|---|---|---|---|
-| 71 | New agent / blank session | ⌘N new agent tab; "New agent in…"; choose harness (marks, order, why one can't run), where it runs: current checkout, new worktree (branch + base fields), existing branch or PR; remote host; queue first prompt | `chat/launch.rs` (5.4k), `chat/blank.rs`, `chat/facts.rs`, `harness.rs`, `actions/worktree.rs`, `shell/keys.rs` | T Index, Workspace; A NewSession, CreateWorktree, SetHarness, Send, LaunchRemote, StopWorktreeOp; F StartDefaults, CheckoutBranches | 🟡 `chat/facts.rs`; 🔴 `launch.rs` (split model/view) | L | 🟡 current-files launches on a server from the new-agent sheet (P4b gap) |
+| 71 | New agent / blank session | ⌘N new agent tab; "New agent in…"; choose harness (marks, order, why one can't run), where it runs: current checkout, new worktree (branch + base fields), existing branch or PR; remote host; queue first prompt | `chat/launch.rs` (5.4k), `chat/blank.rs`, `chat/facts.rs`, `harness.rs`, `actions/worktree.rs`, `shell/keys.rs` | T Index, Workspace; A NewSession, CreateWorktree, SetHarness, Send, LaunchRemote, StopWorktreeOp; F StartDefaults, CheckoutBranches | 🟡 `chat/facts.rs`; 🔴 `launch.rs` (split model/view) | L | ✅ "Use current files" on a server from the new-agent sheet keeps the composer's harness, prompt and attachments |
 | 72 | Env hint | Under new worktree fields: `.env` files it starts without; ask an agent to set up; hide | `chat/launch/env_hint.rs` | F MissingEnv; A HideEnvHint | 🔴 | S | ✅ |
 | 73 | First run / agent setup | No harness can run → list harnesses with install/sign-in steps, recheck | `chat/agent_setup.rs`, `shell/diagnostics.rs` | A RecheckHarnesses | 🔴 | M — onboarding screen; install/sign-in run in a terminal pane | 🟡 no first-run screen listing every harness |
 | 74 | Open branch or PR | Picker of branches & open PRs; open worktree with agent or shell | `branch_picker.rs`, `shell/open_branch.rs` | F CheckoutBranches, PullRequests, InspectWorktree; A CreateWorktree, Layout, DismissWorktreeOp | 🔴 | M | ✅ |
@@ -339,15 +335,15 @@ terminal-add-to-chat).
 | 125 | Server setup | Add server modal: SSH target, install steps rail, progress, errors | `servers/{mod,modal,view,progress}.rs` | — | ✅ `rampant_remote::servers::SetupMachine` | M | ✅ P4b does the follow-ups |
 | 126 | Multi-host sidebar | Per-host collapsible sections, reconnect, "While away" summary cards | `shell/multi_sidebar.rs`, `sidebar/hosts.rs`, `reconnect.rs`, `shell/peers.rs` | F ActivitySince | ✅ `rampant_remote::reconnect`; 🟡 `reconnect.rs` | M | ✅ P4b does the follow-ups |
 | 127 | Remote launch | Durable idempotent agent launch on a server, cancel, status | `remote_launch.rs` (2.5k, gpui) | A LaunchRemote, CancelLaunch; F LaunchStatus | 🔴 coordinator (gpui tasks) | M | ✅ P4b does the follow-ups |
-| 128 | Transfers | Copy from this Mac…, Use current files, return worktree; pairing; failure text | `transfer.rs`, `transfer/{machine,runner,sheet,origin,failure}.rs` | A Transfer (TransferAction…); F Transfer, Branches, HostInfo, Repos, ValidateCheckout | 🟡 `transfer/machine.rs` (3.9k, blocked on moving `HostId`, `LaunchChoice/LaunchPlace/CurrentFiles`); ✅ `rampant_remote::transfer` | L | 🟡 P4b; the server worktree isn't listed after a seed copy (P4b gap) |
-| 129 | Remote ports & files | Server ports forwarded here on demand (sidebar, menus, links), address rewriting; server files listing/copies | `remote_ports.rs`, `shell/server_ports.rs`, `server_files.rs` | F FileFacts | ✅ `rampant_remote::ports`, `rampant_client::tunnel` | M | 🟡 server file previews, listing and copies (P4b gap) |
+| 128 | Transfers | Copy from this Mac…, Use current files, return worktree; pairing; failure text | `transfer.rs`, `transfer/{machine,runner,sheet,origin,failure}.rs` | A Transfer (TransferAction…); F Transfer, Branches, HostInfo, Repos, ValidateCheckout | 🟡 `transfer/machine.rs` (3.9k, blocked on moving `HostId`, `LaunchChoice/LaunchPlace/CurrentFiles`); ✅ `rampant_remote::transfer` | L | ✅ the server worktree is listed and opened after a seed copy; ⌃B goes back from the seed confirm step to the picker |
+| 129 | Remote ports & files | Server ports forwarded here on demand (sidebar, menus, links), address rewriting; server files listing/copies | `remote_ports.rs`, `shell/server_ports.rs`, `server_files.rs` | F FileFacts | ✅ `rampant_remote::ports`, `rampant_client::tunnel` | M | 🟡 server files open from chat links as copies (picture or file viewer); server chats' @-mentions list the server worktree. The open-file picker doesn't list a server's worktree; no inline previews of server images |
 
 ## 15. Browser preview and device (delegate to external apps)
 
 | # | Feature | User sees / does | GUI files | Protocol | Logic | TUI | P6 |
 |---|---|---|---|---|---|---|---|
 | 130 | Local page preview | Page beside a chat (WKWebView / offscreen WebKitGTK), server pages via forwarded port, cookie stores per project, light/dark | `shell/browser/{mod,view,native,offscreen,server,store,appearance,divider,capture,windows}.rs`, `browser_engine/*` | S→ OpenBrowser; C→ BrowserReply | — | S — **open the system browser** (`open`/`xdg-open`) at the URL (rewritten to the forwarded port for servers); reply to `OpenBrowser` with success | ✅ |
-| 131 | Agent browser calls | `rampant browser` snapshot/screenshot/click/type/wait on the page the user sees | `shell/browser/agent.rs` | S→ BrowserCall, BrowserCallEnded; C→ BrowserReply | — | ✅ **Done in rampantd** (`crates/rampant-browser`): an installed Chrome/Chromium/Edge, headless over the DevTools pipe, answers every call on a page of its own per chat (cookies per project); rampantd no longer sends `BrowserCall`/`BrowserCallEnded`, so the TUI needs nothing for it. `OpenBrowser` still goes to the UI (#130) | 🟡 headless engine in rampantd (`rampant-browser`); calls from servers' agents not yet (P4b gap) |
+| 131 | Agent browser calls | `rampant browser` snapshot/screenshot/click/type/wait on the page the user sees | `shell/browser/agent.rs` | S→ BrowserCall, BrowserCallEnded; C→ BrowserReply | — | ✅ **Done in rampantd** (`crates/rampant-browser`): an installed Chrome/Chromium/Edge, headless over the DevTools pipe, answers every call on a page of its own per chat (cookies per project); rampantd no longer sends `BrowserCall`/`BrowserCallEnded`, so the TUI needs nothing for it. `OpenBrowser` still goes to the UI (#130) | ✅ headless engine in rampantd (`rampant-browser`); a server's rampantd answers its agents' calls the same way |
 | 132 | Page notes / annotate | Mark areas on a page, notes tray, send as one prompt | `shell/browser/notes.rs` | A Send | — | **Drop** (needs embedding), or keep only if (b) above | ➖ Decided 4 |
 | 133 | Device pane | Live simulator screen beside chats, touches/keys, open/close/choose device, lease ("who has control"), opens by itself when an agent uses it, replace device sheet | `shell/device/{mod,view,own,lease,beside,phase,unasked,replace,way,link,frames,glass,...}.rs` | T Devices; A Device (DeviceCommand) | 🟡 `link.rs`, `opened.rs`, `relay.rs`, `make.rs`; ✅ `client::sync::leases` | M — panel with device phase/lease/status text + "open in Simulator.app" (`open -a Simulator`, focus the UDID); close/choose via actions | 🟡 wait reasons and “close that device” missing |
 | 134 | Device inspect & look-back | Point at UI element → source code, notes with crops; timeline of runs (journal, logs, stills), export/delete recordings | `shell/device/inspect/*`, `shell/device/timeline/*` | — | 🟡 `timeline/axis.rs`, `inspect/note.rs` | **Defer**: journal as text list, recordings opened in QuickTime/`open`; inspect dropped | ➖ Decided 4 |
@@ -357,7 +353,7 @@ terminal-add-to-chat).
 | # | Feature | User sees / does | GUI files | Protocol | Logic | TUI | P6 |
 |---|---|---|---|---|---|---|---|
 | 135 | `rampant://` URL scheme | `rampant://session/<id>[#turn]`, `rampant://open?path=` from other apps → show session/turn or open folder (ask for unknown folders) | `links.rs`, `open_links.rs`, `shell/open_links.rs`, `open_folder.rs`, `rampant-ui/scheme` (LaunchServices registration), `main.rs` | A OpenProject, KeepSidebarProjects, ListSidebarProject, Layout, SelectWorktree, OpenAgent | ✅ `rampant_model::link`, ✅ `app_instance` | M — `rampant open <link>` forwards to the running TUI. OS-level scheme registration needs a bundle: **decision**: ship a tiny `Rampant Links.app` shim that runs `rampant open "$url"`, or drop OS registration | ✅ OS registration dropped (Decided 2) |
-| 136 | Drag-and-drop | Files/images onto composer; folders onto Dock icon | `chat/attachments/importing.rs`, `open_links.rs` | — | — | S — terminals paste dropped paths (bracketed paste) → treat as attachments | 🟡 files dropped into a server's terminal (P4b gap) |
+| 136 | Drag-and-drop | Files/images onto composer; folders onto Dock icon | `chat/attachments/importing.rs`, `open_links.rs` | — | — | S — terminals paste dropped paths (bracketed paste) → treat as attachments | ✅ files dropped into a server's terminal are sent there first and their server paths typed |
 | 137 | Clipboard | Copy text; copy image (PNG) to clipboard; demo clipboard isolation | `image_clipboard.rs`, `demo_clipboard.rs` | — | 🟡 `demo_clipboard.rs` | S — OSC 52 for text; images via `osascript`/`wl-copy` | 🟡 no image (PNG) copy |
 | 138 | Dev control socket | Agents drive a debug app: snapshots, clicks, keys, update states (`scripts/demo-app --control`, `ui_test.py`, `ui_scenarios/*`) | `dev_control/*`, `updates/control.rs` | — | 🔴 | M — TUI equivalent: render to `TestBackend` buffer + control socket (`--control`) returning text frames; much simpler than GPUI's | ✅ |
 | 139 | Debug flags | `--markdown-demo`, `--check-browser`, `--print-webkit-helper*` | `markdown_demo.rs`, `browser_engine/check.rs` | — | — | **Drop** with the GUI (webkit helper only if 131(b)) | ➖ goes with the GUI |
