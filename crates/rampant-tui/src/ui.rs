@@ -74,7 +74,8 @@ pub fn draw(app: &App, area: Rect, buf: &mut Buffer) -> Option<(u16, u16)> {
         (None, Some(worktree)) if !app.shell.loose => {
             crate::shell::layout::tab_strip(app, &ctx, &worktree, title, buf);
             let recent = app.shell.recent.of(&app.sidebar.model, &worktree);
-            crate::shell::layout::worktree_card(&ctx, &worktree, recent, pane, buf);
+            let log = app.shell.log.of(&app.sidebar.model, &worktree);
+            crate::shell::layout::worktree_card(&ctx, &worktree, recent, log, pane, buf);
         }
         _ => {
             let title_style = if focused {

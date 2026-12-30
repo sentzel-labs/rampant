@@ -286,6 +286,7 @@ impl App {
         crate::notify::fetch_sent(self, id, req);
         self.shell.work.fetch_sent(id, req);
         crate::shell::recent::fetch_sent(self, id, req);
+        crate::shell::worktree_log::fetch_sent(self, id, req);
         for view in self.panes.views_mut() {
             view.fetch_sent(id, req);
         }
@@ -409,7 +410,9 @@ impl App {
             {
                 continue;
             }
-            if crate::shell::recent::fetched(self, *id, body) {
+            if crate::shell::recent::fetched(self, *id, body)
+                || crate::shell::worktree_log::fetched(self, *id, body)
+            {
                 self.dirty = true;
                 continue;
             }

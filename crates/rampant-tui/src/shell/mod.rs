@@ -27,6 +27,7 @@ pub mod recent;
 #[cfg(test)]
 mod tests;
 pub mod toast;
+pub mod worktree_log;
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -87,6 +88,8 @@ pub struct Shell {
     pub toasts: toast::Toasts,
     /// The past sessions the worktree shown without tabs lists.
     pub recent: recent::Recent,
+    /// The branch's log the worktree shown without tabs lists.
+    pub log: worktree_log::Log,
 }
 
 /// Whether a `display` blob keeps the sidebar hidden; it shows when the
@@ -309,6 +312,7 @@ impl App {
         self.sync_panes(out);
         self.relayout_sidebar();
         recent::want(self, out);
+        worktree_log::want(self, out);
         self.advance_focus_actions(out);
         if let Some(action) =
             (self.sidebar).save(self.sync.workspace(), self.sync.state().can_act())

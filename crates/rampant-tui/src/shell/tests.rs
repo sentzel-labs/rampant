@@ -427,3 +427,50 @@ fn a_worktree_without_tabs_lists_its_past_sessions() {
     assert!(!text.contains("past work 6"), "{text}");
     assert!(text.contains("More, and continuing one"), "{text}");
 }
+
+#[test]
+fn a_worktree_without_tabs_lists_the_commits_only_it_has() {
+    let mut h = Harness::new(SessionStatus::Idle {});
+    h.app.focus = Focus::Sidebar;
+    h.app
+        .sidebar
+        .select(Item::Worktree(crate::worktree::tests::at("/a")));
+    h.enter();
+    let (id, req) = h
+        .asked(|r| matches!(r, rampant_protocol::FetchReq::WorktreeLog { .. }))
+        .expect("asked for its log");
+    let rampant_protocol::FetchReq::WorktreeLog { limit, .. } = &req else {
+        unreachable!()
+    };
+    assert_eq!(*limit, rampant_view::shell::worktree_log::LISTED);
+    assert!(h.screen().contains("Reading the branch's log"));
+    let now = rampant_view::sidebar::now_ms();
+    let commits: Vec<_> = (0..8)
+        .map(|n| rampant_protocol::LogCommit {
+            oid: format!("{n:02}{}", "ab".repeat(19)),
+            subject: format!("change {n}"),
+            committed_ms: now - 3_600_000,
+        })
+        .collect();
+    let log = rampant_protocol::WorktreeLog {
+        base: Some("main".into()),
+        ahead: Some(10),
+        behind: Some(2),
+        moved: false,
+        changed: Some(1),
+        untracked: Some(0),
+        head: commits.first().cloned(),
+        commits,
+    };
+    h.answer(id, rampant_protocol::FetchBody::WorktreeLog { log });
+    let text = h.screen();
+    assert!(text.contains("10 ahead, 2 behind main"), "{text}");
+    assert!(text.contains("00abab"), "{text}");
+    assert!(text.contains("change 7"), "{text}");
+    assert!(text.contains("+2 more"), "{text}");
+    // Shown again, it isn't asked again.
+    assert!(
+        h.asked(|r| matches!(r, rampant_protocol::FetchReq::WorktreeLog { .. }))
+            .is_none()
+    );
+}

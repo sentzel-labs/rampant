@@ -269,6 +269,7 @@ pub fn worktree_card(
     ctx: &Ctx,
     worktree: &WorktreeRef,
     recent: Option<&super::recent::Recent>,
+    log: Option<super::worktree_log::Said>,
     area: Rect,
     buf: &mut Buffer,
 ) {
@@ -329,6 +330,9 @@ pub fn worktree_card(
             lines.push(fact("Folder", group.path.clone()));
         }
         None => lines.push(fact("Folder", worktree.path.clone())),
+    }
+    if let Some(log) = log {
+        super::worktree_log::lines(theme, log, &mut lines);
     }
     if let Some(recent) = recent {
         lines.push(Line::default());
