@@ -148,7 +148,10 @@ fn a_root_added_from_the_palette_lists_its_repository_to_open() {
 
     // The project picker now lists the repository under it, to open.
     run(&mut driver, "open-project");
-    shows(&mut driver, &["Open project", "alpha  /"]);
+    // Its path is `~/code/alpha` where the temp dir's real path sits under
+    // the test's home (Linux) and in full, maybe cut short, where it doesn't
+    // (macOS's /private), so only the row's name is matched.
+    shows(&mut driver, &["Open project", "  alpha  "]);
     type_text(&mut driver, "alpha");
     shows(&mut driver, &["› alpha"]);
     press(&mut driver, KeyCode::Enter, KeyModifiers::NONE);
