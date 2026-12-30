@@ -40,17 +40,6 @@ pub fn expand_server_tilde(path: &str, home: Option<&str>) -> Option<String> {
     }
 }
 
-pub fn trim_dir(path: &str) -> &str {
-    let trimmed = path.trim_end_matches(std::path::is_separator);
-    if trimmed.is_empty() {
-        "/"
-    } else if cfg!(windows) && !Path::new(trimmed).is_absolute() && Path::new(path).is_absolute() {
-        &path[..trimmed.len() + 1]
-    } else {
-        trimmed
-    }
-}
-
 /// The last component of `path`; all of it when that would leave nothing.
 pub fn basename(path: &str) -> &str {
     match path.rsplit(std::path::is_separator).next() {

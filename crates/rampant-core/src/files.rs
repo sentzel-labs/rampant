@@ -48,21 +48,6 @@ impl Listing {
         Self::with_changes(Arc::new(Packed { names, ends }), changed)
     }
 
-    /// The same paths as `self`, sharing them, with `changed` for changes.
-    pub fn with_paths_of(&self, changed: Vec<Changed>) -> Self {
-        Self::with_changes(self.packed.clone(), changed)
-    }
-
-    /// Whether `self` lists the same paths as `other`.
-    pub fn same_paths(&self, other: &Listing) -> bool {
-        self.packed == other.packed
-    }
-
-    /// Whether `self` shares `other`'s list of paths, rather than a copy.
-    pub fn shares_paths(&self, other: &Listing) -> bool {
-        Arc::ptr_eq(&self.packed, &other.packed)
-    }
-
     fn with_changes(packed: Arc<Packed>, changed: Vec<Changed>) -> Self {
         let mut listing = Self {
             packed,

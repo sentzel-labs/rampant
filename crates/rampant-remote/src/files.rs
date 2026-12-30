@@ -111,14 +111,6 @@ impl Copies {
             .map(|kept| (kept.host.clone(), kept.path.clone().into()))
     }
 
-    /// The latest whole copy of the file at `path` on `host`, if there is
-    /// one.
-    pub fn at_hand(&self, host: &HostId, path: &str) -> Option<PathBuf> {
-        (self.kept.iter().rev())
-            .find(|k| k.is(host, path, None) && k.want == Want::Whole)
-            .map(|kept| kept.copy.path.clone())
-    }
-
     /// The copy of the file at `path` on `host` as `rev` has it, if one was
     /// made.
     pub fn revision(&mut self, host: &HostId, path: &str, rev: &str) -> Option<ServerCopy> {

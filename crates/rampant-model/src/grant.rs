@@ -22,8 +22,6 @@ use crate::{AlwaysOffer, PermissionRule, Request, Resolution};
 /// The action that allows a request, and what its grant covers, for the
 /// session.
 pub const ALLOW_FOR_SESSION: &str = "Allow for session";
-/// [`ALLOW_FOR_SESSION`], done.
-pub const ALLOWED_FOR_SESSION: &str = "Allowed for session";
 /// How long rules rampant gives each run of the session last.
 pub const FOR_SESSION: &str = "for the rest of this session, even after it stops and resumes";
 /// How long Codex keeps what it allows for its session.

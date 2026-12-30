@@ -2,7 +2,6 @@
 //! by block, the composer's completions and mentions, and the text of its
 //! cards, notices and senders.
 
-pub mod activation;
 pub mod agent_report;
 pub mod attachments;
 pub mod away;

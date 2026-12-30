@@ -146,20 +146,6 @@ pub fn tokens_held(text: &str, held: &[Range<usize>]) -> Vec<Found> {
         .collect()
 }
 
-/// The sessions, worktrees, git references and GitHub items in `text`, which nothing but
-/// a mention is written like. A path's `@name` may be part of an address.
-pub fn whole_references(text: &str) -> Vec<Range<usize>> {
-    (tokens(text).into_iter())
-        .filter(|t| {
-            matches!(
-                t.kind,
-                Token::Session(_) | Token::Worktree(_) | Token::Git(_) | Token::Github(_)
-            )
-        })
-        .map(|t| t.range)
-        .collect()
-}
-
 fn prefixed_tokens(text: &str) -> Vec<Found> {
     let mut out = Vec::new();
     let mut words = text.char_indices().peekable();

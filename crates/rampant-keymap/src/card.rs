@@ -399,13 +399,6 @@ fn shown(commands: &[&str], labels: &[&str], also: &[&str], keymap: &Keymap) -> 
     shown_keys(&bound, &defaults, labels, also)
 }
 
-/// Every key [`shown`] has for `commands`, for the strip.
-pub fn strip_keys(commands: &[&str], labels: &[&str], keymap: &Keymap) -> Vec<String> {
-    let (mut keys, also) = shown(commands, labels, &[], keymap);
-    keys.extend(also);
-    keys
-}
-
 /// `labels` and `also` while `bound` are the keys of `defaults`, else
 /// `bound` as keycaps, in order, past [`MOST_KEYS`] of them under the
 /// text.

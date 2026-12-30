@@ -9,7 +9,7 @@
 //! is searched: going to a match in it opens the card. Copy copies the
 //! whole report whichever way it shows.
 
-use rampant_model::{PromptSource, RampantSource, RequestId, SessionId};
+use rampant_model::{PromptSource, RampantSource};
 
 use super::gist::gist;
 
@@ -96,24 +96,10 @@ impl<'a> AgentReport<'a> {
     }
 }
 
-/// The session and the request a report on one that waits is about, if it
-/// says which.
-pub fn on_request(source: Option<&PromptSource>) -> Option<(SessionId, &RequestId)> {
-    match source? {
-        PromptSource::Rampant {
-            reason:
-                RampantSource::Report {
-                    session,
-                    request: Some(request),
-                },
-        } => Some((*session, request)),
-        _ => None,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rampant_model::SessionId;
 
     fn report() -> PromptSource {
         PromptSource::Rampant {

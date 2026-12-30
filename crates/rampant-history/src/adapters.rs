@@ -171,13 +171,6 @@ fn env_dir(var: &str) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// Claude's configuration directory in this process's environment:
-/// `CLAUDE_CONFIG_DIR`, else `~/.claude`.
-pub fn claude_root() -> Option<PathBuf> {
-    env_dir(Harness::CLAUDE_CONFIG_ENV)
-        .or_else(|| Some(Harness::Claude.default_config_dir(&home()?)))
-}
-
 /// The directories Claude, Pi and Codex keep their transcripts in under
 /// the user's home or where the harness's own variables name, each the
 /// implicit profile's.

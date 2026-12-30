@@ -81,15 +81,6 @@ pub fn step_place(listed: &[ProjectId], project: &ProjectId, down: bool) -> Opti
     }
 }
 
-/// Where a dragged worktree's card would land, beside another card of
-/// its project.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct WorktreeDropAt {
-    pub worktree: rampant_protocol::WorktreeRef,
-    /// After `worktree`, not before it.
-    pub after: bool,
-}
-
 /// Where a dragged tab's line would land, beside a line of another tab
 /// of its worktree.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -304,11 +295,6 @@ impl Folds {
     /// Unfolds the workers of `lead`; whether they were folded.
     pub fn unfold_workers(&mut self, lead: SessionId) -> bool {
         self.workers_folded.remove(&lead)
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn is_folded(&self, project: &ProjectId) -> bool {
-        self.folded.contains(project)
     }
 
     /// Unfolds `project`; whether it was folded.

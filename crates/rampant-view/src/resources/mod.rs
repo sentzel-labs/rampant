@@ -15,7 +15,7 @@ pub mod fixtures;
 use std::collections::HashSet;
 
 use rampant_config::OutsideProcesses;
-use rampant_model::{RunSeq, SessionId, TerminalId};
+use rampant_model::{SessionId, TerminalId};
 use rampant_protocol::{
     GoneWorktree, Job, JobOwner, JobRole, JobsSnapshot, MemoryPressure, ProjectId, RunawayKind,
     WorktreeRef,
@@ -24,7 +24,6 @@ use rampant_protocol::{
 use rampant_client::host::HostId;
 
 use crate::fmt::bytes;
-use crate::sidebar::model::AgentRow;
 
 /// CPU as a share of one core, so 400% is four cores: "<1%", "64%".
 pub fn cpu(share: f32) -> String {
@@ -523,10 +522,6 @@ impl LinePort {
         format!("http://{}", self.raw_host())
     }
 
-    pub fn named_address(&self) -> Option<&str> {
-        self.listener.named_origin()?.strip_prefix("http://")
-    }
-
     pub fn external_url(&self) -> String {
         self.listener
             .named_origin()
@@ -790,91 +785,6 @@ pub struct StatusItem {
     pub host: HostId,
     pub total: String,
     pub pressure: Option<MemoryPressure>,
-}
-
-/// Why the agent's process can't be stopped now, if it can't: nothing
-/// runs, it is being stopped, it works or waits on the user, a subagent
-/// of its works, or a command it started runs.
-pub fn stop_blocker(row: &AgentRow, s: Option<&JobsSnapshot>) -> Option<String> {
-    use rampant_protocol::SessionStatus;
-    if row.stop.is_some() {
-        return Some("stopping".to_owned());
-    }
-    if !matches!(
-        row.status,
-        SessionStatus::Idle {} | SessionStatus::Working {} | SessionStatus::Blocked {}
-    ) {
-        return Some("not running".to_owned());
-    }
-    if row.status != (SessionStatus::Idle {}) || row.open_request.is_some() {
-        return Some("mid-turn".to_owned());
-    }
-    if row.queued > 0 {
-        return Some("prompt queued".to_owned());
-    }
-    if !row.subagents.is_empty() {
-        return Some(crate::fmt::plural(
-            row.subagents.len(),
-            "agent working",
-            "agents working",
-        ));
-    }
-    if let Some(cmd) = &row.background {
-        return Some(format!("{} is running", short_command(cmd)));
-    }
-    let command = s.and_then(|s| of_agent(s, row.id).find(|j| j.role == JobRole::Command {}));
-    command.map(|j| format!("{} is running", short_command(&j.command)))
-}
-
-/// `command` as a menu's hint names it: on one line, each path as its
-/// file name, cut before the word that would pass [`SHORT_COMMAND`].
-fn short_command(command: &str) -> String {
-    let mut short = String::new();
-    // A line continued with a backslash is one line.
-    for word in command.split_whitespace().filter(|w| *w != "\\") {
-        let word = match word.trim_end_matches('/').rsplit_once('/') {
-            Some((_, name)) if !name.is_empty() => name,
-            _ => word,
-        };
-        if !short.is_empty() && short.chars().count() + 1 + word.chars().count() > SHORT_COMMAND {
-            short.push_str(" …");
-            break;
-        }
-        if !short.is_empty() {
-            short.push(' ');
-        }
-        short.push_str(word);
-    }
-    short
-}
-
-/// The most characters [`short_command`] keeps of a command, at least
-/// its first word.
-const SHORT_COMMAND: usize = 16;
-
-/// The agents idle and waiting on nothing, which could be stopped now,
-/// among `rows`; with what stopping them frees.
-pub fn idle_agents<'a>(
-    rows: impl IntoIterator<Item = &'a AgentRow>,
-    s: &JobsSnapshot,
-) -> (Vec<(SessionId, Option<RunSeq>)>, u64) {
-    let mut ids = Vec::new();
-    let mut frees = 0;
-    for row in rows {
-        let Some(rt) = runtime(s, row.id) else {
-            continue;
-        };
-        if row.disposition.is_some()
-            || row.needs_you
-            || row.usage_limit.is_some()
-            || stop_blocker(row, Some(s)).is_some()
-        {
-            continue;
-        }
-        ids.push((row.id, rt.run));
-        frees += rt.footprint;
-    }
-    (ids, frees)
 }
 
 /// The sidebar's focus asks whether an agent or a terminal has ports.

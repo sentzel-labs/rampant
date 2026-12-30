@@ -41,12 +41,6 @@ pub fn next_activity_cursor(
     }
 }
 
-/// Returns whether a request with an optional unix-millisecond deadline has
-/// already expired at `now_ms`.
-pub fn is_request_expired(deadline_ms: Option<i64>, now_ms: i64) -> bool {
-    deadline_ms.is_some_and(|d| d <= now_ms)
-}
-
 /// Accumulates paginated `ActivitySince` results for one `(ServerId, connection)`.
 #[derive(Clone, Debug)]
 pub struct PendingRecovery {

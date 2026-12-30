@@ -2,8 +2,6 @@
 
 use rampant_model::{ItemStatus, ToolOutcome, ToolResult};
 
-pub mod card;
-pub mod details;
 pub mod input;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

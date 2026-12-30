@@ -8,7 +8,6 @@
 
 use rampant_model::config::keys::{
     COMMAND_NAMES, COMPOSER_COMMAND_NAMES, Canonical, canonical, display_key, parse_key,
-    terminal_direct,
 };
 use rampant_model::config::{KeyBinding, Keys, Script};
 use rampant_protocol::{Interaction, SendMode};
@@ -136,8 +135,6 @@ pub struct Keymap {
     direct: Vec<(String, Cmd, Option<u32>)>,
     /// The built-in keys without the prefix, with their commands' names.
     default_direct: Vec<(String, &'static str)>,
-    /// The keys the config's file binds without the prefix, canonical.
-    file_direct: Vec<String>,
     /// What each key of the composer's text field does: a command of
     /// `keys.composer`, or `None` to give the key back to the editor.
     composer: Vec<(String, Option<&'static str>)>,
@@ -156,15 +153,6 @@ impl Default for Keymap {
 }
 
 impl Keymap {
-    /// Hints use the same direct-key rules as the installed bindings.
-    pub fn for_hints(&self, terminal: bool) -> Self {
-        let mut map = self.clone();
-        if terminal {
-            map.direct.retain(|(key, _, _)| terminal_direct(key));
-        }
-        map
-    }
-
     pub fn new(config: &Interaction) -> Self {
         let scripts: Vec<_> = config.scripts.clone().into_iter().collect();
         let mut calls = Vec::new();
@@ -232,7 +220,6 @@ impl Keymap {
             defaults: config.keys.default_prefix(),
             direct,
             default_direct: config.keys.default_direct(),
-            file_direct: config.keys.direct.keys().map(|k| canonical(k)).collect(),
             composer,
             lost: lost_keys(&config.keys),
             calls,
@@ -356,16 +343,6 @@ impl Keymap {
             .as_deref()
             .is_some_and(|k| canonical(k) == key)
             || Pressed::parse(&key).is_some_and(|pressed| self.direct_command(&pressed).is_some())
-    }
-
-    /// Whether the config's file itself binds `key` without the prefix,
-    /// to a command or to `none`, or makes it the prefix key.
-    pub fn file_binds(&self, key: &str) -> bool {
-        let key = canonical(key);
-        self.prefix_key
-            .as_deref()
-            .is_some_and(|k| canonical(k) == key)
-            || self.file_direct.contains(&key)
     }
 
     /// The command a direct key runs, if `pressed` is one, matched as a

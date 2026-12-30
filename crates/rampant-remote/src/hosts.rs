@@ -247,10 +247,6 @@ impl ServerRecord {
         }
     }
 
-    pub fn host_id(&self) -> HostId {
-        HostId::Remote(self.id.clone())
-    }
-
     pub fn identity(&self) -> Option<HostIdentity> {
         (!self.store_id.is_empty() && !self.channel.is_empty()).then(|| HostIdentity {
             store_id: self.store_id.clone(),
@@ -677,23 +673,6 @@ pub fn local_name_in_text() -> &'static str {
     } else {
         "this machine"
     }
-}
-
-/// What a frontend says when it won't close because drafts on `hosts`
-/// aren't saved: `unsaved` of them, some on a host that can't be reached
-/// if `unreachable`.
-pub fn unsaved_drafts_text(unsaved: usize, unreachable: bool, hosts: &[String]) -> String {
-    let drafts = match unsaved {
-        1 => "A draft isn't".to_owned(),
-        n => format!("{n} drafts aren't"),
-    };
-    let why = if unreachable {
-        "saved: unreachable"
-    } else {
-        "saved yet"
-    };
-    let hosts = hosts.join(", ");
-    format!("{drafts} {why} ({hosts}). Close again to discard, or wait.")
 }
 
 #[cfg(test)]

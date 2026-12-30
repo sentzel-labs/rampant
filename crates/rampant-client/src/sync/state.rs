@@ -312,17 +312,6 @@ impl SyncState {
         true
     }
 
-    /// Clears a recorded identity mismatch after explicit re-pairing.
-    #[allow(dead_code)]
-    pub fn clear_identity_mismatch(&mut self) -> bool {
-        if self.identity_mismatch.take().is_some() {
-            self.status_changed = true;
-            true
-        } else {
-            false
-        }
-    }
-
     /// Whether actions may be sent: connected, every view but jobs and devices
     /// current, and rampantd done recovering. Otherwise the UI is read-only.
     pub fn can_act(&self) -> bool {

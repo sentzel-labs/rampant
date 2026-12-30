@@ -117,14 +117,6 @@ pub enum Granularity {
 }
 
 impl Granularity {
-    pub fn from_click_count(count: usize) -> Self {
-        match count {
-            0 | 1 => Self::Char,
-            2 => Self::Word,
-            _ => Self::Line,
-        }
-    }
-
     /// The unit containing `offset`; a bare caret for `Char`.
     pub fn unit(self, text: &str, offset: usize) -> Range<usize> {
         match self {

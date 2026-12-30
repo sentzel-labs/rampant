@@ -260,16 +260,6 @@ pub fn device_mark(exit: u8) -> String {
     }
 }
 
-/// The exit code and the words of a line that [`device_mark`] begins.
-pub fn device_marked(line: &str) -> Option<(u8, &str)> {
-    let (exit, says) = line.strip_prefix("[device")?.split_once("] ")?;
-    let exit = match exit {
-        "" => 0,
-        code => code.strip_prefix(' ')?.parse().ok()?,
-    };
-    Some((exit, says))
-}
-
 /// An element, or several that belong together, such as a list's row with
 /// the texts in it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

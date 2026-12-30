@@ -236,21 +236,6 @@ impl DraftMachine {
         self.flight.as_ref().map(|f| f.id)
     }
 
-    /// The prompt it is sending, which the transcript shows on its way.
-    pub fn prompt_on_its_way(&self) -> Option<(&Captured, SendMode)> {
-        let sent = match &self.flight {
-            Some(Flight {
-                kind: FlightKind::Send(sent),
-                ..
-            }) => Some(sent),
-            _ => self.deferred.as_ref(),
-        }?;
-        match sent.goes {
-            Goes::Prompt(mode) => Some((sent, mode)),
-            Goes::Compact | Goes::Stash | Goes::QueuedEdit => None,
-        }
-    }
-
     /// Whether the action `id` in flight sends it, rather than saves it.
     pub fn sends(&self, id: ActionId) -> bool {
         matches!(&self.flight, Some(f) if f.id == id && matches!(f.kind, FlightKind::Send(_)))
@@ -262,17 +247,6 @@ impl DraftMachine {
 
     pub fn body(&self) -> &Body {
         &self.body
-    }
-
-    /// A worktree took this prompt while the composer could be reopened
-    /// and edited. Clear both parts together, leaving any later draft alone.
-    pub fn clear_if_unchanged(&mut self, sent: &Body, now: Instant) -> bool {
-        if self.body != *sent || self.conflict.is_some() || self.sending() {
-            return false;
-        }
-        self.body = Body::default();
-        self.changed(now);
-        true
     }
 
     /// Whether it has nothing to send.

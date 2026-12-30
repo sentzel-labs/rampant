@@ -142,13 +142,6 @@ impl Archived {
         Rc::ptr_eq(&self.0, &other.0)
     }
 
-    /// Whether both hold the same sessions, however their rows changed.
-    pub fn same_sessions(&self, other: &Self) -> bool {
-        self.same(other)
-            || self.len() == other.len()
-                && self.0.by_id.keys().all(|id| other.0.by_id.contains_key(id))
-    }
-
     pub fn get(&self, id: SessionId) -> Option<&AgentRow> {
         self.0.by_id.get(&id).map(|&i| &self.0.rows[i])
     }
@@ -1156,17 +1149,6 @@ impl SidebarModel {
             .filter(|a| a.disposition.is_none() && a.needs_you)
             .count();
         (needs, agents().count())
-    }
-
-    /// Marks the agents a prompt has at work before the `Index` says so.
-    pub fn mark_underway(&mut self, sessions: &BTreeSet<SessionId>) {
-        let agents = (self.projects.iter_mut())
-            .flat_map(|p| (p.worktrees.iter_mut().flat_map(|w| &mut w.agents)).chain(&mut p.loose))
-            .chain(&mut self.other)
-            .chain(&mut self.side_chats);
-        for agent in agents {
-            agent.underway = sessions.contains(&agent.id);
-        }
     }
 
     /// Every agent row, in display order.

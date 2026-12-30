@@ -148,11 +148,6 @@ impl FindingLog {
     pub fn get(&self, id: FindingId) -> Option<&WatchFinding> {
         self.cards.get(&id)
     }
-
-    /// Cards older than those held remain, and none are on their way.
-    pub fn may_page(&self) -> bool {
-        self.older && self.fetching.is_none()
-    }
 }
 
 /// Merges `extra` rows, each with its time, into `rows` by time: each

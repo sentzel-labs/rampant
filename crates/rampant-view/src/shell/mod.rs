@@ -7,6 +7,5 @@ pub mod chosen;
 pub mod link_policy;
 pub mod marks;
 pub mod menu_commands;
-pub mod open_close;
 pub mod rebase;
 pub mod worktree_log;

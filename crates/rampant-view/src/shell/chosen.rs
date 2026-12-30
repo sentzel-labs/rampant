@@ -7,27 +7,6 @@
 //! both learn which rows those are. A plain click, Esc, hiding the sidebar
 //! or acting on them lets go.
 
-use rampant_model::SessionId;
-use rampant_protocol::WorktreeRef;
-
-/// Said when the rows chosen are out of sight, as in a folded project.
-pub const CHOSEN_HIDDEN: &str =
-    "The rows chosen are folded away in the sidebar. Click a row to let go of them.";
-
-/// What a command with a version for several rows acts on.
-#[derive(Debug, PartialEq, Eq)]
-pub enum ActsOn {
-    /// What is in view, as nothing is chosen.
-    InView,
-    /// The sessions chosen, in the sidebar's order.
-    Sessions(Vec<SessionId>),
-    /// The worktrees chosen, in the sidebar's order.
-    Worktrees(Vec<WorktreeRef>),
-    /// Nothing: rows are chosen but none shows, and what is in view isn't
-    /// what the user chose.
-    Hidden,
-}
-
 /// The rows chosen, in the order they were, and where a range starts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Chosen<T> {
@@ -53,11 +32,6 @@ impl<T: Clone + PartialEq> Chosen<T> {
         self.anchor = None;
         self.going = false;
         !std::mem::take(&mut self.ids).is_empty()
-    }
-
-    /// Keeps them only until what was asked of them is answered.
-    pub fn let_go_later(&mut self) {
-        self.going = true;
     }
 
     /// Whether they are let go of once what was asked of them is answered.
