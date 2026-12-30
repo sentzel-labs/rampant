@@ -14,6 +14,8 @@
 //! - [`sidebar`], [`status`] (the footer), [`card`] (the keys after the
 //!   prefix), [`views`] (the main pane and overlays): what is drawn, and
 //!   [`ui`], which lays them out.
+//! - [`changes`]: the changes panel of a worktree, its diff and review
+//!   comments.
 //! - [`terminal`]: the terminal pane, a shell's PTY shim attached
 //!   directly.
 //! - [`palette`]: the command palette and the list of every key;
@@ -28,6 +30,7 @@
 
 pub mod app;
 pub mod card;
+pub mod changes;
 pub mod commands;
 #[cfg(unix)]
 pub mod control;

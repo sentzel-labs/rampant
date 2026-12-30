@@ -499,8 +499,10 @@ impl App {
         if view.takes_focus() {
             self.focus = Focus::Main;
         }
-        let mut view = view;
         let focused = self.overlay.is_none() && self.focus == Focus::Main;
+        let mut old = std::mem::replace(&mut self.main, Box::new(Home));
+        old.closed(&self.ctx(focused, Instant::now()), out);
+        let mut view = view;
         view.opened(&self.ctx(focused, Instant::now()), out);
         self.main = view;
         self.main_topics = topics;
@@ -513,6 +515,9 @@ impl App {
         }
         for topic in std::mem::take(&mut self.overlay_topics) {
             out.effects.extend(self.sync.release(&topic));
+        }
+        if let Some(mut old) = self.overlay.take() {
+            old.closed(&self.ctx(true, Instant::now()), out);
         }
         let mut view = view;
         if let Some(view) = &mut view {

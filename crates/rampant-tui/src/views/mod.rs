@@ -147,6 +147,12 @@ pub trait View {
         let _ = (ctx, out);
     }
 
+    /// It is about to close: another view takes its place, or it was an
+    /// overlay that closed. Its topics are still held.
+    fn closed(&mut self, ctx: &Ctx, out: &mut Out) {
+        let _ = (ctx, out);
+    }
+
     /// A [`Waker`] from [`Ctx::env`] was woken: every open view hears it
     /// and looks whether its own work has something.
     fn woken(&mut self, ctx: &Ctx, out: &mut Out) {
@@ -229,7 +235,11 @@ pub fn open(item: &Item) -> Box<dyn View> {
         // The chat view goes here.
         Item::Session(id) => Box::new(Placeholder::Session(*id)),
         Item::Shell(id) => Box::new(crate::terminal::TerminalView::new(*id)),
-        Item::Worktree(at) => Box::new(Placeholder::Worktree(at.clone())),
+        Item::Worktree(at) => Box::new(crate::changes::ChangesView::new(
+            at.clone(),
+            None,
+            Some(item.clone()),
+        )),
         Item::Project(id) => Box::new(Placeholder::Project(id.clone())),
         Item::Other => Box::new(Home),
     }

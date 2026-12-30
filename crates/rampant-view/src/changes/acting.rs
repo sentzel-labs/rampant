@@ -154,6 +154,12 @@ impl Source {
 pub const HALF_UNDONE: &str = "The branch is back as it was before the rebase, but its \
      uncommitted changes aren't all in the files yet. They are safe: “Put them back” finishes it.";
 
+/// What asks an agent to commit what is uncommitted, as the desktop app's
+/// `actions::commit::PROMPT` says it.
+pub const COMMIT_PROMPT: &str = "Commit what is uncommitted, following the project's commit \
+     conventions, in separate commits where the changes are unrelated. Don't merge, push or open \
+     a pull request. Leave out what looks unintended, such as secrets or build output, and say so.";
+
 /// What a finished rebase says.
 pub fn rebased(commits: Option<u64>, onto: &str) -> String {
     match commits {
