@@ -151,7 +151,14 @@ pub fn values(path: &[&str], arg: &Arg) -> Option<Values> {
         (_, "window") => Window,
         (_, "divider") => Divider,
 
-        (["ctl", "act", "rename-project" | "set-project-icon"], "project") => ProjectId,
+        (
+            [
+                "ctl",
+                "act",
+                "rename-project" | "set-project-icon" | "list-sidebar-project",
+            ],
+            "project",
+        ) => ProjectId,
         (_, "project_id") => ProjectId,
         (["ctl", "act", "hand-over"], "to") => Harness,
         (["ctl", "act", "ensure-global-popup"], "profile") => Profile,

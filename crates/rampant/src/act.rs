@@ -173,6 +173,9 @@ enum Command {
     /// Name the project NAME in presentation surfaces; a blank NAME
     /// restores the directory-derived name
     RenameProject { project: String, name: String },
+    /// List the project in the sidebar, last, unless it is listed, even if
+    /// it was closed; a UI lists projects with work by itself
+    ListSidebarProject { project: String },
     /// Show the image at PATH as the project's icon, or the first letter of
     /// its name with `--letter`; with neither, an image from its repository
     SetProjectIcon {
@@ -654,6 +657,9 @@ fn action(paths: &ChannelPaths, command: Command) -> Result<Action> {
         Command::RenameProject { project, name } => Action::RenameProject {
             project: ProjectId(project),
             name,
+        },
+        Command::ListSidebarProject { project } => Action::ListSidebarProject {
+            project: ProjectId(project),
         },
         Command::SetProjectIcon {
             project,
