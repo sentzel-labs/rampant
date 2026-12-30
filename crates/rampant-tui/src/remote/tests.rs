@@ -1127,3 +1127,100 @@ fn the_palette_offers_open_file_in_a_server_s_worktree() {
     app.apply(out);
     assert_eq!(blocked(&app, Cmd::OpenFile), None);
 }
+
+#[test]
+fn history_merges_the_server_s_sessions_and_continues_them_there() {
+    use crate::history::HistoryView;
+    use crate::history::tests::hit;
+    use crate::views::View;
+    use rampant_protocol::{FetchId, FetchReq, HistoryOrder};
+    let mut app = with_server();
+    serve(&mut app, server_rows());
+    let now = Instant::now();
+    let mut view = HistoryView::new(None);
+    let mut out = Out::default();
+    view.opened(&app.ctx(true, now), &mut out);
+    // Both machines are asked the same.
+    let here = (out.effects.iter())
+        .find_map(|e| match e {
+            crate::app::Effect::Fetch(req @ FetchReq::BrowseHistory { .. }) => Some(req.clone()),
+            _ => None,
+        })
+        .expect("this machine asked");
+    let there = (remote(&out.effects).into_iter())
+        .find_map(|e| match e {
+            Effect::Fetch {
+                server,
+                req: req @ FetchReq::BrowseHistory { .. },
+                ..
+            } if server == id() => Some(req),
+            _ => None,
+        })
+        .expect("the server asked");
+    assert!(matches!(
+        &there,
+        FetchReq::BrowseHistory {
+            order: HistoryOrder::Newest,
+            ..
+        }
+    ));
+    let ctx = app.ctx(true, now);
+    let browsed = |hits| {
+        Ok(FetchBody::BrowseHistory {
+            hits,
+            next: None,
+            indexing: false,
+        })
+    };
+    let mut out = Out::default();
+    view.fetch_sent(FetchId(1), &here);
+    view.fetched(
+        &ctx,
+        FetchId(1),
+        &browsed(vec![hit(1, 1_000), hit(3, 3_000)]),
+        &mut out,
+    );
+    // The server's fetch has an ID of its own client's: the same number.
+    let mut far = hit(2, 2_000);
+    far.cwd = Some("/b".into());
+    far.session = Some(sid(7));
+    let news = |what| News { server: id(), what };
+    view.server_news(
+        &ctx,
+        &news(on_server::What::Sent(FetchId(1), there)),
+        &mut out,
+    );
+    view.server_news(
+        &ctx,
+        &news(on_server::What::Fetched(FetchId(1), browsed(vec![far]))),
+        &mut out,
+    );
+    let ids: Vec<&str> = view.hits.iter().map(|h| h.native_id.as_str()).collect();
+    assert_eq!(ids, ["s1", "s2", "s3"]);
+    let server_row = (view.list.entries().iter())
+        .find(|e| view.hits[e.value].native_id == "s2")
+        .unwrap();
+    assert!(
+        server_row.detail.contains("on build"),
+        "{}",
+        server_row.detail
+    );
+    // Continuing the server's open session shows it there.
+    let value = server_row.value;
+    view.list.select_where(|at| *at == value);
+    let mut out = Out::default();
+    let enter = crossterm::event::KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
+    let pressed = crate::keys::pressed(&enter).unwrap();
+    view.key(
+        &ctx,
+        &crate::views::Key {
+            event: &enter,
+            pressed: &pressed,
+        },
+        &mut out,
+    );
+    let opens = (out.ui.iter()).any(|ui| {
+        matches!(ui, Ui::Remote(Request::Open(s, crate::sidebar::Item::Session(x))) if *s == id() && *x == sid(7))
+    });
+    assert!(opens, "{:?}", out.ui.len());
+}

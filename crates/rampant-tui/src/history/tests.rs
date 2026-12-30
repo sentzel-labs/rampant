@@ -625,14 +625,53 @@ fn it_lists_the_profile_shown_s_sessions_until_told_every_profile_s() {
     let menu = view.filters_menu(&ctx);
     let entry = (menu.entries.iter()).find(|e| e.act == FilterAct::Profiles);
     assert_eq!(entry.and_then(|e| e.value.as_deref()), Some("This one's"));
-    assert_eq!(view.question(&ctx).filter.profile.as_deref(), Some("home"));
+    assert_eq!(
+        view.question(&ctx, 0).unwrap().filter.profile.as_deref(),
+        Some("home")
+    );
     assert!(view.step_filter(&ctx, FilterAct::Profiles, 1));
-    assert_eq!(view.question(&ctx).filter.profile, None);
+    assert_eq!(view.question(&ctx, 0).unwrap().filter.profile, None);
     assert!(view.step_filter(&ctx, FilterAct::Profiles, 1));
-    assert_eq!(view.question(&ctx).filter.profile.as_deref(), Some("home"));
+    assert_eq!(
+        view.question(&ctx, 0).unwrap().filter.profile.as_deref(),
+        Some("home")
+    );
     // One profile has nothing to toggle.
     parts.sidebar.profiles.truncate(1);
     let ctx = parts.ctx();
     let menu = view.filters_menu(&ctx);
     assert!(!(menu.entries.iter()).any(|e| e.act == FilterAct::Profiles));
+}
+
+#[test]
+fn a_session_whose_directory_is_gone_offers_its_snapshots_or_another_worktree() {
+    let mut h = Harness::history();
+    let (id, _) = h.asked(browse).unwrap();
+    let mut gone = hit(1, 1000);
+    gone.harness = Agent::Codex;
+    let dir = tempfile::tempdir().unwrap();
+    gone.cwd = Some(dir.path().join("gone").to_string_lossy().into_owned());
+    h.answer(id, page(vec![gone], false));
+    h.press(KeyCode::Enter);
+    assert!(h.acts.is_empty(), "{:?}", h.acts);
+    let screen = h.screen();
+    assert!(screen.contains("Working directory unavailable"), "{screen}");
+    assert!(screen.contains("Find snapshots in alpha…"), "{screen}");
+    assert!(screen.contains("Continue in alpha › main"), "{screen}");
+    // Continuing it in another worktree resumes it there.
+    h.press(KeyCode::Down);
+    h.press(KeyCode::Enter);
+    let (act, action) = h.acts.pop().expect("resumed");
+    assert!(
+        matches!(&action, Action::NewSession { resume: Some(n), cwd, .. } if n == "s1" && cwd == "/a"),
+        "{action:?}"
+    );
+    h.ack(act, done(None));
+    // Its snapshots are looked for among the project's removed worktrees.
+    h.press(KeyCode::Enter);
+    h.press(KeyCode::Enter);
+    let screen = h.screen();
+    assert!(screen.contains("alpha"), "{screen}");
+    let removed = (h.out.iter()).any(|(_, r)| matches!(r, FetchReq::RemovedWorktrees { .. }));
+    assert!(removed, "{:?}", h.out);
 }

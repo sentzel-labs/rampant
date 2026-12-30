@@ -74,7 +74,7 @@ use rampant_protocol::{Action, FetchReq, SubId, Topic};
 use rampant_remote::servers::ServerRunner;
 
 pub use clients::{Clients, Connect, SshConnect, Started};
-pub use hosts::{Hosts, Server};
+pub use hosts::{Hosts, Server, Why};
 pub use on_server::{News, OnServer};
 pub use rampant_remote::ServerId;
 pub use rampant_remote::hosts::{HostId, HostStatus, ServerRecord};
