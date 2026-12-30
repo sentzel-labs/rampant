@@ -186,7 +186,7 @@ fn every_key_is_read() {
          retention:\n  keep: 1h 30m\n  prune_every: 45s\n\
          terminal:\n  shell: {}\n  shell_integration: false\n  scrollback: 500\n  cursor_blink: true\n  remain_on_exit: true\n  copy_on_select: false\n\
          worktree:\n  hook_timeout: 2m\n  cleanup:\n    idle_after: 3d\n    disposable: [target, .cache]\n\
-         ui:\n  project_icons: false\n  window_decorations: server\n\
+         ui:\n  project_icons: false\n\
          status_bar:\n  usage: {{ style: stacked }}\n",
         serde_json::to_string(&shell).unwrap()
     ));
@@ -211,8 +211,6 @@ fn every_key_is_read() {
     assert!(!c.ui.project_icons);
     assert_eq!(c.status_bar.usage_style, UsageMeters::Stacked);
     assert_eq!(config("").status_bar.usage_style, UsageMeters::Columns);
-    assert_eq!(c.ui.window_decorations, WindowDecorations::Server);
-    assert_eq!(config("").ui.window_decorations, WindowDecorations::Client);
 }
 
 #[test]
@@ -296,10 +294,6 @@ fn wrong_values_of_each_kind_are_errors() {
         (
             "status_bar: { usage: { style: rings } }",
             "status_bar.usage.style: expected columns or stacked, not \"rings\"",
-        ),
-        (
-            "ui: { window_decorations: none }",
-            "ui.window_decorations: expected client or server, not \"none\"",
         ),
     ] {
         let parsed = parse(text);
@@ -2349,7 +2343,7 @@ fn project_input_is_bounded_and_globs_are_checked_before_planning() {
 fn settings_of_the_desktop_app_are_unknown_keys() {
     let parsed = parse(
         "ui:\n  text_size: 16\n  inactive_pane_opacity: 0.8\n  spinner: pulse-bars\n  \
-         spinner_color: cyan\n  project_icons: false\n\
+         spinner_color: cyan\n  window_decorations: server\n  project_icons: false\n\
          terminal:\n  font_family: Menlo\n  font_size: 13\n  line_height: 1.2\n  \
          padding_color: extend\n  option_as_meta: true\n  cursor_blink: true\n",
     );
@@ -2357,7 +2351,7 @@ fn settings_of_the_desktop_app_are_unknown_keys() {
     assert!(!config.ui.project_icons);
     assert!(config.terminal.cursor_blink);
     assert!(!parsed.has_errors());
-    assert_eq!(parsed.diagnostics.len(), 9, "{:?}", rendered(&parsed));
+    assert_eq!(parsed.diagnostics.len(), 10, "{:?}", rendered(&parsed));
     assert!(
         (parsed.diagnostics.iter())
             .all(|d| d.severity == Severity::Warning && d.message.starts_with("unknown key")),

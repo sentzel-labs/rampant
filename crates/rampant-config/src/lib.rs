@@ -237,7 +237,7 @@ impl Worktree {
 }
 
 /// `ui`: the app's look.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ui {
     /// The themes of the user's theme files ([`themes`]), which the next
     /// three can name too. Not a key.
@@ -261,44 +261,7 @@ pub struct Ui {
     /// [`Ui::MAX_PROJECT_ICON_SIZE`]; it scales with the interface.
     /// Undocumented. Default 18.
     pub project_icon_size: u8,
-    /// `ui.window_decorations`: who draws the window's title bar, border
-    /// and resize edges on Linux, and its title bar on Windows. Read when
-    /// the app starts. Default `client`.
-    pub window_decorations: WindowDecorations,
 }
-
-/// The values of `ui.window_decorations`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum WindowDecorations {
-    /// `client`: the app draws its own controls, border, rounded corners
-    /// and shadow, and the desktop adds no title bar.
-    #[default]
-    Client,
-    /// `server`: the desktop draws its own title bar and frame around the
-    /// window.
-    Server,
-}
-
-impl WindowDecorations {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Client => "client",
-            Self::Server => "server",
-        }
-    }
-
-    /// Reads `client` or `server`.
-    pub fn parse(text: &str) -> Option<Self> {
-        match text.trim() {
-            "client" => Some(Self::Client),
-            "server" => Some(Self::Server),
-            _ => None,
-        }
-    }
-}
-
-// The opacity is checked to be a finite number.
-impl Eq for Ui {}
 
 fn show_sound(sound: &Option<NotificationSound>) -> String {
     sound
@@ -747,7 +710,6 @@ impl Default for Config {
                 dark_theme: Ui::DEFAULT_DARK_THEME,
                 project_icons: true,
                 project_icon_size: Ui::DEFAULT_PROJECT_ICON_SIZE,
-                window_decorations: WindowDecorations::default(),
             },
             sidebar: Sidebar::default(),
             status_bar: StatusBar::default(),
@@ -1361,17 +1323,6 @@ const KEYS: &[Key] = &[
             Ok(())
         },
         get: |c| Some(c.ui.project_icon_size.to_string()),
-        default: "",
-    },
-    Key {
-        path: "ui.window_decorations",
-        set: |c, n, _| {
-            let text = scalar(n, "client or server")?;
-            c.ui.window_decorations = WindowDecorations::parse(&text)
-                .ok_or_else(|| format!("expected client or server, not {text:?}"))?;
-            Ok(())
-        },
-        get: |c| Some(c.ui.window_decorations.as_str().to_owned()),
         default: "",
     },
     Key {
