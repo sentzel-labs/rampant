@@ -597,6 +597,10 @@ impl App {
                 }
             }
             Resolved::Unbound => {
+                // A chat or terminal on its way takes what is typed.
+                if self.typed_ahead(crate::shell::type_ahead::Typed::Key(*event)) {
+                    return;
+                }
                 if self.focus == Focus::Main {
                     let took = self.with_focused(now, |view, ctx| view.key(ctx, &key, out));
                     if took {
@@ -628,7 +632,25 @@ impl App {
         }
     }
 
+    /// A key, as if pressed now.
+    pub(crate) fn key_event(
+        &mut self,
+        event: &crossterm::event::KeyEvent,
+        now: Instant,
+        out: &mut Out,
+    ) {
+        self.on_key(event, now, out);
+    }
+
+    /// A paste, as if made now.
+    pub(crate) fn paste_event(&mut self, text: &str, now: Instant, out: &mut Out) {
+        self.on_paste(text, now, out);
+    }
+
     fn on_paste(&mut self, text: &str, now: Instant, out: &mut Out) {
+        if self.typed_ahead(crate::shell::type_ahead::Typed::Paste(text.to_owned())) {
+            return;
+        }
         let took = if let Some(mut overlay) = self.overlay.take() {
             overlay.paste(&self.ctx(true, now), text, out);
             self.overlay = Some(overlay);
@@ -765,6 +787,11 @@ impl App {
         self.settle(&mut out);
         crate::changes::side::follow(self, &mut out);
         self.apply_ui(&mut out, now);
+        if self.deliver_typed(now, &mut out) {
+            self.apply_ui(&mut out, now);
+            self.settle(&mut out);
+            self.apply_ui(&mut out, now);
+        }
         crate::terminal::marks::update(self);
         self.watch_jobs(&mut out);
         out.effects

@@ -242,6 +242,7 @@ impl App {
                 self.select_worktree(worktree, out);
                 // The new tab takes the keyboard, as the desktop app's does.
                 self.focus = crate::app::Focus::Main;
+                self.type_ahead();
             }
             Pick::NewAgent(worktree) => crate::worktree::new_agent(self, worktree, false, out),
             Pick::Work(what) => crate::worktree::run(self, *what, out),

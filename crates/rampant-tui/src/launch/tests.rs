@@ -619,3 +619,48 @@ fn with_no_agent_to_run_the_sheet_lists_each_with_its_step() {
     h.key(KeyCode::Char('r'), KeyModifiers::ALT);
     h.sent(|a| matches!(a, Action::RecheckHarnesses {}));
 }
+
+#[test]
+fn what_is_typed_before_the_tab_is_there_goes_to_its_sheet() {
+    let mut h = harness();
+    h.run(Do::NewAgent {
+        worktree: at("/alpha"),
+        form: false,
+    });
+    let (id, _) = h.sent(|a| matches!(a, Action::Layout(LayoutAction::Place { .. })));
+    // A `q` typed ahead doesn't quit.
+    h.typed("quick fix");
+    assert!(h.app.exit().is_none());
+    assert!(h.app.overlay.is_none());
+    h.ack(
+        id,
+        done(Some(Created::Placed {
+            window: "01JEB6Q8Z3M4N5P6Q7R8S9T301".parse::<WindowId>().unwrap(),
+            pane: "01JEB6Q8Z3M4N5P6Q7R8S9T401".parse::<PaneId>().unwrap(),
+            resource: Placed::Agent {
+                session: sid(BLANK),
+            },
+            row: None,
+        })),
+    );
+    let screen = h.screen();
+    assert!(screen.contains("New agent"), "{screen}");
+    assert!(screen.contains("quick fix"), "{screen}");
+}
+
+#[test]
+fn what_is_typed_for_a_tab_that_isnt_made_is_said() {
+    let mut h = harness();
+    h.run(Do::NewAgent {
+        worktree: at("/alpha"),
+        form: false,
+    });
+    let (id, _) = h.sent(|a| matches!(a, Action::Layout(LayoutAction::Place { .. })));
+    h.typed("go");
+    h.ack(id, rejected(Rejection::NotFound {}));
+    let message = h.message().unwrap_or_default();
+    assert!(
+        message.contains("Nothing opened for what was typed: go"),
+        "{message}"
+    );
+}

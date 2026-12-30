@@ -587,8 +587,10 @@ fn place_agent(
         opens,
     );
     app.select_worktree(worktree, out);
-    // The new tab takes the keyboard, as the desktop app's does.
+    // The new tab takes the keyboard, as the desktop app's does, and what
+    // is typed before it is there.
     app.focus = crate::app::Focus::Main;
+    app.type_ahead();
 }
 
 /// Lets a blank session that a launch replaced go: its pane closes, and

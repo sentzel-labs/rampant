@@ -28,6 +28,7 @@ pub mod recent;
 #[cfg(test)]
 mod tests;
 pub mod toast;
+pub mod type_ahead;
 pub mod worktree_log;
 
 use std::borrow::Cow;
@@ -93,6 +94,8 @@ pub struct Shell {
     pub log: worktree_log::Log,
     /// Which profile a place without one is for, as asked.
     pub place_profile: place_profile::Asking,
+    /// What is typed for a chat or terminal on its way.
+    pub type_ahead: Option<type_ahead::TypeAhead>,
 }
 
 /// Whether a `display` blob keeps the sidebar hidden; it shows when the
@@ -621,6 +624,7 @@ impl App {
                 opens,
                 ..
             }) => {
+                self.drop_typed(out);
                 self.ask_place_profile(path, *action, intent, opens, out);
                 true
             }
@@ -637,6 +641,10 @@ impl App {
                         Tone::Bad,
                         format!("Couldn't change the layout: {}", describe(&reason)),
                     );
+                }
+                // What was typed for what didn't open is said last.
+                if !quiet {
+                    self.drop_typed(out);
                 }
                 true
             }
