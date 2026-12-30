@@ -44,21 +44,12 @@ make_release() {
   local version=$1 out=$2 tree="$work/tree-$1"
   mkdir -p "$out" "$tree"
   if [[ $platform == macos-aarch64 ]]; then
-    local bin="$tree/Rampant.app/Contents/MacOS"
-    mkdir -p "$bin"
-    fake_cli "$version" >"$bin/rampant"
-    chmod +x "$bin/rampant"
-    cat >"$tree/Rampant.app/Contents/Info.plist" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-<key>CFBundleExecutable</key><string>rampant</string>
-<key>CFBundleIdentifier</key><string>com.sentzel.rampant.test</string>
-<key>CFBundleShortVersionString</key><string>$version</string>
-</dict></plist>
-EOF
-    codesign --force --sign - "$tree/Rampant.app" 2>/dev/null
-    COPYFILE_DISABLE=1 /usr/bin/tar -czf "$out/$archive" -C "$tree" Rampant.app
+    mkdir -p "$tree/rampant-macos"
+    fake_cli "$version" >"$tree/rampant-macos/rampant"
+    echo notice >"$tree/rampant-macos/LICENSE"
+    chmod +x "$tree/rampant-macos/rampant"
+    (cd "$tree/rampant-macos" && shasum -a 256 ./* >SHA256SUMS)
+    COPYFILE_DISABLE=1 /usr/bin/tar -czf "$out/$archive" -C "$tree" rampant-macos
   else
     mkdir -p "$tree/rampant-linux"
     fake_cli "$version" >"$tree/rampant-linux/rampant"
@@ -119,11 +110,7 @@ run() {
 refused() { [[ $status != 0 ]] && grep -q -- "$1" <<<"$out"; }
 
 installed() {
-  if [[ $platform == macos-aarch64 ]]; then
-    echo "$1/Applications/Rampant.app/Contents/MacOS/rampant"
-  else
-    echo "$1/.local/lib/rampant/rampant"
-  fi
+  echo "$1/.local/lib/rampant/rampant"
 }
 
 # A fresh install of the latest release.
@@ -138,8 +125,29 @@ grep -q "rampant 0.2.0 is installed" <<<"$out" || fail "fresh install doesn't sa
 grep -q "isn't on your PATH" <<<"$out" || fail "fresh install gives no PATH hint: $out"
 [[ -z "$(ls -A "$work/tmp")" ]] || fail "the installer left files in TMPDIR: $(ls -A "$work/tmp")"
 if [[ $platform == macos-aarch64 ]]; then
-  [[ -z "$(find "$home/Applications" -maxdepth 1 -name '.rampant-install.*')" ]] ||
+  [[ -z "$(find "$home/.local/lib" -maxdepth 1 -name '.rampant-install.*')" ]] ||
     fail "the installer left its staging directory"
+  tree="$home/.local/lib/rampant"
+  [[ "$(cat "$tree/.rampant-channel")" == stable ]] || fail "fresh install: no stable .rampant-channel"
+  [[ "$(cat "$tree/.rampant-links")" == "[\"$home/.local/bin/rampant\"]" ]] ||
+    fail "fresh install: .rampant-links is $(cat "$tree/.rampant-links")"
+  [[ -f "$tree/LICENSE" && ! -e "$tree/SHA256SUMS" ]] || fail "fresh install: unexpected files in $tree"
+  grep -q "^  rampant$" <<<"$out" || fail "fresh install doesn't say to run rampant: $out"
+
+  # A tree whose files don't match its sums installs nothing.
+  bad="$work/feed-bad/latest/download"
+  mkdir -p "$bad" "$work/tree-bad"
+  tar -xzf "$feed/latest/download/$archive" -C "$work/tree-bad"
+  echo changed >>"$work/tree-bad/rampant-macos/LICENSE"
+  COPYFILE_DISABLE=1 /usr/bin/tar -czf "$bad/$archive" -C "$work/tree-bad" rampant-macos
+  (cd "$bad" && sha256 "$archive" >"$archive.sha256")
+  set +e
+  out="$(env -i PATH="$work/bin:/usr/bin:/bin:/usr/sbin:/sbin" HOME="$work/badtree" TMPDIR="$work/tmp" \
+    RAMPANT_RELEASES_URL="file://$work/feed-bad" bash <"$installer" 2>&1)"
+  status=$?
+  set -e
+  refused "don't match its SHA256SUMS" || fail "a tree unlike its sums wasn't refused: $out"
+  [[ ! -e "$work/badtree/.local/lib/rampant" ]] || fail "a tree unlike its sums was installed"
 fi
 
 # Rerun over that installation: it updates in place.

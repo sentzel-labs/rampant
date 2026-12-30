@@ -8,31 +8,20 @@ Use **Git 2.36 or later** for `git worktree list --porcelain -z`. Ubuntu
 22.04 ships Git 2.34, so upgrade Git first (for example with the Ubuntu
 Git maintainers' `ppa:git-core/ppa`). No compiler is needed.
 
-Use an X11 or Wayland desktop with fonts and a working Vulkan or EGL/OpenGL
-driver. The release check uses Xvfb with Mesa software rendering. Hardware
-acceleration and real Wayland and X11 desktops need separate testing.
-Session D-Bus and a notification service enable desktop banners.
+Rampant runs in a terminal: no desktop, display server or graphics driver
+is needed. A terminal that understands OSC 9 or
+OSC 777 also shows Rampant's notifications.
 
-All four programs use libc and libgcc_s. The daemon and app also use
-libm. The app links libxcb, libxkbcommon and libxkbcommon-x11, even on
-Wayland. For a Mesa desktop on Ubuntu, install the following packages
-after configuring a current Git source.
+All programs use libc and libgcc_s. The daemon, CLI and TUI also use libm.
+On Ubuntu, install the following packages after configuring a current Git
+source.
 
 ```sh
-sudo apt install bash python3 git ca-certificates libgcc-s1 libfontconfig1 \
-  libfreetype6 libwayland-client0 libwayland-cursor0 libx11-xcb1 \
-  libxkbcommon-x11-0 libvulkan1 mesa-vulkan-drivers libegl1 libgl1-mesa-dri \
-  fonts-dejavu-core
+sudo apt install bash python3 git ca-certificates libgcc-s1
 git --version
 ```
 
-The browser pane is optional. Its page helper, `rampant-webkit`, links
-WebKitGTK 4.1 and GTK 3, and runs GTK 3's `broadwayd` from `/usr/bin`. It
-shows pages with WebKitGTK 2.52 or later, as in Ubuntu 24.04. With an older
-WebKitGTK, the pane reports that it is too old. WebKit's sandbox runs pages
-under bubblewrap, which needs unprivileged user namespaces. On Ubuntu,
-install `libwebkit2gtk-4.1-0` and `libgtk-3-bin` for the pane, before or
-after installing Rampant.
+Web pages open in your own browser, through `xdg-open` when it is installed.
 
 Install the CLI for each agent provider you use. The optional file picker
 requires `fd` or `fdfind` and an `fzf` with `--freeze-right`. Its
@@ -54,66 +43,49 @@ sha256sum -c "$archive.sha256" &&
 ```
 
 The installer needs Python 3.8 or later at `/usr/bin/python3` and Bash.
-Open **rampant** from the applications menu or run `~/.local/lib/rampant/rampant-app`.
-Add `~/.local/bin` to your shell's PATH
-if needed, then run `rampant ctl channel` to see the channel and its paths.
+Add `~/.local/bin` to your shell's PATH if needed, then run `rampant` in a
+terminal to open it, and `rampant ctl channel` to see the channel and its
+paths.
 
 From a source checkout, `just install` builds the release binaries first.
-It also needs WebKitGTK 4.1 and GTK 3's development files
-(`libwebkit2gtk-4.1-dev` and `libgtk-3-dev` on Ubuntu). Use
-`just install --no-build` to install existing binaries from
-`target/release` with the page helper built for that `rampant-app`.
+Use `just install --no-build` to install existing binaries from
+`target/release`.
 With [cargo-about](https://github.com/EmbarkStudios/cargo-about) 0.9.3
 installed, the installation also gets `THIRD_PARTY_LICENSES`, the notices of
 the crates Rampant uses. Without it, the installer warns and leaves that file
 out.
 
-Without WebKitGTK or GTK 3, Rampant installs with its page helper and the
-installer names the library the helper can't load. Installing the browser
-packages later enables the pane without reinstalling Rampant.
-
-To check the browser pane without opening a window, run
-`~/.local/lib/rampant/rampant-app --check-browser`. It shows a page served on
-loopback with the installed helper and freezes it as a note would, or
-says why it can't.
-
 ## Locations and channels
 
 | Stable install | Contents |
 | --- | --- |
-| `~/.local/lib/rampant/` | App, daemon, shim, CLI, page helper, file picker, desktop resources and license notices (`LICENSE`, `THIRD_PARTY_LICENSES`) |
+| `~/.local/lib/rampant/` | CLI, TUI, daemon, shim, file picker and license notices (`LICENSE`, `THIRD_PARTY_LICENSES`) |
 | `~/.local/bin/rampant` | Link to the CLI |
-| `$XDG_DATA_HOME/applications/com.sentzel.rampant.desktop` | Launcher pointing at the installed app by absolute path |
-| `$XDG_DATA_HOME/icons/hicolor/{32x32,48x48,64x64,128x128,256x256,512x512}/apps/com.sentzel.rampant.png` | App icon |
 
-An unset or relative `XDG_DATA_HOME` defaults to `~/.local/share`.
-Installing, upgrading and removing also refresh an existing desktop entry
-cache and icon theme cache there with `update-desktop-database` and
-`gtk-update-icon-cache`, when they are installed. Use the
-same options and data home for installation, upgrades and removal.
-The installer refuses to replace another file at any of these paths except
-the icons, where it keeps the file, says so and goes on. Upgrading or
-removing an installation made before the icon was PNG-only also removes its
-`icons/hicolor/scalable/apps/com.sentzel.rampant.svg` link.
+Use the same options for installation, upgrades and removal.
+The installer refuses to replace another file at these paths.
+
+Installations made with the desktop app also linked a desktop entry and
+icons into `$XDG_DATA_HOME` (by default `~/.local/share`). Upgrading or
+removing them, with the data home they were installed with, removes the app,
+its entry and icons, and refreshes an existing desktop entry cache and icon
+theme cache with `update-desktop-database` and `gtk-update-icon-cache`.
 Keep the application directory separate from other installs. Paths must
-be printable without colons, and the app path cannot contain `=`.
+be printable without colons, and the installation path cannot contain `=`.
 
 ```sh
 ./install --channel preview --dest "$HOME/apps" --bin-dir "$HOME/bin"
 ```
 
-This installs `~/apps/rampant-preview/`, `~/bin/rampant-preview` and a separate
-**Rampant (preview)** launcher. The app and CLI read the channel from the
-installation. `RAMPANT_CHANNEL` overrides it for the CLI and rampantd. Each channel has its own
-desktop identity, `com.sentzel.rampant.preview` here: the name of its desktop
-entry and icons, its Wayland app ID and X11 window class, and the
-`desktop-entry` of its notifications. Stable's is `com.sentzel.rampant`.
+This installs `~/apps/rampant-preview/` and `~/bin/rampant-preview`. The
+programs read the channel from the installation. `RAMPANT_CHANNEL` overrides
+it for the CLI and rampantd.
 
 ## Daemon and sessions
 
-The app starts a detached rampantd on demand. From a shell, use
+`rampant` starts a detached rampantd on demand. From a shell, use
 `rampant ctl start`, `rampant ctl status`, `rampant ctl stop` and `rampant ctl restart`.
-A lock allows one daemon per channel. Closing the window leaves rampantd
+A lock allows one daemon per channel. Quitting Rampant leaves rampantd
 running. There is no systemd service or automatic crash restart. Start
 rampantd again to reconnect to surviving agents and terminals. Their shims
 run independently of rampantd. Logging out can end those processes and a
@@ -134,12 +106,12 @@ two renames leave a brief gap during which launches can fail. The installer
 restores the previous directory if the second rename fails. If a launch
 overlaps the exchange and reports that the installation changed, retry it.
 
-Run `rampant ctl restart` to switch an already running daemon immediately. A
-running app restarts itself if it can't talk to the new daemon, and otherwise
-offers "New version ready · Restart" in its status bar. See `dev/compatibility.md` in
+Run `rampant ctl restart` to switch an already running daemon immediately,
+and reopen Rampant. `rampant update` downloads and installs a newer release
+in place. See `dev/compatibility.md` in
 the source checkout for protocol changes and recovery.
 
-Before uninstalling, quit the app, end any runs you no longer need and
+Before uninstalling, quit Rampant, end any runs you no longer need and
 run `rampant ctl stop`. Run `./install --uninstall` from the distribution
 or `just uninstall` from source. Removal leaves processes, config and
 channel data alone. Reinstall before launching new runs.
@@ -165,7 +137,7 @@ Builds need cargo-about 0.9.3 on the host, which generates
 Builds use the pinned Ubuntu 22.04 base, Rust toolchain and Cargo lockfile.
 The version becomes the build ID. Archive timestamps, owners and order are
 fixed. System packages receive updates, so separate builds need not be
-byte-identical. Each build writes the desktop archive and a headless
+byte-identical. Each build writes the archive and a headless
 server archive, `rampant-VERSION-linux-x86_64-headless.tar.gz`, from the same
 binaries. It also cross-compiles the arm64 server archive,
 `rampant-VERSION-linux-aarch64-headless.tar.gz`, adding Rust's
@@ -175,20 +147,11 @@ published.
 
 Check trusted local archives with the newer archive's `.fake-claude`
 test executable alongside it. Keep this fixture out of the distribution.
-The check uses a fresh compiler-free Jammy container with
-networking disabled. It checks ELF dependencies, installs both builds,
-restarts the daemon with a live agent and terminal, reopens the app under
-Xvfb, reads history and uninstalls. The older archive may predate the
-page helper. Each installation with a helper runs
-`rampant-app --check-browser`, which must show the page if the container's
-WebKitGTK is 2.52 or later and otherwise report it too old. A moved app
-must run only the helper beside it. A second Jammy container, without
-WebKitGTK and GTK 3, installs and upgrades to the newer archive, checks
-the installer's advice and refuses a damaged helper. A third container,
-Ubuntu 24.04, installs the newer archive and must show and freeze the
-page, installed and moved. Networking is disabled in all three, and the
-container's `/proc` paths are unmasked so WebKit's sandbox can mount its
-own. This is separate from the merge gate.
+The check uses a fresh compiler-free Jammy container with networking
+disabled. It checks ELF dependencies, installs the newer build, upgrades to
+it from the older one with a live agent and terminal, reads history and
+uninstalls. The older archive may be one with the desktop app; upgrading
+from it removes the app. This is separate from the merge gate.
 
 Check the arm64 server archive on an arm64 Linux machine with Podman:
 
@@ -202,25 +165,13 @@ disabled, starts rampantd, talks to it through `rampant bridge` and runs a
 terminal. An x86-64 machine can run it once `qemu-aarch64-static` is
 registered in `binfmt_misc` with the `F` flag.
 
-The upgrade check tests reopening from disk. For the in-app restart path,
-also run `scripts/nextest -p rampant-app restart_after_linux_tree_replacement` on Linux.
-
 The archive contains one `rampant-linux/` directory with this guide as
 `README.md`, `SHA256SUMS` and executable `scripts/install-linux` as `install`,
-alongside the app icons `assets/icon/rampant-32.png` to `rampant-512.png`
-(`scripts/render-icon` writes them from `rampant-mac.png`),
-the license notices
-`scripts/bundle-files --notices` lists (`LICENSE` and the
-`THIRD_PARTY_LICENSES` that `scripts/third-party-licenses` generates), the
-executable files
-listed by `scripts/bundle-files target/release` using their basenames
-and `rampant-webkit`, the helper that `rampant-app --print-webkit-helper` names.
-The installer checks that the four binaries run with `--version` and
-report the same build ID, and checks the picker's Bash syntax. It refuses
-a helper whose SHA-256 differs from the one `rampant-app` was built with. The
-helper must also report that build ID, unless it can't start because a
-shared library is missing. rampant-app runs only the helper beside it, except when it runs from
-the Cargo profile directory that built it.
+the license notices `scripts/bundle-files --notices` lists (`LICENSE` and the
+`THIRD_PARTY_LICENSES` that `scripts/third-party-licenses` generates), and the
+executable files listed by `scripts/bundle-files target/release` using their
+basenames. The installer checks that the binaries run with `--version` and
+report the same build ID, and checks the picker's Bash syntax.
 Run `scripts/test-linux-install` on Linux for ownership and rollback tests.
-`scripts/nextest -p rampant --test linux_install` exercises the desktop entry
-with a windowless probe, a real daemon, a terminal and a fake agent.
+`scripts/nextest -p rampant --test linux_install` exercises an installation
+with a real daemon, a terminal and a fake agent.

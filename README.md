@@ -24,10 +24,10 @@ It's built to replace tmux without breaking muscle memory. There are prefix-base
 
 ## Install
 
-**Homebrew on macOS (Apple silicon)**
+**Homebrew on macOS (Apple silicon) and Linux (x86-64)**
 
 ```sh
-brew install --cask sentzel-labs/rampant/rampant
+brew install sentzel-labs/rampant/rampant
 ```
 
 **Shell installer for macOS (Apple silicon) and Linux (x86-64)**
@@ -42,7 +42,14 @@ curl -fsSL https://raw.githubusercontent.com/sentzel-labs/rampant/main/install.s
 irm https://raw.githubusercontent.com/sentzel-labs/rampant/main/install.ps1 | iex
 ```
 
-Rampant updates itself after that.
+Then run `rampant` in a terminal. Homebrew installs update with
+`brew upgrade rampant`; the others update themselves with `rampant update`.
+
+Release binaries aren't notarised yet. Homebrew and the shell installer
+download with tools that don't mark files with macOS's quarantine, so
+Gatekeeper doesn't stop them. A tarball downloaded with a browser is
+quarantined: clear it with `xattr -dr com.apple.quarantine` on the extracted
+directory before running it.
 
 ## Performance
 

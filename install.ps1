@@ -15,10 +15,13 @@ function Install-Rampant {
     }
     $dir = $dir.TrimEnd('\')
     if ($dir.Contains(';')) { throw 'The installation path cannot contain a semicolon.' }
-    $exe = Join-Path $dir 'rampant-app.exe'
+    # The Start menu shortcut opens the terminal UI in a console window.
+    $exe = Join-Path $dir 'rampant.exe'
+    # What the shortcut of an installation with the desktop app opened.
+    $appExe = Join-Path $dir 'rampant-app.exe'
     $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Rampant.lnk'
     $shell = New-Object -ComObject WScript.Shell
-    if ((Test-Path -LiteralPath $shortcut) -and $shell.CreateShortcut($shortcut).TargetPath -ne $exe) {
+    if ((Test-Path -LiteralPath $shortcut) -and $shell.CreateShortcut($shortcut).TargetPath -notin @($exe, $appExe)) {
         throw "The shortcut $shortcut belongs to a different installation."
     }
     $marker = Join-Path $dir '.rampant-windows'
@@ -31,7 +34,9 @@ function Install-Rampant {
             throw "Refusing to replace $dir, which isn't a Rampant installation."
         }
     }
-    $files = @('rampant.exe','rampantd.exe','rampant-shim.exe','rampant-app.exe','LICENSE','THIRD_PARTY_LICENSES','.rampant-windows')
+    $files = @('rampant.exe','rampantd.exe','rampant-shim.exe','rampant-tui.exe','LICENSE','THIRD_PARTY_LICENSES','.rampant-windows')
+    # Files of an installation with the desktop app, which an upgrade replaces.
+    $legacy = @('rampant-app.exe')
     if ($installed) {
         # A previous update may have left mapped binaries until their processes exited.
         foreach ($stage in (Get-ChildItem -LiteralPath $dir -Directory -Force -Filter '.rampant-stage-*')) {
@@ -39,16 +44,16 @@ function Install-Rampant {
             $owner = Join-Path $stage.FullName '.rampant-update-owner'
             if (!(Test-Path -LiteralPath $owner -PathType Leaf) -or
                 (Get-Content -Raw -LiteralPath $owner).Trim() -ne "made by rampant's updater; safe to delete") { continue }
-            foreach ($name in $files) {
+            foreach ($name in $files + $legacy) {
                 $oldFile = Join-Path $stage.FullName $name
                 if (Test-Path -LiteralPath $oldFile -PathType Leaf) { Remove-Item -LiteralPath $oldFile -Force }
             }
             Remove-Item -LiteralPath $owner -Force
             if (!(Get-ChildItem -LiteralPath $stage.FullName -Force)) { [IO.Directory]::Delete($stage.FullName) }
         }
-        $extra = Get-ChildItem -LiteralPath $dir -Force | Where-Object { $_.Name -notin ($files + '.rampant-install.lock') }
+        $extra = Get-ChildItem -LiteralPath $dir -Force | Where-Object { $_.Name -notin ($files + $legacy + '.rampant-install.lock') }
         if ($extra -and !$Uninstall) { throw "Unexpected files in $dir. Use rampant update instead." }
-        foreach ($name in $files) {
+        foreach ($name in $files + $legacy) {
             $path = Join-Path $dir $name
             if (Test-Path -LiteralPath $path -PathType Leaf) {
                 try { [IO.File]::Open($path, 'Open', 'ReadWrite', 'None').Dispose() }
@@ -58,7 +63,7 @@ function Install-Rampant {
     }
     if ($Uninstall) {
         if (!$installed) { throw "No Rampant installation in $dir." }
-        foreach ($name in $files + '.rampant-install.lock') {
+        foreach ($name in $files + $legacy + '.rampant-install.lock') {
             $file = Join-Path $dir $name
             if (Test-Path -LiteralPath $file -PathType Leaf) { Remove-Item -LiteralPath $file -Force }
         }
@@ -147,7 +152,7 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
     }
     $env:Path = Edit-Path $env:Path
     if ($Uninstall) { Write-Host "Removed Rampant from $dir. Your data is unchanged." }
-    else { Write-Host "Installed Rampant $version in $dir. Open Rampant from Start or run rampant in a new terminal." }
+    else { Write-Host "Installed Rampant $version in $dir. Run rampant in a new terminal, or open Rampant from Start." }
 }
 
 Install-Rampant

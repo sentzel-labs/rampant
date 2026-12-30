@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install, upgrade or remove a channel's desktop application.
+# Install, upgrade or remove a channel's rampant from this checkout.
 set -euo pipefail
 
 usage() {
@@ -10,38 +10,34 @@ usage() {
   fi
   cat <<'USAGE'
 Usage: scripts/install [--channel CHANNEL] [--dest DIR] [--bin-dir DIR]
-                       [--no-build] [--no-symbols]
+                       [--no-build]
        scripts/install --uninstall [--channel CHANNEL] [--dest DIR]
                        [--bin-dir DIR]
 
-Builds the release bundle with scripts/package straight into DIR, which
-replaces an installed one in one rename, so running sessions keep going,
-and registers it with LaunchServices, so Finder and the Dock see its
-current Info.plist and icon. Then, with the installed bundle's rampant, it installs or refreshes the
-channel's LaunchAgent, which restarts rampantd as this build (shims keep
-running), and waits until rampantd has recovered; a rampantd serving the
-channel outside the LaunchAgent is replaced by one under it. Running it
-again is the upgrade.
+Builds the release binaries and installs them, as install.sh installs a
+release, into DIR/rampant (stable) or DIR/rampant-CHANNEL, a tree that
+records its channel in .rampant-channel, which every binary in it runs on.
+A tree there already is replaced; running sessions keep going. Then, with
+the installed rampant, it installs or refreshes the channel's LaunchAgent,
+which restarts rampantd as this build (shims keep running), and waits
+until rampantd has recovered; a rampantd serving the channel outside the
+LaunchAgent is replaced by one under it. Running it again is the upgrade.
 
-It links the bundle's CLI into the bin directory as `rampant` (stable) or
+It links the tree's CLI into the bin directory as `rampant` (stable) or
 `rampant-CHANNEL`, creating the directory, if the name is free or a link to
-a bundle of the channel, and prints how to add the directory to PATH
-when it isn't there. The app isn't opened.
+an installation of the channel, and prints how to add the directory to
+PATH when it isn't there. `rampant` then opens the terminal UI.
 
 --uninstall unloads the channel's LaunchAgent unless it runs another
-bundle's rampantd, stops rampantd (shims keep running), removes the link if
-it points into the bundle and deletes the bundle. With the bundle gone
+installation's rampantd, stops rampantd (shims keep running), removes the
+link if it points into the tree and deletes the tree. With the tree gone
 already, it still unloads the LaunchAgent and removes the link. The
 channel's data (`rampant ctl channel` prints where) stays.
 
   --channel CHANNEL  default stable
-  --dest DIR         default ~/Applications
+  --dest DIR         default ~/.local/lib
   --bin-dir DIR      default ~/.local/bin
   --no-build         use the binaries already in target/release
-  --no-symbols       leave the debug symbols out of the bundle: about
-                     270 MB smaller, but panic backtraces name only
-                     functions, not file:line (the panic's own location
-                     is still recorded)
 USAGE
 }
 
@@ -55,7 +51,6 @@ channel=stable
 dest=""
 bin_dir="$HOME/.local/bin"
 build=true
-symbols=true
 uninstall=false
 while (($#)); do
   case "$1" in
@@ -69,7 +64,6 @@ while (($#)); do
       shift
       ;;
     --no-build) build=false ;;
-    --no-symbols) symbols=false ;;
     --uninstall) uninstall=true ;;
     -h | --help) usage; exit 0 ;;
     *) usage >&2; exit 2 ;;
@@ -77,7 +71,6 @@ while (($#)); do
   shift
 done
 if [[ $(uname -s) == Linux ]]; then
-  $symbols || die "--no-symbols applies only to macOS bundles"
   if $uninstall && ! $build; then usage >&2; exit 2; fi
   args=(--channel "$channel" --bin-dir "$bin_dir")
   [[ -z "$dest" ]] || args+=(--dest "$dest")
@@ -87,62 +80,55 @@ if [[ $(uname -s) == Linux ]]; then
   if $build; then
     export CARGO_TARGET_DIR="$root/target"
     export RAMPANT_BUILD_SEQ="${RAMPANT_BUILD_SEQ:-$(git -C "$root" log -1 --format=%ct)}"
-    # Keep GPUI features out of the daemon build.
     cargo build --manifest-path "$root/Cargo.toml" --release --locked -p rampant -p rampant-daemon -p rampant-shim -p rampant-tui
-    # The installation needs the WebKit page helper built with the app.
-    RAMPANT_REQUIRE_WEBKIT=1 cargo build --manifest-path "$root/Cargo.toml" --release --locked -p rampant-app
   fi
   exec "$root/scripts/install-linux" --from-checkout "${args[@]}"
 fi
-dest=${dest:-"$HOME/Applications"}
-# shellcheck source=scripts/release-bundle
-source "$root/scripts/release-bundle"
-release_bundle "$channel"
-
+dest=${dest:-"$HOME/.local/lib"}
+[[ "$channel" =~ ^[a-z0-9][a-z0-9_-]{0,47}$ ]] || die "invalid channel: $channel"
 if [[ "$channel" == stable ]]; then
-  link_name=rampant
+  name=rampant
 else
-  link_name="rampant-$channel"
+  name="rampant-$channel"
 fi
 
 if $uninstall && ! $build; then usage >&2; exit 2; fi
 if ! $uninstall; then
-  mkdir -p "$dest"
+  mkdir -p "$dest" "$bin_dir"
 fi
-# Absolute, so the link and the LaunchAgent name the bundle wherever
-# they are used from.
+# Absolute, so the link and the LaunchAgent name the tree wherever they
+# are used from.
 [[ ! -d "$dest" ]] || dest="$(cd -P "$dest" && pwd)"
-bundle="$dest/$name.app"
-cli="$bundle/Contents/MacOS/rampant"
-link="$bin_dir/$link_name"
+[[ ! -d "$bin_dir" ]] || bin_dir="$(cd -P "$bin_dir" && pwd)"
+tree="$dest/$name"
+cli="$tree/rampant"
+link="$bin_dir/$name"
 # What `rampant ctl launch-agent` names the channel's job.
 label="com.sentzel.rampant.rampantd.$channel"
 plist="$HOME/Library/LaunchAgents/$label.plist"
 
-# The installed rampant on the channel its Info.plist names, with rampantd and
-# shims from the bundle, whatever session or checkout this runs from.
+# The installed rampant on the channel its tree names, with rampantd and
+# shims from the tree, whatever session or checkout this runs from.
 rampant() {
   env -u RAMPANT_CHANNEL -u RAMPANT_SESSION -u RAMPANT_RUN_ID -u RAMPANTD_BIN \
     -u RAMPANT_SHIM_BIN -u RAMPANT_CLI_BIN "$cli" "$@"
 }
 
 if $uninstall; then
-  if [[ -e "$bundle" || -L "$bundle" ]]; then
-    [[ -d "$bundle" && ! -L "$bundle" ]] || die "not a bundle directory: $bundle"
-    bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' \
-      "$bundle/Contents/Info.plist" 2>/dev/null)" || bundle_id=""
-    [[ "$bundle_id" == "$id" ]] ||
-      die "$bundle is not a bundle with id $id (has ${bundle_id:-none}); not removing it"
+  if [[ -e "$tree" || -L "$tree" ]]; then
+    [[ -d "$tree" && ! -L "$tree" ]] || die "not a directory: $tree"
+    [[ "$(cat "$tree/.rampant-channel" 2>/dev/null)" == "$channel" ]] ||
+      die "$tree is no installation of channel $channel; not removing it"
     present=true
   else
-    echo "no bundle at $bundle"
+    echo "no installation at $tree"
     present=false
   fi
-  # The channel has one LaunchAgent; one running another bundle's rampantd
-  # belongs to an install elsewhere.
+  # The channel has one LaunchAgent; one running another installation's
+  # rampantd belongs to an install elsewhere.
   job_rampantd="$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:0' "$plist" \
     2>/dev/null)" || job_rampantd=""
-  if [[ -n "$job_rampantd" && "$job_rampantd" != "$bundle/Contents/MacOS/rampantd" ]]; then
+  if [[ -n "$job_rampantd" && "$job_rampantd" != "$tree/rampantd" ]]; then
     echo "left the LaunchAgent alone: it runs $job_rampantd"
   elif $present; then
     data_dir="$(rampant ctl channel | sed -n 's/^data_dir=//p')"
@@ -159,30 +145,51 @@ if $uninstall; then
     echo "removed $link"
   fi
   if $present; then
-    rm -rf "$bundle"
-    echo "removed $bundle"
+    rm -rf "$tree"
+    echo "removed $tree"
   fi
   echo "kept the channel's data${data_dir:+ in $data_dir}"
   exit 0
 fi
 
-package=(--channel "$channel" --out "$dest")
-$build || package+=(--no-build)
-$symbols || package+=(--no-symbols)
-"$root/scripts/package" "${package[@]}" >/dev/null
-# LaunchServices caches a bundle's Info.plist, including its icon; a bundle
-# swapped in at the same path keeps the old entry until it is registered.
-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
-  -f "$bundle"
-echo "installed $bundle"
+export CARGO_TARGET_DIR="$root/target"
+if $build; then
+  RAMPANT_BUILD_SEQ="${RAMPANT_BUILD_SEQ:-$(git -C "$root" log -1 --format=%ct)}"
+  export RAMPANT_BUILD_SEQ
+  cargo build --manifest-path "$root/Cargo.toml" --release --locked \
+    -p rampant -p rampant-daemon -p rampant-shim -p rampant-tui -p rampant-device-shim
+fi
+if [[ -e "$tree" || -L "$tree" ]]; then
+  [[ -d "$tree" && ! -L "$tree" && "$(cat "$tree/.rampant-channel" 2>/dev/null)" == "$channel" ]] ||
+    die "$tree is no installation of channel $channel; move it away and run again"
+fi
+# Staged beside the tree, then moved into place; running sessions keep the
+# files they have open.
+stage="$(mktemp -d "$dest/.rampant-install.XXXXXX")"
+trap 'rm -rf "$stage"' EXIT
+mkdir "$stage/$name"
+while IFS= read -r file; do
+  [[ -f "$file" ]] || die "$file is missing; build without --no-build"
+  install -m755 "$file" "$stage/$name/"
+done < <("$root/scripts/bundle-files" "$CARGO_TARGET_DIR/release")
+while IFS= read -r file; do
+  install -m644 "$file" "$stage/$name/"
+done < <("$root/scripts/bundle-files" --notice-files)
+echo "$channel" >"$stage/$name/.rampant-channel"
+python3 -I -c 'import json, sys; print(json.dumps([sys.argv[1]]))' "$link" >"$stage/$name/.rampant-links"
+env -u RAMPANT_CHANNEL "$stage/$name/rampant" --version >/dev/null || die "the new rampant doesn't run"
+if [[ -d "$tree" ]]; then
+  mv "$tree" "$stage/previous"
+fi
+mv "$stage/$name" "$tree"
+echo "installed $tree"
 
 # The pid= of `rampant ctl` output on stdin.
 pid_of() { sed -n 's/^pid=//p'; }
 
-# Reloading the job stops a rampantd launchd runs and starts this build's;
-# an open app starts none meanwhile. Any other rampantd serving the channel,
-# such as one an app started with no job loaded, is replaced by one under
-# the job.
+# Reloading the job stops a rampantd launchd runs and starts this build's.
+# Any other rampantd serving the channel, such as one a client started with
+# no job loaded, is replaced by one under the job.
 rampant ctl launch-agent install >/dev/null
 status="$(rampant ctl start)"
 if [[ "$(pid_of <<<"$status")" != "$(rampant ctl launch-agent status | pid_of)" ]]; then
@@ -193,22 +200,20 @@ grep -E '^(pid|build_id|blocker|blocked_session)=' <<<"$status" | sed 's/^/  /'
 [[ "$(pid_of <<<"$status")" == "$(rampant ctl launch-agent status | pid_of)" ]] ||
   echo "warning: that rampantd isn't the LaunchAgent's; \`rampant ctl restart\` hands it over"
 
-mkdir -p "$bin_dir"
-# Absolute, so the PATH line works from any directory.
-bin_dir="$(cd "$bin_dir" && pwd)"
-link="$bin_dir/$link_name"
 linked=true
 if [[ -L "$link" && "$(readlink "$link")" == "$cli" ]]; then
   echo "kept $link -> $cli"
 elif [[ ! -e "$link" && ! -L "$link" ]]; then
   ln -s "$cli" "$link"
   echo "linked $link -> $cli"
-elif [[ -L "$link" && "$(readlink "$link")" == */"$name.app/Contents/MacOS/rampant" ]]; then
-  # The channel's bundle at another destination.
+elif [[ -L "$link" && "$(readlink "$link")" == */"$name/rampant" ]] ||
+  [[ -L "$link" && "$(readlink "$link")" == *.app/Contents/MacOS/rampant ]]; then
+  # The channel's tree at another destination, or its app bundle from
+  # before the terminal UI.
   ln -sfh "$cli" "$link"
   echo "relinked $link -> $cli"
 else
-  echo "skipped the CLI link: $link exists and isn't a link to $name.app"
+  echo "skipped the CLI link: $link exists and isn't a link to an installation"
   linked=false
 fi
 if $linked; then
@@ -220,13 +225,15 @@ if $linked; then
       ;;
   esac
 fi
+# Installations before the terminal UI were an app bundle.
+if [[ "$channel" == stable ]]; then app="$HOME/Applications/Rampant.app"; else app="$HOME/Applications/Rampant ($channel).app"; fi
+[[ ! -d "$app" ]] || echo "$app is the desktop app from before the terminal UI; quit it and delete it"
 
 uninstall_cmd=(just uninstall)
 [[ "$channel" == stable ]] || uninstall_cmd+=(--channel "$channel")
-[[ "$dest" == "$HOME/Applications" ]] || uninstall_cmd+=(--dest "$dest")
+[[ "$dest" == "$HOME/.local/lib" ]] || uninstall_cmd+=(--dest "$dest")
 [[ "$bin_dir" == "$HOME/.local/bin" ]] || uninstall_cmd+=(--bin-dir "$bin_dir")
 echo
-echo "open it:    open $(printf '%q' "$bundle")"
-echo "            (a running app restarts itself, or offers to in its status bar)"
+echo "open it:    $name"
 uninstall_line="$(printf '%q ' "${uninstall_cmd[@]}")"
 echo "uninstall:  ${uninstall_line% }"

@@ -95,18 +95,12 @@ third-party-licenses *args:
 signing-identity *args:
     scripts/signing-identity "$@"
 
-# Install or upgrade rampant in ~/Applications on macOS or ~/.local/lib on
-# Linux, with a CLI link in ~/.local/bin (see scripts/install --help)
+# Install or upgrade rampant's binaries in ~/.local/lib, with a CLI link in
+# ~/.local/bin (see scripts/install --help)
 install *args:
     scripts/install "$@"
 
-# `just install` without the debug symbols: a bundle about 270 MB smaller
-# whose panic reports name functions but not file:line. Switching between
-# the two reuses the same release build
-install-lean *args:
-    scripts/install --no-symbols "$@"
-
-# Remove the application and its desktop integration, keeping channel data
+# Remove the installation and its links, keeping channel data
 uninstall *args:
     scripts/install --uninstall "$@"
 

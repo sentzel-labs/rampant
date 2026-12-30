@@ -1,4 +1,4 @@
-//! Exercise the installed binaries without opening a native window.
+//! Exercise the installed binaries.
 #![cfg(target_os = "linux")]
 
 mod support;
@@ -25,10 +25,6 @@ fn installed_daemon_finds_new_companions_after_exchange() {
     fs::create_dir_all(&bin).unwrap();
     fs::rename(home.join("claude"), bin.join("claude")).unwrap();
     fs::copy(root.join("scripts/install-linux"), source.join("install")).unwrap();
-    for size in [32, 48, 64, 128, 256, 512] {
-        let icon = format!("rampant-{size}.png");
-        fs::copy(root.join("assets/icon").join(&icon), source.join(&icon)).unwrap();
-    }
     for notice in ["LICENSE", "THIRD_PARTY_LICENSES"] {
         fs::write(source.join(notice), "notice\n").unwrap();
     }
@@ -53,34 +49,9 @@ fn installed_daemon_finds_new_companions_after_exchange() {
     )
     .unwrap();
     fs::set_permissions(&tui, fs::Permissions::from_mode(0o755)).unwrap();
-    let helper = source.join("rampant-webkit");
-    fs::write(
-        &helper,
-        "#!/bin/sh\necho \"rampant-webkit $(\"$(dirname \"$0\")/rampant\" --version | cut -d' ' -f2-)\"\n",
-    )
-    .unwrap();
-    fs::set_permissions(&helper, fs::Permissions::from_mode(0o755)).unwrap();
-    // The installer checks the helper against the digest the app was built with.
-    let digest = Command::new("sha256sum").arg(&helper).output().unwrap();
-    assert!(digest.status.success(), "{}", text(&digest));
-    let digest = String::from_utf8(digest.stdout).unwrap();
-    let digest = digest.split_whitespace().next().unwrap();
-    // A windowless launcher probe using the same sibling and channel lookup.
-    let probe = source.join("rampant-app");
-    fs::write(
-        &probe,
-        format!(
-            "#!/bin/sh\ncli=\"$(dirname \"$0\")/rampant\"\n\
-         if [ \"$1\" = --version ]; then echo \"rampant-app $(\"$cli\" --version | cut -d' ' -f2-)\"; exit; fi\n\
-         if [ \"$1\" = --print-webkit-helper-sha256 ]; then echo {digest}; exit; fi\n\
-         exec \"$cli\" ctl start\n"
-        ),
-    )
-    .unwrap();
-    fs::set_permissions(&probe, fs::Permissions::from_mode(0o755)).unwrap();
     let tools = home.join("tools");
     fs::create_dir(&tools).unwrap();
-    for tool in ["git", "dirname", "gio", "desktop-file-validate", "tee"] {
+    for tool in ["git", "dirname", "tee"] {
         std::os::unix::fs::symlink(Path::new("/usr/bin").join(tool), tools.join(tool)).unwrap();
     }
     let run = |cmd: &mut Command| {
@@ -113,26 +84,14 @@ fn installed_daemon_finds_new_companions_after_exchange() {
             .unwrap(),
     );
     assert!(data.starts_with(home));
-    let entry = home.join(format!(
-        ".local/share/applications/com.sentzel.rampant.{}.desktop",
-        fixture.channel
-    ));
-    if Path::new("/usr/bin/desktop-file-validate").exists() {
-        run(Command::new("desktop-file-validate").arg(&entry));
-    }
-    if Path::new("/usr/bin/gio").exists() {
-        run(Command::new("gio").arg("launch").arg(&entry));
-    } else {
-        run(&mut Command::new(app.join("rampant-app")));
-    }
     let pid = |s: String| {
         s.lines()
             .find(|s| s.starts_with("pid="))
             .unwrap()
             .to_owned()
     };
-    let first = pid(rampant(&["ctl", "status"]));
-    assert_eq!(pid(rampant(&["ctl", "start"])), first);
+    let first = pid(rampant(&["ctl", "start"]));
+    assert_eq!(pid(rampant(&["ctl", "status"])), first);
     rampant(&["ctl", "project", "add", "."]);
     install(&[]);
     assert_eq!(pid(rampant(&["ctl", "status"])), first);
@@ -172,7 +131,7 @@ fn installed_daemon_finds_new_companions_after_exchange() {
     rampant(&["ctl", "stop"]);
     install(&["--uninstall"]);
     install(&["--uninstall"]);
-    assert!(!app.exists() && !cli.is_symlink() && !entry.is_symlink());
+    assert!(!app.exists() && !cli.is_symlink());
     assert!(data.join("rampant.sqlite").is_file());
 }
 

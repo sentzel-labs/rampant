@@ -36,7 +36,7 @@ try {
         Remove-Item -LiteralPath $corrupt -Recurse -Force
     }
     $target = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut).TargetPath
-    if ($target -ne (Join-Path $dir 'rampant-app.exe')) { throw 'Wrong shortcut target.' }
+    if ($target -ne (Join-Path $dir 'rampant.exe')) { throw 'Wrong shortcut target.' }
     $path = (Get-Item 'HKCU:\Environment').GetValue('Path')
     if (@($path -split ';' | Where-Object { $_ -eq $dir }).Count -ne 1) { throw 'Expected one PATH entry.' }
     $version = & (Join-Path $dir 'rampant.exe') --version

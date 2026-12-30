@@ -3,10 +3,16 @@
 # rampant installer
 # Usage: curl -fsSL https://raw.githubusercontent.com/sentzel-labs/rampant/main/install.sh | bash
 #
-# Installs the latest rampant release: Rampant.app into ~/Applications on Apple
-# silicon Macs, or the Linux release into ~/.local/lib/rampant on x86-64 Linux,
-# with the CLI linked as ~/.local/bin/rampant. An installed rampant updates itself;
-# run on an existing installation, this updates it.
+# Installs the latest rampant release, its binaries, into ~/.local/lib/rampant
+# on Apple silicon Macs and x86-64 Linux, with the CLI linked as
+# ~/.local/bin/rampant; `rampant` then opens the terminal UI. An installed
+# rampant updates itself; run on an existing installation, this updates it.
+#
+# curl marks no download for quarantine, so macOS's Gatekeeper lets the
+# binaries, which are signed ad hoc, run. A release archive downloaded with a
+# browser is quarantined: install it with this script or Homebrew
+# (brew install sentzel-labs/rampant/rampant) instead, or clear the mark
+# with `xattr -dr com.apple.quarantine` on the extracted directory.
 #
 # Environment variables: see usage below.
 #
@@ -36,20 +42,19 @@ usage() {
   cat <<'USAGE'
 Usage: curl -fsSL https://raw.githubusercontent.com/sentzel-labs/rampant/main/install.sh | bash
 
-Installs the latest rampant release: Rampant.app into ~/Applications on Apple
-silicon Macs, or the Linux release into ~/.local/lib/rampant on x86-64 Linux,
-with the CLI linked as ~/.local/bin/rampant. On an existing installation it
-updates rampant instead.
+Installs the latest rampant release into ~/.local/lib/rampant on Apple
+silicon Macs and x86-64 Linux, with the CLI linked as ~/.local/bin/rampant.
+Run `rampant` in a terminal to open it. On an existing installation it
+updates rampant instead. Homebrew installs it too:
+brew install sentzel-labs/rampant/rampant
 
 Environment variables:
   RAMPANT_VERSION       Install this version (0.1.0) rather than the latest
   RAMPANT_HEADLESS      Set to 1 on Linux to install only the headless server
-                      binaries and systemd user service (no desktop app);
-                      required on arm64, which has no desktop app
+                      binaries and systemd user service (no terminal UI);
+                      required on arm64, which has only the server release
   RAMPANT_CHANNEL       Channel name on Linux (default stable)
-  RAMPANT_INSTALL_DIR   The directory holding Rampant.app on macOS (default
-                     ~/Applications), the parent of rampant/ on Linux (default
-                     ~/.local/lib)
+  RAMPANT_INSTALL_DIR   The parent of rampant/ (default ~/.local/lib)
   RAMPANT_BIN_DIR       Where the rampant CLI is linked (default ~/.local/bin)
 USAGE
 }
@@ -76,7 +81,7 @@ detect_platform() {
           ;;
         aarch64 | arm64)
           [[ "${RAMPANT_HEADLESS:-0}" == 1 ]] ||
-            die "rampant's desktop app for Linux is for x86-64 only. Set RAMPANT_HEADLESS=1 to install only the server on this $arch machine."
+            die "rampant's Linux release is for x86-64 only. Set RAMPANT_HEADLESS=1 to install only the server on this $arch machine."
           echo linux-aarch64
           return
           ;;
@@ -134,42 +139,68 @@ path_hint() {
   fi
 }
 
+# $1 as a JSON string.
+json_string() {
+  local text=${1//\\/\\\\}
+  printf '"%s"' "${text//\"/\\\"}"
+}
+
 install_macos() {
-  local dir="${RAMPANT_INSTALL_DIR:-$HOME/Applications}"
-  local app="$dir/Rampant.app" cli
-  cli="$app/Contents/MacOS/rampant"
-  if [[ -e "$app" ]]; then
-    # rampant update swaps the bundle in place and restarts rampantd into it.
-    [[ -x "$cli" ]] || die "$app exists but has no rampant CLI; move it away and rerun"
+  local dest="${RAMPANT_INSTALL_DIR:-$HOME/.local/lib}" tree cli
+  mkdir -p "$dest" "$bin_dir"
+  dest="$(cd "$dest" && pwd -P)"
+  bin_dir="$(cd "$bin_dir" && pwd -P)"
+  tree="$dest/rampant"
+  cli="$tree/rampant"
+  if [[ -e "$tree" || -L "$tree" ]]; then
+    # rampant update swaps the tree in place and restarts rampantd into it.
+    [[ -x "$cli" && -f "$tree/.rampant-channel" ]] ||
+      die "$tree exists but isn't a rampant installation; move it away and rerun"
     local current
     current="$("$cli" --version | awk '{ print $2 }')"
     if [[ -n "$version" ]]; then
       [[ "$current" == "$version" ]] ||
-        die "rampant $current is installed at $app; remove it to install $version, or run rampant update"
-      log_success "rampant $version is already installed at $app"
+        die "rampant $current is installed in $tree; remove it to install $version, or run rampant update"
+      log_success "rampant $version is already installed in $tree"
     else
-      log_info "rampant $current is installed at $app; updating it"
+      log_info "rampant $current is installed in $tree; updating it"
       "$cli" update --yes </dev/null
     fi
   else
-    local archive=rampant-macos-aarch64.tar.gz
+    local archive=rampant-macos-aarch64.tar.gz stage
     fetch "$archive"
-    mkdir -p "$dir"
-    local stage
-    stage="$(mktemp -d "$dir/.rampant-install.XXXXXX")"
+    stage="$(mktemp -d "$dest/.rampant-install.XXXXXX")"
     stage_dirs+=("$stage")
-    # rampant-file-picker's signature lives in extended attributes, which
-    # bsdtar restores only when asked.
-    /usr/bin/tar --xattrs -xzf "$archive" -C "$stage"
-    codesign --verify --deep --strict "$stage/Rampant.app" 2>/dev/null ||
-      die "the downloaded Rampant.app's code signature doesn't verify"
-    mv "$stage/Rampant.app" "$app"
-    log_success "Installed $app"
+    /usr/bin/tar -xzf "$archive" -C "$stage"
+    (cd "$stage/rampant-macos" && shasum -a 256 -c --quiet SHA256SUMS) ||
+      die "the archive's files don't match its SHA256SUMS"
+    rm "$stage/rampant-macos/SHA256SUMS"
+    # What the updater reads to update this tree: its channel and the CLI
+    # link.
+    echo stable >"$stage/rampant-macos/.rampant-channel"
+    printf '[%s]\n' "$(json_string "$bin_dir/rampant")" >"$stage/rampant-macos/.rampant-links"
+    "$stage/rampant-macos/rampant" --version >/dev/null ||
+      die "the downloaded rampant doesn't run on this Mac"
+    mv "$stage/rampant-macos" "$tree"
+    log_success "Installed $tree"
   fi
   link_cli "$cli"
+  # Installations before the terminal UI were Rampant.app.
+  local app
+  for app in "$HOME/Applications/Rampant.app" /Applications/Rampant.app; do
+    [[ -d "$app" ]] || continue
+    log_warning "$app is the desktop app rampant had before its terminal UI; quit it and delete it"
+    # A newer rampant replaces the app's rampantd; agents keep running.
+    "$cli" ctl upgrade </dev/null >/dev/null 2>&1 || true
+    if [[ -f "$HOME/Library/LaunchAgents/com.sentzel.rampant.rampantd.plist" ]]; then
+      log_warning "Your LaunchAgent runs the app's rampantd; have it run this one with:"
+      echo "  rampant ctl launch-agent install"
+    fi
+    break
+  done
   echo
-  log_success "rampant $("$cli" --version | awk '{ print $2 }') is installed. Open it with:"
-  echo "  open \"$app\""
+  log_success "rampant $("$cli" --version | awk '{ print $2 }') is installed. Open it in a terminal with:"
+  echo "  rampant"
   path_hint
 }
 
@@ -203,8 +234,8 @@ install_linux() {
   if [[ "$headless" == "1" ]]; then
     log_success "rampant $("$cli" --version | awk '{ print $2 }') (headless) is installed in $dest/$dir_name."
   else
-    log_success "rampant $("$cli" --version | awk '{ print $2 }') is installed in $dest/$dir_name. Open rampant from your applications menu, or run:"
-    echo "  $dest/$dir_name/rampant-app"
+    log_success "rampant $("$cli" --version | awk '{ print $2 }') is installed in $dest/$dir_name. Open it in a terminal with:"
+    echo "  $dir_name"
   fi
   path_hint
 }

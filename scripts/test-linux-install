@@ -3,7 +3,6 @@
 
 import ctypes
 import errno
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -19,15 +18,9 @@ root = Path(__file__).resolve().parents[1]
 script = root / "scripts/install-linux"
 installer = runpy.run_path(str(script))
 names = subprocess.check_output([root / "scripts/bundle-files", "--names", "Linux"], text=True)
-assert set(names.splitlines()) | {installer["HELPER"]} == set(installer["PROGRAMS"])
+assert set(names.splitlines()) == set(installer["PROGRAMS"])
 notices = subprocess.check_output([root / "scripts/bundle-files", "--notices"], text=True)
 assert notices.splitlines() == list(installer["NOTICES"])
-# One mapping from channel to link scheme, here and in scripts/url-scheme.
-for channel, scheme in [("stable", "rampant"), ("preview", "rampant-preview"),
-                        ("dev-a_b", "rampant-dev-a.b"), ("a-b", "rampant-a-b")]:
-    assert installer["url_scheme"](channel) == scheme
-    mapped = subprocess.check_output([root / "scripts/url-scheme", channel], text=True)
-    assert mapped == scheme + "\n", (channel, mapped)
 if sys.platform != "linux":
     sys.exit(0)
 
@@ -42,31 +35,19 @@ with tempfile.TemporaryDirectory() as tmp:
     command = bin_dir / app.name
     svg = data / "icons/hicolor/scalable/apps/com.sentzel.rampant.canary.svg"
     entry = data / "applications/com.sentzel.rampant.canary.desktop"
+    pngs = {data / f"icons/hicolor/{size}/apps/com.sentzel.rampant.canary.png": name
+            for name, size in installer["ICONS"].items()}
     settings = home / ".config/rampant/config.yaml"
     settings.parent.mkdir(parents=True)
     settings.write_text("keep")
     shutil.copy(script, tree / "install")
-    for name in installer["ICONS"]:
-        shutil.copy(root / "assets/icon" / name, tree)
-    pngs = {data / f"icons/hicolor/{size}/apps/com.sentzel.rampant.canary.png": name
-            for name, size in installer["ICONS"].items()}
     for name in installer["NOTICES"]:
         (tree / name).write_text(f"{name} notice\n")
     for name in installer["PROGRAMS"]:
         (tree / name).write_text(f"#!/bin/sh\necho {name} build\n")
         (tree / name).chmod(0o755)
-    helper = tree / "rampant-webkit"
-
-    def build_helper(script, digest=None):
-        """Writes the helper and an app built with it, which knows its digest."""
-        helper.write_text(script)
-        digest = digest or hashlib.sha256(helper.read_bytes()).hexdigest()
-        (tree / "rampant-app").write_text(
-            f'#!/bin/sh\n[ "$1" = --print-webkit-helper-sha256 ] && echo {digest} && exit\n'
-            "echo rampant-app build\n")
-
-    working = "#!/bin/sh\necho rampant-webkit build\n"
-    build_helper(working)
+    installed = {*installer["PROGRAMS"], *installer["NOTICES"], ".rampant-channel",
+                 ".rampant-links"}
 
     def run(*args, channel="canary", ok=True, why=None):
         result = subprocess.run(
@@ -79,18 +60,32 @@ with tempfile.TemporaryDirectory() as tmp:
         assert settings.read_text() == "keep"
         return result.stdout
 
-    def legacy(sizes=()):
-        """Gives the canary tree the shape installers before the PNG-only
-        icon left: the scalable SVG, its link recorded in .rampant-links, and
-        PNG icons only in `sizes`."""
-        (app / "rampant.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"/>\n')
-        svg.parent.mkdir(parents=True, exist_ok=True)
-        svg.symlink_to(app / "rampant.svg")
-        (app / ".rampant-links").write_text(json.dumps([str(command), str(entry), str(svg)]))
+    def with_desktop(svg_icon=False):
+        """Gives the canary tree the shape installers with the desktop app
+        left: the app and its page helper, its desktop entry and icons
+        linked into the data home, and the entry recorded in .rampant-links,
+        with, before the PNG-only icon, the scalable SVG."""
+        for name in ("rampant-app", "rampant-webkit"):
+            (app / name).write_text("#!/bin/sh\n")
+            (app / name).chmod(0o755)
+        (app / "rampant.desktop").write_text("[Desktop Entry]\n")
+        links = {entry: app / "rampant.desktop"}
         for png, name in pngs.items():
-            if name not in sizes:
-                png.unlink()
-                (app / name).unlink()
+            (app / name).write_bytes(b"\x89PNG\r\n\x1a\n")
+            links[png] = app / name
+        if svg_icon:
+            (app / "rampant.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"/>\n')
+            links[svg] = app / "rampant.svg"
+        for link, target in links.items():
+            link.parent.mkdir(parents=True, exist_ok=True)
+            link.symlink_to(target)
+        recorded = [command, entry, svg] if svg_icon else [command, entry]
+        (app / ".rampant-links").write_text(json.dumps([str(p) for p in recorded]))
+
+    def without_desktop():
+        """Whether the tree and the data home are free of the desktop app."""
+        return ({p.name for p in app.iterdir()} == installed
+                and not any(os.path.lexists(p) for p in (entry, svg, *pngs)))
 
     run(channel="../other", ok=False)
     assert "PATH" in run()
@@ -98,38 +93,33 @@ with tempfile.TemporaryDirectory() as tmp:
     run("--dest", app, channel="nested", ok=False)
     run("--bin-dir", app, channel="nested", ok=False)
     assert command.resolve() == app / "rampant"
-    for png, name in pngs.items():
-        assert png.read_bytes() == (tree / name).read_bytes()
     # The updater reads the recorded links and expects exactly these.
-    assert json.loads((app / ".rampant-links").read_text()) == [str(command), str(entry)]
-    assert not os.path.lexists(svg)
-    # A tree installed with the SVG icon and without the PNG icons loses
-    # the SVG and gains the PNGs on upgrade, and an existing icon cache
-    # learns of them.
-    legacy()
-    cache = data / "icons/hicolor/icon-theme.cache"
-    refresh = shutil.which("gtk-update-icon-cache", path="/usr/bin:/bin")
-    if refresh:
-        subprocess.run([refresh, "-q", "-t", "-f", cache.parent], check=True)
-        os.utime(cache, (0, 0))
-    run()
-    if refresh:
-        assert cache.stat().st_mtime > 0 and b"com.sentzel.rampant.canary" in cache.read_bytes()
-    assert not os.path.lexists(svg) and not (app / "rampant.svg").exists()
-    assert json.loads((app / ".rampant-links").read_text()) == [str(command), str(entry)]
-    # Another file in the SVG's place stays.
-    svg.write_text("unrelated")
-    run()
-    assert svg.read_text() == "unrelated"
-    svg.unlink()
-    for png, name in pngs.items():
-        assert png.resolve() == app / name
+    assert json.loads((app / ".rampant-links").read_text()) == [str(command)]
+    assert without_desktop()
     for name in installer["NOTICES"]:
         assert (app / name).read_bytes() == (tree / name).read_bytes()
-    assert f'Exec="{app}/rampant-app" %U\n' in entry.read_text()
-    assert "MimeType=x-scheme-handler/rampant-canary;\n" in entry.read_text()
-    # The app's Wayland app ID and X11 WM_CLASS (Channel::desktop_id).
-    assert "StartupWMClass=com.sentzel.rampant.canary\n" in entry.read_text()
+    # A tree installed with the desktop app loses it, its entry and its
+    # icons on upgrade, and an existing icon cache learns of it.
+    cache = data / "icons/hicolor/icon-theme.cache"
+    refresh = shutil.which("gtk-update-icon-cache", path="/usr/bin:/bin")
+    for svg_icon in (False, True):
+        with_desktop(svg_icon)
+        if refresh:
+            subprocess.run([refresh, "-q", "-t", "-f", cache.parent], check=True)
+            os.utime(cache, (0, 0))
+        assert "The desktop app is gone" in run()
+        if refresh:
+            assert cache.stat().st_mtime > 0
+        assert without_desktop(), {p.name for p in app.iterdir()}
+        assert json.loads((app / ".rampant-links").read_text()) == [str(command)]
+    # Another file in the entry's place stays.
+    with_desktop()
+    entry.unlink()
+    entry.write_text("unrelated")
+    run()
+    assert entry.read_text() == "unrelated"
+    entry.unlink()
+    assert without_desktop()
     run(channel="other")
     run()
     before = app.stat().st_ino
@@ -150,55 +140,14 @@ with tempfile.TemporaryDirectory() as tmp:
     (tree / "rampant-shim").unlink()
     (tree / "rampant-shim").write_text("#!/bin/sh\necho rampant-shim build\n")
     (tree / "rampant-shim").chmod(0o755)
-    # What the dynamic loader writes, in the C locale, when WebKitGTK is missing.
-    unloadable = ('#!/bin/sh\necho "$0: error while loading shared libraries: '
-                  'libwebkit2gtk-4.1.so.0: cannot open shared object file: '
-                  'No such file or directory" >&2\nexit 127\n')
-    # Another build's helper, or a damaged one, is refused before it runs.
-    ran = home / "helper-ran"
-    build_helper(working)
-    helper.write_text(f"#!/bin/sh\ntouch {ran}\n" + unloadable.partition("\n")[2])
-    run(ok=False, why="rampant-webkit is not the page helper built with this rampant-app")
-    assert not ran.exists()
-    build_helper(working, digest="not-a-digest")
-    run(ok=False, why="rampant-webkit is not the page helper built with this rampant-app")
-    build_helper("#!/bin/sh\necho rampant-webkit other\n")
-    run(ok=False, why="unexpected build for rampant-webkit")
-    # Failures other than a missing library are the helper's own.
-    build_helper("#!/bin/sh\necho 'rampant-webkit: symbol lookup error: undefined symbol' >&2\n"
-                 "exit 127\n")
-    run(ok=False, why="rampant-webkit --version failed (127): rampant-webkit: symbol lookup error")
-    build_helper(unloadable.replace("libwebkit2gtk-4.1.so.0: ", ""))
-    run(ok=False, why="rampant-webkit --version failed (127)")
-    build_helper(unloadable.replace("exit 127", "exit 1"))
-    run(ok=False, why="rampant-webkit --version failed (1)")
-    build_helper(unloadable.replace(">&2", ">&2; echo rampant-webkit build"))
-    run(ok=False, why="rampant-webkit --version failed (127)")
-    build_helper(working, digest="0" * 64)
-    (tree / "rampant-app").write_text('#!/bin/sh\n[ "$1" = --version ] && echo rampant-app build '
-                                   '&& exit\necho "no page helper" >&2\nexit 1\n')
-    run(ok=False, why="rampant-webkit is not the page helper built with this rampant-app")
-    build_helper(working)
-    assert app.stat().st_ino == before
-    for link in (command, entry):
-        target = os.readlink(link)
-        link.unlink()
-        link.symlink_to(home / "unrelated")
-        run(ok=False)
-        run("--uninstall", ok=False)
-        assert os.readlink(link) == str(home / "unrelated")
-        link.unlink()
-        link.symlink_to(target)
-    # The PNG icons only help some desktops: another file in their place
-    # stays, and installs go on.
-    for link in pngs:
-        target = os.readlink(link)
-        link.unlink()
-        link.write_text("unrelated")
-        run(why=f"Kept {link}")
-        assert link.read_text() == "unrelated"
-        link.unlink()
-        link.symlink_to(target)
+    target = os.readlink(command)
+    command.unlink()
+    command.symlink_to(home / "unrelated")
+    run(ok=False)
+    run("--uninstall", ok=False)
+    assert os.readlink(command) == str(home / "unrelated")
+    command.unlink()
+    command.symlink_to(target)
     before = app.stat().st_ino
     extra = app / "unrelated"
     daemon.write_text(f'#!/bin/sh\ntouch "{extra}"\necho rampantd build\n')
@@ -212,24 +161,13 @@ with tempfile.TemporaryDirectory() as tmp:
     run()
     assert app.stat().st_ino != before
     assert subprocess.check_output([app / "rampant-file-picker"]) == b"upgraded\n"
-    # Without WebKitGTK, rampant installs and upgrades with its helper, and says
-    # how to get pages.
-    build_helper(unloadable)
-    before = app.stat().st_ino
-    why = ("Browser pages won't show: rampant-webkit can't load libwebkit2gtk-4.1.so.0. "
-           "Install WebKitGTK 4.1 2.52 or later")
-    run(why=why)
-    assert app.stat().st_ino != before
-    assert (app / "rampant-webkit").read_bytes() == helper.read_bytes()
-    run(channel="fresh", why=why)
-    run("--uninstall", channel="fresh")
-    build_helper(working)
-    # Uninstalling a tree installed with the SVG icon removes it and its link.
-    legacy(sizes=("rampant-128.png", "rampant-256.png"))
-    kept = next(p for p, name in pngs.items() if name == "rampant-128.png")
+    # Uninstalling a tree installed with the desktop app removes it and its
+    # links, but not another file in an icon's place.
+    with_desktop(svg_icon=True)
+    kept = next(iter(pngs))
     kept.unlink()
     kept.write_text("unrelated")
-    run("--uninstall", why=f"Kept {kept}")
+    run("--uninstall")
     assert kept.read_text() == "unrelated"
     kept.unlink()
     assert not any(os.path.lexists(p) for p in (app, command, entry, svg, *pngs))
@@ -375,7 +313,7 @@ exit 0
     assert not (happ / "rampant-app").exists()
     assert not (happ / "rampant.desktop").exists()
 
-    # Refuses to overwrite a headless install with a desktop install.
+    # Refuses to overwrite a headless install with a full one.
     bad_desktop = subprocess.run(
         [tree / "install", "--channel", "srv", "--dest", hdest, "--bin-dir", hbin],
         env=dict(HOME=tmp, PATH="/usr/bin:/bin", XDG_DATA_HOME=str(data), XDG_CONFIG_HOME=str(hcfg)),
