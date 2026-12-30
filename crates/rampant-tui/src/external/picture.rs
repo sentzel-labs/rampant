@@ -189,11 +189,16 @@ impl Picture {
 /// copies its path, Esc closes.
 pub struct Viewer {
     picture: Picture,
+    /// The picture on its way to the clipboard, on a thread of its own.
+    copying: Option<std::sync::mpsc::Receiver<Result<(), String>>>,
 }
 
 impl Viewer {
     pub fn new(picture: Picture) -> Self {
-        Self { picture }
+        Self {
+            picture,
+            copying: None,
+        }
     }
 
     /// Opens the viewer on the picture at `path`.
@@ -219,7 +224,7 @@ impl View for Viewer {
             head.push(Span::styled(format!(" {w}×{h}"), theme.muted()));
         }
         head.push(Span::styled(
-            "  o opens it · y copies its path · Esc closes",
+            "  o opens it · c copies it · y copies its path · Esc closes",
             theme.faint(),
         ));
         Paragraph::new(Line::from(head)).render(Rect { height: 1, ..area }, buf);
@@ -231,15 +236,40 @@ impl View for Viewer {
         self.picture.render(body, buf, theme.muted());
     }
 
-    fn key(&mut self, _: &Ctx, key: &Key, out: &mut Out) -> bool {
+    fn key(&mut self, ctx: &Ctx, key: &Key, out: &mut Out) -> bool {
         let path = self.picture.path().to_string_lossy().into_owned();
         if is(key.pressed, "o") || is(key.pressed, "enter") {
             out.effect(Effect::OpenUrl(path));
+        } else if is(key.pressed, "c") {
+            // As the desktop app's viewer copies the picture itself.
+            let at = self.picture.path().to_path_buf();
+            self.copying = Some(crate::remote::files::spawn(
+                "rampant-tui-copy-image",
+                &ctx.env.waker,
+                move || super::clipboard::copy_image(&at),
+            ));
         } else if is(key.pressed, "y") {
             out.effect(Effect::Copy(path));
             out.message(Tone::Good, "Copied the picture's path");
         } else if is(key.pressed, "escape") || is(key.pressed, "q") {
             out.ui(Ui::Close);
+        }
+        true
+    }
+
+    fn poll(&mut self, _: &Ctx, out: &mut Out) -> bool {
+        let Some(copying) = &self.copying else {
+            return false;
+        };
+        let copied = match copying.try_recv() {
+            Err(std::sync::mpsc::TryRecvError::Empty) => return false,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => Err("Couldn't copy it".into()),
+            Ok(copied) => copied,
+        };
+        self.copying = None;
+        match copied {
+            Ok(()) => out.message(Tone::Good, "Copied the picture"),
+            Err(why) => out.message(Tone::Bad, why),
         }
         true
     }
