@@ -11,6 +11,8 @@ use anyhow::Result;
 use rampant_client::{ChannelConnector, Client, Config, Connector};
 use rampant_core::channel::ChannelPaths;
 use rampant_protocol::ClientKind;
+use ratatui::Terminal;
+use ratatui::backend::Backend;
 
 use crate::app::{App, Effect, Exit, Setup};
 use crate::event::{Event, Events};
@@ -119,6 +121,15 @@ impl Driver {
 /// Runs the TUI on this terminal against the channel's rampantd, starting
 /// it if need be, until the user quits or rampantd refuses it.
 pub fn run(paths: ChannelPaths) -> Result<Exit> {
+    run_tty(paths, IDLE, |_, _, _| Ok(()))
+}
+
+/// [`run`], with `hook` called after each turn of the loop ([`drive`]).
+pub(crate) fn run_tty(
+    paths: ChannelPaths,
+    cap: Duration,
+    hook: impl FnMut(&mut Driver, &mut crate::term::Tty, bool) -> Result<()>,
+) -> Result<Exit> {
     paths.ensure_runtime_dir()?;
     let var = |name: &str| std::env::var(name).ok();
     let setup = Setup {
@@ -128,18 +139,34 @@ pub fn run(paths: ChannelPaths) -> Result<Exit> {
     let mut guard = crate::term::Guard::enter()?;
     let mut driver = Driver::connect(paths, true, setup);
     driver.events.read_terminal();
+    drive(&mut driver, &mut guard.terminal, cap, hook)
+}
+
+/// The loop: draws what changed, calls `hook` (with whether it drew),
+/// and waits for events, at most `cap` at a time, until the app exits.
+/// The control socket ([`crate::control`]) is such a hook.
+pub(crate) fn drive<B: Backend>(
+    driver: &mut Driver,
+    terminal: &mut Terminal<B>,
+    cap: Duration,
+    mut hook: impl FnMut(&mut Driver, &mut Terminal<B>, bool) -> Result<()>,
+) -> Result<Exit>
+where
+    B::Error: Send + Sync + 'static,
+{
     loop {
-        if driver.app.take_dirty() {
-            guard
-                .terminal
-                .draw(|frame| crate::ui::render(&driver.app, frame))?;
+        let drew = driver.app.take_dirty();
+        if drew {
+            terminal.draw(|frame| crate::ui::render(&driver.app, frame))?;
         }
+        hook(driver, terminal, drew)?;
         if let Some(exit) = driver.app.exit() {
             return Ok(exit.clone());
         }
         let wait = (driver.app.deadline())
             .map_or(IDLE, |at| at.saturating_duration_since(Instant::now()))
-            .min(IDLE);
+            .min(IDLE)
+            .min(cap);
         driver.turn(wait);
     }
 }

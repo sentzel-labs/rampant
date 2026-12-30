@@ -6170,6 +6170,8 @@ dependencies = [
  "rampant-run",
  "rampant-theme",
  "ratatui",
+ "serde",
+ "serde_json",
  "tempfile",
 ]
 

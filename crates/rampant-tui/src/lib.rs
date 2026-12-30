@@ -17,10 +17,14 @@
 //! - [`theme`]: the configured colours as the terminal's.
 //! - [`runtime`]: the client, the terminal and the loop; [`term`] sets the
 //!   terminal up and restores it.
+//! - [`control`]: the dev control socket (`--control`), by which agents
+//!   and tests drive the TUI, headless or not.
 
 pub mod app;
 pub mod card;
 pub mod commands;
+#[cfg(unix)]
+pub mod control;
 pub mod event;
 pub mod keys;
 pub mod runtime;

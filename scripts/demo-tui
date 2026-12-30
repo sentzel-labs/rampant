@@ -1,0 +1,335 @@
+#!/usr/bin/env python3
+"""Runs rampant-tui headless on a throwaway channel, for agents and tests to
+drive through its control socket.
+
+usage: scripts/demo-tui [--size WxH] [--no-build] [--binaries DIR] [-- COMMAND...]
+       scripts/demo-tui --build-only
+
+Sets up a fixture in a new /tmp/rampant-tui.XXXXXX: its own HOME (so
+rampantd's data, config and git identity are the fixture's), a git project
+`alpha` with a worktree on `feature/login`, and two fake-claude agents
+(crates/rampant-fake), one renamed "fix the login bug" that hasn't run, the other "write the
+docs", on the worktree, that answered a prompt. Starts rampantd on the
+channel test-tui-<pid>, then `rampant-tui --control SOCKET --headless`.
+
+It prints `demo-tui: socket PATH` once the TUI is connected, and records
+the fixture in DIR/demo.env (socket, channel, dir, project, worktree,
+session_fix, session_docs). With COMMAND, it runs COMMAND with
+RAMPANT_TUI_SOCKET and RAMPANT_TUI_DEMO (the fixture) set, and exits with
+its status; else it runs until rampant-tui exits, or until interrupted.
+Either way it stops rampant-tui and rampantd and removes the fixture.
+
+Drive the socket with scripts/tui_control.py; scripts/tui_test.py runs
+the scenarios in scripts/tui_scenarios/ this way.
+"""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+SCRIPTS = Path(__file__).resolve().parent
+ROOT = SCRIPTS.parent
+sys.path.insert(0, str(SCRIPTS))
+
+import tui_control  # noqa: E402
+
+PACKAGES = ["rampant", "rampant-daemon", "rampant-shim", "rampant-tui", "rampant-fake"]
+BINARIES = ["rampant", "rampantd", "rampant-shim", "rampant-tui", "fake-claude"]
+READY = 60
+
+
+class Failure(Exception):
+    pass
+
+
+def say(text):
+    print(f"demo-tui: {text}", flush=True)
+
+
+def size(text):
+    width, _, height = text.partition("x")
+    if not (width.isdigit() and height.isdigit()):
+        raise argparse.ArgumentTypeError(f"{text!r}: expected WIDTHxHEIGHT, as 120x40")
+    return text
+
+
+def target_dir():
+    if os.environ.get("CARGO_TARGET_DIR"):
+        return Path(os.environ["CARGO_TARGET_DIR"])
+    if not shutil.which("cargo"):
+        return ROOT / "target"
+    out = subprocess.run(["cargo", "metadata", "--format-version", "1", "--no-deps"],
+                         cwd=ROOT, capture_output=True, check=True)
+    return Path(json.loads(out.stdout)["target_directory"])
+
+
+def build():
+    say("building " + ", ".join(PACKAGES))
+    argv = ["cargo", "build", "--quiet"]
+    for package in PACKAGES:
+        argv += ["-p", package]
+    subprocess.run(argv, cwd=ROOT, check=True)
+
+
+class Demo:
+    """The fixture and what runs on its channel."""
+
+    def __init__(self, binaries, screen):
+        self.bin = {name: binaries / name for name in BINARIES}
+        for name, path in self.bin.items():
+            if not os.access(path, os.X_OK):
+                raise Failure(f"no {name} in {binaries}: build it or pass --binaries")
+        self.screen = screen
+        self.dir = Path(tempfile.mkdtemp(prefix="rampant-tui.", dir="/tmp")).resolve()
+        self.channel = f"test-tui-{os.getpid()}"
+        self.socket = self.dir / "control.sock"
+        self.tui = None
+        self.started = False
+        home = self.dir / "home"
+        # The fixture's bin first: it has git, which may live outside the
+        # system's directories (as under Nix), without the rest of its
+        # directory.
+        path = f"{self.dir}/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+        self.env = {
+            "HOME": str(home), "USER": "demo", "LOGNAME": "demo", "SHELL": "/bin/sh", "TZ": "UTC",
+            "LANG": "C.UTF-8" if sys.platform == "linux" else "en_US.UTF-8",
+            "TMPDIR": str(self.dir / "tmp"), "PATH": path, "GIT_CONFIG_NOSYSTEM": "1",
+            "XDG_CONFIG_HOME": str(home / ".config"), "XDG_CACHE_HOME": str(home / ".cache"),
+            "XDG_DATA_HOME": str(home / ".local/share"),
+            "TERM": "xterm-256color", "COLORTERM": "truecolor",
+            "RAMPANT_CHANNEL": self.channel,
+            "RAMPANTD_BIN": str(self.bin["rampantd"]),
+            "RAMPANT_SHIM_BIN": str(self.bin["rampant-shim"]),
+            "RAMPANT_CLAUDE_BIN": str(self.dir / "claude"),
+            # No `claude -p` for titles: the fixture names its agents.
+            "RAMPANT_TITLE_BIN": "",
+            "CLAUDE_CONFIG_DIR": str(self.dir / "fake"),
+        }
+
+    def run(self, *argv, cwd=None):
+        out = subprocess.run(argv, env=self.env, cwd=cwd or self.dir, capture_output=True,
+                             text=True, timeout=READY, check=False)
+        if out.returncode != 0:
+            raise Failure(f"{' '.join(map(str, argv))}: exit {out.returncode}: "
+                          f"{out.stderr.strip() or out.stdout.strip()}")
+        return out.stdout
+
+    def ctl(self, *args):
+        return self.run(self.bin["rampant"], "ctl", *args)
+
+    def write(self, rel, text, mode=0o644):
+        path = self.dir / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        path.chmod(mode)
+        return path
+
+    def set_up(self):
+        for rel in ("tmp", "bin", "fake", "home/.config/rampant"):
+            (self.dir / rel).mkdir(parents=True, exist_ok=True)
+        git = shutil.which("git")
+        if not git:
+            raise Failure("no git on PATH")
+        (self.dir / "bin/git").symlink_to(git)
+        self.write("home/.gitconfig",
+                   "[user]\n\tname = demo\n\temail = demo@example.invalid\n"
+                   "[init]\n\tdefaultBranch = main\n")
+        # A working turn could keep a shared machine awake.
+        self.write("home/.config/rampant/config.yaml", "power: { keep_awake: off }\n")
+        # rampantd hands agents a filtered environment, so the fake learns
+        # its directory here. Each process answers prompts by their first
+        # word (see fake-claude's `### respond`).
+        self.write("fake/script-default", "### respond\n")
+        self.write("claude", f"#!/bin/sh\nFAKE_CLAUDE_DIR='{self.dir}/fake' "
+                             f"exec '{self.bin['fake-claude']}' \"$@\"\n", 0o755)
+        repo = self.dir / "code/alpha"
+        repo.mkdir(parents=True)
+        self.run("git", "init", "-q", "-b", "main", repo)
+        (repo / "README.md").write_text("# alpha\n")
+        self.run("git", "-C", repo, "add", "README.md")
+        self.run("git", "-C", repo, "commit", "-q", "-m", "initial commit")
+        worktree = self.dir / "code/alpha-login"
+        self.run("git", "-C", repo, "worktree", "add", "-q", "-b", "feature/login", worktree)
+
+        self.started = True
+        self.ctl("start")
+        opened = self.ctl("act", "open-project", str(repo))
+        # The app lists projects with work in the sidebar by itself.
+        self.ctl("act", "list-sidebar-project", find_key(json.loads(opened), "project"))
+        fix = self.new_session(repo, "fix the login bug")
+        docs = self.new_session(worktree, "write the docs")
+        self.ctl("act", "send", docs, "done")
+        record = dict(socket=self.socket, channel=self.channel, dir=self.dir, project=repo,
+                      worktree=worktree, session_fix=fix, session_docs=docs)
+        self.write("demo.env", "".join(f"{k}={v}\n" for k, v in record.items()))
+
+    def new_session(self, cwd, title):
+        answer = json.loads(self.ctl("act", "new-session", "--cwd", str(cwd), "--harness", "claude"))
+        session = find_session(answer)
+        if not session:
+            raise Failure(f"no session in {answer}")
+        self.ctl("act", "rename-session", session, title)
+        return session
+
+    def start_tui(self):
+        log = open(self.dir / "tui.log", "wb")
+        self.tui = subprocess.Popen(
+            [self.bin["rampant-tui"], "--control", self.socket, "--headless", "--size", self.screen],
+            env=self.env, cwd=self.dir, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+            start_new_session=True)
+        log.close()
+        end = time.monotonic() + READY
+        while not self.socket.exists():
+            if self.tui.poll() is not None:
+                raise Failure(f"rampant-tui exited {self.tui.returncode}: {self.log()}")
+            if time.monotonic() > end:
+                raise Failure("rampant-tui made no control socket")
+            time.sleep(0.05)
+        with tui_control.Control(self.socket) as control:
+            try:
+                control.wait(appears="● Connected", timeout=READY)
+            except tui_control.ControlError as error:
+                screen = "\n".join(error.reply.get("lines", []))
+                raise Failure(f"rampant-tui didn't connect:\n{screen}") from None
+
+    def log(self):
+        try:
+            return (self.dir / "tui.log").read_text(errors="replace").strip()
+        except OSError:
+            return ""
+
+    def tear_down(self):
+        if self.tui and self.tui.poll() is None:
+            self.tui.terminate()
+            try:
+                self.tui.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                os.killpg(self.tui.pid, signal.SIGKILL)
+                self.tui.wait()
+        if self.started:
+            try:
+                self.ctl("stop")
+            except (Failure, subprocess.TimeoutExpired) as error:
+                say(f"stopping rampantd: {error}")
+            # rampantd leaves its shims, and their agents, running.
+            self.sweep()
+        shutil.rmtree(self.dir, ignore_errors=True)
+        runtime = Path(f"/tmp/rampant-{os.getuid()}") / self.channel
+        shutil.rmtree(runtime, ignore_errors=True)
+
+    def ours(self):
+        """The processes still running whose command line names the fixture:
+        shims, agents and anything else that started in it."""
+        out = subprocess.run(["ps", "-A", "-o", "pid=,command="], capture_output=True, text=True,
+                             check=False).stdout
+        needle = f"{self.dir}/"
+        pids = []
+        for line in out.splitlines():
+            pid, _, command = line.strip().partition(" ")
+            if needle in command and pid.isdigit() and int(pid) != os.getpid():
+                pids.append(int(pid))
+        return pids
+
+    def sweep(self):
+        for sig, grace in ((signal.SIGTERM, 5), (signal.SIGKILL, 2)):
+            pids = self.ours()
+            for pid in pids:
+                try:
+                    os.kill(pid, sig)
+                except ProcessLookupError:
+                    pass
+            end = time.monotonic() + grace
+            while pids and time.monotonic() < end:
+                time.sleep(0.1)
+                pids = self.ours()
+            if not pids:
+                return
+        say(f"left running: {pids}")
+
+
+def find_key(answer, key):
+    """The first string under `key` in an act's answer."""
+    stack = [answer]
+    while stack:
+        value = stack.pop(0)
+        if isinstance(value, dict):
+            if isinstance(value.get(key), str):
+                return value[key]
+            stack.extend(value.values())
+        elif isinstance(value, list):
+            stack.extend(value)
+    raise Failure(f"no {key} in {answer}")
+
+
+def find_session(answer):
+    """The session id in an act's answer."""
+    stack = [answer]
+    while stack:
+        value = stack.pop()
+        if isinstance(value, dict):
+            for name, field in value.items():
+                if name in ("session", "session_id", "id") and isinstance(field, str) and len(field) > 8:
+                    return field
+                stack.append(field)
+        elif isinstance(value, list):
+            stack.extend(value)
+    return None
+
+
+def stop(signum, _frame):
+    raise KeyboardInterrupt(signum)
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="scripts/demo-tui", description=__doc__.split("\n\n")[0])
+    parser.add_argument("--size", type=size, default="120x40")
+    parser.add_argument("--no-build", action="store_true")
+    parser.add_argument("--binaries", type=Path, help="where the binaries are (target/debug)")
+    parser.add_argument("--build-only", action="store_true", help="build the binaries and exit")
+    parser.add_argument("command", nargs=argparse.REMAINDER)
+    args = parser.parse_args()
+    command = args.command[1:] if args.command[:1] == ["--"] else args.command
+    if not args.no_build and not args.binaries:
+        build()
+    if args.build_only:
+        return 0
+    binaries = args.binaries or target_dir() / "debug"
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGHUP, stop)
+    demo = None
+    try:
+        demo = Demo(binaries.resolve(), args.size)
+        demo.set_up()
+        demo.start_tui()
+        say(f"socket {demo.socket}")
+        say(f"fixture {demo.dir}/demo.env")
+        if command:
+            env = dict(os.environ, RAMPANT_TUI_SOCKET=str(demo.socket), RAMPANT_TUI_DEMO=str(demo.dir))
+            return subprocess.run(command, env=env, check=False).returncode
+        say("running; Ctrl-C stops it")
+        demo.tui.wait()
+        if demo.tui.returncode != 0:
+            say(f"rampant-tui exited {demo.tui.returncode}: {demo.log()}")
+        return demo.tui.returncode
+    except Failure as error:
+        say(str(error))
+        return 1
+    except KeyboardInterrupt:
+        return 130
+    finally:
+        if demo:
+            # A second signal mustn't cut the cleanup short.
+            signal.signal(signal.SIGINT, signal.SIG_IGN)
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+            demo.tear_down()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
