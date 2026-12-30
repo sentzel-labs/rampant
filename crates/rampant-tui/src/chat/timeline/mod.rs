@@ -852,6 +852,20 @@ impl Timeline {
         self.reveal_match(data, theme, out);
     }
 
+    /// Opens find on `query` at its first match from row `ix` on, and
+    /// shows it, as the chat opens at a message a search found.
+    pub fn find_from(&mut self, data: &Data, theme: &Theme, query: &str, ix: usize, out: &mut Out) {
+        let mut find = Find::default();
+        find.query = query.to_owned();
+        find.stale = true;
+        self.find = Some(find);
+        self.search(data, theme);
+        if let Some(find) = &mut self.find {
+            find.first_from(ix);
+        }
+        self.reveal_match(data, theme, out);
+    }
+
     /// Finds the query among every row's lines, if they changed since.
     pub fn search(&mut self, data: &Data, theme: &Theme) {
         let Some(find) = &self.find else {

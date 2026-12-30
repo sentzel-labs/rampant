@@ -27,6 +27,10 @@ pub fn run(app: &mut App, cmd: Cmd, out: &mut Out) -> bool {
     if crate::settings::commands::run(app, cmd, out) {
         return true;
     }
+    // History, the archive and usage.
+    if crate::history::commands::run(app, cmd, out) {
+        return true;
+    }
     match cmd {
         Cmd::ShowKeys => {
             let keys = crate::palette::keys::Keys::new(&app.keymap, &app.popups());

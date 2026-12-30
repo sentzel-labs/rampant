@@ -78,6 +78,13 @@ impl Find {
         });
     }
 
+    /// Goes to the first match on row `row` or after it, if there is one.
+    pub fn first_from(&mut self, row: usize) {
+        if let Some(at) = self.matches.iter().position(|m| m.row >= row) {
+            self.at = Some(at);
+        }
+    }
+
     pub fn current(&self) -> Option<Match> {
         self.matches.get(self.at?).copied()
     }

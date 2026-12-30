@@ -81,6 +81,12 @@ pub fn pasted(app: &mut App, text: &str, out: &mut Out) -> bool {
 pub fn go(sidebar: &SidebarModel, paths: Option<&ChannelPaths>, text: &str, out: &mut Out) {
     match Link::parse(&scheme(paths), text.trim()) {
         Ok(Link::Session(mention)) => match sidebar.agent(mention.session) {
+            // An archived one shows read-only ([`crate::history::archive`]).
+            Some(agent) if agent.archived() => {
+                let view = crate::history::archive::ArchiveView::new(mention.session);
+                out.ui(Ui::Open(Box::new(view)));
+                out.ui(Ui::FocusMain);
+            }
             Some(agent) => {
                 out.ui(Ui::Select(Item::Session(mention.session)));
                 out.ui(Ui::FocusMain);

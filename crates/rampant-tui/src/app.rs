@@ -705,6 +705,12 @@ impl App {
                     Ui::Shell(pick) => self.pick(pick, now, out),
                     Ui::Message(tone, text) => self.messages.show(tone, text, now),
                     Ui::Command(cmd) => self.command(cmd, now, out),
+                    Ui::Seek(found) => {
+                        let focused = self.overlay.is_none() && self.focus == Focus::Main;
+                        let mut main = std::mem::replace(&mut self.main, Box::new(Home));
+                        main.seek(&self.ctx(focused, now), found, out);
+                        self.main = main;
+                    }
                     Ui::Banners(on) => crate::attention::set_banners(self, on, now, out),
                     Ui::Remote(request) => crate::remote::request(self, request, now, out),
                     Ui::Theme(preview) => {
@@ -901,10 +907,13 @@ pub(crate) mod tests {
         let mut app = connected(rows());
         let now = Instant::now();
         let mut out = Out::default();
-        app.command(Cmd::ShowUsage, now, &mut out);
+        app.command(Cmd::TextLarger, now, &mut out);
         app.finish(out, now);
         let message = app.messages.current().map(|m| m.text.clone());
-        assert_eq!(message.as_deref(), Some("show-usage is not in the TUI yet"));
+        assert_eq!(
+            message.as_deref(),
+            Some("text-larger is not in the TUI yet")
+        );
         app.update(Event::Tick, now + crate::status::MESSAGE_FOR);
         assert!(app.messages.current().is_none());
     }

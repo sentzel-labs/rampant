@@ -9,6 +9,8 @@ license.workspace = true
 # drawn with ratatui on crossterm. No GPUI.
 [dependencies]
 anyhow.workspace = true
+# History's days and the usage page's calendar, where the user is.
+chrono = { workspace = true, features = ["clock"] }
 crossterm.workspace = true
 grep-matcher = "0.1"
 grep-regex = "0.1"

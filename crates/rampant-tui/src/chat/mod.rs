@@ -19,6 +19,7 @@
 
 pub mod composer;
 pub mod dock;
+mod found;
 pub mod timeline;
 
 #[cfg(test)]
@@ -44,7 +45,6 @@ use self::composer::Composer;
 use self::dock::asked::{self as asked_states, AsyncState};
 use self::dock::{Dock, Reply};
 use self::timeline::{Taken, Timeline};
-use crate::app::Effect;
 use crate::keys::is;
 use crate::status::Tone;
 use crate::views::{Ctx, Key, Out, Ui, View};
@@ -164,6 +164,8 @@ pub struct ChatView {
     seen: Option<TurnId>,
     /// Whether the dock showed something at the last change.
     docked: bool,
+    /// A message a search found, on its way into view.
+    seek: Option<found::Seek>,
 }
 
 impl ChatView {
@@ -178,6 +180,7 @@ impl ChatView {
             asked: HashMap::new(),
             seen: None,
             docked: false,
+            seek: None,
         }
     }
 
@@ -393,13 +396,10 @@ impl ChatView {
             }
             Some(Taken::Link(url)) => {
                 let picture = crate::external::picture::local(&url, ctx.env.paths.as_ref());
-                if let Some(path) = picture {
-                    crate::external::picture::Viewer::open(ctx, &path, out);
-                } else if url.starts_with("http://") || url.starts_with("https://") {
-                    out.effect(Effect::OpenUrl(url));
-                } else {
-                    out.effect(Effect::Copy(url));
-                    out.message(Tone::Plain, "Copied the link");
+                drop(data);
+                match picture {
+                    Some(path) => crate::external::picture::Viewer::open(ctx, &path, out),
+                    None => crate::history::archive::open_link(ctx, url, out),
                 }
                 true
             }
@@ -635,6 +635,7 @@ impl View for ChatView {
         }
         self.docked = docked;
         self.composer.changed(ctx, topics, out);
+        self.seek_on(ctx, out);
         self.after(ctx, out);
     }
 
@@ -647,7 +648,13 @@ impl View for ChatView {
         self.after(ctx, out);
     }
 
+    fn seek(&mut self, _: &Ctx, found: rampant_view::intent::FoundMessage, out: &mut Out) -> bool {
+        self.start_seek(found, out);
+        true
+    }
+
     fn fetch_sent(&mut self, id: FetchId, req: &FetchReq) {
+        self.seek_sent(id, req);
         self.composer.fetch_sent(id, req);
         self.dock.fetch_sent(id, req);
     }
@@ -659,6 +666,7 @@ impl View for ChatView {
         body: &Result<FetchBody, FetchError>,
         out: &mut Out,
     ) {
+        self.seek_fetched(ctx, id, body, out);
         self.composer.fetched(ctx, id, body, out);
         self.dock.fetched(id, body, out);
         self.after(ctx, out);

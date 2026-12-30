@@ -100,6 +100,9 @@ pub enum Ui {
     Message(Tone, String),
     /// Runs the command as its key would, as the palette does.
     Command(Cmd),
+    /// Has the main pane go to the message a search of past sessions
+    /// found ([`View::seek`]), as after selecting the session it runs.
+    Seek(rampant_view::intent::FoundMessage),
     /// Turns notification banners on or off ([`crate::notify`]).
     Banners(bool),
     /// Asks the registry of servers for a change ([`crate::remote`]).
@@ -231,6 +234,18 @@ pub trait View {
     /// included. Returns whether it has more to draw.
     fn poll(&mut self, ctx: &Ctx, out: &mut Out) -> bool {
         let _ = (ctx, out);
+        false
+    }
+
+    /// Goes to the message a search found, in the past session it runs,
+    /// as a chat does. Returns whether it can.
+    fn seek(
+        &mut self,
+        ctx: &Ctx,
+        found: rampant_view::intent::FoundMessage,
+        out: &mut Out,
+    ) -> bool {
+        let _ = (ctx, found, out);
         false
     }
 

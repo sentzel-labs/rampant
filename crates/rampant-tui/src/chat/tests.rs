@@ -22,6 +22,7 @@ use ratatui::layout::Rect;
 use serde_json::json;
 
 use super::*;
+use crate::app::Effect;
 use crate::chat::dock::SETTLE;
 use crate::pickers::testing::Parts;
 use crate::testing::{connect, project, session, sid, worktree};

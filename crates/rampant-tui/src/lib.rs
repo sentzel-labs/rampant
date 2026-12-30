@@ -39,6 +39,9 @@
 //! - [`external`]: what the terminal can't show, handed to other
 //!   programs: pages to the browser, devices to Simulator.app, `rampant://`
 //!   links, pictures in the terminal's graphics, and the clipboard.
+//! - [`history`]: History, the past sessions of every harness, an
+//!   archived session's transcript and the archived sessions to restore;
+//!   [`usage`]: what used up the plans.
 //! - [`control`]: the dev control socket (`--control`), by which agents
 //!   and tests drive the TUI, headless or not.
 
@@ -53,6 +56,7 @@ pub mod control;
 pub mod diagnostics;
 pub mod event;
 pub mod external;
+pub mod history;
 pub mod keys;
 pub mod notify;
 pub mod palette;
@@ -70,6 +74,7 @@ pub mod theme;
 pub mod themes;
 pub mod ui;
 pub mod updates;
+pub mod usage;
 pub mod views;
 
 #[cfg(test)]
