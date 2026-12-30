@@ -141,7 +141,13 @@ pub(super) fn render(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer
             .border_style(theme.border())
             .render(rule, buf);
     }
-    if let Some(rect) = parts.diff {
+    if let Some(mut rect) = parts.diff {
+        if let Some(note) = view.departure_note().filter(|_| rect.height > 2) {
+            Paragraph::new(Line::from(Span::styled(format!(" {note}"), theme.muted())))
+                .render(Rect { height: 1, ..rect }, buf);
+            rect.y += 1;
+            rect.height -= 1;
+        }
         view.height.set(usize::from(rect.height));
         match &view.viewing {
             Some(_) => whole(view, ctx, rect, buf),

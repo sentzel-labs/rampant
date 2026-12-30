@@ -172,7 +172,7 @@ names and pins the one that still says "not in the TUI yet" (terminal-add-to-cha
 | 25 | Profiles | Profile button & switcher, switch/last profile, move project to profile, assign place | `switcher.rs`, `shell/profiles.rs` | A SetActiveProfile, MoveProjectProfile, AssignPlaceProfile, SetDisplayState | 🔴 | S/M | 🟡 no AssignPlaceProfile (asking which profile a place belongs to) |
 | 26 | GitHub inbox | Popover of a project's new/other issues and PRs; open one as a worktree with an agent; marks seen | `shell/github.rs` | F GithubInbox, PromptHistory; A MarkGithubSeen, SetGithubLevel, CreateWorktree, Send, SetModel, SetEffort | 🔴 | M | 🟡 an item starts an agent in a new worktree with the configured action's prompt, but the worktree isn't linked to the issue or PR and an action's harness and send settings are ignored |
 | 27 | Processes & runaways | Runaway chip on lines, ports badge, Processes popover (tree of worktree→owner→job), stop a job, outside processes | `resources/mod.rs`, `resources/view.rs`, `resources/view/tree.rs`, `shell/processes.rs` | T Jobs; C→ WatchJobs; A StopJob, DismissRunaway, StopProcesses | 🟡 numbers; 🔴 views | M | ✅ |
-| 28 | Empty worktree card | Worktree without tabs: branch vs base, uncommitted, PR, commits only it has; past sessions to continue | `shell/worktree_log.rs`, `shell/projects.rs` | F WorktreeLog, BrowseHistory | 🔴 | S | 🟡 no commit log |
+| 28 | Empty worktree card | Worktree without tabs: branch vs base, uncommitted, PR, commits only it has; past sessions to continue | `shell/worktree_log.rs`, `shell/projects.rs` | F WorktreeLog, BrowseHistory | 🔴 | S | ✅ verdict against the base and the commits only it has (`rampant_view::shell::worktree_log`) |
 
 ## 3. Workspace: tabs, panes, layout (Workspace topic)
 
@@ -276,7 +276,7 @@ names and pins the one that still says "not in the TUI yet" (terminal-add-to-cha
 | 94 | Git actions | Discard file/hunk (+undo), push, create branch for detached HEAD, PR in header, ask agent to commit, continue/abort stopped rebase, put back set-aside changes | `changes/acting/{mod,bar,strips,commit}.rs`, `actions/commit.rs`, `file_actions.rs` | A Git; G Discard, UndoDiscard, Push, CreateBranch, ContinueRebase, AbortRebase, PutBack, UndoRebase; F GitState; T Live | 🟡 `acting/mod.rs` | M | ✅ no PR in the panel's header |
 | 95 | File mode | One file whole with bar, back to diff place; rendered Markdown; images as pictures (checkerboard, zoom); conflicts' two sides | `changes/{file_mode,whole,rendered,picture,conflict}.rs` | F ChangedFile | 🟡 `conflict.rs` | M — images via `ratatui-image` | 🟡 no rendered Markdown |
 | 96 | Find in changes | Find bar in panel | `changes/find.rs` | — | 🔴 | S | ✅ |
-| 97 | Since departure | Changes since files left another machine | `changes/departure.rs` | — | 🔴 | S | 🟡 no note of how far the local branch has moved since departure |
+| 97 | Since departure | Changes since files left another machine | `changes/departure.rs` | — | 🔴 | S | ✅ with the note of how far the local branch moved (`rampant_view::changes::departure`) |
 
 ## 10. Worktree operations
 

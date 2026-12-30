@@ -6,6 +6,7 @@
 pub mod acting;
 pub mod comments;
 pub mod conflict;
+pub mod departure;
 pub mod diff;
 pub mod drafts;
 pub mod items;

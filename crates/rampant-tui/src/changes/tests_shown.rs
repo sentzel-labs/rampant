@@ -156,9 +156,10 @@ fn since_departure_shows_what_changed_after_the_files_came() {
             transfer_id: rampant_protocol::TransferId("t1".into()),
             departure_transfer_id: None,
             departure_tip: Some(tip.clone()),
-            local_project: None,
-            local_branch: None,
-            local_head_at_departure: None,
+            // A project whose folder isn't a repository here.
+            local_project: Some(rampant_protocol::ProjectId("p1".into())),
+            local_branch: Some("main".into()),
+            local_head_at_departure: Some("e".repeat(40)),
             return_transport_tip: None,
         },
     );
@@ -183,8 +184,20 @@ fn since_departure_shows_what_changed_after_the_files_came() {
     let screen = h.screen();
     assert!(screen.contains("Since departure"), "{screen}");
     assert!(screen.contains("since the files left"), "{screen}");
-    // Again: everything.
+    // How far the branch left has moved, read by git on a thread.
+    let deadline = Instant::now() + std::time::Duration::from_secs(10);
+    while !h
+        .screen()
+        .contains("Departed from main at eeeeeeee (local branch")
+    {
+        assert!(Instant::now() < deadline, "{}", h.screen());
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        let effects = h.app.flush(Instant::now());
+        h.take(effects);
+    }
+    // Again: everything, without the note.
     h.press('e');
+    assert!(!h.screen().contains("Departed from"), "{}", h.screen());
     h.reply(is_state, told(state()));
     let (_, req) = h.asked(is_listing).expect("the list asked for");
     assert!(
