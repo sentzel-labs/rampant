@@ -5,7 +5,7 @@
 //! chat who gets them.
 
 use rampant_model::ActionId;
-use rampant_protocol::{ActResult, Action, SendMode, WorktreeRef};
+use rampant_protocol::{ActResult, Action, Created, SendMode, WorktreeRef};
 use rampant_view::actions::draft::describe;
 use rampant_view::changes::comments::{self, Comment};
 use rampant_view::changes::drafts::Drafting;
@@ -37,7 +37,9 @@ pub(super) struct Draft {
 /// Comments sent and not yet acknowledged.
 pub(super) struct Sending {
     id: ActionId,
-    to: String,
+    pub(super) to: String,
+    /// A new chat is starting for them: they go once it has.
+    starting: bool,
     comments: Vec<Comment>,
     /// Where among the saved comments they go back if refused.
     at: usize,
@@ -47,6 +49,11 @@ impl ChangesView {
     /// The rows of the file at `path`, if read.
     fn rows_at(&self, path: &str) -> Option<&Rows> {
         self.patches.get(path).and_then(Patch::rows)
+    }
+
+    /// Whether `anchor` shows in `rows`.
+    pub(super) fn placed_in(rows: &Rows, anchor: &review::Anchor) -> bool {
+        Self::placed(rows, anchor).is_some()
     }
 
     /// Where `anchor` shows in `rows`, if its lines are there as written.
@@ -291,24 +298,47 @@ impl ChangesView {
         if self.sending.is_some() {
             return Err("other comments are still on their way");
         }
-        let Some(to) = self.goes(ctx) else {
-            return Err("no agent works in this worktree");
+        let Some(to) = self.comments_go(ctx) else {
+            return Err("no chat can get them here");
         };
         if !ctx.sync.state().connected() {
             return Err("it can't be sent now");
         }
-        let id = out.act(Action::Send {
-            session: to.id,
-            text: comments::prompt(&comments),
-            attachments: Vec::new(),
-            mode: SendMode::Queue,
-            consumes_draft_rev: None,
-            from: None,
-            no_report: false,
-        });
+        let (id, name, starting) = match to {
+            super::tray::Goes::Chat(chat) => {
+                let id = out.act(Action::Send {
+                    session: chat.id,
+                    text: comments::prompt(&comments),
+                    attachments: Vec::new(),
+                    mode: SendMode::Queue,
+                    consumes_draft_rev: None,
+                    from: None,
+                    no_report: false,
+                });
+                (id, chat.title.clone(), false)
+            }
+            // Started as the user's own new chat starts, the comments its
+            // first prompt once it has.
+            super::tray::Goes::New(harness) => {
+                let id = out.act(Action::NewSession {
+                    cwd: self.worktree.path.clone(),
+                    harness,
+                    resume: None,
+                    fork: false,
+                    ask_approvals: false,
+                    parent: None,
+                    model: None,
+                    effort: None,
+                    mode: None,
+                    last_picked: true,
+                });
+                (id, "a new chat".to_owned(), true)
+            }
+        };
         self.sending = Some(Sending {
             id,
-            to: to.title.clone(),
+            to: name,
+            starting,
             comments,
             at,
         });
@@ -316,35 +346,51 @@ impl ChangesView {
     }
 
     pub(super) fn comments_acked(&mut self, id: ActionId, result: &ActResult, out: &mut Out) {
-        let Some(sending) = self.sending.take_if(|s| s.id == id) else {
+        let Some(mut sending) = self.sending.take_if(|s| s.id == id) else {
             return;
         };
-        match result {
-            ActResult::Done { .. } => {
+        let refused = match result {
+            ActResult::Done {
+                created: Some(Created::Session { session }),
+                ..
+            } if sending.starting => {
+                // If its prompt is refused, sending again goes to this chat
+                // rather than starting another.
+                self.picked = Some(super::tray::SendTo::Chat(*session));
+                sending.id = out.act(Action::Send {
+                    session: *session,
+                    text: comments::prompt(&sending.comments),
+                    attachments: Vec::new(),
+                    mode: SendMode::Queue,
+                    consumes_draft_rev: None,
+                    from: None,
+                    no_report: false,
+                });
+                sending.starting = false;
+                self.sending = Some(sending);
+                return;
+            }
+            ActResult::Done { .. } if sending.starting => {
+                Some("Not sent: no chat was started".to_owned())
+            }
+            ActResult::Done { .. } => None,
+            ActResult::Rejected { reason } => Some(match sending.starting {
+                true => format!("Not sent, as no chat started: {}", describe(reason)),
+                false => format!("Not sent: {}", describe(reason)),
+            }),
+        };
+        match refused {
+            None => {
                 let sent = rampant_core::fmt::plural(sending.comments.len(), "comment", "comments");
                 self.picked = None;
                 out.message(Tone::Good, format!("Sent {sent} to {}.", sending.to));
             }
-            ActResult::Rejected { reason } => {
+            Some(why) => {
                 let at = sending.at.min(self.comments.len());
                 self.comments.splice(at..at, sending.comments);
-                out.message(Tone::Bad, format!("Not sent: {}", describe(reason)));
+                out.message(Tone::Bad, why);
             }
         }
-    }
-
-    /// Picks the next chat of the worktree to get the comments.
-    pub(super) fn choose_recipient(&mut self, ctx: &Ctx, out: &mut Out) {
-        let chats = self.chats(ctx);
-        if chats.is_empty() {
-            out.message(Tone::Plain, "No agent works in this worktree");
-            return;
-        }
-        let now = self.goes(ctx).map(|s| s.id);
-        let at = chats.iter().position(|s| Some(s.id) == now);
-        let next = chats[at.map_or(0, |a| (a + 1) % chats.len())];
-        self.picked = Some(next.id);
-        out.message(Tone::Plain, format!("Comments go to {}", next.title));
     }
 
     /// The text of comment `id`.

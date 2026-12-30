@@ -821,3 +821,6 @@ mod shown;
 
 #[path = "tests_side.rs"]
 mod side;
+
+#[path = "tests_tray.rs"]
+mod tray;

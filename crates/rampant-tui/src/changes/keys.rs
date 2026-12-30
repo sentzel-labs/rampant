@@ -35,7 +35,8 @@ pub const LISTED: &[(&str, &str)] = &[
     ),
     ("v", "Mark lines to comment on"),
     ("d", "Delete the comment"),
-    ("s", "Choose who gets the comments"),
+    ("s", "Choose who gets the comments: a chat, a new one"),
+    ("C", "List the comments, to go to, remove or send them"),
     ("S  ⌃Enter", "Send the comments"),
     ("o", "Open the whole file"),
     ("D", "Discard the file's changes"),
@@ -66,6 +67,10 @@ pub(super) fn key(view: &mut ChangesView, ctx: &Ctx, pressed: &Pressed, out: &mu
     }
     if let Some(at) = view.menu {
         menu_key(view, ctx, at, pressed, out);
+        return true;
+    }
+    if let Some(at) = view.tray {
+        view.tray_key(ctx, at, pressed, out);
         return true;
     }
     if view.keys_open {
@@ -248,6 +253,8 @@ fn panel_key(view: &mut ChangesView, ctx: &Ctx, pressed: &Pressed, out: &mut Out
         view.open_whole();
     } else if is(pressed, "s") {
         view.choose_recipient(ctx, out);
+    } else if is(pressed, "shift-c") {
+        view.toggle_tray(out);
     } else if is(pressed, "shift-s") || is(pressed, "ctrl-enter") || is(pressed, "cmd-enter") {
         view.send_all(ctx, out);
     } else if is(pressed, "tab") {

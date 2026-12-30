@@ -34,6 +34,7 @@ mod render;
 pub mod rows;
 mod shown;
 pub mod side;
+mod tray;
 mod unchanged;
 mod whole;
 
@@ -104,8 +105,10 @@ pub struct ChangesView {
     /// The agent the panel is aimed at: whose turns it offers, and who
     /// gets the comments unless another was picked.
     recipient: Option<SessionId>,
-    /// Who was picked to get them, with `s`.
-    picked: Option<SessionId>,
+    /// Who was picked to get them, with `s` ([`tray`]).
+    picked: Option<tray::SendTo>,
+    /// The tray of comments, open, with the row the keys are on.
+    tray: Option<usize>,
     scope: ChangeScope,
     /// The place in the branch a range of commits was begun at.
     span_from: Option<usize>,
@@ -198,6 +201,7 @@ impl ChangesView {
             back,
             recipient,
             picked: None,
+            tray: None,
             scope: ChangeScope::Branch {},
             span_from: None,
             ignore_whitespace: false,
@@ -479,7 +483,11 @@ impl ChangesView {
     fn goes<'a>(&self, ctx: &'a Ctx) -> Option<&'a rampant_view::sidebar::model::AgentRow> {
         let chats = self.chats(ctx);
         let find = |id: Option<SessionId>| chats.iter().copied().find(|s| Some(s.id) == id);
-        find(self.picked)
+        let picked = match self.picked {
+            Some(tray::SendTo::Chat(id)) => Some(id),
+            _ => None,
+        };
+        find(picked)
             .or_else(|| find(self.recipient))
             .or_else(|| chats.first().copied())
     }

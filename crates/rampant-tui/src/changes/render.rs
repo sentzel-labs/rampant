@@ -173,6 +173,9 @@ pub(super) fn render(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer
     if view.menu.is_some() {
         menu(view, ctx, area, buf);
     }
+    if let Some(at) = view.tray {
+        super::tray::render(view, ctx, at, area, buf);
+    }
     if view.keys_open {
         keys_sheet(theme, area, buf);
     }
@@ -257,8 +260,8 @@ fn header(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
         }
         right.push(Span::raw(" "));
     }
-    if let Some(to) = view.goes(ctx) {
-        right.push(Span::styled(format!("→ {} ", to.title), theme.muted()));
+    if let Some(to) = view.comments_go(ctx) {
+        right.push(Span::styled(format!("→ {} ", to.name()), theme.muted()));
     }
     let width: usize = right.iter().map(Span::width).sum();
     Paragraph::new(Line::from(spans)).render(area, buf);
@@ -1087,7 +1090,7 @@ fn input_with_hint(
 }
 
 /// A box of `height` rows and `width` columns in the middle of `area`.
-fn boxed(area: Rect, width: u16, height: u16) -> Rect {
+pub(super) fn boxed(area: Rect, width: u16, height: u16) -> Rect {
     let width = width.min(area.width);
     let height = height.min(area.height);
     Rect {
