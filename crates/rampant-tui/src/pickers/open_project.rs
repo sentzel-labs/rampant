@@ -4,8 +4,10 @@
 //! completed by Tab, to open any; and a name no repository has, to make a
 //! new project of it in a root ([`Action::CreateProject`]).
 //!
-//! A registered project is shown in the sidebar; another is registered
-//! first ([`Action::OpenProject`]), and shown once rampantd says it is.
+//! A registered project is shown in the sidebar, listed there again if it
+//! isn't ([`Action::ListSidebarProject`]); another is registered first
+//! ([`Action::OpenProject`]), and listed and shown once rampantd says it
+//! is.
 
 use rampant_model::ActionId;
 use rampant_protocol::{
@@ -142,7 +144,14 @@ impl OpenProject {
         match choice {
             Choice::Project(id) => {
                 out.ui(Ui::Close);
-                let item = ctx.sidebar.project(&id).and_then(|p| p.worktrees.first());
+                let listed = ctx.sidebar.project(&id);
+                if listed.is_none() {
+                    // A project the sidebar left out, or closed, comes back.
+                    out.act(Action::ListSidebarProject {
+                        project: id.clone(),
+                    });
+                }
+                let item = listed.and_then(|p| p.worktrees.first());
                 out.ui(Ui::Select(match item {
                     Some(w) => Item::Worktree(w.at.clone()),
                     None => Item::Project(id),
@@ -270,6 +279,9 @@ impl View for OpenProject {
             ActResult::Done { created, .. } => {
                 out.ui(Ui::Close);
                 if let Some(Created::Project { project, .. }) = created {
+                    out.act(Action::ListSidebarProject {
+                        project: project.clone(),
+                    });
                     out.ui(Ui::Select(Item::Project(project.clone())));
                 }
             }

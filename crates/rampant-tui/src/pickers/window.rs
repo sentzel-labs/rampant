@@ -110,7 +110,7 @@ impl View for Chooser {
     }
 
     fn changed(&mut self, ctx: &Ctx, _: &[rampant_protocol::Topic], _: &mut Out) {
-        self.list.set_entries(entries(ctx.sidebar));
+        self.list.update_entries(entries(ctx.sidebar));
     }
 
     fn command(&mut self, _: &Ctx, cmd: Cmd, out: &mut Out) -> bool {

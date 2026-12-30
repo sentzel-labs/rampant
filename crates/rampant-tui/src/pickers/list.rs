@@ -221,16 +221,25 @@ impl<T> FuzzyList<T> {
         &self.entries
     }
 
-    /// Replaces the entries, filtered by the query. The selection stays on
-    /// the entry of the same text if one is still shown, else at the top.
+    /// Replaces the entries, filtered by the query, the selection at the
+    /// top.
     pub fn set_entries(&mut self, entries: Vec<Entry<T>>) {
-        let was = self.selected_entry().map(|e| e.text.clone());
         self.entries = entries;
         self.refilter();
+    }
+
+    /// Replaces the entries as [`Self::set_entries`] does, for the same
+    /// query: the selection stays on the entry of the same text if one is
+    /// still shown.
+    pub fn update_entries(&mut self, entries: Vec<Entry<T>>) {
+        let was = self.selected_entry().map(|e| e.text.clone());
+        let scroll = self.scroll.get();
+        self.set_entries(entries);
         if let Some(was) = was {
             let found = self.rows().position(|at| self.entries[at].text == was);
             if let Some(at) = found {
                 self.selected = at;
+                self.scroll.set(scroll);
             }
         }
     }
@@ -749,7 +758,7 @@ pub(crate) mod tests {
         let mut list = fruit();
         list.step(2);
         assert_eq!(list.selected(), Some(&5));
-        list.set_entries(vec![
+        list.update_entries(vec![
             Entry::new(9, "kiwi").group("Fruit"),
             Entry::new(5, "pineapple").group("Fruit"),
         ]);

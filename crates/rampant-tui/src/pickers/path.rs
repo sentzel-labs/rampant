@@ -92,14 +92,15 @@ impl Paths {
     }
 
     /// Asks for the folders of the directory `typed` names, unless they
-    /// are listed or asked for already.
+    /// are listed already. One directory is asked for at a time: the one
+    /// typed meanwhile is asked for once it is answered, when the picker
+    /// calls this again.
     pub fn want(&mut self, typed: &str, out: &mut Out) {
         let Some(dir) = self.dir_of(typed) else {
             return;
         };
         let listed = self.listing.as_ref().is_some_and(|(d, _)| *d == dir);
-        let asked = self.asked.as_ref().is_some_and(|(d, _)| *d == dir);
-        if listed || asked {
+        if listed || self.asked.is_some() {
             return;
         }
         self.error = None;
@@ -205,8 +206,11 @@ impl Paths {
 
     /// Whether the directory `typed` names is being listed.
     pub fn listing(&self, typed: &str) -> bool {
-        let dir = self.dir_of(typed);
-        dir.is_some() && self.asked.as_ref().map(|(d, _)| d) == dir.as_ref()
+        let Some(dir) = self.dir_of(typed) else {
+            return false;
+        };
+        let listed = self.listing.as_ref().is_some_and(|(d, _)| *d == dir);
+        !listed && (self.asked.is_some() || self.error.is_none())
     }
 }
 

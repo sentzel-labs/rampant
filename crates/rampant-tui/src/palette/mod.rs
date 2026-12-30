@@ -26,7 +26,7 @@ use rampant_model::config::keys::display_key;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::pickers::list::{Entry, FuzzyList, Outcome};
+use crate::pickers::list::{Entry, Filter, FuzzyList, Outcome, ranked};
 use crate::status::Tone;
 use crate::views::{Ctx, Key, Out, Ui, View};
 use specs::{GROUPS, Group, MENUS, SPECS};
@@ -176,7 +176,7 @@ impl Palette {
     ) -> Self {
         let mut palette = Self {
             items: items(keymap, popups, state),
-            list: FuzzyList::new("› ", "Run a command…"),
+            list: FuzzyList::new("› ", "Run a command…").filter(Filter::AsGiven),
             recent,
             by: By::Group,
         };
@@ -237,8 +237,27 @@ impl Palette {
                 );
             }
         }
+        if typed {
+            entries = self.rank(entries);
+        }
         self.list.set_entries(entries);
         self.describe();
+    }
+
+    /// `entries` that match the query, best first by title, then config
+    /// name, keywords and menu; the command the query names exactly
+    /// first of all, those that can't run last.
+    fn rank(&self, entries: Vec<Entry<usize>>) -> Vec<Entry<usize>> {
+        let query = self.list.query().trim().to_owned();
+        let mut ranked = ranked(
+            &query,
+            entries,
+            usize::MAX,
+            |e| vec![e.text.as_str(), e.keywords.as_str()],
+            |_| None,
+        );
+        ranked.sort_by_key(|e| (self.items[e.value].name != query, e.dim.is_some()));
+        ranked
     }
 
     /// The status line: the selected command's config name, and what Tab

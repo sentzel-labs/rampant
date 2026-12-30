@@ -64,7 +64,12 @@ impl AddRoot {
             .map(|e| Entry::new(e.value.clone(), e.text).hits(e.hits))
             .collect();
         self.list.set_entries(entries);
+        // One preview at a time: the path typed meanwhile is asked for
+        // once the one before is answered, as typing a path would fill
+        // rampantd's queue otherwise.
+        let in_flight = matches!(self.preview, Some((_, _, None)));
         if let Some(path) = path_of(&self.paths, &typed)
+            && !in_flight
             && self.preview.as_ref().is_none_or(|(p, ..)| *p != path)
         {
             out.fetch(FetchReq::RootPreview { path: path.clone() });
@@ -233,9 +238,24 @@ mod tests {
         let ctx = parts.ctx();
         let mut out = Out::default();
         let mut picker = AddRoot::new(&mut out);
+        // The home's preview is asked for first; the next waits for it.
+        let first = (out.effects.iter())
+            .find_map(|e| match e {
+                Effect::Fetch(req @ FetchReq::RootPreview { .. }) => Some(req.clone()),
+                _ => None,
+            })
+            .unwrap();
+        picker.fetch_sent(FetchId(1), &first);
         picker.list.set_query("/code");
         let mut out = Out::default();
         picker.fill(&mut out);
+        assert!(
+            !(out.effects.iter()).any(|e| matches!(e, Effect::Fetch(FetchReq::RootPreview { .. })))
+        );
+        let home = Ok(FetchBody::RootPreview {
+            preview: RootPreview::Home {},
+        });
+        picker.fetched(&ctx, FetchId(1), &home, &mut out);
         let req = FetchReq::RootPreview {
             path: "/code".into(),
         };

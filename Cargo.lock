@@ -6165,6 +6165,9 @@ version = "0.1.11"
 dependencies = [
  "anyhow",
  "crossterm",
+ "grep-matcher",
+ "grep-regex",
+ "grep-searcher",
  "rampant-build",
  "rampant-client",
  "rampant-core",

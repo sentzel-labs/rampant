@@ -106,9 +106,54 @@ pub fn run(app: &mut App, cmd: Cmd, out: &mut Out) -> bool {
             let picker = crate::pickers::root::AddRoot::new(out);
             out.ui(Ui::Overlay(Box::new(picker)));
         }
+        Cmd::OpenFile | Cmd::SearchFiles => {
+            let Some((root, label)) = here_worktree(app) else {
+                out.message(Tone::Plain, "Choose a worktree or an agent in one first");
+                return true;
+            };
+            let view: Box<dyn crate::views::View> = if cmd == Cmd::OpenFile {
+                Box::new(crate::pickers::files::FilePicker::new(root, label))
+            } else {
+                Box::new(crate::pickers::text::TextSearch::new(root, label))
+            };
+            out.ui(Ui::Overlay(view));
+        }
+        Cmd::Search => {
+            let profile = app.sync.workspace().and_then(|w| w.profile.clone());
+            let picker = crate::pickers::history::History::new(profile, out);
+            out.ui(Ui::Overlay(Box::new(picker)));
+        }
         _ => return false,
     }
     true
+}
+
+/// The folder of the worktree of what the main pane shows, else of the
+/// sidebar's selection, and its label; an agent outside every worktree's,
+/// its own.
+fn here_worktree(app: &App) -> Option<(std::path::PathBuf, String)> {
+    let model = &app.sidebar.model;
+    let item = app.opened.as_ref().or(app.sidebar.selected())?;
+    let at = match item {
+        Item::Worktree(at) => at.clone(),
+        Item::Shell(id) => model.shell(*id)?.at.clone(),
+        Item::Project(id) => model.project(id)?.worktrees.first()?.at.clone(),
+        Item::Session(id) => {
+            let s = model.session(*id)?;
+            match &s.worktree {
+                Some(at) => at.clone(),
+                None => {
+                    let name = s.cwd.rsplit('/').next().unwrap_or(&s.cwd).to_owned();
+                    return Some((s.cwd.clone().into(), name));
+                }
+            }
+        }
+        Item::Other => return None,
+    };
+    let label = model
+        .worktree(&at)
+        .map_or_else(|| at.path.clone(), |w| w.label.clone());
+    Some((at.path.clone().into(), label))
 }
 
 /// The project of what the main pane shows, else of the sidebar's

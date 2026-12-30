@@ -10,6 +10,9 @@ license.workspace = true
 [dependencies]
 anyhow.workspace = true
 crossterm.workspace = true
+grep-matcher = "0.1"
+grep-regex = "0.1"
+grep-searcher = "0.1"
 ratatui = { workspace = true, features = ["crossterm", "layout-cache", "underline-color"] }
 rampant-build = { path = "../rampant-build" }
 rampant-client = { path = "../rampant-client" }
