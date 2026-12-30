@@ -63,6 +63,9 @@
             pkgs.cargo-machete
             pkgs.cargo-deny
             self.packages.${pkgs.stdenv.hostPlatform.system}.checkle
+            # Scripts use bash builtins (compgen) that the non-interactive
+            # bash Nix puts on PATH by default leaves out.
+            pkgs.bashInteractive
             pkgs.just
             pkgs.bun
             pkgs.python3
