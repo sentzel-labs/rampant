@@ -537,12 +537,12 @@ mod tests {
         fn one_the_tui_lacks_says_so() {
             let mut app = crate::app::tests::connected(crate::app::tests::rows());
             open_palette(&mut app);
-            type_text(&mut app, "new shell window");
+            type_text(&mut app, "split-right");
             press(&mut app, KeyCode::Enter, KeyModifiers::NONE);
             let message = app.messages.current().map(|m| m.text.clone());
             assert_eq!(
                 message.as_deref(),
-                Some("new-shell-tab is not in the TUI yet")
+                Some("split-right is not in the TUI yet")
             );
         }
 

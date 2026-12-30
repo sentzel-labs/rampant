@@ -37,6 +37,7 @@ pub struct Parts {
     pub sidebar: crate::sidebar::SidebarModel,
     pub theme: crate::theme::Theme,
     pub keymap: rampant_keymap::Keymap,
+    pub env: crate::views::Env,
 }
 
 impl Default for Parts {
@@ -46,6 +47,7 @@ impl Default for Parts {
             sidebar: Default::default(),
             theme: crate::pickers::list::tests::theme(),
             keymap: Default::default(),
+            env: Default::default(),
         }
     }
 }
@@ -57,6 +59,7 @@ impl Parts {
             sidebar: &self.sidebar,
             theme: &self.theme,
             keymap: &self.keymap,
+            env: &self.env,
             focused: true,
             now: Instant::now(),
         }
