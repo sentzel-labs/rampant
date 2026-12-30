@@ -155,6 +155,9 @@ fn spans<'a>(
             if *muted {
                 left.push(Span::styled(" (muted)", theme.faint()));
             }
+            if let (true, RowKey::Project(id)) = (*folded, &row.key) {
+                jobs(theme, sidebar.chips.project(id), &[], &mut right);
+            }
             if *folded {
                 if *needs_you > 0 {
                     right.push(Span::styled(
@@ -224,6 +227,9 @@ fn spans<'a>(
             unread,
             worker,
             detached,
+            clock,
+            armed,
+            beside,
         } => {
             if *worker {
                 left.push(Span::styled("└ ", theme.faint()));
@@ -242,18 +248,35 @@ fn spans<'a>(
             if let Some(note) = note {
                 left.push(Span::styled(format!("  {note}"), theme.faint()));
             }
+            if let RowKey::Line(Selection::Agent(id)) = row.key {
+                let chip = sidebar.chips.agent(id, beside);
+                let ports = sidebar.ports.agent(id, beside);
+                jobs(theme, chip, &ports, &mut right);
+            }
+            if *armed {
+                right.push(Span::styled("◷ ", theme.muted()));
+            }
+            if let Some(clock) = clock {
+                right.push(Span::styled(clock.text.clone(), tone(theme, clock.tone)));
+                right.push(Span::raw(" "));
+            }
             right.extend(number(*shortcut));
         }
         RowKind::Window {
             name,
             shortcut,
             terminals,
+            ids,
         } => {
             left.push(Span::styled("$", theme.muted()));
             left.push(Span::raw(" "));
             left.push(Span::styled(name.as_str(), theme.text()));
             if *terminals > 1 {
                 left.push(Span::styled(format!("  {terminals}"), theme.faint()));
+            }
+            if let RowKey::Line(_) = row.key {
+                let chip = sidebar.chips.window(ids);
+                jobs(theme, chip, &sidebar.ports.window(ids), &mut right);
             }
             right.extend(number(*shortcut));
         }
@@ -267,6 +290,10 @@ fn spans<'a>(
                     Mark::Command => left.push(Span::styled(" •", theme.muted())),
                     Mark::None => {}
                 }
+            }
+            if let RowKey::Line(Selection::Terminal(id)) = row.key {
+                let chip = sidebar.chips.window(&[id]);
+                jobs(theme, chip, &sidebar.ports.window(&[id]), &mut right);
             }
             right.extend(number(*shortcut));
         }
@@ -300,4 +327,36 @@ fn spans<'a>(
         RowKind::Remote(kind) => crate::remote::sidebar::spans(kind, theme, &mut left, &mut right),
     }
     (left, right)
+}
+
+/// A line's runaway chip, else its ports: the first, a web page's in the
+/// accent, and how many more. The processes popover lists them all.
+fn jobs<'a>(
+    theme: &Theme,
+    chip: Option<&rampant_view::resources::Chip>,
+    ports: &[rampant_view::resources::LinePort],
+    right: &mut Vec<Span<'a>>,
+) {
+    if let Some(chip) = chip {
+        let color = if chip.red {
+            theme.scheme.fail
+        } else {
+            theme.scheme.wait
+        };
+        right.push(Span::styled(format!("▲{} ", chip.label), theme.fg(color)));
+        return;
+    }
+    let Some(first) = ports.first() else {
+        return;
+    };
+    let style = if first.is_web() {
+        theme.accent()
+    } else {
+        theme.muted()
+    };
+    right.push(Span::styled(format!(":{}", first.listener.port), style));
+    if ports.len() > 1 {
+        right.push(Span::styled(format!("+{}", ports.len() - 1), theme.faint()));
+    }
+    right.push(Span::raw(" "));
 }

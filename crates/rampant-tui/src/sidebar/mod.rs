@@ -163,6 +163,10 @@ pub struct Sidebar {
     /// The terminals' bells and finished commands while out of view
     /// ([`crate::terminal::marks`]).
     pub marks: crate::terminal::marks::Marks,
+    /// The runaways and the ports of this machine's lines, from the
+    /// `Jobs` topic.
+    pub chips: rampant_view::resources::Chips,
+    pub ports: rampant_view::resources::Ports,
 }
 
 impl Sidebar {
@@ -198,6 +202,27 @@ impl Sidebar {
                 self.ui_dirty = false;
             }
         }
+    }
+
+    /// Takes in what rampantd's `Jobs` topic says runs: the lines'
+    /// runaway chips and ports. Whether that changed what is drawn.
+    pub fn jobs(&mut self, jobs: Option<&rampant_protocol::JobsSnapshot>, now_ms: i64) -> bool {
+        let (chips, ports) = jobs.map_or_else(Default::default, |s| {
+            (
+                rampant_view::resources::Chips::of(s, now_ms),
+                rampant_view::resources::Ports::of(s),
+            )
+        });
+        let changed = chips != self.chips || ports != self.ports;
+        (self.chips, self.ports) = (chips, ports);
+        changed
+    }
+
+    /// When a line's clock next reads differently after `now_ms`.
+    pub fn next_change(&self, now_ms: i64) -> Option<i64> {
+        (self.model.agents())
+            .filter_map(|a| rampant_view::sidebar::clock::next_change(a, now_ms))
+            .min()
     }
 
     /// Whether it was built from both the `Index` and the `Workspace`.

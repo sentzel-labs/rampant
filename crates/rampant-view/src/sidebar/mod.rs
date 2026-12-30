@@ -6,6 +6,7 @@
 //! is behind its remote ([`upstream`]) and merges in the background
 //! ([`merge`]), and bringing back a former checkout ([`former`]).
 
+pub mod clock;
 pub mod close;
 pub mod focus;
 pub mod folds;

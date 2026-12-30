@@ -201,3 +201,111 @@ fn the_sidebar_draws_status_glyphs_numbers_and_the_shown_line() {
     assert!(text[4].contains("⎇ feat"), "{text:#?}");
     assert!(text[6].contains("Other agents"), "{text:#?}");
 }
+
+fn drawn(s: &Sidebar, width: u16, height: u16) -> Vec<String> {
+    let theme = crate::theme::Theme::new(
+        rampant_model::config::ThemeId::default(),
+        crate::theme::Depth::default(),
+    );
+    let area = ratatui::layout::Rect::new(0, 0, width, height);
+    let mut buf = ratatui::buffer::Buffer::empty(area);
+    render(s, &theme, true, area, &mut buf);
+    (0..height)
+        .map(|y| (0..width).map(|x| buf[(x, y)].symbol()).collect())
+        .collect()
+}
+
+fn job(owner: rampant_protocol::JobOwner, pid: i32) -> rampant_protocol::Job {
+    rampant_protocol::Job {
+        owner,
+        worktree: Some(wt("p1", "/a")),
+        role: rampant_protocol::JobRole::Command {},
+        run: None,
+        pid,
+        start_us: 1,
+        pgid: pid,
+        command: format!("cmd{pid}"),
+        procs: Vec::new(),
+        cpu: Some(1.),
+        cpu5: None,
+        footprint: 0,
+        growing: false,
+        runaway: None,
+        dismissed: false,
+        ports: Vec::new(),
+    }
+}
+
+fn snapshot(jobs: Vec<rampant_protocol::Job>) -> rampant_protocol::JobsSnapshot {
+    rampant_protocol::JobsSnapshot {
+        daemon_footprint: None,
+        sampled_at_ms: 0,
+        host: rampant_protocol::Host {
+            cpus: 8,
+            memory: 16 << 30,
+            used: None,
+            pressure: None,
+        },
+        jobs,
+        removed: Vec::new(),
+    }
+}
+
+#[test]
+fn lines_show_their_clocks_armed_marks_runaways_and_ports() {
+    let now = rampant_view::sidebar::now_ms();
+    let mut rows = rows();
+    if let IndexRow::Session(s) = &mut rows[5] {
+        // Idle for three hours, a wake-up armed.
+        s.last_activity_ms = now - 3 * 3_600_000 - 1_000;
+        s.armed = Some(rampant_protocol::Armed {
+            wake_ups: 1,
+            wake_at_ms: Some(now + 3_600_000),
+            ..Default::default()
+        });
+    }
+    if let IndexRow::Session(s) = &mut rows[6] {
+        // Working for 12 seconds.
+        s.clock = Some(rampant_protocol::TurnClock::Working {
+            since_ms: now - 12_400,
+            prior_ms: 0,
+        });
+    }
+    let mut s = sidebar(rows, &["p1"]);
+    let mut server = job(rampant_protocol::JobOwner::Agent { session: sid(1) }, 10);
+    server.ports = vec![
+        rampant_protocol::Port {
+            port: 3000,
+            web: Some(true),
+            named_url: None,
+        },
+        rampant_protocol::Port {
+            port: 3001,
+            web: None,
+            named_url: None,
+        },
+    ];
+    let mut hot = job(
+        rampant_protocol::JobOwner::Terminal { terminal: tid(9) },
+        11,
+    );
+    hot.cpu5 = Some(250.);
+    hot.runaway = Some(rampant_protocol::Runaway {
+        kind: rampant_protocol::RunawayKind::Cpu {},
+        since_ms: now - 600_000,
+        over: 1.5,
+    });
+    assert!(s.jobs(Some(&snapshot(vec![server, hot])), now));
+    let text = drawn(&s, 44, 8);
+    assert!(text[2].contains("$ zsh"), "{text:#?}");
+    assert!(text[2].contains("▲250%"), "{text:#?}");
+    assert!(text[3].contains("○ first"), "{text:#?}");
+    assert!(text[3].contains(":3000+1 ◷ 3h 2"), "{text:#?}");
+    assert!(text[5].contains("12s"), "{text:#?}");
+    // The working line's clock changes on the second.
+    let due = s.next_change(now).expect("a clock");
+    assert!(due > now && due <= now + 1_000, "{due} {now}");
+    // Nothing runs any more: the chips go.
+    assert!(s.jobs(None, now));
+    assert!(!drawn(&s, 44, 8)[2].contains('▲'));
+}

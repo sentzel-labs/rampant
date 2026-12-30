@@ -241,11 +241,15 @@ impl App {
         });
         let undo = (self.shell.focus_actions.undo_offer()).map(|o| o.expires);
         let toast = crate::shell::toast::deadline(self);
+        // A line's clock reads differently.
+        let clock = (self.sidebar.next_change(now_ms))
+            .map(|at| Instant::now() + Duration::from_millis((at - now_ms).max(0) as u64));
         [
             self.messages.deadline(),
             self.notifier.next_due(),
             undo,
             toast,
+            clock,
             spinning.then(|| Instant::now() + SPIN),
         ]
         .into_iter()
@@ -378,6 +382,10 @@ impl App {
             });
         }
         self.status.sampled(crate::status::bar::jobs(&self.sync));
+        if topics.contains(&Topic::Jobs {}) {
+            let now_ms = rampant_view::sidebar::now_ms();
+            self.dirty |= (self.sidebar).jobs(crate::status::bar::jobs(&self.sync), now_ms);
+        }
         crate::notify::flush(self, &changes.edges, now, &mut out);
         for (id, body) in &changes.fetches {
             crate::notify::fetched(self, *id, body, &mut out);

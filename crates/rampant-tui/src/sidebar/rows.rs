@@ -9,7 +9,9 @@
 //! and lines elsewhere; then the agents outside every project, and the
 //! Snoozed group.
 
+use rampant_model::TerminalId;
 use rampant_protocol::{ProjectId, WorktreeRef};
+use rampant_view::sidebar::clock::Slot;
 use rampant_view::sidebar::focus::{Card, FocusModel, Line, LineKind};
 use rampant_view::sidebar::limit::Limit;
 use rampant_view::sidebar::merge::{self, LandedCount, Merge};
@@ -90,11 +92,21 @@ pub enum RowKind {
         worker: bool,
         /// The `Workspace` shows it in no tab.
         detached: bool,
+        /// Its turn's clock: how long it has worked or waited, or how
+        /// long ago it last did anything.
+        clock: Option<Slot>,
+        /// Something can wake it without the user: a wake-up, a
+        /// heartbeat, a watch.
+        armed: bool,
+        /// The terminals of its tab, whose runaways and ports it shows.
+        beside: Vec<TerminalId>,
     },
     Window {
         name: String,
         shortcut: Option<usize>,
         terminals: usize,
+        /// Its terminals, whose runaways and ports it shows.
+        ids: Vec<TerminalId>,
     },
     Shell {
         name: String,
@@ -238,6 +250,9 @@ pub fn rows(focus: &FocusModel, model: &SidebarModel, now_ms: i64) -> Vec<Row> {
                         unread: false,
                         worker: false,
                         detached: false,
+                        clock: None,
+                        armed: false,
+                        beside: Vec::new(),
                     },
                 });
             }
@@ -322,12 +337,22 @@ fn line_row(line: &Line, depth: u16, worker: bool, now_ms: i64) -> Row {
                 }),
                 worker,
                 detached: a.detached,
+                clock: a
+                    .row
+                    .and_then(|r| rampant_view::sidebar::clock::slot(r, now_ms)),
+                armed: a.row.is_some_and(|r| {
+                    r.armed.as_ref().is_some_and(|armed| {
+                        !rampant_view::sidebar::clock::armed_words(armed, now_ms).is_empty()
+                    })
+                }),
+                beside: a.beside.clone(),
             }
         }
         LineKind::Window(w) => RowKind::Window {
             name: w.name.clone(),
             shortcut: line.shortcut,
             terminals: w.terminals.len(),
+            ids: w.terminals.clone(),
         },
         LineKind::Shell(s) => RowKind::Shell {
             name: s.name().to_owned(),

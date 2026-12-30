@@ -178,39 +178,13 @@ pub fn rows(hosts: &Hosts, local: &SyncState, now_ms: i64) -> (Vec<Row>, Vec<Row
         let focus = FocusModel::build(&server.model, workspace, presentation);
         for inner in crate::sidebar::rows::rows(&focus, &server.model, now_ms) {
             // Shortcuts are this machine's.
-            let kind = match inner.kind {
-                RowKind::Agent {
-                    title,
-                    glyph,
-                    tone,
-                    note,
-                    unread,
-                    worker,
-                    detached,
-                    ..
-                } => RowKind::Agent {
-                    title,
-                    glyph,
-                    tone,
-                    shortcut: None,
-                    note,
-                    unread,
-                    worker,
-                    detached,
-                },
-                RowKind::Window {
-                    name, terminals, ..
-                } => RowKind::Window {
-                    name,
-                    shortcut: None,
-                    terminals,
-                },
-                RowKind::Shell { name, .. } => RowKind::Shell {
-                    name,
-                    shortcut: None,
-                },
-                other => other,
-            };
+            let mut kind = inner.kind;
+            if let RowKind::Agent { shortcut, .. }
+            | RowKind::Window { shortcut, .. }
+            | RowKind::Shell { shortcut, .. } = &mut kind
+            {
+                *shortcut = None;
+            }
             below.push(Row {
                 key: RowKey::Remote(RowId::Item(id.clone(), Box::new(inner.key))),
                 depth: inner.depth + 1,
