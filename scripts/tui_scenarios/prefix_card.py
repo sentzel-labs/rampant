@@ -27,10 +27,9 @@ def run(tui):
         tui.check(state["prefix"] == {"armed": False, "card": False}, f"prefix {state['prefix']}")
 
     with tui.step("a command the TUI lacks"):
-        # From the palette (⌃F :): picking files in the system's dialog,
-        # which a terminal has no way to show.
+        # From the palette (⌃F :): adding a terminal's selection to a chat.
         tui.keys("C-f", ":")
-        tui.type("attach-files")
+        tui.type("terminal-add-to-chat")
         tui.keys("Enter")
         tui.wait(appears="not in the TUI yet")
         state = tui.state()
