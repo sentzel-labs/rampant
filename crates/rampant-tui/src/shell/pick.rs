@@ -105,6 +105,9 @@ pub enum Pick {
     MoveTab(WorktreeRef, WindowId, Option<WindowId>),
     /// The clean-up sheet on the worktrees chosen together.
     RemoveWorktrees(Vec<WorktreeRef>),
+    /// A file was opened from the picker: the worktree's path and the
+    /// file in it, remembered to list first next time.
+    Opened(String, String),
 }
 
 impl Pick {
@@ -120,6 +123,7 @@ impl Pick {
                 | Pick::Edit(_)
                 | Pick::Reveal(_)
                 | Pick::Copy(_)
+                | Pick::Opened(..)
                 | Pick::OpenUrl(_)
                 | Pick::Processes(_)
                 | Pick::PastSessions(_)
@@ -236,6 +240,7 @@ impl App {
                 let run = crate::diagnostics::support::reveal_command(path, false);
                 out.effect(crate::app::Effect::Run(run));
             }
+            Pick::Opened(worktree, file) => self.sidebar.note_opened(&worktree, &file),
             Pick::Copy(text) => {
                 out.effect(crate::app::Effect::Copy(text));
                 out.message(Tone::Good, "Copied");

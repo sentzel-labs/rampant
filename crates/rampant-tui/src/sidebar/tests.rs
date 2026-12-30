@@ -140,6 +140,24 @@ fn folds_are_patched_into_the_ui_state_keeping_its_other_keys() {
 }
 
 #[test]
+fn the_files_opened_are_kept_beside_the_folds() {
+    let mut s = sidebar(rows(), &["p1"]);
+    let mut ws = workspace(&["p1"]);
+    ws.ui_state = Some(r#"{"opened_files":[{"in":"/w","files":["a.rs"]}]}"#.into());
+    s.rebuild(&index(rows()), Some(&ws));
+    assert_eq!(s.opened.of("/w"), ["a.rs"]);
+    s.note_opened("/w", "b.rs");
+    let Some(Action::SetUiState { ui_state, .. }) = s.save(Some(&ws), true) else {
+        panic!("no store");
+    };
+    let blob: serde_json::Value = serde_json::from_str(&ui_state).unwrap();
+    assert_eq!(
+        blob["opened_files"][0]["files"],
+        serde_json::json!(["b.rs", "a.rs"])
+    );
+}
+
+#[test]
 fn folds_come_from_the_stored_ui_state() {
     let mut s = Sidebar::default();
     let mut ws = workspace(&["p1"]);

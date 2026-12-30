@@ -159,6 +159,9 @@ pub struct Sidebar {
     pub hosts_above: Vec<Row>,
     pub hosts_below: Vec<Row>,
     sorting: rampant_model::config::SidebarSort,
+    /// The files opened lately in each worktree, kept in the same blob
+    /// as the folds.
+    pub opened: rampant_view::opened_files::OpenedFiles,
     /// The `ui_state` last read, `None` before the first.
     ui_seen: Option<Option<String>>,
     profile_seen: Option<Option<String>>,
@@ -212,6 +215,8 @@ impl Sidebar {
             self.ui_seen = Some(view.ui_state.clone());
             if first || (self.ui_sent.is_none() && !self.ui_dirty) {
                 self.folds = Folds::parse(view.ui_state.as_deref());
+                self.opened =
+                    rampant_view::opened_files::OpenedFiles::parse(view.ui_state.as_deref());
                 self.ui_dirty = false;
             }
         }
@@ -442,6 +447,14 @@ impl Sidebar {
         self.ui_dirty = true;
     }
 
+    /// Notes that `file` of the worktree at `worktree` was opened, to be
+    /// stored.
+    pub fn note_opened(&mut self, worktree: &str, file: &str) {
+        if self.opened.record(worktree, file) {
+            self.ui_dirty = true;
+        }
+    }
+
     /// Focus mode: only the project in view is listed.
     pub fn toggle_focused(&mut self) {
         self.folds.focused = !self.folds.focused;
@@ -463,6 +476,7 @@ impl Sidebar {
         let current = view.ui_state.as_deref();
         self.ui_dirty = false;
         let blob = self.folds.patch(current)?;
+        let blob = self.opened.patch(Some(&blob))?;
         (Some(blob.as_str()) != current).then(|| Action::SetUiState {
             ui_state: blob,
             profile: view.profile.clone(),

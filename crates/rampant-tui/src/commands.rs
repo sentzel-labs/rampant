@@ -107,7 +107,8 @@ pub fn run(app: &mut App, cmd: Cmd, out: &mut Out) -> bool {
                 return true;
             };
             let view: Box<dyn crate::views::View> = if cmd == Cmd::OpenFile {
-                Box::new(crate::pickers::files::FilePicker::new(root, label))
+                let recent = (app.sidebar.opened).of(&root.to_string_lossy()).to_vec();
+                Box::new(crate::pickers::files::FilePicker::new(root, label).recent(recent))
             } else {
                 Box::new(crate::pickers::text::TextSearch::new(root, label))
             };

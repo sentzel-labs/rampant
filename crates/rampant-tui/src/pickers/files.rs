@@ -100,6 +100,8 @@ pub struct FilePicker {
     list: FuzzyList<String>,
     files: Option<Vec<String>>,
     coming: Option<Receiver<Vec<String>>>,
+    /// The files opened lately here, the latest first: listed first.
+    recent: Vec<String>,
     /// The file previewed and its first lines.
     preview: RefCell<Option<(String, Vec<String>)>>,
 }
@@ -109,6 +111,14 @@ impl FilePicker {
     pub fn new(root: PathBuf, label: String) -> Self {
         let coming = list_in_background(root.clone());
         Self::with(root, label, None, Some(coming))
+    }
+
+    /// With the files opened lately in it, the latest first, listed
+    /// before the rest.
+    pub fn recent(mut self, recent: Vec<String>) -> Self {
+        self.recent = recent;
+        self.fill();
+        self
     }
 
     fn with(
@@ -125,6 +135,7 @@ impl FilePicker {
             list,
             files,
             coming,
+            recent: Vec::new(),
             preview: RefCell::new(None),
         };
         picker.fill();
@@ -136,7 +147,11 @@ impl FilePicker {
             return;
         };
         let (words, _) = query(self.list.query());
-        let entries: Vec<Entry<String>> = (files.iter())
+        // The files opened lately first, as the desktop app's picker lists
+        // them; a match ranked as well as another goes to the recent one.
+        let listed = (self.recent.iter()).filter(|p| files.contains(p));
+        let rest = (files.iter()).filter(|p| !self.recent.contains(p));
+        let entries: Vec<Entry<String>> = (listed.chain(rest))
             .map(|path| Entry::new(path.clone(), path.clone()))
             .collect();
         let entries = ranked(
@@ -188,6 +203,8 @@ impl View for FilePicker {
                     let (_, line) = query(self.list.query());
                     out.ui(Ui::Close);
                     out.ui(Ui::Open(Box::new(FileView::open(&self.root, &path, line))));
+                    let at = self.root.to_string_lossy().into_owned();
+                    out.ui(Ui::Shell(crate::shell::pick::Pick::Opened(at, path)));
                 }
             }
             Outcome::Typed => self.fill(),
@@ -230,6 +247,41 @@ mod tests {
     use super::*;
     use crate::pickers::list::tests::{draw, type_in};
     use crate::pickers::testing::Parts;
+
+    #[test]
+    fn the_files_opened_lately_come_first_and_choosing_one_notes_it() {
+        let files = ["a.rs", "b.rs", "gone.rs", "src/c.rs"]
+            .map(String::from)
+            .to_vec();
+        let picker = FilePicker::with(PathBuf::from("/x"), "main".into(), Some(files), None);
+        let mut picker = picker.recent(
+            ["src/c.rs", "missing.rs", "b.rs"]
+                .map(String::from)
+                .to_vec(),
+        );
+        let listed: Vec<&str> = (picker.list.entries().iter())
+            .map(|e| e.text.as_str())
+            .collect();
+        assert_eq!(listed, ["src/c.rs", "b.rs", "a.rs", "gone.rs"]);
+        let parts = Parts::default();
+        let ctx = parts.ctx();
+        let mut out = Out::default();
+        let pressed = crate::pickers::list::tests::p("enter");
+        let event = crossterm::event::KeyEvent::from(crossterm::event::KeyCode::Enter);
+        let enter = Key {
+            event: &event,
+            pressed: &pressed,
+        };
+        assert!(picker.key(&ctx, &enter, &mut out));
+        assert!(
+            (out.ui.iter()).any(|u| matches!(
+                u,
+                Ui::Shell(crate::shell::pick::Pick::Opened(at, file)) if at == "/x" && file == "src/c.rs"
+            )),
+            "{:?}",
+            out.ui.len()
+        );
+    }
 
     #[test]
     fn a_line_after_a_colon_is_where_it_opens() {
