@@ -158,7 +158,7 @@ class Verdict(unittest.TestCase):
     def test_the_real_run(self):
         attempts = fixture(51188853684)["attempts"]
         first = [run_of(attempts["1"], completed=True)]
-        self.assertEqual(report(first)["start"], [FULL, LINUX, SHELL, APP])
+        self.assertEqual(report(first)["start"], [SHELL, APP])
         both = [run_of(attempts["1"], attempts["2"], completed=True)]
         self.check(report(both), "wait")
         self.check(report(both, shell="passed"), "pass", SHELL, "local")
@@ -173,10 +173,10 @@ class Verdict(unittest.TestCase):
                 self.check(report(runs, shell="passed"), verdict)
                 self.check(report(runs, shell="failed"), "wait")
 
-    def test_linux_starts_with_ci(self):
+    def test_the_worker_starts_with_ci(self):
         runs = [run_of(attempt(full=("queued", 1), linux=("running", 1), app=("queued", 1)))]
-        self.assertEqual(report(runs)["start"], [FULL, LINUX])
-        self.assertEqual(report(runs, full="running")["start"], [LINUX])
+        self.assertEqual(report(runs)["start"], [FULL])
+        self.assertEqual(report(runs, full="running")["start"], [])
 
     def test_queued_then_started(self):
         runs = [run_of(attempt(shell=("running", 1000)))]
@@ -219,13 +219,6 @@ class Verdict(unittest.TestCase):
         runs = [run_of(attempt(windows=("never_ran", 902)), completed=True)]
         self.check(report(runs), "wait", WINDOWS, None, "no local equivalent")
         self.assertEqual(report(runs)["start"], [])
-
-    def test_the_app_needs_its_lint(self):
-        runs = [run_of(attempt(app=("never_ran", 902)), completed=True)]
-        self.assertEqual(report(runs)["start"], [FULL, LINUX, APP])
-        self.check(report(runs, app="passed", full="passed"), "wait", APP, None, "lint")
-        self.check(report(runs, app="passed", full="passed", linux="passed"),
-                   "pass", APP, "local")
 
     def test_several_runs_of_a_commit(self):
         good = run_of(attempt(), completed=True)
@@ -291,7 +284,7 @@ class EndToEnd(unittest.TestCase):
         self.write(bin_ / "gh", STAND_IN_GH)
         for tool in ("just", "fd", "fzf"):
             self.write(bin_ / tool, STAND_IN)
-        for script in ("with-gpui-packages", "nextest", "test-rampant-file-picker",
+        for script in ("nextest", "test-rampant-file-picker",
                        "test-install-sh"):
             self.write(self.repo / "scripts" / script, STAND_IN)
         (self.repo / "scripts/test-linux-install").write_text("")
@@ -358,18 +351,19 @@ class EndToEnd(unittest.TestCase):
         return process
 
     def test_runs_the_documented_commands(self):
-        self.hosted(attempt(app=("never_ran", 902), shell=("never_ran", 902)))
+        self.hosted(attempt(full=("never_ran", 902), app=("never_ran", 902),
+                            shell=("never_ran", 902)))
         done = self.cli("start")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         calls = self.calls()
         worker = [c for c in calls if "route=1" in c]
         self.assertEqual([c.split(" git=")[0] for c in worker],
-                         ["just check-all", "just check-app"])
+                         ["just check-all"])
         rest = [c for c in calls if c not in worker]
         flags = "--target-dir target/test --all-targets --locked --no-fail-fast"
         self.assertEqual([c.split(" git=")[0].strip() for c in rest],
                          ["just shellcheck", "test-rampant-file-picker", "test-install-sh",
-                          f"with-gpui-packages scripts/nextest {flags}", f"nextest {flags}"])
+                          f"nextest {flags}"])
         for call in rest:
             self.assertTrue(call.endswith("git=/dev/null route=0 session="), call)
         # Again: nothing runs twice.

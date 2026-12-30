@@ -2,11 +2,6 @@
 resolver = "3"
 members = ["crates/*"]
 exclude = ["vendor"]
-# GPUI crates stay out of default-members so plain cargo commands and `just
-# check` never build gpui. Every other crate must be a default member.
-# scripts/check-no-gpui enforces both using scripts/lib/gpui-packages.
-# rampant-check-features only makes selections of the others share builds.
-default-members = ["crates/rampant-build", "crates/rampant-check-features", "crates/rampant-core", "crates/rampant-shim-protocol", "crates/rampant-run", "crates/rampant-shim", "crates/rampant-device-protocol", "crates/rampant-device-simulator", "crates/rampant-device-capture", "crates/rampant-device-input", "crates/rampant-device-probe", "crates/rampant-device-build", "crates/rampant-device-shim", "crates/rampant", "crates/rampant-fake", "crates/rampant-daemon", "crates/rampant-catalog", "crates/rampant-model", "crates/rampant-keymap", "crates/rampant-protocol", "crates/rampant-markup", "crates/rampant-text", "crates/rampant-claude", "crates/rampant-client", "crates/rampant-terminal-model", "crates/rampant-history", "crates/rampant-acp", "crates/rampant-agy", "crates/rampant-opencode", "crates/rampant-pi", "crates/rampant-codex", "crates/rampant-worktree", "crates/rampant-remote", "crates/rampant-config", "crates/rampant-doctor", "crates/rampant-update", "crates/rampant-release", "crates/rampant-url-router", "crates/rampant-browser", "crates/rampant-theme", "crates/rampant-view", "crates/rampant-tui"]
 
 [workspace.package]
 # The version of every crate and of rampant itself: source builds report it
@@ -16,26 +11,14 @@ edition = "2024"
 publish = false
 license = "MIT"
 
-# gpui is pinned to one Zed commit and has no stable API. To bump it, set the
-# same new rev on all three entries, match rust-toolchain.toml to Zed's at that rev,
-# mirror Zed's [patch.crates-io] entries for crates in our platform graphs
-# (`cargo tree --target aarch64-apple-darwin -i <crate>`), then run
-# `cargo update -p gpui -p gpui_platform -p gpui_wgpu` and fix API changes.
 [workspace.dependencies]
-gpui = { git = "https://github.com/zed-industries/zed", rev = "b5cd310b3b54dfc659fcc06453e6358843dfe216", default-features = false }
-gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "b5cd310b3b54dfc659fcc06453e6358843dfe216", default-features = false }
-gpui_wgpu = { git = "https://github.com/zed-industries/zed", rev = "b5cd310b3b54dfc659fcc06453e6358843dfe216", default-features = false }
-
 anyhow = "1"
-async-channel = "2.5.0"
-async-io = "2"
 chrono = { version = "0.4", default-features = false }
 compact_str = "0.9"
 crossterm = "0.29"
 croner = { version = "5.1", default-features = false, features = ["std", "chrono"] }
 comrak = { version = "0.59", default-features = false }
 emojis = "0.9.1"
-futures-lite = "2.6.1"
 image = { version = "0.25", default-features = false }
 libc = "0.2"
 memchr = "2.8"
@@ -43,11 +26,9 @@ minisign = { version = "0.11", default-features = false }
 minisign-verify = "0.3"
 objc2 = "0.6.5"
 md-5 = "0.10"
-objc2-app-kit = { version = "0.3.2", default-features = false }
 objc2-foundation = { version = "0.3.2", default-features = false }
 proptest = "1"
 ratatui = { version = "0.30", default-features = false }
-raw-window-handle = "0.6"
 rusqlite = "0.44"
 rustix = "1"
 windows-sys = "0.61.2"
@@ -63,14 +44,8 @@ toml = "0.8"
 ulid = { version = "3", default-features = false }
 unicode-segmentation = "1.13"
 url = "2"
-zbus = "5.19"
 
-# Mirrors Zed's root [patch.crates-io] at the pinned rev for crates in the
-# gpui graph; git dependents don't inherit Zed's patches.
 [patch.crates-io]
-calloop = { git = "https://github.com/zed-industries/calloop", rev = "3759371fee14c40066d64777e2a36b6ffcc22590" }
-khronos-egl = { git = "https://github.com/zed-industries/khronos-egl", rev = "42214b36347b108fd9630ca6254b96dde59e04fe" }
-async-task = { git = "https://github.com/zed-industries/async-task.git", rev = "015845a19fc31752c02367567d3b8900a406f9da" }
 # 0.26.0 plus `Term::primary_grid{,_mut}`, so the PTY shim can page primary
 # scrollback while the alternate screen is active. A patch rather than a path
 # dependency keeps it out of `cargo fmt --all`. Commit edits to vendor/ with
@@ -79,9 +54,6 @@ alacritty_terminal = { path = "vendor/alacritty_terminal" }
 # 0.15.0 plus handler hooks for OSC sequences it doesn't handle and for
 # `CSI 16 t`, so the PTY shim reads them in the terminal's own parse.
 vte = { path = "vendor/vte" }
-# 0.46.0, but an SVG that links to a picture never makes it open a file.
-# gpui draws every SVG with its defaults.
-usvg = { path = "vendor/usvg" }
 
 [profile.dev]
 opt-level = 0
@@ -94,15 +66,11 @@ debug = false
 # Proc macros and build tools compile faster than they would gain from running
 # faster. They are named because `package."*"` outranks `build-override`.
 [profile.dev.package]
-cbindgen.opt-level = 0
 clap_derive.opt-level = 0
 derive_more-impl.opt-level = 0
-gpui_macros.opt-level = 0
 proc-macro2.opt-level = 0
 quote.opt-level = 0
-schemars_derive.opt-level = 0
 serde_derive.opt-level = 0
-serde_derive_internals.opt-level = 0
 strum_macros.opt-level = 0
 syn.opt-level = 0
 synstructure.opt-level = 0

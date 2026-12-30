@@ -96,15 +96,7 @@ jobs:
         with:
           tool: cargo-nextest@0.9.59
           fallback: none
-      - name: Lint
-        run: scripts/with-gpui-packages scripts/clippy --all-targets --locked -- -D warnings -D clippy::all
-      # Each test step runs even when an earlier step failed, so one
-      # failure doesn't hide another.
-      - name: Test the app
-        if: ${{ !cancelled() }}
-        run: scripts/with-gpui-packages scripts/nextest --target-dir target/test --all-targets --locked --no-fail-fast --status-level fail
-      - name: Test the default members
-        if: ${{ !cancelled() }}
+      - name: Test the workspace
         run: scripts/nextest --target-dir target/test --all-targets --locked --no-fail-fast --status-level fail
       - name: Show flaky tests
         if: ${{ !cancelled() }}
@@ -137,14 +129,8 @@ jobs:
         with:
           tool: cargo-nextest@0.9.59
           fallback: none
-      - name: Lint
-        run: scripts/with-gpui-packages scripts/clippy --all-targets --locked -- -D warnings -D clippy::all
-      - name: Test
-        run: scripts/with-gpui-packages scripts/nextest --target-dir target/test --all-targets --locked --no-fail-fast --status-level fail
-      - name: Show flaky tests
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        run: python3 -I scripts/flaky-tests
+      # The GPUI app's lint and test steps went with the app; this job goes
+      # when CI's jobs are restructured.
 
   shell-fixtures:
     name: Public shell fixtures (${{ matrix.os }})

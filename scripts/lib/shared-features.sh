@@ -1,11 +1,9 @@
 # shellcheck shell=bash
 # shared_features [CARGO_ARG]...: sets `shared` to the arguments that select
-# rampant-check-features too, if the given ones select packages and none of them
-# is a GPUI crate. scripts/nextest.py does the same; that crate's Cargo.toml
-# says why.
+# rampant-check-features too, if the given ones select packages.
+# scripts/nextest.py does the same; that crate's Cargo.toml says why.
 shared_features() {
-  local gpui arg package next='' selects=''
-  gpui=$(<"$(dirname "${BASH_SOURCE[0]}")/gpui-packages")
+  local arg package next='' selects=''
   shared=()
   for arg in "$@"; do
     package=
@@ -22,7 +20,6 @@ shared_features() {
     [[ -n $package ]] || continue
     selects=1
     [[ $package != rampant-check-features ]] || return 0
-    ! grep -qxF -- "$package" <<<"$gpui" || return 0
   done
   # shellcheck disable=SC2034 # for the caller
   [[ -z $selects ]] || shared=(-p rampant-check-features)

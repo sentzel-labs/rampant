@@ -88,7 +88,8 @@ def on_worker(recipe):
 # whose clippy-darwin does the job's lint step, which must have passed too.
 CHECKS = {
     "Full checks": on_worker("check-all"),
-    "Desktop app (Linux)": on_worker("check-app"),
+    # Lints and tests nothing since the GPUI app went.
+    "Desktop app (Linux)": None,
     "Public shell fixtures (macos-latest)": {
         "where": MAC, "env": MAC_ENV,
         "commands": [["just", "shellcheck"],
@@ -99,8 +100,7 @@ CHECKS = {
         "tools": ["fd", "fzf"]},
     "Desktop app": {
         "where": MAC, "env": MAC_ENV,
-        "commands": [["scripts/with-gpui-packages", *NEXTEST], NEXTEST],
-        "lint_by": ["Full checks", "Desktop app (Linux)"]},
+        "commands": [NEXTEST]},
     "Public shell fixtures (ubuntu-latest)": None,
     "Windows workspace": None,
 }

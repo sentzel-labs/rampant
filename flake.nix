@@ -53,7 +53,7 @@
       devShells = forAllSystems (
         pkgs:
         let
-          inherit (pkgs) lib stdenv;
+          inherit (pkgs) stdenv;
           # The toolchain rust-toolchain.toml pins, with its components and
           # targets, so Nix and rustup builds agree.
           rust = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
@@ -77,20 +77,6 @@
             pkgs.gh
             pkgs.curl
           ];
-          # Libraries GPUI, the terminal and the browser pane load on Linux
-          # (dev/linux-install.md).
-          linuxLibs = with pkgs; [
-            fontconfig
-            freetype
-            wayland
-            libxkbcommon
-            xorg.libX11
-            xorg.libxcb
-            vulkan-loader
-            libGL
-            webkitgtk_4_1
-            gtk3
-          ];
           # Run scripts/nextest, scripts/clippy and `just check` on this machine
           # rather than routing them to a remote check worker (rroute.toml).
           RROUTE = "0";
@@ -105,7 +91,7 @@
                 inherit RROUTE;
                 shellHook = ''
                   if ! xcrun --find metal >/dev/null 2>&1; then
-                    echo "rampant: no full Xcode (xcrun metal). Build the app with --features gpui_platform/runtime_shaders; device and simulator helpers are left out." >&2
+                    echo "rampant: no full Xcode (xcrun metal). Device capture compiles its shader when it starts; device and simulator helpers are left out." >&2
                   fi
                 '';
               }
@@ -119,9 +105,7 @@
                     llvm
                     bubblewrap
                   ]);
-                buildInputs = linuxLibs;
                 inherit RROUTE;
-                LD_LIBRARY_PATH = lib.makeLibraryPath linuxLibs;
               };
         }
       );

@@ -43,11 +43,6 @@ install-worker-tools:
 check-fast-readonly:
     @checkle run fast-readonly
 
-# Run clippy and tests on the GPUI packages, on the Linux machine when it
-# can take them, like `check`
-check-app:
-    @scripts/route-check run app
-
 # Exercise hidden showcase demos on Linux and scan the captures on macOS
 ui *args:
     @python3 -I scripts/ui.py "$@"

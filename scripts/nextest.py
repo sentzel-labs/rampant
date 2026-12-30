@@ -106,15 +106,10 @@ def selected(args: list[str]) -> set[str]:
     return set(option_values(before_dashdash, {"-p", "--package"}))
 
 
-def gpui_packages() -> set[str]:
-    return set((ROOT / "scripts/lib/gpui-packages").read_text().split())
-
-
 def with_shared_features(args: list[str]) -> list[str]:
-    """`args`, selecting rampant-check-features too if they select packages, none
-    of them a GPUI crate, which build with other features."""
+    """`args`, selecting rampant-check-features too if they select packages."""
     packages = selected(args)
-    if not packages or packages & (gpui_packages() | {FEATURES_PACKAGE}):
+    if not packages or FEATURES_PACKAGE in packages:
         return args
     return ["-p", FEATURES_PACKAGE, *args]
 

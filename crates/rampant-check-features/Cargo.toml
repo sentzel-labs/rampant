@@ -9,8 +9,6 @@
 # selections build the same things.
 #
 # scripts/check-features fails when a feature is missing here, and names it.
-# The GPUI crates aren't included: some features they bring, such as
-# serde_json's `preserve_order`, change what the other crates do.
 [package]
 name = "rampant-check-features"
 version.workspace = true

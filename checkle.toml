@@ -3,10 +3,6 @@ name = "format-check"
 mode = "rustfmt"
 command = ["cargo", "fmt", "--all", "--", "--check"]
 
-[[check]]
-name = "no-gpui"
-command = ["scripts/check-no-gpui"]
-
 # Selections of packages share their dependencies' builds.
 [[check]]
 name = "shared-features"
@@ -49,9 +45,6 @@ command = ["python3", "-I", "scripts/test-bench"]
 name = "test-procs"
 command = ["scripts/test-test-procs"]
 
-# Without --workspace, clippy and tests cover the default members only, so
-# they never build gpui. `just check-app` lints and tests the packages in
-# scripts/lib/gpui-packages.
 [[check]]
 name = "clippy"
 mode = "cargo"
@@ -124,7 +117,7 @@ name = "test"
 mode = "nextest"
 command = ["scripts/test-changed"]
 
-# Every test of the default members. scripts/nextest builds the tests and
+# Every test of the workspace. scripts/nextest builds the tests and
 # the binaries they spawn from other packages, then runs the tests in one of
 # the machine's few test slots, so parallel agents' gates queue rather than
 # load each other.
@@ -132,21 +125,6 @@ command = ["scripts/test-changed"]
 name = "test-all"
 mode = "nextest"
 command = ["scripts/nextest", "--target-dir", "target/test", "--all-targets", "--locked", "--no-fail-fast", "--status-level", "fail"]
-
-[[check]]
-name = "test-app"
-mode = "nextest"
-command = ["scripts/with-gpui-packages", "scripts/nextest", "--target-dir", "target/test-app", "--all-targets", "--locked", "--no-fail-fast", "--status-level", "fail"]
-
-[[check]]
-name = "clippy-app"
-mode = "cargo"
-command = ["scripts/with-gpui-packages", "scripts/clippy", "--message-format=json", "--all-targets", "--locked", "--", "-D", "warnings", "-D", "clippy::all"]
-
-[[check]]
-name = "clippy-darwin-app"
-mode = "cargo"
-command = ["scripts/with-gpui-packages", "scripts/clippy-darwin", "--message-format=json", "--all-targets", "--locked", "--", "-D", "warnings", "-D", "clippy::all"]
 
 # CI runs this in its "Public shell fixtures" jobs, so only the worker's
 # groups do, where the version is pinned.
@@ -162,7 +140,6 @@ command = ["python3", "-I", "scripts/test-claude-cargo-guard"]
 [[group]]
 name = "readonly"
 checks = [
-  "no-gpui",
   "shared-features",
   "text-roles",
   "harness-dirs",
@@ -185,9 +162,9 @@ checks = [
 ]
 
 # `just check` runs the read-only checks beside clippy and the tests. The
-# first check to fail stops the others (checkle 0.1.2 or later), so a gpui
-# dependency or an unused one fails in seconds and stops clippy and the
-# tests a few seconds into building, long before gpui would be built.
+# first check to fail stops the others (checkle 0.1.2 or later), so an unused
+# dependency fails in seconds and stops clippy and the tests a few seconds
+# into building.
 # Formatting is left to the pre-commit hook.
 [[group]]
 name = "check"
@@ -206,7 +183,7 @@ checks = ["readonly", "shellcheck", "clippy", "clippy-darwin", "check-windows", 
 name = "remote-check-all"
 checks = ["readonly", "shellcheck", "clippy", "clippy-darwin", "check-windows", "windows-cc", "test-all"]
 
-# GitHub Actions' Linux checks; the macOS and app jobs run the rest.
+# GitHub Actions' Linux checks; the macOS jobs run the rest.
 [[group]]
 name = "ci"
 checks = ["format-check", "readonly", "release-publication", "release-checks", "clippy", "test-all"]
@@ -214,32 +191,3 @@ checks = ["format-check", "readonly", "release-publication", "release-checks", "
 [[group]]
 name = "fast-readonly"
 checks = ["format-check", "readonly"]
-
-[[group]]
-name = "app"
-checks = ["clippy-app", "test-app"]
-
-# The Linux app route also lints the AppKit code.
-[[group]]
-name = "remote-app"
-checks = ["clippy-app", "clippy-darwin-app", "test-app"]
-
-# scripts/merge-gate's groups. `gate` is `check` and `app` at once, so one
-# half's tests run while the other half builds. `gate-app` is for a branch
-# that changes only GPUI crates: no default member can depend on one (the
-# `no-gpui` check), so linting the default members again finds nothing.
-[[group]]
-name = "gate"
-checks = ["check", "app"]
-
-[[group]]
-name = "gate-app"
-checks = ["readonly", "app"]
-
-[[group]]
-name = "remote-gate"
-checks = ["remote-check", "remote-app"]
-
-[[group]]
-name = "remote-gate-app"
-checks = ["readonly", "shellcheck", "check-windows", "windows-cc", "remote-app"]

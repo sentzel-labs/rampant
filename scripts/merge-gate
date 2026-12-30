@@ -13,26 +13,13 @@
 # What the branch changes, as `git diff --name-only TARGET...HEAD`, decides:
 # - Only Markdown outside crates/ and vendor/ (Rust embeds Markdown there
 #   with include_str!): nothing runs.
-# - Anything else runs one of three checkle groups:
-#   - `gate-app`, when only GPUI crates change (scripts/lib/gpui-packages):
-#     the read-only checks and those of `just check-app`. No default member
-#     can depend on a GPUI crate, so their lints and tests can't change.
-#   - `check`, as `just check`, when nothing that changes can reach a GPUI
-#     crate. A crate reaches one if it is in its dependency graph (normal,
-#     build and dev dependencies), which cargo metadata says. Of scripts/,
-#     only what checks the GPUI crates alone counts: `check` itself runs
-#     every other script the two share. .github/ and hooks/ don't count. Any other path does, as the lockfile,
-#     toolchain, assets and check configuration are shared.
-#   - `gate`, both at once, otherwise.
+# - Anything else runs the checkle group `check`, as `just check`.
 #
 # Checks run on the Linux worker, or here if none is configured, with RROUTE=0
 # or after the user ran `rroute disable`. A busy worker is waited for. If it
 # can't be reached after one attempt to wake it, or runs Windows (SSH refuses
 # its changed key), the checks are skipped and the merge goes through. Other
 # worker errors and failed checks block it.
-#
-# On a Mac, Objective-C files of rampant-app that change, but for its tests',
-# must compile without warnings. That runs here, whatever the worker does.
 #
 # checkle keeps no result cache, so each gate runs its checks again. Logs of
 # a failure are in target/check-logs. Bypassing the gate with
@@ -83,17 +70,6 @@ if [[ ${RROUTE-} != 0 && -n ${RROUTE_SIDE-} ]]; then
   refuse "run the merge gate outside a routed command"
 fi
 
-# The Linux worker has no macOS SDK, so only a Mac can check the app's
-# Objective-C. The flags are those of rampant-app's build script and the
-# warnings cc turns on.
-if [[ $OSTYPE == darwin* ]]; then
-  for path in "${live[@]}"; do
-    [[ $path == crates/rampant-app/*.m && $path != *Test.m && -f $path ]] || continue
-    xcrun clang -fsyntax-only -fobjc-arc -fblocks -Wall -Wextra -Werror "$path" ||
-      refuse "$path has compiler warnings or errors; fix them, then merge again"
-  done
-fi
-
 # A gate must compare fixtures even when the caller normally updates them.
 unset RAMPANT_BLESS
 status=0
@@ -111,49 +87,6 @@ case $status in
   *) refuse "could not check Linux worker availability (rroute status $status)" ;;
 esac
 
-# The directories of the GPUI crates and of every workspace or vendored package
-# they depend on, also through a crate from elsewhere, as resvg on vendor/usvg.
-# shellcheck disable=SC2016
-reaching_query='
-  ($names | split("\n") | map(select(. != ""))) as $gpui
-  | (.packages | map(select(.source == null))) as $local
-  | (.resolve.nodes | map({key: .id, value: [.deps[].pkg]}) | from_entries) as $deps
-  | [$local[] | select(.name as $n | $gpui | index($n)).id]
-  | {seen: ., new: .}
-  | until(.new == [];
-          (.new | map($deps[.][]) | unique) as $next
-          | {seen: (.seen + $next | unique), new: ($next - .seen)})
-  | .seen as $closure
-  | $local[]
-  | select(.id as $i | $closure | index($i))
-  | .manifest_path | sub("/Cargo.toml$"; "")'
-gpui=$(<scripts/lib/gpui-packages)
-root=$(git rev-parse --show-toplevel)
-mapfile -t reaching < <(cargo metadata --format-version 1 --locked --offline |
-  jq -r --arg names "$gpui" "$reaching_query" | sed "s|^$root/||")
-((${#reaching[@]} > 0)) || refuse "cargo metadata found no GPUI crate"
-
-listed() { # NAME LIST: whether a line of LIST is NAME
-  grep -qxF -- "$1" <<<"$2"
-}
-reaches_app() {
-  case $1 in
-    crates/* | vendor/*) listed "$(cut -d/ -f1-2 <<<"$1")" "$(printf '%s\n' "${reaching[@]}")" ;;
-    scripts/with-gpui-packages | scripts/clippy-darwin | scripts/lib/*) return 0 ;;
-    scripts/* | .github/* | hooks/*) return 1 ;;
-    *) return 0 ;;
-  esac
-}
-only_app() {
-  [[ $1 == crates/* ]] && listed "$(cut -d/ -f2 <<<"$1")" "$gpui"
-}
-
-app_reason='' check_reason=''
-for path in "${live[@]}"; do
-  [[ -n $app_reason ]] || ! reaches_app "$path" || app_reason=$path
-  [[ -n $check_reason ]] || only_app "$path" || check_reason=$path
-done
-
 run() {
   say "running: $*"
   local start=$SECONDS
@@ -164,16 +97,6 @@ run() {
   say "passed: $* ($((SECONDS - start))s)"
 }
 
-if [[ -z $check_reason ]]; then
-  why="only GPUI crates change; skipping the other crates' lints and tests"
-  group=gate-app
-elif [[ -z $app_reason ]]; then
-  why="no change can affect a GPUI crate; skipping their lints and tests"
-  group=check
-else
-  why="$app_reason can affect the GPUI crates and $check_reason the others"
-  group=gate
-fi
-say "${#live[@]} of ${#changed[@]} changed files need checks: $why"
-run scripts/route-check run --no-wake "$group"
+say "${#live[@]} of ${#changed[@]} changed files need checks"
+run scripts/route-check run --no-wake check
 say "passed"
