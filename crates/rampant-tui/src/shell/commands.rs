@@ -495,16 +495,49 @@ fn resize(app: &mut App, dir: Direction) {
 /// took `pressed`.
 pub fn sidebar_key(app: &mut App, pressed: &Pressed, now: Instant, out: &mut Out) -> bool {
     let cursor = app.sidebar.cursor().cloned();
-    if is(pressed, "space") {
-        if let Some(RowKey::Line(Selection::Agent(id))) = cursor {
-            let shown = app.shown_selection().and_then(Selection::agent);
-            app.sidebar.chosen.toggle(id, shown.filter(|s| *s != id));
-        }
-    } else if is(pressed, "shift-down")
+    let ranging = is(pressed, "shift-down")
         || is(pressed, "shift-up")
         || is(pressed, "shift-j")
-        || is(pressed, "shift-k")
-    {
+        || is(pressed, "shift-k");
+    if is(pressed, "space") {
+        match cursor {
+            Some(RowKey::Line(Selection::Agent(id))) => {
+                // Choosing a row of one kind lets go of the other.
+                app.sidebar.chosen_worktrees.clear();
+                let shown = app.shown_selection().and_then(Selection::agent);
+                app.sidebar.chosen.toggle(id, shown.filter(|s| *s != id));
+            }
+            Some(RowKey::Card(worktree)) => {
+                app.sidebar.chosen.clear();
+                app.sidebar.chosen_worktrees.toggle(worktree, None);
+            }
+            _ => {}
+        }
+    } else if ranging && matches!(cursor, Some(RowKey::Card(_))) {
+        let down = is(pressed, "shift-down") || is(pressed, "shift-j");
+        let Some(RowKey::Card(anchor)) = cursor else {
+            unreachable!()
+        };
+        // Steps to the next worktree's row, choosing the rows passed.
+        let order = app.sidebar.worktree_order();
+        let at = order.iter().position(|w| *w == anchor);
+        let next = match (at, down) {
+            (Some(i), true) => order.get(i + 1),
+            (Some(i), false) => i.checked_sub(1).and_then(|i| order.get(i)),
+            (None, _) => None,
+        }
+        .cloned();
+        if let Some(next) = next {
+            app.sidebar.chosen.clear();
+            let chosen = &mut app.sidebar.chosen_worktrees;
+            if chosen.ids().is_empty() {
+                chosen.toggle(anchor.clone(), None);
+            }
+            chosen.extend(next.clone(), Some(anchor), &order);
+            app.sidebar.select(Item::Worktree(next));
+        }
+    } else if ranging {
+        app.sidebar.chosen_worktrees.clear();
         let down = is(pressed, "shift-down") || is(pressed, "shift-j");
         let anchor = match cursor {
             Some(RowKey::Line(Selection::Agent(id))) => Some(id),
@@ -528,7 +561,7 @@ pub fn sidebar_key(app: &mut App, pressed: &Pressed, now: Instant, out: &mut Out
             app.sidebar.chosen.extend(next, anchor, &order);
             app.sidebar.select(Item::Session(next));
         }
-    } else if is(pressed, "escape") && app.sidebar.chosen.clear() {
+    } else if is(pressed, "escape") && app.sidebar.unchoose() {
     } else if is(pressed, "m") || is(pressed, "shift-f10") {
         if let Some(menu) = super::menu::for_cursor(app) {
             out.ui(Ui::Overlay(Box::new(menu)));
@@ -610,7 +643,7 @@ pub fn enter(app: &mut App, out: &mut Out) {
         RowKey::Project(id) => app.sidebar.toggle_fold(&id),
         RowKey::Card(worktree) => app.select_worktree(worktree, out),
         RowKey::Line(selection) => {
-            app.sidebar.chosen.clear();
+            app.sidebar.unchoose();
             app.show(selection, out);
         }
         RowKey::Workers(lead) => app.sidebar.toggle_workers(lead),

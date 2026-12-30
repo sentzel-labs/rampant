@@ -520,7 +520,7 @@ fn removing_from_the_keymap_needs_a_worktree() {
     }
 }
 
-fn candidate(
+pub(crate) fn candidate(
     path: &str,
     reasons: &[rampant_protocol::CleanupReason],
 ) -> rampant_protocol::CleanupCandidate {

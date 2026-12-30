@@ -36,6 +36,8 @@ pub const REMOVING_AT_ONCE: usize = 4;
 pub enum Scope {
     All,
     Project(ProjectId),
+    /// The worktrees chosen together in the sidebar, each selected.
+    Picked(Vec<rampant_protocol::WorktreeRef>),
 }
 
 /// The groups, in the order the sheet lists them.
@@ -273,7 +275,7 @@ pub struct Cleanup {
 impl Cleanup {
     pub fn new(scope: Scope, out: &mut Out) -> Self {
         let project = match &scope {
-            Scope::All => None,
+            Scope::All | Scope::Picked(_) => None,
             Scope::Project(p) => Some(p.clone()),
         };
         let mut sheet = Self {
@@ -656,7 +658,7 @@ impl View for Cleanup {
             } else if is(p, "r") {
                 let project = match &self.scope {
                     Scope::Project(p) => Some(p.clone()),
-                    Scope::All => self
+                    Scope::All | Scope::Picked(_) => self
                         .rows
                         .first()
                         .map(|r| r.candidate.worktree.project.clone()),
@@ -765,6 +767,13 @@ impl View for Cleanup {
         match (ask, body) {
             (Ask::List, Ok(FetchBody::CleanupCandidates { rows, failed })) => {
                 self.rows = rows.iter().cloned().map(Row::new).collect();
+                // Only those chosen, each selected.
+                if let Scope::Picked(picked) = &self.scope {
+                    self.rows.retain(|r| picked.contains(&r.candidate.worktree));
+                    for r in &mut self.rows {
+                        r.selected = true;
+                    }
+                }
                 self.failed = failed.clone();
                 self.listed = Some(Ok(()));
             }

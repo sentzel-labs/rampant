@@ -289,3 +289,61 @@ fn a_terminal_line_s_menu_lists_its_processes() {
     assert!(text.contains("Open"), "{text}");
     assert!(text.contains("Processes…"), "{text}");
 }
+
+#[test]
+fn worktree_rows_chosen_together_are_cleaned_up_together() {
+    use crate::worktree::tests::{at, candidate};
+    let mut h = Harness::of(vec![
+        project("p1", "alpha"),
+        worktree("p1", "/alpha", Some("main"), true),
+        worktree("p1", "/a", Some("one"), false),
+        worktree("p1", "/b", Some("two"), false),
+        worktree("p1", "/c", Some("three"), false),
+        session(1, Some(("p1", "/a")), "a", SessionStatus::Idle {}),
+        session(2, Some(("p1", "/b")), "b", SessionStatus::Idle {}),
+        session(3, Some(("p1", "/c")), "c", SessionStatus::Idle {}),
+    ]);
+    h.app.focus = Focus::Sidebar;
+    h.app.sidebar.select(Item::Worktree(at("/a")));
+    // Space chooses the row, shift-j the next worktree's with it.
+    h.press(' ');
+    h.key(KeyCode::Char('J'), KeyModifiers::SHIFT);
+    let order = h.app.sidebar.worktree_order();
+    let next = order[order.iter().position(|w| *w == at("/a")).unwrap() + 1].clone();
+    assert_eq!(h.app.sidebar.chosen_worktrees.ids(), [at("/a"), next.clone()]);
+    assert_eq!(h.app.sidebar.selected(), Some(Item::Worktree(next)));
+    // Choosing a session lets go of them.
+    h.app.sidebar.select(Item::Session(sid(3)));
+    h.press(' ');
+    assert!(h.app.sidebar.chosen_worktrees.ids().is_empty());
+    h.press(' ');
+    h.app.sidebar.select(Item::Worktree(at("/a")));
+    h.press(' ');
+    h.key(KeyCode::Char('J'), KeyModifiers::SHIFT);
+    h.press('m');
+    assert!(h.screen().contains("Remove 2 worktrees…"), "{}", h.screen());
+    h.ui(crate::views::Ui::Close);
+    h.ui(crate::views::Ui::Shell(super::pick::Pick::RemoveWorktrees(
+        vec![at("/a"), at("/b")],
+    )));
+    assert!(h.app.sidebar.chosen_worktrees.ids().is_empty());
+    h.reply(
+        |r| {
+            matches!(
+                r,
+                rampant_protocol::FetchReq::CleanupCandidates { project: None }
+            )
+        },
+        rampant_protocol::FetchBody::CleanupCandidates {
+            rows: vec![
+                candidate("/a", &[]),
+                candidate("/b", &[]),
+                candidate("/c", &[]),
+            ],
+            failed: Vec::new(),
+        },
+    );
+    let text = h.screen();
+    // Only those chosen are listed, each selected.
+    assert!(text.contains("2 candidates, 2 selected"), "{text}");
+}

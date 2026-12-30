@@ -170,6 +170,9 @@ fn spans<'a>(
         RowKey::Line(Selection::Agent(id)) if sidebar.chosen.ids().contains(&id) => {
             Span::styled("•", theme.accent())
         }
+        RowKey::Card(ref w) if sidebar.chosen_worktrees.ids().contains(w) => {
+            Span::styled("•", theme.accent())
+        }
         _ => Span::raw(" "),
     };
     let indent = Span::raw(" ".repeat(usize::from(row.depth.saturating_sub(1)) * 2));

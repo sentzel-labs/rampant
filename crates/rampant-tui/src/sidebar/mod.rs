@@ -142,6 +142,8 @@ pub struct Sidebar {
     cursor: Option<RowKey>,
     /// The session rows chosen together, for what acts on several.
     pub chosen: Chosen<SessionId>,
+    /// The worktrees' rows chosen together, never with sessions.
+    pub chosen_worktrees: Chosen<WorktreeRef>,
     /// Where ⌃F Space last went.
     pub traversal: Option<traversal::Cursor>,
     /// What the main pane shows, as last laid out.
@@ -362,6 +364,23 @@ impl Sidebar {
     /// The lines shown, as line navigation goes through them.
     pub fn lines(&self) -> Vec<Selection> {
         self.rows.iter().filter_map(Row::selection).collect()
+    }
+
+    /// The worktrees' rows shown, in order, as a range of chosen rows
+    /// reads them.
+    pub fn worktree_order(&self) -> Vec<WorktreeRef> {
+        (self.rows.iter())
+            .filter_map(|r| match &r.key {
+                RowKey::Card(w) => Some(w.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Lets go of every row chosen. Whether any was.
+    pub fn unchoose(&mut self) -> bool {
+        let sessions = self.chosen.clear();
+        self.chosen_worktrees.clear() || sessions
     }
 
     /// The session rows shown, in order, as a range of chosen rows reads

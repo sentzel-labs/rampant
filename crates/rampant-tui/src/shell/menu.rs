@@ -192,6 +192,10 @@ fn cursor_menu(app: &App) -> Option<Menu> {
     if chosen.len() > 1 {
         return Some(sessions(app, chosen));
     }
+    let worktrees = (app.sidebar.chosen_worktrees).listed(&app.sidebar.worktree_order());
+    if worktrees.len() > 1 {
+        return Some(chosen_worktrees(app, worktrees));
+    }
     let key = app.sidebar.cursor()?.clone();
     match key {
         RowKey::Project(id) => Some(project(app, id)),
@@ -266,6 +270,35 @@ fn sessions(app: &App, ids: Vec<rampant_model::SessionId>) -> Menu {
     entries.push(entry("Mark unread", Pick::MarkUnread(ids.clone())));
     entries.push(entry(format!("Archive {n} agents"), Pick::Archive(ids)));
     Menu::new(format!("{n} agents"), entries)
+}
+
+/// The menu of worktrees chosen together: copying their paths, and
+/// removing those that can go. A main checkout can't, and the entry says
+/// how many it leaves out.
+fn chosen_worktrees(app: &App, worktrees: Vec<WorktreeRef>) -> Menu {
+    let n = worktrees.len();
+    let main = |w: &WorktreeRef| (app.sidebar.model.worktree(w)).is_some_and(|(_, g)| g.main);
+    let paths: Vec<&str> = worktrees.iter().map(|w| w.path.as_str()).collect();
+    let mut entries = vec![entry(
+        format!("Copy {n} paths"),
+        Pick::Copy(paths.join("\n")),
+    )];
+    let linked: Vec<WorktreeRef> = worktrees.iter().filter(|w| !main(w)).cloned().collect();
+    let label = match linked.len() {
+        k if k == n => format!("Remove {n} worktrees…"),
+        k => format!("Remove {k} of {n} worktrees…"),
+    };
+    let skipped = n - linked.len();
+    entries.push(Entry {
+        disabled: linked.is_empty().then(|| "main checkouts".to_owned()),
+        label: match skipped {
+            0 => label,
+            1 => format!("{label} · leaves out 1 main checkout"),
+            k => format!("{label} · leaves out {k} main checkouts"),
+        },
+        pick: Pick::RemoveWorktrees(linked),
+    });
+    Menu::new(format!("{n} worktrees"), entries)
 }
 
 fn agent(app: &App, id: rampant_model::SessionId) -> Menu {

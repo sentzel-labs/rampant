@@ -391,7 +391,7 @@ impl App {
         };
         if !shown {
             // No command acts on rows chosen out of sight.
-            self.sidebar.chosen.clear();
+            self.sidebar.unchoose();
         }
         self.shell.display_dirty = true;
     }
