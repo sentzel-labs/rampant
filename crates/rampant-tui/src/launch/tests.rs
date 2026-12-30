@@ -562,3 +562,60 @@ fn in_the_main_checkout_the_prompt_goes_once_the_model_is_taken() {
         |a| matches!(a, Action::Send { text, .. } if text == "Fix https://github.com/o/r/pull/7"),
     );
 }
+
+/// [`harness`] where no agent can run: Claude and Codex aren't
+/// installed, Pi isn't signed in, the others are turned off.
+fn nothing_runs() -> Harness {
+    use rampant_protocol::{Availability, HarnessRow, Row};
+    let row = |harness, availability| HarnessRow {
+        harness,
+        availability,
+        sign_in: String::new(),
+    };
+    let missing = || Availability::Missing {
+        path: "/usr/bin".into(),
+    };
+    let off = || Availability::Unavailable {
+        reason: "turned off".into(),
+    };
+    let mut daemon = crate::testing::daemon_row();
+    if let Row::Daemon(d) = &mut daemon {
+        d.harnesses = vec![
+            row(rampant_model::Harness::Claude, missing()),
+            row(rampant_model::Harness::Codex, missing()),
+            row(rampant_model::Harness::Pi, Availability::SignedOut {}),
+            row(rampant_model::Harness::Agy, off()),
+            row(rampant_model::Harness::OpenCode, off()),
+        ];
+    }
+    let mut blank = session(BLANK, Some(("p1", "/alpha")), "", SessionStatus::New {});
+    if let rampant_protocol::Row::Session(s) = &mut blank {
+        s.title = None;
+        s.unprompted = true;
+    }
+    Harness::of(vec![
+        daemon,
+        project("p1", "alpha"),
+        worktree("p1", "/alpha", Some("main"), true),
+        blank,
+    ])
+}
+
+#[test]
+fn with_no_agent_to_run_the_sheet_lists_each_with_its_step() {
+    let mut h = nothing_runs();
+    opened(&mut h, false);
+    let screen = h.screen();
+    for want in [
+        "Choose an agent to set up",
+        "› Claude Code · install",
+        "Codex · install",
+        "Pi · sign in",
+        "OpenCode · turned off",
+        "alt-r check again",
+    ] {
+        assert!(screen.contains(want), "{want}:\n{screen}");
+    }
+    h.key(KeyCode::Char('r'), KeyModifiers::ALT);
+    h.sent(|a| matches!(a, Action::RecheckHarnesses {}));
+}

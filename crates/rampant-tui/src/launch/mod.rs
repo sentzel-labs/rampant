@@ -167,6 +167,65 @@ pub fn caption(facts: &Facts) -> String {
     }
 }
 
+/// What brings an agent that can't run nearer to running, as the
+/// desktop app's first-run note says it; `None` for one that can run.
+pub fn setup_step(availability: &Availability) -> Option<String> {
+    Some(match availability {
+        Availability::Ready {} => return None,
+        Availability::Missing { .. } => "install".to_owned(),
+        Availability::SignedOut {} => "sign in".to_owned(),
+        Availability::Unavailable { reason } => reason.clone(),
+    })
+}
+
+/// Whether no agent can run where the session is: a first agent is to be
+/// set up.
+pub fn none_ready(facts: &Facts) -> bool {
+    !(Harness::ALL.into_iter()).any(|h| facts.availability(h).ready())
+}
+
+/// The agents in the order the config lists them, else every one.
+fn agent_order(ctx: &Ctx) -> Vec<Harness> {
+    (ctx.sync.workspace().and_then(|w| w.config.as_ref()))
+        .and_then(|c| c.agent_order.clone())
+        .unwrap_or_else(|| Harness::ALL.to_vec())
+}
+
+/// While no agent can run, the first-run note: every agent in `order`
+/// with its step, the one chosen marked, and the keys that take a step.
+pub fn setup_lines(facts: &Facts, order: &[Harness]) -> Option<Vec<(Kind, String)>> {
+    if !none_ready(facts) {
+        return None;
+    }
+    let steps: Vec<(Harness, String, bool)> = (order.iter())
+        .filter_map(|h| {
+            let availability = facts.availability(*h);
+            let blocked = matches!(availability, Availability::Unavailable { .. });
+            Some((*h, setup_step(&availability)?, blocked))
+        })
+        .collect();
+    let can_set_up = steps.iter().any(|(_, _, blocked)| !blocked);
+    let title = match can_set_up {
+        true => "Choose an agent to set up",
+        false => "No agent can run here",
+    };
+    let mut lines = vec![(Kind::Wait, format!("⚠ {title}"))];
+    for (harness, step, blocked) in steps {
+        let mark = if harness == facts.harness { "›" } else { " " };
+        let kind = if blocked { Kind::Faint } else { Kind::Text };
+        lines.push((kind, format!("{mark} {} · {step}", harness.display_name())));
+    }
+    let act = match facts.worktree.is_some() {
+        true => "",
+        false => " (copies the command)",
+    };
+    lines.push((
+        Kind::Faint,
+        format!("alt-a choose · alt-i install · alt-s sign in{act} · alt-r check again"),
+    ));
+    Some(lines)
+}
+
 /// Why the session's own agent can't start, and what to do.
 pub fn own_note(facts: &Facts) -> Option<String> {
     let (reason, fix) = facts.unavailable()?;
@@ -464,6 +523,8 @@ pub struct Launch {
     prefilled: Option<Prefill>,
     /// The prompt goes once rampantd took the prefill's model and effort.
     send_after: bool,
+    /// No agent could run: once one can, the session starts it.
+    awaits_agent: bool,
 }
 
 impl Launch {
@@ -511,6 +572,7 @@ impl Launch {
             prefill: launching.prefill,
             prefilled: None,
             send_after: false,
+            awaits_agent: false,
         }
     }
 
@@ -574,6 +636,33 @@ impl Launch {
             }
             (true, false) if chooses => self.send_after = true,
             (true, false) => self.send_here(ctx, out),
+        }
+    }
+
+    /// Once a first agent can run, has the session that waited for one
+    /// start it, as the desktop app does: until then it was set to one
+    /// that can't.
+    fn follow_setup(&mut self, ctx: &Ctx, out: &mut Out) {
+        let Some(facts) = self.facts(ctx).filter(|f| f.blank) else {
+            return;
+        };
+        if none_ready(&facts) {
+            self.awaits_agent = true;
+            return;
+        }
+        if !std::mem::take(&mut self.awaits_agent)
+            || facts.availability(facts.harness).ready()
+            || !ctx.sync.state().can_act()
+        {
+            return;
+        }
+        let order = agent_order(ctx);
+        let ready = |h: Harness| facts.availability(h).ready();
+        let next = rampant_protocol::pane::ready_harness(facts.last_harness, Some(&order), ready);
+        if let Some(harness) = next {
+            let session = self.session;
+            let id = out.act(Action::SetHarness { session, harness });
+            self.going.push(Going::Act(id));
         }
     }
 
@@ -1028,7 +1117,10 @@ impl Launch {
             ),
         };
         lines.push((Kind::Muted, what));
-        if let Some(note) = own_note(&facts) {
+        let order = agent_order(ctx);
+        if let Some(setup) = setup_lines(&facts, &order) {
+            lines.extend(setup);
+        } else if let Some(note) = own_note(&facts) {
             lines.push((Kind::Wait, format!("⚠ {note}")));
             let mut keys = Vec::new();
             match facts.availability(facts.harness) {
@@ -1111,6 +1203,22 @@ impl Launch {
         } else if is(p, "alt-r") {
             let id = out.act(Action::RecheckHarnesses {});
             self.going.push(Going::Act(id));
+        } else if (is(p, "alt-i") || is(p, "alt-s"))
+            && let Some(facts) = &facts
+            && facts.worktree.is_none()
+        {
+            // Without a folder to open a terminal in, the command is
+            // copied to run elsewhere.
+            let harness = facts.harness;
+            let command = match is(p, "alt-i") {
+                true => install_command(harness).to_owned(),
+                false => (facts.harnesses.iter())
+                    .find(|r| r.harness == harness && !r.sign_in.is_empty())
+                    .map(|r| r.sign_in.clone())
+                    .unwrap_or_else(|| harness.sign_in_command(harness.as_str())),
+            };
+            out.effect(crate::app::Effect::Copy(command));
+            out.message(Tone::Good, "Copied the command");
         } else if (is(p, "alt-i") || is(p, "alt-s"))
             && let Some(facts) = &facts
             && let Some((worktree, _)) = facts.worktree.clone()
@@ -1431,6 +1539,7 @@ impl View for Launch {
     fn changed(&mut self, ctx: &Ctx, topics: &[rampant_protocol::Topic], out: &mut Out) {
         self.composer.changed(ctx, topics, out);
         self.apply_prefill(ctx, out);
+        self.follow_setup(ctx, out);
     }
 
     fn acked(&mut self, ctx: &Ctx, id: ActionId, result: &ActResult, out: &mut Out) {

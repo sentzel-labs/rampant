@@ -171,7 +171,7 @@ pub fn app_config() -> AppConfig {
     }
 }
 
-fn daemon_row() -> Row {
+pub fn daemon_row() -> Row {
     Row::Daemon(DaemonRow {
         profiles: Vec::new(),
         phase: DaemonPhase::Ready {},
@@ -205,7 +205,10 @@ pub fn connect_with(
     workspace_rows: Vec<Row>,
 ) -> Vec<Event> {
     let mut rows = rows;
-    rows.push(daemon_row());
+    // A test's own daemon row says which agents can run.
+    if !rows.iter().any(|r| matches!(r, Row::Daemon(_))) {
+        rows.push(daemon_row());
+    }
     vec![
         Event::State(ConnState::Connecting),
         Event::State(ConnState::Negotiating),
