@@ -678,7 +678,10 @@ impl View for Cleanup {
             self.cursor = self.cursor.saturating_sub(1);
         } else if is(p, "down") || is(p, "j") {
             self.cursor = (self.cursor + 1).min(lines.len().saturating_sub(1));
-        } else if is(p, "space") || (is(p, "enter") && matches!(line, Some(Line::Heading(_)))) {
+        } else if is(p, "space")
+            // Enter unfolds a folded group; on any other line it removes.
+            || (is(p, "enter") && matches!(line, Some(Line::Heading(g)) if g.folds()))
+        {
             match line {
                 Some(Line::Heading(g)) if g.folds() => {
                     match self.unfolded.iter().position(|u| *u == g) {

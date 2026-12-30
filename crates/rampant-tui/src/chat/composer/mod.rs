@@ -479,12 +479,16 @@ impl Composer {
                 return true;
             }
             Cmd::ReopenSideChat => {
-                let session = self.session;
-                self.act(
-                    out,
-                    Action::ReopenSideChat { session },
-                    Some("Not reopened"),
-                );
+                match side_chat_to_reopen(ctx, self.session) {
+                    Some(session) => self.act(
+                        out,
+                        Action::ReopenSideChat { session },
+                        Some("Not reopened"),
+                    ),
+                    None => {
+                        out.message(crate::status::Tone::Plain, "No closed side chat to reopen")
+                    }
+                }
                 return true;
             }
             _ => return false,
@@ -1929,4 +1933,24 @@ fn sign_in_command(rows: &[rampant_protocol::HarnessRow], harness: Harness) -> S
         .find(|r| r.harness == harness && !r.sign_in.is_empty())
         .map(|r| r.sign_in.clone())
         .unwrap_or_else(|| harness.sign_in_command(harness.as_str()))
+}
+
+/// The side chat `reopen-side-chat` shows again: the newest kept side chat
+/// of this chat's parent (or of this chat) that no pane shows, as the
+/// desktop app's list of them offers it.
+fn side_chat_to_reopen(ctx: &Ctx, session: SessionId) -> Option<SessionId> {
+    let model = ctx.sidebar;
+    let parent = (model.agent(session))
+        .and_then(|a| a.side_chat_of)
+        .unwrap_or(session);
+    let shown = |id: SessionId| {
+        (ctx.sync.workspace()).is_some_and(|w| {
+            rampant_view::workspace::find(w, rampant_view::workspace::Selection::Agent(id))
+                .is_some()
+        })
+    };
+    (model.side_chats_of(parent))
+        .filter(|a| !shown(a.id))
+        .last()
+        .map(|a| a.id)
 }

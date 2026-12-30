@@ -285,8 +285,7 @@ impl View for Rewind {
         let theme = ctx.theme;
         let mut body = vec![(
             Kind::Muted,
-            "Choose where the conversation ends. You can undo it until you send another prompt."
-                .to_owned(),
+            "Choose where the conversation ends.".to_owned(),
         )];
         body.push((Kind::Text, String::new()));
         let mark = |at: usize| if at == self.selected { "›" } else { " " };

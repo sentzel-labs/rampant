@@ -175,7 +175,7 @@ pub(super) fn start_merge(app: &mut App, worktree: WorktreeRef, rebase_busy: boo
         remove: false,
         rebase_busy,
     };
-    out.message(Tone::Busy, format!("Merging {label}"));
+    out.message(Tone::Busy, format!("Merging {label}…"));
     let pending = Pending::Merge {
         worktree,
         label,
