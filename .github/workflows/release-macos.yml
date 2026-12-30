@@ -6,6 +6,12 @@
 # run release.yml calls this workflow instead. Started by hand it builds
 # this platform alone and starts nothing.
 #
+# The release is a tarball of the binaries, signed ad hoc; see
+# scripts/macos-release-build. Signing them with a Developer ID and
+# notarizing them is optional: the sign job runs only when the release
+# environment has APPLE_DEVELOPER_ID_CERT_BASE64, and notarizes only with
+# the App Store Connect key too. Nothing else depends on Apple's signing.
+#
 # Jobs that compile code never see a secret. The secrets live in the
 # `release` environment, whose jobs run only prebuilt artifacts, system
 # tools and rampant-release.
@@ -26,6 +32,7 @@ jobs:
     environment: release
     outputs:
       pinned: ${{ steps.pinned.outputs.pinned }}
+      sign: ${{ steps.secrets.outputs.sign }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -36,44 +43,53 @@ jobs:
       - name: Look for a build made before the tag was pushed
         id: pinned
         run: scripts/macos-release-build pinned
-      # Those release.yml needs too, so a missing one shows before the
-      # builds. Only a publishing run uses RAMPANT_MANIFEST_KEY and
-      # RELEASE_TOKEN.
+      # Those release.yml needs, so a missing one shows before the builds.
+      # Only a publishing run uses RAMPANT_MANIFEST_KEY and RELEASE_TOKEN.
+      # The Developer ID is optional: `sign` says whether there is one.
       - name: Check the release environment's secrets
+        id: secrets
         env:
           PUBLISH: ${{ steps.version.outputs.publish }}
           APPLE_DEVELOPER_ID_CERT_BASE64: ${{ secrets.APPLE_DEVELOPER_ID_CERT_BASE64 }}
           APPLE_DEVELOPER_ID_CERT_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_CERT_PASSWORD }}
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           RAMPANT_MANIFEST_KEY: ${{ secrets.RAMPANT_MANIFEST_KEY }}
           RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
         run: |
           missing=0
-          names=(APPLE_DEVELOPER_ID_CERT_BASE64 APPLE_DEVELOPER_ID_CERT_PASSWORD
-            ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8)
+          names=()
           [[ "$PUBLISH" != true ]] || names+=(RAMPANT_MANIFEST_KEY RELEASE_TOKEN)
-          for name in "${names[@]}"; do
+          for name in ${names[@]+"${names[@]}"}; do
             if [[ -z "${!name}" ]]; then
               echo "::error::$name is not set in the release environment"
               missing=1
             fi
           done
+          if [[ -n "$APPLE_DEVELOPER_ID_CERT_BASE64" ]]; then
+            if [[ -z "$APPLE_DEVELOPER_ID_CERT_PASSWORD" ]]; then
+              echo "::error::APPLE_DEVELOPER_ID_CERT_PASSWORD is not set in the release environment"
+              missing=1
+            fi
+            echo "sign=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "no Developer ID in the release environment: the binaries stay signed ad hoc"
+            echo "sign=false" >>"$GITHUB_OUTPUT"
+          fi
           exit "$missing"
 
-  # Fetches the signed release whose checksum the tag's message has, which
+  # Fetches the release whose checksum the tag's message has, which
   # scripts/macos-release-build prepare made and uploaded. Then nothing is
-  # left to sign. Without one it compiles here, on a macOS runner.
+  # left to sign. Without one it compiles here, on a macOS runner, and its
+  # ad hoc signed archive is the release unless the sign job signs it.
   build:
     needs: preflight
     runs-on: ${{ needs.preflight.outputs.pinned && 'ubuntu-latest' || 'macos-15' }}
     timeout-minutes: 90
     env:
       PINNED: ${{ needs.preflight.outputs.pinned }}
-      # One name per attempt for an unsigned build: an artifact of an
+      # One name per attempt for a build to sign: an artifact of an
       # earlier attempt stays, and a download by name can pick either.
       ARTIFACT: macos-unsigned-${{ github.run_attempt }}
+      SIGN: ${{ needs.preflight.outputs.sign }}
     outputs:
       artifact: ${{ steps.artifact.outputs.name }}
     steps:
@@ -86,8 +102,8 @@ jobs:
       - name: Install Rust
         if: env.PINNED == ''
         run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)"
-      # GPUI and the device shim compile shaders with Xcode's Metal compiler,
-      # a separate download since Xcode 26.
+      # The device shim compiles shaders with Xcode's Metal compiler, a
+      # separate download since Xcode 26.
       - name: Check the Metal toolchain
         if: env.PINNED == ''
         run: xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
@@ -96,22 +112,29 @@ jobs:
       - name: Install cargo-about
         if: env.PINNED == ''
         run: cargo install cargo-about --locked --features cli --version 0.9.3
-      - name: Build Rampant.app
+      - name: Build the binaries tarball
         if: env.PINNED == ''
         run: scripts/macos-release-build build dist
+      # release.yml takes rampant-release from the Linux build.
+      - name: Leave out the release tool
+        if: env.PINNED != '' || env.SIGN != 'true'
+        run: rm -f dist/rampant-release
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ env.PINNED != '' && 'release-macos' || env.ARTIFACT }}
+          name: ${{ (env.PINNED != '' || env.SIGN != 'true') && 'release-macos' || env.ARTIFACT }}
           path: dist/
           if-no-files-found: error
       - name: Name the artifact for sign
         id: artifact
         run: echo "name=$ARTIFACT" >>"$GITHUB_OUTPUT"
 
-  # Signs what build compiled. It can't join build, which has no secrets.
+  # Optional: signs what build compiled with the Developer ID, and
+  # notarizes it when the App Store Connect key is there too. It runs only
+  # when the release environment has the identity, and can't join build,
+  # which has no secrets.
   sign:
     needs: [preflight, build]
-    if: needs.preflight.outputs.pinned == ''
+    if: needs.preflight.outputs.pinned == '' && needs.preflight.outputs.sign == 'true'
     runs-on: macos-15
     timeout-minutes: 90
     environment: release
@@ -123,26 +146,17 @@ jobs:
         with:
           name: ${{ needs.build.outputs.artifact }}
           path: unsigned
-      # --xattrs: bsdtar restores extended attributes only for root by
-      # default, and rampant-file-picker's signature is one.
-      - name: Unpack
-        run: |
-          mkdir "$RUNNER_TEMP/app"
-          /usr/bin/tar --xattrs -xzf unsigned/unsigned.tar.gz -C "$RUNNER_TEMP/app"
-      - name: Sign
+      - name: Sign, notarize if possible, pack and check as the updater does
+        timeout-minutes: 80
         env:
           APPLE_DEVELOPER_ID_CERT_BASE64: ${{ secrets.APPLE_DEVELOPER_ID_CERT_BASE64 }}
           APPLE_DEVELOPER_ID_CERT_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_CERT_PASSWORD }}
-        run: scripts/sign-macos-release "$RUNNER_TEMP/app/Rampant.app"
-      - name: Notarize and staple
-        timeout-minutes: 75
-        env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-        run: scripts/notarize-macos-release "$RUNNER_TEMP/app/Rampant.app"
-      - name: Pack and check as the updater does
-        run: scripts/macos-release-build pack unsigned "$RUNNER_TEMP/app/Rampant.app" dist
+        run: |
+          scripts/macos-release-build sign unsigned dist
+          rm dist/rampant-release
       - uses: actions/upload-artifact@v7
         with:
           name: release-macos
@@ -153,7 +167,8 @@ jobs:
   # knows it by its name.
   start-publication:
     needs: [build, sign]
-    # sign is skipped when build fetched a signed release, and when it failed.
+    # sign is skipped when build fetched a release, when there is no
+    # Developer ID, and when build failed.
     if: >-
       !cancelled() && github.event_name == 'push' && needs.build.result == 'success' &&
       (needs.sign.result == 'success' || needs.sign.result == 'skipped')

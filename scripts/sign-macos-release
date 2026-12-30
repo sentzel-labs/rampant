@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Signs a release Rampant.app with rampant's Developer ID; see usage below.
+# Signs the binaries of a macOS release with rampant's Developer ID; see
+# usage below. Optional: a release without the identity ships them signed
+# ad hoc.
 set -euo pipefail
 
 # Only system tools may handle the signing key.
@@ -8,14 +10,14 @@ export PATH
 
 usage() {
   cat <<'USAGE'
-Usage: scripts/sign-macos-release [--identity NAME] APP
+Usage: scripts/sign-macos-release [--identity NAME] TREE
        scripts/sign-macos-release --check
 
-Signs APP, a Rampant.app from scripts/package, for release: every executable
-in Contents/MacOS, then the bundle, with the hardened runtime and a secure
-timestamp and without entitlements. The helpers get the identifiers
-com.sentzel.rampant.NAME, as scripts/assemble-bundle gives them. Then it checks
-the result with scripts/verify-macos-release.
+Signs the binaries in TREE, the rampant-macos directory of a release archive
+(scripts/macos-release-build), for release: each Mach-O executable
+scripts/bundle-files names, with the hardened runtime and a secure
+timestamp, without entitlements, as com.sentzel.rampant.NAME. Then it checks
+each signature.
 
 By default it signs with "Developer ID Application: Zendit Oy (YG824X87Y2)",
 imported into a temporary keychain from the environment and deleted
@@ -31,8 +33,7 @@ choose Always Allow.
   --check          only check that the release identity is there
   --identity NAME  for testing the script: sign with NAME, an identity
                    already on the keychain search list (such as "rampant local
-                   signing"), and verify with --any-identity. Such a bundle
-                   can't be notarized or installed by the updater.
+                   signing"). Such binaries can't be notarized.
 USAGE
 }
 
@@ -45,7 +46,7 @@ release_identity="Developer ID Application: Zendit Oy (YG824X87Y2)"
 bundle_id=com.sentzel.rampant
 local_identity=""
 check=false
-app=""
+tree=""
 while (($#)); do
   case "$1" in
     --identity)
@@ -57,8 +58,8 @@ while (($#)); do
     -h | --help) usage; exit 0 ;;
     -*) usage >&2; exit 2 ;;
     *)
-      [[ -z "$app" ]] || { usage >&2; exit 2; }
-      app=$1
+      [[ -z "$tree" ]] || { usage >&2; exit 2; }
+      tree=$1
       ;;
   esac
   shift
@@ -83,23 +84,21 @@ release_hash() {
 }
 
 if $check; then
-  [[ -z "$app$local_identity" ]] || { usage >&2; exit 2; }
+  [[ -z "$tree$local_identity" ]] || { usage >&2; exit 2; }
   if $in_keychain; then
     release_hash >/dev/null || die "the keychain holds no single valid \"$release_identity\" identity"
   fi
   exit 0
 fi
-[[ -n "$app" ]] || { usage >&2; exit 2; }
-[[ -d "$app" && ! -L "$app" && "$app" == *.app ]] || die "not an app bundle: $app"
-plist="$app/Contents/Info.plist"
-[[ "$(plutil -extract CFBundleIdentifier raw "$plist" 2>/dev/null)" == "$bundle_id" ]] ||
-  die "$app is not a bundle with id $bundle_id; release bundles are stable-channel ones"
-main="$(plutil -extract CFBundleExecutable raw "$plist")"
-[[ -f "$app/Contents/MacOS/$main" ]] || die "no main executable $main in $app"
+[[ -n "$tree" ]] || { usage >&2; exit 2; }
+[[ -d "$tree" && ! -L "$tree" ]] || die "not a directory: $tree"
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+names=()
+while IFS= read -r name; do
+  [[ "$name" == rampant-file-picker ]] || names+=("$name")
+done < <("$script_dir/bundle-files" --names Darwin)
 keychain_args=()
-verify_args=()
 if [[ -n "$local_identity" ]]; then
   # The identity's SHA-1, so codesign can't pick another with the same name.
   hash="$(security find-identity -p codesigning |
@@ -107,7 +106,6 @@ if [[ -n "$local_identity" ]]; then
       /Valid identities only/ { exit }
       $2 ~ /^[0-9A-F]{40}$/ && index($0, " " name) { print $2; exit }')"
   [[ -n "$hash" ]] || die "no code signing identity \"$local_identity\" on the keychain search list"
-  verify_args+=(--any-identity)
 elif $in_keychain; then
   hash="$(release_hash)" || die "the keychain holds no single valid \"$release_identity\" identity"
 else
@@ -173,14 +171,11 @@ sign() {
   codesign --force --options runtime --timestamp ${keychain_args[@]+"${keychain_args[@]}"} \
     --sign "$hash" "$@"
 }
-# The helpers before the bundle, whose signature requires theirs and seals
-# the main executable and Info.plist. rampant-file-picker, a script, keeps its
-# signature in extended attributes.
-for file in "$app/Contents/MacOS"/*; do
-  [[ "$(basename "$file")" == "$main" ]] && continue
+# rampant-file-picker, a script, needs no signature: Gatekeeper and the
+# notary service look at the Mach-O binaries.
+for name in "${names[@]}"; do
+  file="$tree/$name"
   [[ -f "$file" && ! -L "$file" && -x "$file" ]] || die "not an executable: $file"
-  sign --prefix "$bundle_id." "$file"
+  sign --identifier "$bundle_id.$name" "$file"
+  codesign --verify --strict "$file" || die "$file's new signature doesn't verify"
 done
-sign "$app"
-
-"$script_dir/verify-macos-release" ${verify_args[@]+"${verify_args[@]}"} "$app"

@@ -1,7 +1,7 @@
-"""Run only inside the disposable Jammy runtime, with `core` inside the
-disposable Jammy image without WebKitGTK, or with `browser` inside the
-disposable browser image. No host session or network."""
-import ctypes
+"""Run only inside the disposable Jammy image: installs the previous
+release, starts an agent and a terminal, upgrades to the new archive, which
+holds the binaries and no desktop app, and checks they keep running. No
+host session or network."""
 import json
 import os
 from pathlib import Path
@@ -11,8 +11,7 @@ import subprocess
 import sys
 import time
 
-MODE = sys.argv[1] if sys.argv[1:] in (["core"], ["browser"]) else None
-assert sys.argv[1:] in ([], [MODE]), sys.argv
+assert sys.argv[1:] == [], sys.argv
 
 
 def run(*args, timeout=30, **kwargs):
@@ -36,16 +35,10 @@ def audit(binary):
     glibc = max(tuple(map(int, v.split("."))) for v in re.findall(r"GLIBC_([0-9.]+)", versions))
     needed = re.findall(r"Shared library: \[(.*?)\]", dynamic)
     print(binary.name, "glibc", ".".join(map(str, glibc)), *needed)
-    # Test tools in the runtime image can mask an undocumented dependency.
+    # Test tools in the image can mask an undocumented dependency.
     allowed = {"libc.so.6", "libgcc_s.so.1", "ld-linux-x86-64.so.2"}
-    if binary.name in ("rampant", "rampantd", "rampant-app"):
+    if binary.name in ("rampant", "rampantd", "rampant-tui"):
         allowed.add("libm.so.6")
-    if binary.name == "rampant-app":
-        allowed.update({"libxcb.so.1", "libxkbcommon.so.0", "libxkbcommon-x11.so.0"})
-    if binary.name == "rampant-webkit":
-        allowed = {"libc.so.6", "libm.so.6", "libwebkit2gtk-4.1.so.0", "libgtk-3.so.0",
-                   "libgdk-3.so.0", "libcairo.so.2", "libjavascriptcoregtk-4.1.so.0",
-                   "libgobject-2.0.so.0", "libglib-2.0.so.0"}
     assert set(needed) <= allowed, set(needed) - allowed
     assert glibc <= (2, 35) and "GLIBC_PRIVATE" not in versions
     resolved = run("ldd", "-r", binary, stderr=subprocess.STDOUT)
@@ -72,152 +65,48 @@ def extract(which):
     run("tar", "-xzf", f"/{which}.tar.gz", "-C", dest)
     tree = dest / "rampant-linux"
     assert list(dest.iterdir()) == [tree] and not tree.is_symlink()
-    expected = {"install", *pngs.values(), "README.md", "SHA256SUMS", "rampant-file-picker",
-                "LICENSE", "THIRD_PARTY_LICENSES"}
-    binaries = {"rampant-app", "rampantd", "rampant-shim", "rampant", "rampant-tui", "rampant-webkit"}
     names = {p.name for p in tree.iterdir()}
-    # Releases before the license notices can still be upgraded from.
-    if which == "old" and "LICENSE" not in names:
-        expected -= {"LICENSE", "THIRD_PARTY_LICENSES"}
-    # Releases with the SVG icon and fewer PNG sizes, or none, can still be
-    # upgraded from.
-    if which == "old" and "rampant.svg" in names:
-        expected = expected - set(pngs.values()) | {"rampant.svg"} | (set(pngs.values()) & names)
-    # Releases before the page helper can still be upgraded from.
-    if which == "old" and "rampant-webkit" not in names:
-        binaries.remove("rampant-webkit")
-    # Releases before the terminal UI can still be upgraded from.
-    if which == "old" and "rampant-tui" not in names:
-        binaries.remove("rampant-tui")
-    assert names == expected | binaries
+    binaries = {"rampantd", "rampant-shim", "rampant", "rampant-tui"}
+    if which == "new":
+        expected = {"install", "README.md", "SHA256SUMS", "rampant-file-picker", "LICENSE",
+                    "THIRD_PARTY_LICENSES"}
+        assert names == expected | binaries, names
+    else:
+        # The previous release, which may hold the desktop app.
+        binaries &= names
+        assert {"install", "SHA256SUMS", "rampant", "rampantd", "rampant-shim"} <= names, names
     assert all(p.is_file() and not p.is_symlink() for p in tree.iterdir())
     run("sha256sum", "--check", "SHA256SUMS", cwd=tree)
     assert (tree / "README.md").stat().st_size
     return tree, binaries
 
 
-def setup(tree, ok=True, warns=False):
-    """Runs the installer in `tree`, returning what it printed. Only a
-    helper that can't load warns."""
+def setup(tree):
+    """Runs the installer in `tree`, returning what it printed."""
     result = subprocess.run([tree / "install", *options], text=True, capture_output=True,
                             timeout=60)
     print(result.stdout + result.stderr)
-    assert (result.returncode == 0) == ok, result
-    assert ok or result.stderr, result
-    assert not ok or ("Browser pages won't show" in result.stderr) == warns, result
+    assert result.returncode == 0, result
     return result.stdout + result.stderr
 
 
-def install(which, desktop=True):
+def install(which):
     tree, binaries = extract(which)
-    if desktop:
+    if which == "new":
         for name in sorted(binaries):
             audit(tree / name)
     print(setup(tree))
-    if desktop:
-        run("desktop-file-validate", entry)
     assert cli.samefile(app / "rampant")
-    if (tree / "rampant.svg").exists():
-        assert svg.samefile(app / "rampant.svg")
-    else:
-        assert not os.path.lexists(svg) and not (app / "rampant.svg").exists()
-        assert json.loads((app / ".rampant-links").read_text()) == [str(cli), str(entry)]
-    for png, name in pngs.items():
-        if (tree / name).exists():
-            assert png.samefile(app / name), name
-        else:
-            assert not os.path.lexists(png), name
+    if which == "new":
+        # Only the CLI link; the desktop app's entry and icons are gone.
+        assert json.loads((app / ".rampant-links").read_text()) == [str(cli)]
+        assert not any(os.path.lexists(p) for p in (entry, svg, *pngs))
+        assert not (app / "rampant-app").exists()
+        assert run(app / "rampant-tui", "--version").split()[0] == "rampant-tui"
     for notice in {"LICENSE", "THIRD_PARTY_LICENSES"} & {p.name for p in tree.iterdir()}:
         assert (app / notice).read_bytes() == (tree / notice).read_bytes(), notice
-    assert f'Exec="{app}/rampant-app"' in entry.read_text()
     assert f"channel={channel}" in run(cli, "ctl", "channel").splitlines()
-    if "rampant-webkit" in binaries:
-        browse()
     return run(cli, "--version").split()[1]
-
-
-def webkit():
-    """The installed WebKitGTK's version, as the helper reads it."""
-    library = ctypes.CDLL("libwebkit2gtk-4.1.so.0")
-    return library.webkit_get_major_version(), library.webkit_get_minor_version()
-
-
-def browse():
-    """Render and freeze a loopback page with the installed helper, away
-    from the build tree, then check a moved app runs only its sibling."""
-    built = Path(run(app / "rampant-app", "--print-webkit-helper"))
-    assert not built.exists() and not Path("/target").exists(), built
-    check(app)
-    moved = home / "moved"
-    decoy = home / "decoy"
-    for directory in (moved, decoy):
-        shutil.rmtree(directory, ignore_errors=True)
-        directory.mkdir()
-    shutil.copy(app / "rampant-app", moved)
-    sentinel = home / "decoy-ran"
-    (decoy / "rampant-webkit").write_text(f"#!/bin/sh\ntouch {sentinel}\n")
-    (decoy / "rampant-webkit").chmod(0o755)
-    env = dict(os.environ, PATH=f"{decoy}:{os.environ['PATH']}")
-
-    def failure():
-        result = subprocess.run([moved / "rampant-app", "--check-browser"], env=env, text=True,
-                                capture_output=True, timeout=60)
-        assert result.returncode != 0, result
-        return result.stderr
-
-    missing = failure()
-    assert f"Cannot start the page: {moved}/rampant-webkit is missing; reinstall Rampant" in missing, missing
-    # What the dynamic loader writes when a library is missing.
-    loader = ("rampant-webkit: error while loading shared libraries: libwebkit2gtk-4.1.so.0: "
-              "cannot open shared object file: No such file or directory")
-    (moved / "rampant-webkit").write_text(f"#!/bin/sh\necho '{loader}' >&2\nexit 127\n")
-    (moved / "rampant-webkit").chmod(0o755)
-    assert f"the page helper stopped as it started: {loader}" in failure()
-    shutil.copy(app / "rampant-webkit", moved)
-    check(moved, env)
-    assert not sentinel.exists()
-    shutil.rmtree(moved)
-    shutil.rmtree(decoy)
-    # Every helper removed its private directory.
-    runtime = Path(os.environ["XDG_RUNTIME_DIR"])
-    eventually(lambda: not list(runtime.glob("rampant-webkit-*")))
-
-
-def check(directory, env=None):
-    result = subprocess.run([directory / "rampant-app", "--check-browser"], env=env, text=True,
-                            capture_output=True, timeout=60)
-    print(result.stdout + result.stderr)
-    assert f"helper {directory}/rampant-webkit" in result.stdout, result
-    # Before 2.52, WebKitGTK can't show pages with its sandbox on.
-    version = webkit()
-    if version >= (2, 52):
-        assert result.returncode == 0 and "browser check passed" in result.stdout, result
-    else:
-        too_old = "WebKitGTK {}.{} is too old; the page needs 2.52 or later".format(*version)
-        assert result.returncode and too_old in result.stderr, result
-
-
-def launch(build):
-    # Only one app runs on the private X server at a time.
-    exe = app / "rampant-app"
-    assert "com.sentzel.rampant" not in run("xwininfo", "-root", "-tree")
-    process = subprocess.Popen([exe], stdin=subprocess.DEVNULL)
-
-    def opened():
-        assert process.poll() is None, process.returncode
-        return "com.sentzel.rampant" in run("xwininfo", "-root", "-tree")
-
-    eventually(opened)
-    time.sleep(2)
-    assert opened()
-    assert Path(f"/proc/{process.pid}/exe").samefile(exe)
-    print(f"X11 window from {build} pid={process.pid}")
-    return process
-
-
-def stop(process):
-    process.terminate()
-    process.wait(timeout=10)
 
 
 def status(build):
@@ -251,7 +140,6 @@ def upgrade():
     old = install("old")
     run(cli, "ctl", "start")
     run(cli, "ctl", "project", "add", ".")
-    window = launch(old)
     wait = ["--wait", "--timeout", "20s"]
     assert "reply:" in run(cli, "agent", "new", *wait, "done beforeupgrade")
     eventually(lambda: "beforeupgrade" in run(cli, "history", "search", "beforeupgrade"))
@@ -265,11 +153,8 @@ def upgrade():
     assert all(row[1] == old for row in live.values())
 
     new = install("new")
-    assert old != new and window.poll() is None
-    assert not Path(f"/proc/{window.pid}/exe").samefile(app / "rampant-app")
-    stop(window)
+    assert old != new
     run(cli, "ctl", "restart")
-    window = launch(new)
     second, recovered = status(new)
     replacement = sequence()
     assert replacement > previous, (previous, replacement)
@@ -288,7 +173,6 @@ def upgrade():
     assert live.items() <= current.items()
     fresh, = current.keys() - live.keys()
     assert current[fresh][:2] == ("agent", new)
-    stop(window)
     run(cli, "ctl", "stop")
     print(run(home / "new/rampant-linux/install", *options, "--uninstall"))
     assert not any(os.path.lexists(p) for p in (app, entry, svg, cli, *pngs))
@@ -296,63 +180,9 @@ def upgrade():
         assert (data / "rampant" / channel / db).stat().st_size
 
 
-def without_webkit():
-    """Without WebKitGTK, rampant installs and upgrades with its helper and says
-    what pages need. Another helper is refused all the same."""
-    try:
-        webkit()
-    except OSError:
-        pass
-    else:
-        raise AssertionError("WebKitGTK is installed")
-    tree, _ = extract("new")
-    printed = setup(tree, warns=True)
-    advice = re.search(r"Browser pages won't show: rampant-webkit can't load (\S+)\. Install "
-                       r".* then check with (\S+) --check-browser\. No reinstall", printed)
-    assert advice and advice[2] == f"{app}/rampant-app", printed
-    missing = advice[1]
-    assert missing.startswith(("libwebkit2gtk-4.1.", "libjavascriptcoregtk-4.1.", "libgtk-3.",
-                               "libgdk-3.")), missing
-    installed = app.stat().st_ino
-    # One more byte makes it another helper, though neither can start.
-    damaged = home / "damaged"
-    shutil.copytree(tree, damaged)
-    with open(damaged / "rampant-webkit", "ab") as helper:
-        helper.write(b"\0")
-    why = "rampant-webkit is not the page helper built with this rampant-app"
-    assert why in setup(damaged, ok=False)
-    assert app.stat().st_ino == installed
-    assert f"can't load {missing}." in setup(tree, warns=True)
-    assert app.stat().st_ino != installed
-    assert (app / "rampant-webkit").read_bytes() == (tree / "rampant-webkit").read_bytes()
-    assert f"channel={channel}" in run(cli, "ctl", "channel").splitlines()
-    run(cli, "ctl", "start")
-    assert "build_id=" in run(cli, "ctl", "status")
-    run(cli, "ctl", "stop")
-    result = subprocess.run([app / "rampant-app", "--check-browser"], text=True,
-                            capture_output=True, timeout=60)
-    print(result.stdout + result.stderr)
-    assert result.returncode and "the page helper stopped as it started: " in result.stderr
-    assert f"{missing}: cannot open shared object file" in result.stderr, result
-    print(run(tree / "install", *options, "--uninstall"))
-    assert not any(os.path.lexists(p) for p in (app, entry, svg, cli, *pngs))
-
-
 if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("release checks require Python assertions")
-    if MODE:
-        assert Path.home() == home
-        (home / "runtime").mkdir(mode=0o700)
-        os.environ.update(XDG_RUNTIME_DIR=str(home / "runtime"), XDG_DATA_HOME=str(data))
-        if MODE == "core":
-            without_webkit()
-            raise SystemExit
-        # The installed and moved app must show pages here.
-        assert webkit() >= (2, 52), webkit()
-        install("new", desktop=False)
-        print(run(home / "new/rampant-linux/install", *options, "--uninstall"))
-        raise SystemExit
     assert Path.home() == home and Path("/fake-claude").is_file()
     assert run("getconf", "GNU_LIBC_VERSION") == "glibc 2.35"
     assert not any(shutil.which(x) for x in ("cc", "gcc", "clang", "cargo", "rustc"))

@@ -46,12 +46,6 @@ jobs:
         run: |
           podman --version
           scripts/release-linux build "$VERSION" "$BUILD_SEQ"
-      # What rampant-app links, so it can run --version here.
-      - name: Install the app's libraries
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libfontconfig1 libfreetype6 \
-            libwayland-client0 libwayland-cursor0 libx11-xcb1 libxkbcommon-x11-0 libvulkan1 libegl1
       # A release build is plain X.Y.Z and never has the update-test
       # feature, whose code alone reads RAMPANT_UPDATE_PUBKEY.
       - name: Check the binaries
@@ -78,19 +72,17 @@ jobs:
               fi
             done
           }
-          check linux-x86_64 rampant rampantd rampant-shim rampant-app
+          check linux-x86_64 rampant rampantd rampant-shim rampant-tui
           check linux-x86_64-headless rampant rampantd rampant-shim
       # What the updater checks before it installs the archive, with its
       # own extractor and checks.
       - name: Verify the archive as the updater does
         env:
           VERSION: ${{ steps.version.outputs.version }}
-          BUILD_SEQ: ${{ steps.version.outputs.build_seq }}
         run: |
           cargo build --release --locked -p rampant-release
           target/release/rampant-release verify-archive \
-            "target/linux-release/rampant-$VERSION-linux-x86_64.tar.gz" \
-            --version "$VERSION" --build-seq "$BUILD_SEQ"
+            "target/linux-release/rampant-$VERSION-linux-x86_64.tar.gz" --version "$VERSION"
           target/release/rampant-release verify-archive --headless \
             "target/linux-release/rampant-$VERSION-linux-x86_64-headless.tar.gz" --version "$VERSION"
       - name: Download the previous release

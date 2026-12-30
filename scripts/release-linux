@@ -49,16 +49,9 @@ case $1 in
       (cd "$(dirname "$file")" && sha256sum -- "$(basename "$file")" | diff -u "$file.sha256" -)
       mounts+=(-v "$file:/${pair%%:*}.tar.gz:ro")
     done
-    # WebKit's bubblewrap sandbox mounts its own /proc, which the kernel
-    # refuses while Podman masks paths under the container's /proc.
-    checks=(--rm --network=none --security-opt 'unmask=/proc/*'
-      -v "$root/scripts/linux-release/check.py:/check.py:ro")
-    podman run "${checks[@]}" --timeout=180 "${mounts[@]}" \
+    podman run --rm --network=none --timeout=180 "${mounts[@]}" \
+      -v "$root/scripts/linux-release/check.py:/check.py:ro" \
       -v "$fake:/fake-claude:ro" localhost/rampant-linux-release-runtime
-    image core
-    podman run "${checks[@]}" --timeout=120 "${mounts[@]:2}" localhost/rampant-linux-release-core
-    image browser
-    podman run "${checks[@]}" --timeout=120 "${mounts[@]:2}" localhost/rampant-linux-release-browser
     ;;
   check-arm64)
     archive=$(realpath -e "$3")

@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
-# Prints, one per line, the files of the rampant app bundle's Contents/MacOS:
-# the Cargo binaries, from DIR (a Cargo profile directory such as
-# target/release), then the helper scripts of this checkout. Everything
-# that ships in the bundle is named here, and scripts/package and
-# scripts/dev-bundle pass exactly this list to scripts/assemble-bundle,
-# which signs whatever it copies. scripts/check-bundle fails when a binary
-# or helper script exists that this list lacks.
+# Prints, one per line, the programs of a rampant distribution: the Cargo
+# binaries, from DIR (a Cargo profile directory such as target/release),
+# then the helper scripts of this checkout. Everything that ships in a
+# release archive, a Homebrew installation or `just install`'s tree is
+# named here. --app adds the desktop app, rampant-app, first, for the app
+# bundle scripts/package and scripts/dev-bundle still make, which pass that
+# list to scripts/assemble-bundle. scripts/check-bundle fails when a binary
+# or helper script exists that --all-names lacks.
 #
-# Usage: scripts/bundle-files DIR | --names [SYSTEM] | --all-names |
+# Usage: scripts/bundle-files [--app] DIR | --names [SYSTEM] | --all-names |
 #                             --notices | --notice-files
 #
 # The list is the one of the system this runs on. --names prints the file
 # names alone, without a directory, of SYSTEM if given, as `uname -s` calls
-# it, and --all-names those of every system.
+# it, and --all-names those of every system, the desktop app's included.
 # --notices prints
 # the names of the license notices every distribution carries: the macOS
 # bundle in Contents/Resources, the Linux one beside the binaries.
@@ -22,8 +23,9 @@
 # cargo-about is missing.
 set -euo pipefail
 
-# The first is the bundle's main executable.
-binaries=(rampant-app rampantd rampant-shim rampant rampant-tui)
+binaries=(rampant rampantd rampant-shim rampant-tui)
+# The desktop app, in the bundle alone, as its main executable.
+app=rampant-app
 # iOS simulators run only on a Mac, so only there does their shim ship.
 mac_binaries=(rampant-device-shim)
 # Scripts in scripts/ that rampant runs by name.
@@ -37,6 +39,10 @@ system="$(uname -s)"
 [[ "${1:-}" != --names ]] || system="${2:-$system}"
 if [[ "$system" == Darwin || "${1:-}" == --all-names ]]; then
   binaries+=("${mac_binaries[@]}")
+fi
+if [[ "${1:-}" == --app || "${1:-}" == --all-names ]]; then
+  binaries=("$app" "${binaries[@]}")
+  [[ "${1:-}" == --all-names ]] || shift
 fi
 
 case "${1:-}" in
@@ -52,7 +58,7 @@ case "${1:-}" in
     [[ -z "$generated" ]] || echo "$generated"
     ;;
   -* | "")
-    echo "usage: scripts/bundle-files DIR | --names [SYSTEM] | --all-names | --notices | --notice-files" >&2
+    echo "usage: scripts/bundle-files [--app] DIR | --names [SYSTEM] | --all-names | --notices | --notice-files" >&2
     exit 2
     ;;
   *)

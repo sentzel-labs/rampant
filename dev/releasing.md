@@ -3,8 +3,10 @@
 Rampant updates itself from GitHub releases on `sentzel-labs/rampant`
 (`crates/rampant-update`). When a `vX.Y.Z` tag is pushed, one GitHub workflow
 per platform builds it and `.github/workflows/release.yml` signs the
-manifest and publishes. The macOS app is normally built, signed and notarized
-on a Mac beforehand, and otherwise on GitHub. This page covers the one-time
+manifest and publishes. Every platform's release is a tarball of the
+binaries: `rampant`, `rampantd`, `rampant-shim`, `rampant-tui` and, on
+macOS, `rampant-device-shim`. The macOS one can be built on a Mac
+beforehand, and otherwise is built on GitHub. This page covers the one-time
 setup, cutting a release, what the workflow does, what a release contains, and
 how to test the updater against a local feed.
 
@@ -41,9 +43,6 @@ Bitwarden secure note "rampant release manifest signing key (minisign)" and the
    `RAMPANT_MANIFEST_KEY` secret (below). Then delete `$dir`. Never commit the
    secret key.
 
-`verify::RELEASE_CODESIGN_REQUIREMENT` names Rampant's Developer ID team,
-YG824X87Y2, the team of the certificate below.
-
 ### The release environment and its secrets
 
 The jobs that sign run in the GitHub environment `release`, which holds the
@@ -67,17 +66,20 @@ Then add the secrets to the environment (`gh secret set NAME --env release
 | `RAMPANT_MANIFEST_KEY` | The contents of `rampant-release.key` |
 | `RELEASE_TOKEN` | GitHub token with Contents read and write access to `sentzel-labs/homebrew-rampant` |
 
-The Apple values are the ones aven's release uses. The first job of
-`release-macos.yml` fails, naming the secret, when any of them is missing,
-those `release.yml` uses included. Only a `vX.Y.Z` tag needs
-`RAMPANT_MANIFEST_KEY` and `RELEASE_TOKEN`.
+The Apple values are optional (see [macOS signing](#macos-signing)):
+without `APPLE_DEVELOPER_ID_CERT_BASE64` the macOS binaries stay signed ad
+hoc, and without the `ASC_*` key they aren't notarized. The first job of
+`release-macos.yml` fails, naming the secret, when one `release.yml` uses is
+missing, or when the certificate is there without its password. Only a
+`vX.Y.Z` tag needs `RAMPANT_MANIFEST_KEY` and `RELEASE_TOKEN`.
 
 `release.yml` runs at the tag it publishes, so the `v*` rule covers it too.
 
 ### The Mac that signs
 
-`just release-macos-build` takes the same two Apple credentials from the
-keychain of the Mac it runs on:
+When they are there, `just release-macos-build` takes the same two Apple
+credentials from the keychain of the Mac it runs on, and otherwise signs ad
+hoc:
 
 - The "Developer ID Application: Zendit Oy (YG824X87Y2)" certificate with its
   private key. macOS may ask the first time whether `codesign` may use the
@@ -151,8 +153,9 @@ Otherwise it changes nothing. It sets the workspace version, renames
 `## Unreleased` to `## vX.Y.Z (YYYY-MM-DD)` under a new empty Unreleased,
 commits "release vX.Y.Z" and tags `vX.Y.Z`. It builds and pushes nothing.
 
-Then build, sign and notarize the macOS app in the same checkout, on a Mac with
-Apple silicon that [has the credentials](#the-mac-that-signs):
+Then build the macOS release in the same checkout, on a Mac with Apple
+silicon (which signs and notarizes it if it [has the
+credentials](#the-mac-that-signs)):
 
 ```sh
 just release-macos-build vX.Y.Z
@@ -160,7 +163,7 @@ just release-macos-build vX.Y.Z
 
 The release then needs no macOS runner, which GitHub may take long to give or
 not give at all (see [The macOS build](#the-macos-build)). Skip it to have
-runners build and sign the app.
+runners build it.
 
 Publishing is pushing the tag, the command `just release` prints:
 
@@ -263,11 +266,12 @@ such a check again. It repeats a failed one only with `--retry-local`.
 
 `scripts/macos-release-build prepare vX.Y.Z`, which `just
 release-macos-build` runs, makes what `release-macos.yml` would otherwise make
-on two runners: the signed and notarized app and its debug symbols, packed as
-release assets with their checksums. It uses the same scripts and makes the
-same checks of the packed app as the workflow. It needs the Xcode with the
-Metal toolchain that is selected on the Mac, `cargo-about` 0.9.3,
-[the credentials](#the-mac-that-signs), which it checks before it builds, and
+on runners: the binaries tarball and its debug symbols, packed as release
+assets with their checksums, signed and notarized when [the
+credentials](#the-mac-that-signs) are there and otherwise signed ad hoc. It
+uses the same scripts and makes the same checks of the packed archive as the
+workflow. It needs the Xcode with the Metal toolchain that is selected on the
+Mac, `cargo-about` 0.9.3, and
 `gh` signed in with write access to the repository. The checkout must be clean
 and at the tag before and after the build.
 
@@ -280,8 +284,7 @@ SHA-256, and makes the tag again at the same commit with a
 accepts only a file with that checksum. A tag already on GitHub is refused,
 since its run has started.
 
-- To try it without uploading or changing the tag, add `--no-upload`. It still
-  signs and notarizes.
+- To try it without uploading or changing the tag, add `--no-upload`.
 - To have runners build and sign after all, before the tag is pushed, make the tag
   again without the line: `git tag -f -a vX.Y.Z -m "rampant X.Y.Z" vX.Y.Z^{}`.
 - `git push` must send the tag as `prepare` left it. Making it again by hand
@@ -295,7 +298,7 @@ A file in `macos-builds` is needed only until its release is published.
 gh workflow run release.yml --ref main
 ```
 
-builds, signs and notarizes every platform and writes the manifest without
+builds every platform and writes the manifest without
 publishing. It builds the workspace version and dates `## Unreleased` in its
 copy of the changelog. All of it is one run, so all of it is the same commit
 even when `main` moves, but a platform can only be retried once the others
@@ -305,7 +308,7 @@ alone.
 A tag with a `-` (`v0.3.0-rc.1`, whose `0.3.0` must be the workspace version)
 goes through the separate platform runs as a release does, and stops before
 publishing. It can name a macOS build too. A dry run on a branch has no tag,
-so a runner builds the app.
+so a runner builds the macOS release.
 
 Download the assets with `gh run download RUN -n release-assets`, where RUN
 is the run of `release.yml`. These runs never use `RAMPANT_MANIFEST_KEY`: they
@@ -324,35 +327,37 @@ commit alone, so every platform gets the same.
 
 **`release-macos.yml`**
 
-1. **preflight** (`release` environment) checks the secrets and reads the
-   checksum of the macOS build from the tag's message.
+1. **preflight** (`release` environment) checks the secrets, says whether
+   there is a Developer ID to sign with, and reads the checksum of the macOS
+   build from the tag's message.
 2. **build** has no secrets. With a checksum it runs on ubuntu-latest, fetches
-   [the signed build](#the-macos-build) and hands it to `release.yml`; **sign**
-   is then skipped. Without one it runs on macos-15
-   (arm64) and makes it with `scripts/macos-release-build build`:
-   `scripts/package --no-symbols` as a release build, signed ad hoc, packed
-   with the binaries' dSYMs and `rampant-release`.
-3. **sign** (`release` environment) compiles nothing. It signs with
-   `scripts/sign-macos-release`, notarizes and staples with
-   `scripts/notarize-macos-release`, and packs `Rampant.app` with bsdtar
-   (`scripts/macos-release-build pack`). Then
-   it checks that the archive holds only `Rampant.app`'s directories and
-   regular files, that the extracted copy passes
-   `scripts/verify-macos-release --notarized`, and that the archive passes
-   `rampant-release verify-archive`: the updater's extractor and the checks it
-   makes before installing (Info.plist, the release code signing
-   requirement, each binary's `--version`).
+   [the prepared build](#the-macos-build) and hands it to `release.yml`; **sign**
+   is then skipped. Without one it runs on macos-15 (arm64) and makes it with
+   `scripts/macos-release-build build`: the release binaries in
+   `rampant-macos/`, signed ad hoc, with `SHA256SUMS`, packed with bsdtar,
+   with the binaries' dSYMs. It checks that the archive holds only the tree's
+   regular files, that the binaries' signatures verify, and that the archive
+   passes `rampant-release verify-archive`: the updater's extractor and the
+   checks it makes before installing (`SHA256SUMS`, each binary's
+   `--version`). Without a Developer ID this is the release.
+3. **sign** (`release` environment, optional) runs only when the
+   environment has the Developer ID, and compiles nothing. It signs each
+   binary with `scripts/sign-macos-release`, notarizes them with
+   `scripts/notarize-macos-release` when the App Store Connect key is there
+   too, and packs and checks them as **build** does (`scripts/macos-release-build
+   sign`). Bare binaries can't have a notarization ticket stapled to them;
+   Gatekeeper looks it up online.
 
 **`release-linux.yml`** (ubuntu-22.04, no secrets) runs `scripts/release-linux
-build` in the pinned Ubuntu 22.04 container. It builds the desktop archive and,
+build` in the pinned Ubuntu 22.04 container. It builds the archive and,
 from the same binaries, the headless server archive
 (`rampant-X.Y.Z-linux-x86_64-headless.tar.gz`: `rampant`, `rampantd` and
-`rampant-shim`), which the app installs on remote servers. It checks that each
+`rampant-shim`), which Rampant installs on remote servers. It checks that each
 binary in both prints `NAME X.Y.Z` for `--version` and lacks the `update-test`
 feature, and runs `rampant-release verify-archive` on both (extraction,
 `SHA256SUMS`, `--version`; `--headless` also refuses an archive with
-`rampant-app`). The container also cross-compiles the arm64 server archive,
-`rampant-X.Y.Z-linux-aarch64-headless.tar.gz`. The app has no arm64 Linux build.
+`rampant-tui`). The container also cross-compiles the arm64 server archive,
+`rampant-X.Y.Z-linux-aarch64-headless.tar.gz`. Only servers have an arm64 Linux build.
 When an earlier release exists, `scripts/release-linux check` upgrades its Linux
 archive to the new one with live sessions. It also hands `release.yml` its build of `rampant-release`.
 
@@ -364,8 +369,8 @@ it. To run it on an x86-64 machine, see
 [linux-install.md](linux-install.md#building-and-checking-archives-from-source).
 
 **`release-windows.yml`** (windows-2025, no secrets) runs `python
-scripts/release-windows.py`. It checks that `rampant-app.exe` is a GUI program
-and the other three are console programs, and all four versions with the
+scripts/release-windows.py`. It checks that the four executables are console
+programs, and their versions with the
 updater's extractor, then tests installation and removal under Windows
 PowerShell. The archive is covered by the signed manifest. The executables
 have no Authenticode signature.
@@ -387,8 +392,12 @@ It may start workflows, so it has no secrets and checks nothing out.
    marked latest unless a newer release exists. A draft keeps
    `releases/latest` from pointing at a release without its manifest. Only
    one release job runs at a time in the repository; others queue.
-3. **update-tap** runs after publication and pushes the latest stable
-   macOS archive's version and SHA-256 digest to `sentzel-labs/homebrew-rampant`.
+3. **update-tap** runs after publication. It fills in
+   `packaging/homebrew/rampant.rb` with `scripts/homebrew-formula` and the
+   latest stable macOS and Linux x86-64 archives' version and SHA-256
+   digests, and pushes it as `Formula/rampant.rb` to
+   `sentzel-labs/homebrew-rampant`, removing the cask that installed
+   Rampant.app.
    Dry runs and prerelease tags skip this job.
 
 ### How publication is gated
@@ -433,30 +442,29 @@ don't: run them by hand after changing the release scripts or workflows.
 
 ### macOS signing
 
-Release bundles are signed with "Developer ID Application: Zendit Oy
-(YG824X87Y2)", the hardened runtime and a secure timestamp. Every
-executable in `Contents/MacOS` gets its own identifier,
-`com.sentzel.rampant.NAME`, as `scripts/assemble-bundle` gives it, and the
-bundle gets `com.sentzel.rampant`. The script `rampant-file-picker` keeps its
-signature in extended attributes.
+Releases don't depend on Apple's signing: every binary is signed ad hoc
+(`codesign -s -`), which Apple silicon requires to run it, with the
+identifier `com.sentzel.rampant.NAME`. Homebrew and `install.sh` download with
+curl, which sets no quarantine, so Gatekeeper doesn't check the binaries. A
+tarball downloaded with a browser is quarantined and needs `xattr -dr
+com.apple.quarantine` on the extracted directory.
 
-The executables have no entitlements. The browser pane's WKWebView runs
-pages, including their JIT, in WebKit's own processes. It always denies
-camera and microphone access. Rampant loads no libraries outside the system's
-and its own, and sends no Apple Events itself.
+Optionally, when the `release` environment has the Developer ID, the binaries
+are signed with "Developer ID Application: Zendit Oy (YG824X87Y2)", the
+hardened runtime and a secure timestamp, and notarized when the App Store
+Connect key is there too. The script `rampant-file-picker` isn't signed. The
+executables have no entitlements. The updater doesn't check the Developer ID:
+it trusts what the signed manifest names.
 
-To test the scripts without the certificate, build a bundle and sign it with
-a local identity (`scripts/signing-identity` creates "rampant local signing"):
+To test the signing script without the certificate, sign a `rampant-macos/`
+tree from `scripts/macos-release-build build` with a local identity
+(`scripts/signing-identity` creates "rampant local signing"):
 
 ```sh
-out="$(mktemp -d)"
-RAMPANT_RELEASE=1 RAMPANT_BUILD_ID=0.2.0 RAMPANT_SIGNING_IDENTITY=- \
-  scripts/package --no-symbols --out "$out"
-scripts/sign-macos-release --identity "rampant local signing" "$out/Rampant.app"
+scripts/sign-macos-release --identity "rampant local signing" TREE
 ```
 
-That signs and verifies with `--any-identity`, which skips the Developer ID,
-team and timestamp checks. Notarization needs the real certificate.
+Such binaries can't be notarized: notarization needs the real certificate.
 
 ## Release assets
 
@@ -464,29 +472,25 @@ A release `vX.Y.Z` has these assets:
 
 | File | Contents |
 | --- | --- |
-| `rampant-X.Y.Z-macos-aarch64.tar.gz` | `Rampant.app/` at the root, signed, notarized and stapled |
+| `rampant-X.Y.Z-macos-aarch64.tar.gz` | `rampant-macos/` at the root: the binaries, signed ad hoc (or with the Developer ID), `rampant-file-picker`, license notices and `SHA256SUMS` |
 | `rampant-X.Y.Z-macos-aarch64-dsym.tar.gz` | The macOS binaries' debug symbols (`NAME.dSYM`), to symbolicate crash reports |
 | `rampant-X.Y.Z-linux-x86_64.tar.gz` | `rampant-linux/` from `scripts/release-linux` |
 | `rampant-X.Y.Z-linux-x86_64-headless.tar.gz`, `rampant-X.Y.Z-linux-aarch64-headless.tar.gz` | `rampant-linux/` with only the server: `rampant`, `rampantd` and `rampant-shim` |
-| `rampant-X.Y.Z-windows-x86_64.tar.gz` | `rampant-windows/` with the app, CLI, daemon, shim, version marker and licenses |
+| `rampant-X.Y.Z-windows-x86_64.tar.gz` | `rampant-windows/` with the CLI, TUI, daemon, shim, version marker and licenses |
 | `rampant-macos-aarch64.tar.gz`, `rampant-linux-x86_64.tar.gz`, `rampant-linux-x86_64-headless.tar.gz`, `rampant-linux-aarch64-headless.tar.gz`, `rampant-windows-x86_64.tar.gz` | Copies for `releases/latest/download/NAME`. The manifest and the updater use only the versioned names |
 | `*.sha256` | Each archive's checksum, in `shasum -a 256` format, naming the file beside it |
 | `CHANGELOG.md` | The repository's changelog at the tag |
 | `manifest.json`, `manifest.json.sig` | From `rampant-release manifest` |
 
-The macOS archive is made with the system `tar` (bsdtar):
+The macOS archive is made with the system `tar` (bsdtar), without extended
+attributes or AppleDouble `._` files:
 
 ```sh
-COPYFILE_DISABLE=1 /usr/bin/tar -czf rampant-X.Y.Z-macos-aarch64.tar.gz -C <dir> Rampant.app
+COPYFILE_DISABLE=1 /usr/bin/tar --no-xattrs --no-mac-metadata -czf rampant-X.Y.Z-macos-aarch64.tar.gz -C <dir> rampant-macos
 ```
 
-`rampant-file-picker`'s signature lives in `com.apple.cs.*` extended
-attributes. bsdtar stores them as PAX records, and the updater restores
-exactly those. `COPYFILE_DISABLE=1` keeps AppleDouble `._` files out.
-bsdtar restores extended attributes on extraction only as root or with
-`--xattrs`. Without them the bundle's signature fails ("code object is
-not signed at all"). Release archives contain only directories and regular
-files: the updater refuses links and devices.
+Release archives contain only directories and regular files: the updater
+refuses links and devices.
 
 `rampant-release manifest DIR --version X.Y.Z --build-seq N --key FILE`, in a
 directory holding the archives and `CHANGELOG.md`, writes `manifest.json`
@@ -496,19 +500,15 @@ the changelog's name, size and SHA-256. The tool checks the changelog's
 format and refuses a key other than the compiled-in release key unless
 given `--test-key`.
 
-`rampant-release verify-archive ARCHIVE --version X.Y.Z --build-seq N` checks
-an archive for the platform it runs on as the updater would before
-installing it. `--codesign-requirement REQ` replaces the release
-requirement, to check a bundle signed with a local identity.
+`rampant-release verify-archive ARCHIVE --version X.Y.Z` checks an archive
+for the platform it runs on as the updater would before installing it.
 
 ## Trust model
 
 The manifest's minisign signature protects against tampering with release
 assets after publishing and with the download path. It doesn't protect
 against someone who can run the release workflow, since the key is a secret
-of that workflow's environment. On macOS the staged bundle must also satisfy
-the Developer ID requirement, so the release key alone can't install an
-arbitrary bundle. The workflows' jobs that compile code have no secrets, and
+of that workflow's environment. The workflows' jobs that compile code have no secrets, and
 those with secrets run only system tools, the repository's scripts and
 `rampant-release`. A Mac that builds and signs does both as one user, so code
 that the build runs could reach the keychain.
@@ -517,8 +517,8 @@ A macOS build made and signed before the tag was pushed is trusted because the t
 message has its checksum: replacing the uploaded file fails the run, and
 choosing another takes the right to push a `v*` tag, which is enough to
 release anything. Nothing shows that such a build came from the tagged
-commit, and the workflow, which has no Mac then, doesn't check its Apple
-signature again. So the Mac that makes it is trusted as much as the repository.
+commit, and the workflow, which has no Mac then, doesn't check its
+signatures again. So the Mac that makes it is trusted as much as the repository.
 
 ## How clients find releases
 
@@ -529,11 +529,12 @@ the manifest, and each file's size and SHA-256 before using it. A missing
 latest manifest means no release yet. State lives in the channel's data
 directory under `update/` (`state.json`, `update.lock`, `downloads/`).
 
-On macOS only a stable-channel `Rampant.app` in a writable directory updates
-itself. The release is extracted next to it, checked (Info.plist, code
-signature, each binary's `--version`), and swapped in with
-`renamex_np(RENAME_SWAP)`. The previous bundle waits in
-`.rampant-update-previous/` until the new build next runs. On Linux the
+On macOS an installed tree (`install.sh`'s `~/.local/lib/rampant/`, marked
+with `.rampant-channel` and `.rampant-links`) in a writable directory updates
+itself. The release is extracted next to it, checked (`SHA256SUMS`, each
+binary's `--version`), and swapped in with `renamex_np(RENAME_SWAP)`. The
+previous tree waits in `.rampant-update-previous/` until the new build next
+runs. A Homebrew install updates with `brew upgrade rampant` instead. On Linux the
 release's own `install` reinstalls the tree with the options recorded in
 `.rampant-channel` and `.rampant-links`. Then the new build's `rampant ctl upgrade`
 replaces rampantd. Shims keep running.
@@ -555,12 +556,11 @@ and `--test-key`, and point the build at it:
 ```sh
 RAMPANT_UPDATE_FEED=http://127.0.0.1:8000  # or file:///path; plain http only on loopback
 RAMPANT_UPDATE_PUBKEY=<public key line>
-RAMPANT_UPDATE_CODESIGN_REQUIREMENT='identifier "com.sentzel.rampant"'  # macOS, for locally signed bundles
 ```
 
 `RAMPANT_UPDATE_FEED` works in every build, since the signature still applies.
-The other two only work with `update-test`. Use a throwaway `RAMPANT_CHANNEL`
-and bundle path, never the installed Rampant. An installed app obeys
+`RAMPANT_UPDATE_PUBKEY` only works with `update-test`. Use a throwaway `RAMPANT_CHANNEL`
+and installation path, never the installed Rampant. An installed app obeys
 `RAMPANT_CHANNEL` only under dev control (`RAMPANT_DEV_CONTROL=1` in a build with
 the `dev-control` feature).
 

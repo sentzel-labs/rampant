@@ -9,13 +9,12 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
 ENV PATH=/rust/bin:$PATH CARGO_HOME=/cargo CARGO_TARGET_DIR=/target
 WORKDIR /src
 
-# Everything rampant needs except the browser pane's WebKitGTK and broadwayd.
-FROM base AS core
+# Where the release installs and upgrades. The desktop app's libraries are
+# for the installer of a previous release, which probes its rampant-app.
+FROM base AS runtime
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     python3 ca-certificates gpg libfontconfig1 libfreetype6 libwayland-client0 \
-    libwayland-cursor0 libx11-xcb1 libxkbcommon-x11-0 libvulkan1 mesa-vulkan-drivers \
-    libegl1 libgl1-mesa-dri fonts-dejavu-core \
-    binutils dbus-x11 desktop-file-utils x11-utils xvfb xauth \
+    libwayland-cursor0 libx11-xcb1 libxkbcommon-x11-0 libvulkan1 libegl1 binutils \
     && useradd -m -s /bin/bash tester
 # Jammy's Git lacks worktree list --porcelain -z. Trust only the Git
 # maintainers' key for this repository.
@@ -27,23 +26,4 @@ RUN key=F911AB184317630C59970973E363C90F8F1B6217 && \
 USER tester
 WORKDIR /home/tester
 ENV HOME=/home/tester
-CMD ["python3", "-I", "-u", "/check.py", "core"]
-
-FROM core AS runtime
-USER root
-RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    libwebkit2gtk-4.1-0 libgtk-3-bin && rm -rf /var/lib/apt/lists/*
-USER tester
-CMD ["dbus-run-session", "--", "xvfb-run", "-a", "python3", "-I", "-u", "/check.py"]
-
-# The check requires this WebKitGTK to show pages, installed and moved.
-FROM docker.io/library/ubuntu:24.04@sha256:b7521181b30c566b297c6b60a0a59124213353c05552c67c76285ffef2866486 AS browser
-RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    python3 ca-certificates libfontconfig1 libfreetype6 libwayland-client0 \
-    libwayland-cursor0 libx11-xcb1 libxkbcommon-x11-0 libvulkan1 libegl1 fonts-dejavu-core \
-    libwebkit2gtk-4.1-0 libgtk-3-bin \
-    && rm -rf /var/lib/apt/lists/* && useradd -m -s /bin/bash tester
-USER tester
-WORKDIR /home/tester
-ENV HOME=/home/tester
-CMD ["python3", "-I", "-u", "/check.py", "browser"]
+CMD ["python3", "-I", "-u", "/check.py"]

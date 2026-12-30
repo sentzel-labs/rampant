@@ -6,30 +6,38 @@ usage() {
   cat <<'USAGE'
 Usage: scripts/macos-release-build prepare TAG [--no-upload]
        scripts/macos-release-build build DIR
-       scripts/macos-release-build pack BUILD APP DIR
+       scripts/macos-release-build sign BUILD DIR
        scripts/macos-release-build pinned
        scripts/macos-release-build fetch SHA256 DIR
 
-prepare builds, signs and notarizes the release TAG on this Mac, so that
-release-macos.yml needs no macOS runner. Run it after `just release` and
-before pushing the tag, in the clean checkout of the tagged commit. It
-uploads the finished archives to the `macos-builds` prerelease and makes the
-tag again, at the same commit, with their SHA-256 in its message. It pushes
-no tag. A tag without a checksum is built and signed by runners. With
---no-upload it stops before the upload and changes no tag. The certificate
-and the notary credentials come from the keychain; see
-scripts/sign-macos-release and scripts/notarize-macos-release.
+The macOS release is a tarball of the binaries, rampant-X.Y.Z-macos-aarch64.tar.gz,
+holding rampant-macos/ (rampant, rampantd, rampant-shim, rampant-tui,
+rampant-device-shim, rampant-file-picker, the license notices and
+SHA256SUMS), which install.sh, the Homebrew formula and the updater install.
+The binaries are signed ad hoc. Signing them with a Developer ID, and
+notarizing them, is optional: `sign` does it when the credentials are there.
+
+prepare builds the release TAG on this Mac, so that release-macos.yml needs
+no macOS runner, and signs and notarizes it when scripts/sign-macos-release
+--check and scripts/notarize-macos-release --check find the credentials.
+Run it after `just release` and before pushing the tag, in the clean
+checkout of the tagged commit. It uploads the finished archives to the
+`macos-builds` prerelease and makes the tag again, at the same commit, with
+their SHA-256 in its message. It pushes no tag. A tag without a checksum
+is built by runners. With --no-upload it stops before the upload and
+changes no tag.
 
 The other commands are what release-macos.yml runs:
 
   build DIR         build the checkout and put into the new directory DIR
-                    what the signing job needs: unsigned.tar.gz (Rampant.app,
-                    signed ad hoc), the debug symbols and rampant-release
-  pack BUILD APP DIR
-                    put into the new directory DIR what a release has for
-                    macOS: APP, signed and notarized, and the debug symbols
-                    from BUILD, a DIR of `build`, each with its checksum.
-                    Checks the packed app as the updater does
+                    what a release has for macOS, signed ad hoc: the archive
+                    and the debug symbols, each with its checksum, and
+                    rampant-release. Checks the archive as the updater does
+  sign BUILD DIR    sign the binaries of BUILD, a DIR of `build`, with the
+                    Developer ID (scripts/sign-macos-release), notarize them
+                    (scripts/notarize-macos-release) when the App Store
+                    Connect key is there, and put the release into the new
+                    directory DIR, as `build` does
   pinned            write to GITHUB_OUTPUT (or print, without it) `pinned`,
                     the checksum in GITHUB_REF's tag, empty if there is none
   fetch SHA256 DIR  download the archives with that checksum, check them
@@ -46,6 +54,10 @@ die() {
 # the release workflows.
 store=macos-builds
 trailer=macos-build-sha256
+# The tree in the archive, as rampant_update::install::macos names it.
+root_name=rampant-macos
+# The bundle identifier prefix of the binaries' signatures.
+identifier=com.sentzel.rampant
 
 # The checksum in a tag's message, or nothing.
 checksum_in() {
@@ -65,8 +77,61 @@ read_version() {
   rm "$values"
 }
 
+# The Mach-O binaries of the tree, by name.
+binaries() {
+  local name
+  while IFS= read -r name; do
+    [[ "$name" == rampant-file-picker ]] || echo "$name"
+  done < <(scripts/bundle-files --names Darwin)
+}
+
+# Packs TREE, a rampant-macos directory, into the new directory OUT as a
+# release: the archive with SHA256SUMS inside and its checksum beside it,
+# the debug symbols DSYM copied in, and checks the archive as a download
+# and the updater do, with TOOL, rampant-release.
+pack() {
+  local tree=$1 out=$2 dsym=$3 tool=$4 archive check
+  mkdir "$out"
+  rm -f "$tree/SHA256SUMS"
+  (cd "$tree" && shasum -a 256 ./* >SHA256SUMS)
+  archive="$out/rampant-$version-macos-aarch64.tar.gz"
+  # No extended attributes or AppleDouble files: the binaries' signatures
+  # are inside them.
+  COPYFILE_DISABLE=1 /usr/bin/tar --no-xattrs --no-mac-metadata -czf "$archive" \
+    -C "$(dirname "$tree")" "$root_name"
+  cp "$dsym" "$out/"
+  (cd "$out" && for file in *.tar.gz; do shasum -a 256 "$file" >"$file.sha256"; done)
+
+  # What a download and the updater get: only the tree's directory and
+  # regular files.
+  python3 -I -c '
+import sys, tarfile
+root = sys.argv[2]
+for m in tarfile.open(sys.argv[1]):
+    if not (m.isdir() or m.isreg()) or not (m.name == root or m.name.startswith(root + "/")):
+        sys.exit(f"unexpected archive entry: {m.name}")
+' "$archive" "$root_name"
+  check="$(mktemp -d)"
+  /usr/bin/tar -xzf "$archive" -C "$check"
+  diff -r "$tree" "$check/$root_name"
+  local name
+  while IFS= read -r name; do
+    codesign --verify --strict "$check/$root_name/$name" || die "$name's signature doesn't verify"
+    if LC_ALL=C grep -aq RAMPANT_UPDATE_PUBKEY "$check/$root_name/$name"; then
+      die "$name was built with the update-test feature"
+    fi
+  done < <(binaries)
+  rm -r "$check"
+  # What the updater checks before it installs the archive, with its own
+  # extractor and checks: every binary printing the version. A workflow
+  # artifact loses the executable bit.
+  chmod +x "$tool"
+  "$tool" verify-archive "$archive" --version "$version"
+  ls -l "$out"
+}
+
 build() {
-  local out=$1 version build_seq name dsym dsyms=()
+  local out=$1 name dsym dsyms=() tree notice
   mkdir "$out"
   out="$(cd "$out" && pwd)"
   read_version
@@ -77,66 +142,63 @@ build() {
   # The toolchain's own cargo, not a wrapper such as mbx, which would take
   # compiled crates from a cache every checkout on the Mac writes to.
   PATH="$(dirname "$(rustup which cargo)"):$PATH"
-  # Without the update-test feature: scripts/verify-macos-release checks the
-  # binaries for it. Signed ad hoc here, for real afterwards.
-  local app
-  app="$(mktemp -d)"
-  RAMPANT_RELEASE=1 RAMPANT_BUILD_ID="$version" RAMPANT_BUILD_SEQ="$build_seq" RAMPANT_SIGNING_IDENTITY=- \
-    scripts/package --no-symbols --out "$app"
-  COPYFILE_DISABLE=1 /usr/bin/tar -czf "$out/unsigned.tar.gz" -C "$app" Rampant.app
-  rm -r "$app"
+  export CARGO_TARGET_DIR="$PWD/target"
+  # Without the update-test feature: pack checks the binaries for it.
+  RAMPANT_RELEASE=1 RAMPANT_BUILD_ID="$version" RAMPANT_BUILD_SEQ="$build_seq" \
+    cargo build --release --locked -p rampant -p rampant-daemon -p rampant-shim -p rampant-tui \
+    -p rampant-device-shim
+  # A release carries THIRD_PARTY_LICENSES; this fails without cargo-about.
+  scripts/third-party-licenses --required >/dev/null
+
+  tree="$(mktemp -d)/$root_name"
+  mkdir "$tree"
+  while IFS= read -r name; do
+    install -m755 "$name" "$tree/"
+  done < <(scripts/bundle-files target/release)
+  while IFS= read -r notice; do
+    install -m644 "$notice" "$tree/"
+  done < <(RAMPANT_RELEASE=1 scripts/bundle-files --notice-files)
+  # Ad hoc, as the linker signs them, but with rampant's identifiers.
+  while IFS= read -r name; do
+    codesign --force --sign - --identifier "$identifier.$name" "$tree/$name"
+  done < <(binaries)
 
   while IFS= read -r name; do
     [[ ! -d "target/release/$name.dSYM" ]] || dsyms+=("$name.dSYM")
-  done < <(scripts/bundle-files --names)
+  done < <(binaries)
   ((${#dsyms[@]})) || die "the build has no debug symbols"
   # target/release/NAME.dSYM links to deps/; -h packs what it points at.
-  dsym="$out/rampant-$version-macos-aarch64-dsym.tar.gz"
+  dsym="$(dirname "$tree")/rampant-$version-macos-aarch64-dsym.tar.gz"
   COPYFILE_DISABLE=1 /usr/bin/tar -czhf "$dsym" -C target/release "${dsyms[@]}"
   for name in "${dsyms[@]}"; do
     /usr/bin/tar -tzf "$dsym" | grep "^$name/Contents/Resources/DWARF/." >/dev/null ||
       die "$dsym has no debug symbols for $name"
   done
 
-  # For `pack`, which compiles nothing. A tool, so not a release build.
+  # For `sign` and release.yml, which compile nothing. A tool, so not a
+  # release build.
   cargo build --release --locked -p rampant-release
+  pack "$tree" "$out" "$dsym" target/release/rampant-release
   cp target/release/rampant-release "$out/"
-  ls -l "$out"
+  rm -r "$(dirname "$tree")"
 }
 
-pack() {
-  local from=$1 app=$2 out=$3 version build_seq archive dsym check
+sign() {
+  local from=$1 out=$2 work tree dsym
   read_version
-  mkdir "$out"
-  # bsdtar keeps rampant-file-picker's signature, which lives in extended
-  # attributes, as PAX records; see dev/releasing.md.
-  archive="$out/rampant-$version-macos-aarch64.tar.gz"
-  COPYFILE_DISABLE=1 /usr/bin/tar -czf "$archive" -C "$(dirname "$app")" Rampant.app
-  dsym="rampant-$version-macos-aarch64-dsym.tar.gz"
-  cp "$from/$dsym" "$out/"
-  (cd "$out" && for file in *.tar.gz; do shasum -a 256 "$file" >"$file.sha256"; done)
-
-  # What a download and the updater get: only Rampant.app's directories and
-  # regular files, signed, notarized and stapled.
-  python3 -I -c '
-import sys, tarfile
-for m in tarfile.open(sys.argv[1]):
-    if not (m.isdir() or m.isreg()) or not (m.name == "Rampant.app" or m.name.startswith("Rampant.app/")):
-        sys.exit(f"unexpected archive entry: {m.name}")
-' "$archive"
-  check="$(mktemp -d)"
-  # --xattrs: bsdtar restores extended attributes only for root by default.
-  /usr/bin/tar --xattrs -xzf "$archive" -C "$check"
-  diff -r "$app" "$check/Rampant.app"
-  scripts/verify-macos-release --notarized "$check/Rampant.app"
-  rm -r "$check"
-  # What the updater checks before it installs the archive, with its own
-  # extractor and checks: the stable bundle of this version and build,
-  # signed to the release requirement, every binary printing the version.
-  # A workflow artifact loses the executable bit.
-  chmod +x "$from/rampant-release"
-  "$from/rampant-release" verify-archive "$archive" --version "$version" --build-seq "$build_seq"
-  ls -l "$out"
+  work="$(mktemp -d)"
+  # A workflow artifact loses the executable bit, which tar restores.
+  /usr/bin/tar -xzf "$from/rampant-$version-macos-aarch64.tar.gz" -C "$work"
+  tree="$work/$root_name"
+  scripts/sign-macos-release "$tree"
+  if scripts/notarize-macos-release --check; then
+    scripts/notarize-macos-release "$tree"
+  else
+    echo "macos-release-build: no notary credentials; the binaries are signed but not notarized" >&2
+  fi
+  dsym="$from/rampant-$version-macos-aarch64-dsym.tar.gz"
+  pack "$tree" "$out" "$dsym" "$from/rampant-release"
+  rm -r "$work"
 }
 
 prepare() {
@@ -161,9 +223,6 @@ prepare() {
     check_unpushed
     gh auth status >/dev/null || die "gh isn't signed in"
   fi
-  # Before the build, which takes minutes.
-  scripts/sign-macos-release --check
-  scripts/notarize-macos-release --check
 
   work="$(mktemp -d)"
   # A sleeping Mac stops the build.
@@ -171,19 +230,21 @@ prepare() {
   export GITHUB_REF="refs/tags/$tag"
   build "$work/build"
   check_checkout
-  mkdir "$work/app"
-  # --xattrs: see pack.
-  /usr/bin/tar --xattrs -xzf "$work/build/unsigned.tar.gz" -C "$work/app"
-  scripts/sign-macos-release "$work/app/Rampant.app"
-  scripts/notarize-macos-release "$work/app/Rampant.app"
-  pack "$work/build" "$work/app/Rampant.app" "$work/release"
+  local release="$work/build"
+  if scripts/sign-macos-release --check 2>/dev/null; then
+    sign "$work/build" "$work/release"
+    release="$work/release"
+  else
+    echo "macos-release-build: no Developer ID identity; the binaries stay signed ad hoc" >&2
+  fi
+  rm -f "$release/rampant-release"
   check_checkout
   if ! $upload; then
-    echo "built and signed $tag in $work/release"
+    echo "built $tag in $release"
     return
   fi
 
-  COPYFILE_DISABLE=1 /usr/bin/tar -cf "$work/build.tar" -C "$work/release" .
+  COPYFILE_DISABLE=1 /usr/bin/tar -cf "$work/build.tar" -C "$release" .
   sum="$(shasum -a 256 "$work/build.tar" | cut -d' ' -f1)"
   # Named by its checksum, so no upload replaces a build a tag refers to.
   asset="$work/rampant-macos-build-$sum.tar"
@@ -232,7 +293,7 @@ case "${1:-} $#" in
   "prepare 2") prepare "$2" true ;;
   "prepare 3") [[ "$3" == --no-upload ]] || { usage >&2; exit 2; }; prepare "$2" false ;;
   "build 2") build "$2" ;;
-  "pack 4") pack "$2" "$3" "$4" ;;
+  "sign 3") sign "$2" "$3" ;;
   "pinned 1") pinned ;;
   "fetch 3") fetch "$2" "$3" ;;
   "-h 1" | "--help 1") usage ;;

@@ -112,7 +112,7 @@ if $build; then
 fi
 
 files=()
-while IFS= read -r file; do files+=("$file"); done < <("$root/scripts/bundle-files" "$release")
+while IFS= read -r file; do files+=("$file"); done < <("$root/scripts/bundle-files" --app "$release")
 
 # The workspace version every crate inherits.
 version="$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' "$root/Cargo.toml")"

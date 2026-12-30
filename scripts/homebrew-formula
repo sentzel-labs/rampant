@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Prints the Homebrew formula of a release: packaging/homebrew/rampant.rb
+# with its placeholders filled in. release.yml writes it to the tap's
+# Formula/rampant.rb.
+#
+# Usage: scripts/homebrew-formula VERSION MACOS_AARCH64_SHA256 LINUX_X86_64_SHA256
+set -euo pipefail
+
+usage() {
+  echo "usage: scripts/homebrew-formula VERSION MACOS_AARCH64_SHA256 LINUX_X86_64_SHA256" >&2
+  exit 2
+}
+(($# == 3)) || usage
+version=$1 macos=$2 linux=$3
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a release version: $version" >&2; usage; }
+for sum in "$macos" "$linux"; do
+  [[ "$sum" =~ ^[0-9a-f]{64}$ ]] || { echo "not a SHA-256: $sum" >&2; usage; }
+done
+template="$(dirname "${BASH_SOURCE[0]}")/../packaging/homebrew/rampant.rb"
+formula="$(sed -e "s/@VERSION@/$version/g" \
+  -e "s/@MACOS_AARCH64_SHA256@/$macos/g" \
+  -e "s/@LINUX_X86_64_SHA256@/$linux/g" "$template")"
+if grep -q '@[A-Z0-9_]*@' <<<"$formula"; then
+  echo "scripts/homebrew-formula: a placeholder is left in $template" >&2
+  exit 1
+fi
+printf '%s\n' "$formula"

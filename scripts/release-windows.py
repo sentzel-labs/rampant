@@ -60,10 +60,9 @@ def subsystem(exe):
 
 
 def verify_subsystem(exe):
-    """Windows opens a console window for a console program started from the
-    Start menu, and closing it ends the program. A GUI program has none, so
-    a terminal wouldn't show what the command-line programs print."""
-    expected = 2 if Path(exe).stem == "rampant-app" else 3
+    """Every program is a console one, which a terminal shows the output of,
+    the terminal UI's included."""
+    expected = 3
     if (found := subsystem(exe)) != expected:
         sys.exit(f"{exe} has PE subsystem {found}, expected {expected}")
 
@@ -74,14 +73,12 @@ def run(*args):
 
 def main():
     version = os.environ["RAMPANT_BUILD_ID"]
-    seq = os.environ["RAMPANT_BUILD_SEQ"]
     os.environ.update(RAMPANT_RELEASE="1", PYTHONUTF8="1")
     out = Path("target/windows-release")
     out.mkdir(parents=True, exist_ok=True)
     archive = out / f"rampant-{version}-windows-x86_64.tar.gz"
     build = ["cargo", "build", "--release", "--locked"]
-    run(*build, "-p", "rampant", "-p", "rampant-daemon", "-p", "rampant-shim")
-    run(*build, "-p", "rampant-app")
+    run(*build, "-p", "rampant", "-p", "rampant-daemon", "-p", "rampant-shim", "-p", "rampant-tui")
     run(*build, "-p", "rampant-release")
     notices = subprocess.check_output(
         [sys.executable, "scripts/third-party-licenses", "--required"], text=True
@@ -91,7 +88,7 @@ def main():
         tree = Path(tmp) / "rampant-windows"
         tree.mkdir()
         (tree / ".rampant-windows").write_bytes(f"rampant-windows {version}\n".encode())
-        for name in ("rampant", "rampant-app", "rampantd", "rampant-shim"):
+        for name in ("rampant", "rampant-tui", "rampantd", "rampant-shim"):
             exe = binaries / f"{name}.exe"
             if b"RAMPANT_UPDATE_PUBKEY" in exe.read_bytes():
                 sys.exit(f"{exe} contains the update-test override")
@@ -101,8 +98,7 @@ def main():
         shutil.copy(notices, tree)
         with tarfile.open(archive, "w:gz", format=tarfile.USTAR_FORMAT) as tar:
             tar.add(tree, arcname=tree.name)
-    run(binaries / "rampant-release.exe", "verify-archive", archive,
-        "--version", version, "--build-seq", seq)
+    run(binaries / "rampant-release.exe", "verify-archive", archive, "--version", version)
     verify_handover(binaries / "rampant.exe")
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     Path(f"{archive}.sha256").write_bytes(f"{digest}  {archive.name}\n".encode())

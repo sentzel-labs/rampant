@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Notarizes a signed release Rampant.app and staples the ticket; see usage below.
+# Notarizes the signed binaries of a macOS release; see usage below.
+# Optional, as their Developer ID signature is.
 set -euo pipefail
 
 # Only system tools may handle the App Store Connect API key.
@@ -8,14 +9,14 @@ export PATH
 
 usage() {
   cat <<'USAGE'
-Usage: scripts/notarize-macos-release APP
+Usage: scripts/notarize-macos-release TREE
        scripts/notarize-macos-release --check
 
-Submits APP, signed by scripts/sign-macos-release, to Apple's notary
-service as a zip, waits for the verdict (up to an hour), prints the
-service's log when it isn't Accepted, and staples the ticket to APP, so
-Gatekeeper accepts it offline. Then it checks the result with
-scripts/verify-macos-release --notarized.
+Submits TREE, the rampant-macos directory whose binaries
+scripts/sign-macos-release signed, to Apple's notary service as a zip,
+waits for the verdict (up to an hour) and prints the service's log when it
+isn't Accepted. A bare binary can't have a ticket stapled to it: Gatekeeper
+looks the ticket up online the first time a downloaded one runs.
 
 The App Store Connect API key comes from the environment and is deleted
 afterwards:
@@ -44,12 +45,11 @@ case "${1:-}" in
 esac
 [[ $# -eq 1 ]] || { usage >&2; exit 2; }
 profile=rampant-notary
-app=$1
-if [[ "$app" != --check ]]; then
-  [[ -d "$app" && ! -L "$app" && "$app" == *.app ]] || die "not an app bundle: $app"
+tree=$1
+if [[ "$tree" != --check ]]; then
+  [[ -d "$tree" && ! -L "$tree" ]] || die "not a directory: $tree"
 fi
 
-script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 work="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/rampant-notarization.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 key="$work/key.p8"
@@ -63,15 +63,14 @@ else
   (umask 077 && printf '%s\n' "$ASC_KEY_P8" >"$key")
   credentials=(--key "$key" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID")
 fi
-if [[ "$app" == --check ]]; then
+if [[ "$tree" == --check ]]; then
   xcrun notarytool history "${credentials[@]}" >/dev/null ||
     die "Apple's notary service doesn't take the credentials (see --help for the keychain profile $profile)"
   exit 0
 fi
 
-# ditto keeps the extended attributes rampant-file-picker's signature lives in.
-submission="$work/$(basename "$app" .app).zip"
-ditto -c -k --sequesterRsrc --keepParent "$app" "$submission"
+submission="$work/$(basename "$tree").zip"
+ditto -c -k --keepParent "$tree" "$submission"
 
 # The exit status alone doesn't tell a rejection apart, so read the result.
 result="$work/result.json"
@@ -90,6 +89,3 @@ fi
 # The log also lists warnings on an accepted submission.
 xcrun notarytool log "$id" "${credentials[@]}" || true
 rm -f "$key"
-
-"$script_dir/stapler" staple "$app"
-"$script_dir/verify-macos-release" --notarized "$app"
