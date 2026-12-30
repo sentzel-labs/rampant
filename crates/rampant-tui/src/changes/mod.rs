@@ -25,6 +25,7 @@
 
 mod acting;
 mod comments;
+mod departure;
 mod find;
 mod keys;
 mod reading;
@@ -115,6 +116,9 @@ pub struct ChangesView {
     split: bool,
     /// Long lines wrap; none wraps them in a narrow panel.
     wrap: Option<bool>,
+    /// The commit the worktree's files left another machine at, if they
+    /// came from one ([`departure`]).
+    departure: Option<String>,
     /// The choices as last read or kept ([`shown`]).
     kept_prefs: rampant_view::changes::prefs::ChangesPrefs,
     timeline_open: bool,
@@ -192,6 +196,7 @@ impl ChangesView {
             all_files: false,
             split: false,
             wrap: None,
+            departure: None,
             kept_prefs: Default::default(),
             timeline_open: true,
             tree_open: true,
@@ -484,6 +489,7 @@ impl View for ChangesView {
 
     fn opened(&mut self, ctx: &Ctx, out: &mut Out) {
         self.read_prefs(ctx);
+        self.read_departure(ctx);
         self.refresh(out);
     }
 

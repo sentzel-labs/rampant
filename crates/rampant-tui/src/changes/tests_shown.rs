@@ -136,3 +136,65 @@ fn unchanged_lines_between_hunks_show_on_enter() {
     assert!(screen.contains("line 29"), "{screen}");
     assert!(screen.contains("7 unchanged lines"), "{screen}");
 }
+
+#[test]
+fn since_departure_shows_what_changed_after_the_files_came() {
+    use rampant_remote::hosts::HostId;
+    use rampant_remote::transfer::origin::{TransferOrigin, TransferOriginStore};
+    let mut h = read();
+    // Not moved here: nothing to show.
+    h.press('e');
+    assert!(h.message().is_some_and(|m| m.contains("didn't come")));
+    let home = tempfile::tempdir().unwrap();
+    let channel = rampant_core::channel::Channel::parse("dev-x").unwrap();
+    let paths = rampant_core::channel::ChannelPaths::new(channel, home.path(), 1000);
+    let tip = "d".repeat(40);
+    TransferOriginStore::in_dir(&paths.data_dir).record(
+        &HostId::Local,
+        &at("/a"),
+        TransferOrigin {
+            transfer_id: rampant_protocol::TransferId("t1".into()),
+            departure_transfer_id: None,
+            departure_tip: Some(tip.clone()),
+            local_project: None,
+            local_branch: None,
+            local_head_at_departure: None,
+            return_transport_tip: None,
+        },
+    );
+    h.app.env.paths = Some(paths);
+    h.out.clear();
+    h.press('e');
+    h.reply(is_state, told(state()));
+    let (id, req) = h.asked(is_listing).expect("the list asked for");
+    assert!(
+        matches!(&req, FetchReq::Changes { scope: ChangeScope::From { commit }, .. } if *commit == tip),
+        "{req:?}"
+    );
+    h.answer(
+        id,
+        FetchBody::Changes {
+            changes: Changes {
+                unavailable: Some("the commit isn't here".into()),
+                ..Changes::default()
+            },
+        },
+    );
+    let screen = h.screen();
+    assert!(screen.contains("Since departure"), "{screen}");
+    assert!(screen.contains("since the files left"), "{screen}");
+    // Again: everything.
+    h.press('e');
+    h.reply(is_state, told(state()));
+    let (_, req) = h.asked(is_listing).expect("the list asked for");
+    assert!(
+        matches!(
+            req,
+            FetchReq::Changes {
+                scope: ChangeScope::Branch {},
+                ..
+            }
+        ),
+        "{req:?}"
+    );
+}

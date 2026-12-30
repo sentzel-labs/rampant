@@ -24,6 +24,7 @@ pub const LISTED: &[(&str, &str)] = &[
     ("n p", "Next, previous file"),
     ("{ }", "Previous, next hunk"),
     ("b l u", "Everything, last turn, uncommitted"),
+    ("e", "Since the files left another machine"),
     ("t", "Group the commits by turn"),
     ("h f", "Show or hide the commits, the files"),
     ("y", "Copy the commit's hash"),
@@ -221,6 +222,8 @@ fn panel_key(view: &mut ChangesView, ctx: &Ctx, pressed: &Pressed, out: &mut Out
         view.choose(TimelineRow::Last, out);
     } else if is(pressed, "u") {
         view.choose(TimelineRow::Work, out);
+    } else if is(pressed, "e") {
+        view.toggle_departure(ctx, out);
     } else if is(pressed, "t") {
         if view.shown_history().is_some_and(|s| s.has_turns()) {
             view.by_turn = !view.by_turn;

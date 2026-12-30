@@ -404,7 +404,7 @@ fn tree(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
         Listing::Loading => Some(" Reading the changes…".to_owned()),
         Listing::Failed(why) => Some(format!(" {why}")),
         Listing::Ready(changes) if changes.files.is_empty() => Some(match &changes.unavailable {
-            Some(why) => format!(" {why}"),
+            Some(why) => format!(" {}", view.unavailable(why)),
             None => " No changes".into(),
         }),
         Listing::Ready(_) => None,
@@ -757,10 +757,10 @@ impl Drawing<'_> {
             ))),
             Item::Nothing => one(Line::from(Span::styled(
                 match &view.listing {
-                    Listing::Ready(c) => c
-                        .unavailable
-                        .clone()
-                        .map_or(" No changes".into(), |w| format!(" {w}")),
+                    Listing::Ready(c) => (c.unavailable.as_deref())
+                        .map_or(" No changes".into(), |w| {
+                            format!(" {}", view.unavailable(w))
+                        }),
                     _ => String::new(),
                 },
                 theme.muted(),
