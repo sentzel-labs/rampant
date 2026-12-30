@@ -21,44 +21,19 @@ missing follows), ❌ a gap, ➖ dropped by a decision (§20). (The Logic column
 
 | ✅ done | 🟡 partial | ❌ gap | ➖ dropped | total |
 |---|---|---|---|---|
-| 101 | 34 | 0 | 6 | 141 |
+| 135 | 0 | 0 | 6 | 141 |
 
-The parity gate isn't met: 34 rows still miss something. Most 🟡 rows miss a detail, not the
-feature. Gaps, most important first:
+The parity gate is met (2026-12-30): every row is done in the TUI or dropped by a decision
+(§20), and the GUI can go (phase 3). Details a row's cell records as left out on purpose:
 
-1. **Terminal pane input** (#84–87): no mouse (reporting, wheel, click selection), no
-   link/path opening or hints, no bell/finished-command marks on sidebar lines
-   (`rampant_view::shell::marks` is unused), no terminal-add-to-chat.
-2. **Servers' leftovers (P4b's gaps)**: server images have no inline previews (#129).
-3. **Subagents** (#47, L): no agents dock, subagent pane, step tape or StopTask.
-4. **Answers that don't survive** (#79, #80, #9): the composer doesn't answer or deny an open
-   request with its text as the GUI's follow-up does; dock answers, review comments and the
-   launch sheet's text are lost on switching chats or restarting; a chat's reading position
-   is lost on switching (#58, the view is rebuilt).
-5. **Changes panel** (#91, #93, #95, #97): another worktree's arrival; comments to a new
-   chat and their tray; rendered Markdown in file mode; the note of how far the local branch
-   moved since departure.
-6. **Command popups and scripts** (#89): configured popups and personal scripts listed in the
-   palette don't run (RunPopup, RunScript, PopupOutput).
-7. **Recovery** (#78): a recreated checkout's queued prompts aren't offered to send now
-   (`SendQueuedNow`).
-8. **Rewind undo on the notice** (#46): undoing a rewind is a toast and `u`, not a button on
-   the Rewound notice.
-9. **Chat extras** (#50, #52, #49, #51, #53, #45, #56): heartbeats, MCP controls, goal
-    set/clear, watch pause/resume/stop, status-item cards, opening tool images, linked file
-    citations and commit hashes.
-10. **Sidebar details** (#25, #26, #28, #29, #32, #34): assigning a place's profile, linking
-    a GitHub item's worktree to it, the empty worktree card's commit log, the popup-shell
-    chip and new-tab menu, the pane header's subagent and setup lines, input typed before a
-    chat exists.
-11. **Pickers and palette** (#104, #113): watches, ports and jobs as palette entries; servers'
-    rows in History and resuming a session whose directory is gone in another one.
-12. **Small** (#11, #43, #68, #69, #73, #133, #140): reopening a loose view, numbered pager
-    lines, speed/default mode/context ring, deleting side chats, a first-run screen, device
-    wait reasons, the limit sentence above the composer.
-
-`commands.rs`' test `only_the_known_gaps_are_not_in_the_tui` runs every command the keymap
-names and pins the one that still says "not in the TUI yet" (terminal-add-to-chat).
+- OSC 8 hyperlinks in the chat (#56): an escape inside a ratatui cell breaks its width
+  accounting; links open by `f` hints and clicks instead.
+- Markdown local images in replies (#45) are a line that opens the picture viewer, not
+  inline; tool, sent and video images are inline where the terminal has graphics.
+- Device-call cards show as tool cards and browser-note summaries are left out (#53),
+  following the device pane's delegation (#133) and page notes being dropped (#132).
+- Server images (#129) follow #45: copies open in the viewer, inline where #45 is.
+- An image project icon (#14) is kept but a terminal shows the emoji or first letter.
 
 ### GUI behaviour tests (§18), suite by suite
 
