@@ -1,5 +1,6 @@
 //! Ask the running app to show a local preview beside a chat, and read or
-//! act on the page it shows.
+//! act on the chat's page in rampantd's headless browser, which goes to the
+//! same address.
 
 use std::path::PathBuf;
 
@@ -14,8 +15,10 @@ use rampant_protocol::{
 
 #[derive(clap::Subcommand)]
 pub enum Command {
-    /// Open or reuse a chat's browser split. With no URL, show the current
-    /// page or the list of local dev servers. Other chats keep their focus.
+    /// Open a page for a chat: the other commands read and use it in
+    /// rampant's headless browser, and the user's preview shows it, beside
+    /// the chat in the app. With no URL, show the user the current page or
+    /// the list of local dev servers. Other chats keep their focus.
     /// Example: rampant browser open 5173 --agent feature-x/2 --split left
     Open {
         /// A local HTTP(S) URL, localhost:PORT or a port number
@@ -36,19 +39,19 @@ pub enum Command {
         target: Target,
     },
     /// Save the visible part of the page as a PNG and print its path. The
-    /// chat needn't be in view, and nothing changes on the user's screen.
-    /// Example: rampant browser screenshot /tmp/phone.png --size 390x844
+    /// page is rampant's headless one, so nothing changes on the user's
+    /// screen. Example: rampant browser screenshot /tmp/phone.png --size 390x844
     Screenshot {
         /// Where to write the PNG. Defaults to a new temporary file.
         path: Option<PathBuf>,
         /// Lay the page out at this size in CSS pixels first, such as
-        /// 390x844. It keeps the size until the user views it. Defaults to
-        /// the size it has. A page in view can't change its size.
+        /// 390x844. It keeps the size for the next commands. Defaults to the
+        /// size it has, at first 1280x800.
         #[arg(long, value_name = "WIDTHxHEIGHT")]
         size: Option<PageSize>,
         /// Have the page see light or dark as the user's preference first.
-        /// It keeps it until the user views it. Defaults to what it has. A
-        /// page in view can't change its theme.
+        /// It keeps it for the next commands. Defaults to what it has, at
+        /// first light.
         #[arg(long, value_enum)]
         theme: Option<Theme>,
         #[command(flatten)]
@@ -342,9 +345,17 @@ fn open(
         url,
         call: None,
     };
+    let opened = open.url.is_some();
     let requested = |session: SessionId, agent: Option<String>| {
         let target = agent.unwrap_or_else(|| session.to_string());
-        println!("Requested a browser split for {target}. It appears when you view that chat.");
+        if opened {
+            println!(
+                "Opened the page for {target}. `rampant browser` commands read and use it in \
+                 rampant's headless browser; the user's preview shows it when they view that chat."
+            );
+        } else {
+            println!("Asked to show {target}'s page to the user when they view that chat.");
+        }
     };
     match crate::request(paths, ctl::Request::OpenBrowser(open))? {
         ctl::Response::BrowserRequested => {
@@ -354,8 +365,8 @@ fn open(
         ctl::Response::BrowserUnconfirmed => {
             requested(session, target.agent);
             println!(
-                "The Rampant app didn't confirm it, as an older app doesn't. Run `rampant browser \
-                 snapshot` to see whether the page opened."
+                "The Rampant app didn't confirm that it shows the page to the user, as an older \
+                 app doesn't."
             );
             Ok(())
         }

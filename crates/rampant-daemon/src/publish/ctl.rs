@@ -19,15 +19,14 @@ use super::{Disconnect, submit_reply};
 use crate::ctl::{Request, Response, TimelinePage};
 use crate::{Shared, launch, live, now_ms, resume, stop};
 
-/// How long a `rampant browser` call waits for the app, which answers each
-/// call well within this, or within this past the limit of one that waits.
-const BROWSER_WAIT: Duration = Duration::from_secs(30);
 /// How long `rampant browser open` waits for the app to say that it took the
 /// request, which it does before it loads anything.
 const OPEN_WAIT: Duration = Duration::from_secs(3);
-/// The connection to the app closed with a call unanswered.
+/// The connection to the app closed with a request unanswered.
 const APP_GONE: &str = "the connection to the Rampant app broke before it answered. The command may \
                         still have run: once the app is back, check the page before you repeat it";
+/// How long a browser request waits for the actor to say whose page it is.
+const STORE_WAIT: Duration = Duration::from_secs(10);
 
 /// Items in one `Timeline` page.
 const TIMELINE_PAGE: usize = 500;
@@ -253,20 +252,29 @@ pub fn spawn(
     );
 }
 
-/// Has the app do `request` for `caller`, whose leaving ends the call.
-fn browser(shared: &Shared, request: rampant_protocol::BrowserCall, caller: Arc<Conn>) -> Response {
-    let limit = BROWSER_WAIT + request.command.wait_limit().unwrap_or_default();
+/// Whose cookies the headless page of `session` shares, or why it has none.
+fn browser_store(shared: &Shared, session: SessionId) -> Result<rampant_browser::Store, String> {
     let (reply, result) = std::sync::mpsc::channel();
-    shared.publish(GlobalMsg::BrowserCall {
-        request,
-        caller,
-        reply,
-    });
-    match result.recv_timeout(limit) {
-        Ok(Ok(reply)) => Response::Browser(reply),
-        Ok(Err(message)) => Response::Error(message),
-        Err(RecvTimeoutError::Disconnected) => Response::Error(APP_GONE.into()),
-        Err(RecvTimeoutError::Timeout) => Response::Error("the page didn't answer in time".into()),
+    shared.publish(GlobalMsg::BrowserStore { session, reply });
+    match result.recv_timeout(STORE_WAIT) {
+        Ok(store) => store,
+        Err(_) => Err("rampantd is busy; try again".into()),
+    }
+}
+
+/// Does `request` on the session's page in rampantd's headless browser, for
+/// `caller`, whose leaving ends a wait. The app isn't asked: the page it
+/// shows, if any, is the user's.
+fn browser(shared: &Shared, request: rampant_protocol::BrowserCall, caller: Arc<Conn>) -> Response {
+    let session = request.session;
+    let store = match browser_store(shared, session) {
+        Ok(store) => store,
+        Err(e) => return Response::Error(e),
+    };
+    let ended = || caller.is_closed();
+    match (shared.browsers).call(session, store, request.command, &ended) {
+        Ok(reply) => Response::Browser(reply),
+        Err(message) => Response::Error(message),
     }
 }
 
@@ -299,6 +307,12 @@ fn answer(shared: &Arc<Shared>, request: Request) -> Response {
         }
         Request::Device(_) => unreachable!("answered with its connection"),
         Request::OpenBrowser(open) => {
+            // Agents' calls go to the headless page, which goes there too.
+            match (browser_store(shared, open.session), &open.url) {
+                (Ok(store), Some(url)) => shared.browsers.open(open.session, store, url),
+                (Ok(_), None) => {}
+                (Err(e), _) => return Response::Error(e),
+            }
             let (reply, result) = std::sync::mpsc::channel();
             shared.publish(GlobalMsg::OpenBrowser { open, reply });
             match result.recv_timeout(OPEN_WAIT) {

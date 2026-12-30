@@ -2,43 +2,42 @@ use super::*;
 
 type Answer = Result<rampant_protocol::BrowserReply, String>;
 
-/// What the app was asked and hasn't answered.
+/// What the app was asked to show and hasn't answered.
 pub(super) struct Asked {
     app: ConnId,
-    /// Whose leaving ends it.
-    caller: Option<ConnId>,
     reply: Sender<Answer>,
 }
 
 impl Actor {
-    /// Sends the app what `msg` makes of the call's number, and has its
-    /// answer go to `reply`. The app answers every call, if late; an entry
-    /// whose asker gave up waits for that answer or for either to go.
+    /// Asks the app to show `open`'s page beside its chat, and has its
+    /// answer go to `reply`. With no app connected there is nothing to
+    /// show it in, which is no failure: agents' calls use rampantd's own
+    /// headless page, and the user's preview opens when they come back.
     pub(super) fn ask_app(
         &mut self,
-        session: SessionId,
-        caller: Option<&Conn>,
+        mut open: rampant_protocol::OpenBrowser,
         reply: Sender<Answer>,
-        msg: impl FnOnce(u64) -> ServerMsg,
     ) {
-        // It left before its call got here, so nothing would end it.
-        if caller.is_some_and(Conn::is_closed) {
+        if let Err(e) = self.browser_store(open.session) {
+            let _ = reply.send(Err(e.into()));
             return;
         }
+        let Some(app) = self
+            .welcomed
+            .values()
+            .find(|c| c.is_app() && !c.is_closed())
+        else {
+            let _ = reply.send(Ok(Default::default()));
+            return;
+        };
         self.next_browser_call += 1;
         let call = self.next_browser_call;
-        let sent = self.app_for(session).and_then(|app| {
-            (app.push_global(msg(call)).then_some(app.id)).ok_or("the Rampant app disconnected")
-        });
-        match sent {
-            Ok(app) => {
-                let caller = caller.map(|c| c.id);
-                self.browser_calls
-                    .insert(call, Asked { app, caller, reply });
-            }
-            Err(e) => {
-                let _ = reply.send(Err(e.into()));
-            }
+        open.call = Some(call);
+        if app.push_global(ServerMsg::OpenBrowser(open)) {
+            let app = app.id;
+            self.browser_calls.insert(call, Asked { app, reply });
+        } else {
+            let _ = reply.send(Err("the Rampant app disconnected".into()));
         }
     }
 
@@ -51,23 +50,17 @@ impl Actor {
         }
     }
 
-    /// Forgets the calls of a connection that closed: those the app on it
-    /// won't answer any more, and those nobody waits for, which the app is
-    /// told of.
+    /// Forgets what the app on a connection that closed won't answer.
     pub(super) fn end_browser_calls(&mut self, closed: ConnId) {
-        let welcomed = &self.welcomed;
-        self.browser_calls.retain(|&call, asked| {
-            let left = asked.caller == Some(closed);
-            if left && let Some(app) = welcomed.get(&asked.app) {
-                app.push_global(ServerMsg::BrowserCallEnded { call });
-            }
-            !left && asked.app != closed
-        });
+        self.browser_calls.retain(|_, asked| asked.app != closed);
     }
 
-    /// The app that shows `session`'s browser: the channel's, when the
-    /// session is a main chat it can show.
-    fn app_for(&self, session: SessionId) -> Result<&Arc<Conn>, &'static str> {
+    /// The cookie store of `session`'s headless page: its project's. Only a
+    /// main chat that the app could show has a page.
+    pub(super) fn browser_store(
+        &self,
+        session: SessionId,
+    ) -> Result<rampant_browser::Store, &'static str> {
         let session = self
             .index
             .sessions
@@ -82,12 +75,9 @@ impl Actor {
         {
             return Err("the session has no available main chat");
         }
-        self.welcomed
-            .values()
-            .find(|c| c.is_app() && !c.is_closed())
-            .ok_or(
-                "no Rampant app is connected, so no browser can show the page. Test it another \
-                 way, such as with curl or a headless browser",
-            )
+        Ok(match &session.project {
+            Some(project) => rampant_browser::Store::Project(project.0.clone()),
+            None => rampant_browser::Store::Apart,
+        })
     }
 }

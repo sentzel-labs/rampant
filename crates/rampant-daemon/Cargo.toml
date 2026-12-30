@@ -13,6 +13,7 @@ rampant-opencode = { path = "../rampant-opencode" }
 rampant-agy = { path = "../rampant-agy" }
 rampant-pi = { path = "../rampant-pi" }
 rampant-codex = { path = "../rampant-codex" }
+rampant-browser = { path = "../rampant-browser" }
 rampant-build = { path = "../rampant-build" }
 rampant-catalog = { path = "../rampant-catalog" }
 rampant-claude = { path = "../rampant-claude" }

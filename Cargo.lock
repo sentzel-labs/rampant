@@ -5680,6 +5680,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "rampant-browser"
+version = "0.1.11"
+dependencies = [
+ "base64 0.22.1",
+ "libc",
+ "rampant-core",
+ "rampant-protocol",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "rampant-build"
 version = "0.1.11"
 dependencies = [
@@ -5833,6 +5845,7 @@ dependencies = [
  "proptest",
  "rampant-acp",
  "rampant-agy",
+ "rampant-browser",
  "rampant-build",
  "rampant-catalog",
  "rampant-claude",

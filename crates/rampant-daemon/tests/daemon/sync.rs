@@ -536,11 +536,9 @@ fn browser_requests_go_only_to_the_app_for_the_target_session() {
         call: None,
     };
     let request = Ctl::OpenBrowser(open.clone());
+    // With no app, the headless page alone takes it, at once.
     let asked = Instant::now();
-    let Response::Error(told) = live.ctl(request.clone()) else {
-        panic!("no app can take it")
-    };
-    assert!(told.contains("no Rampant app is connected"), "{told}");
+    assert_eq!(live.ctl(request.clone()), Response::BrowserRequested);
     assert!(asked.elapsed() < Duration::from_secs(2), "at once");
     let connect = |kind| {
         let mut conn = Raw::hello(&live.env.paths, kind, PROTOCOL, rampant_build::BUILD_SEQ);
@@ -577,20 +575,42 @@ fn browser_requests_go_only_to_the_app_for_the_target_session() {
     }
 }
 
-/// A browser call reaches the app alone and its answer reaches the caller
-/// alone; one whose app goes away fails at once.
+/// rampantd answers browser calls with its own headless page, which `open`
+/// sends where it goes; an app connected isn't asked.
 #[test]
-fn browser_calls_are_answered_by_the_app() {
-    let live = Live::new(&[&script(1, 1, 0)]);
+fn browser_calls_are_answered_by_rampantd() {
+    let live = Live::with_vars(
+        &[&script(1, 1, 0)],
+        &[("RAMPANT_BROWSER", "/nonexistent/chrome")],
+    );
     let (session, _) = live.new_session();
-    let call = rampant_protocol::BrowserCall {
-        session: sid_of(&session),
-        command: rampant_protocol::BrowserCommand::Eval {
-            expression: "document.title".into(),
-        },
+    let call = |command| {
+        Ctl::Browser(rampant_protocol::BrowserCall {
+            session: sid_of(&session),
+            command,
+        })
     };
-    let request = Ctl::Browser(call.clone());
-    assert!(matches!(live.ctl(request.clone()), Response::Error(_)));
+    let snapshot = call(rampant_protocol::BrowserCommand::Snapshot {});
+    let Response::Error(told) = live.ctl(snapshot.clone()) else {
+        panic!("no page is open")
+    };
+    assert!(told.starts_with("No page is open"), "{told}");
+    let open = Ctl::OpenBrowser(rampant_protocol::OpenBrowser {
+        session: sid_of(&session),
+        split: None,
+        url: Some("http://localhost:5173/".to_owned().try_into().unwrap()),
+        call: None,
+    });
+    assert_eq!(live.ctl(open.clone()), Response::BrowserRequested);
+    let no_browser = |response| match response {
+        Response::Error(told) => assert!(
+            told.contains("RAMPANT_BROWSER is set to /nonexistent/chrome"),
+            "{told}"
+        ),
+        other => panic!("{other:?}"),
+    };
+    no_browser(live.ctl(snapshot.clone()));
+
     let connect = |kind| {
         let mut conn = Raw::hello(&live.env.paths, kind, PROTOCOL, rampant_build::BUILD_SEQ);
         assert!(matches!(conn.recv(), Some(ServerMsg::Welcome { .. })));
@@ -598,125 +618,148 @@ fn browser_calls_are_answered_by_the_app() {
     };
     let mut app = connect(ClientKind::App);
     let mut caller = connect(ClientKind::Ctl);
-    let ask = |caller: &mut Raw, req| {
-        caller.send(&ClientMsg::Ctl {
-            req: FetchId(req),
-            request: Box::new(request.clone()),
-        })
-    };
-    ask(&mut caller, 1);
-    let Some(ServerMsg::BrowserCall { call: id, request }) = app.recv() else {
-        panic!("expected the call")
-    };
-    assert_eq!(request, call);
-    // An answer to a call rampantd never made is ignored.
-    app.send(&ClientMsg::BrowserReply {
-        call: id + 100,
-        result: Err("stray".into()),
-    });
-    let reply = rampant_protocol::BrowserReply {
-        text: "\"Settings\"".into(),
-        log: "[log] read".into(),
-        picture: None,
-    };
-    app.send(&ClientMsg::BrowserReply {
-        call: id,
-        result: Ok(reply.clone()),
+    caller.send(&ClientMsg::Ctl {
+        req: FetchId(1),
+        request: Box::new(snapshot),
     });
     let Some(ServerMsg::CtlResult { req, response }) = caller.recv() else {
         panic!("expected the answer")
     };
-    assert_eq!((req, *response), (FetchId(1), Response::Browser(reply)));
-
-    ask(&mut caller, 2);
-    assert!(matches!(app.recv(), Some(ServerMsg::BrowserCall { .. })));
-    drop(app);
-    let Some(ServerMsg::CtlResult { req, response }) = caller.recv() else {
-        panic!("expected the failure")
+    assert_eq!(req, FetchId(1));
+    no_browser(*response);
+    // The app hears of the page to show, and of no call before it.
+    caller.send(&ClientMsg::Ctl {
+        req: FetchId(2),
+        request: Box::new(open),
+    });
+    let Some(ServerMsg::OpenBrowser(sent)) = app.recv() else {
+        panic!("expected only the request to show the page")
     };
-    assert_eq!(req, FetchId(2));
-    let Response::Error(told) = *response else {
-        panic!("{response:?}")
-    };
-    assert!(
-        told.contains("the connection to the Rampant app broke"),
-        "{told}"
-    );
-}
-
-/// Calls that wait for something on a page leave room for the others, and
-/// the app hears when nobody waits for one any more.
-#[test]
-fn browser_waits_hold_up_nothing_and_end_with_their_caller() {
-    let live = Live::new(&[&script(1, 1, 0)]);
-    let (session, _) = live.new_session();
-    let connect = |kind| {
-        let mut conn = Raw::hello(&live.env.paths, kind, PROTOCOL, rampant_build::BUILD_SEQ);
-        assert!(matches!(conn.recv(), Some(ServerMsg::Welcome { .. })));
-        conn
-    };
-    let mut app = connect(ClientKind::App);
-    let ask = |caller: &mut Raw, req, command| {
-        let session = sid_of(&session);
-        caller.send(&ClientMsg::Ctl {
-            req: FetchId(req),
-            request: Box::new(Ctl::Browser(rampant_protocol::BrowserCall {
-                session,
-                command,
-            })),
-        })
-    };
-    let asked = |app: &mut Raw| match app.recv() {
-        Some(ServerMsg::BrowserCall { call, .. }) => call,
-        other => panic!("expected a call, got {other:?}"),
-    };
-    let mut waiting = connect(ClientKind::Ctl);
-    // More than rampantd takes of any other browser call at once.
-    let waits: Vec<u64> = (0..12)
-        .map(|req| {
-            let what = rampant_protocol::PageSight::Text {
-                text: "Saved".into(),
-            };
-            let command = rampant_protocol::BrowserCommand::Wait {
-                what,
-                gone: false,
-                limit_ms: rampant_protocol::BrowserCommand::MAX_WAIT_MS,
-            };
-            ask(&mut waiting, req, command);
-            asked(&mut app)
-        })
-        .collect();
-
-    let mut caller = connect(ClientKind::Ctl);
-    ask(
-        &mut caller,
-        1,
-        rampant_protocol::BrowserCommand::Snapshot {},
-    );
-    let call = asked(&mut app);
-    let reply = rampant_protocol::BrowserReply {
-        text: "heading".into(),
-        log: String::new(),
-        picture: None,
-    };
+    let result = Ok(Default::default());
     app.send(&ClientMsg::BrowserReply {
-        call,
-        result: Ok(reply.clone()),
+        call: sent.call.unwrap(),
+        result,
     });
     let Some(ServerMsg::CtlResult { response, .. }) = caller.recv() else {
-        panic!("expected the answer")
+        panic!("expected the receipt")
     };
-    assert_eq!(*response, Response::Browser(reply));
+    assert_eq!(*response, Response::BrowserRequested);
+}
 
+/// With a browser installed, calls read and act on a real page; waits
+/// hold up no other call, and the browser quits with rampantd.
+#[test]
+fn browser_calls_use_a_headless_page() {
+    use std::io::{Read, Write};
+    let places = rampant_browser::find::Places::from_env();
+    let Ok(exe) = rampant_browser::find::browser(&places) else {
+        return eprintln!("skipped: no Chrome, Chromium or Edge is installed here");
+    };
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let _ = stream.read(&mut [0; 4096]);
+            let body = "<!doctype html><title>Served</title><h1>Hello</h1>";
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\n\
+                 Connection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    let exe: &'static str = Box::leak(exe.to_str().unwrap().to_owned().into_boxed_str());
+    let mut live = Live::with_vars(&[&script(1, 1, 0)], &[("RAMPANT_BROWSER", exe)]);
+    let (session, _) = live.new_session();
+    let session = sid_of(&session);
+    let url = format!("http://127.0.0.1:{port}/");
+    let open = Ctl::OpenBrowser(rampant_protocol::OpenBrowser {
+        session,
+        split: None,
+        url: Some(url.clone().try_into().unwrap()),
+        call: None,
+    });
+    assert_eq!(live.ctl(open), Response::BrowserRequested);
+    let call = |command| Ctl::Browser(rampant_protocol::BrowserCall { session, command });
+    let Response::Browser(reply) = live.ctl(call(rampant_protocol::BrowserCommand::Snapshot {}))
+    else {
+        panic!("expected the snapshot")
+    };
+    assert!(
+        reply.text.starts_with("Title: \"Served\""),
+        "{}",
+        reply.text
+    );
+    assert!(
+        reply.text.contains(&format!("URL: {url}")),
+        "{}",
+        reply.text
+    );
+
+    let connect = || {
+        let mut conn = Raw::hello(
+            &live.env.paths,
+            ClientKind::Ctl,
+            PROTOCOL,
+            rampant_build::BUILD_SEQ,
+        );
+        assert!(matches!(conn.recv(), Some(ServerMsg::Welcome { .. })));
+        conn
+    };
+    let mut waiting = connect();
+    // More than rampantd takes of any other browser call at once.
+    for req in 0..12 {
+        let what = rampant_protocol::PageSight::Text {
+            text: "Never shown".into(),
+        };
+        let command = rampant_protocol::BrowserCommand::Wait {
+            what,
+            gone: false,
+            limit_ms: rampant_protocol::BrowserCommand::MAX_WAIT_MS,
+        };
+        waiting.send(&ClientMsg::Ctl {
+            req: FetchId(req),
+            request: Box::new(call(command)),
+        });
+    }
+    let asked = Instant::now();
+    let eval = rampant_protocol::BrowserCommand::Eval {
+        expression: "document.title".into(),
+    };
+    let Response::Browser(reply) = live.ctl(call(eval)) else {
+        panic!("expected the title")
+    };
+    assert_eq!(reply.text, "\"Served\"");
+    assert!(
+        asked.elapsed() < Duration::from_secs(10),
+        "waits held it up"
+    );
     drop(waiting);
-    let mut ended: Vec<u64> = (waits.iter())
-        .map(|_| match app.recv() {
-            Some(ServerMsg::BrowserCallEnded { call }) => call,
-            other => panic!("expected an end, got {other:?}"),
-        })
-        .collect();
-    ended.sort();
-    assert_eq!(ended, waits);
+
+    // The browser is rampantd's child, on its pipe.
+    let rampantd = live.rampantd.as_ref().unwrap().id().to_string();
+    let found = Command::new("pgrep")
+        .args(["-P", &rampantd, "-f", "remote-debugging-pipe"])
+        .output()
+        .unwrap();
+    let browser = String::from_utf8(found.stdout).unwrap().trim().to_owned();
+    assert!(!browser.is_empty(), "no browser runs");
+    let running = || {
+        Command::new("ps")
+            .args(["-o", "stat=", "-p", &browser])
+            .output()
+            .unwrap()
+            .stdout
+            .first()
+            .is_some_and(|stat| *stat != b'Z')
+    };
+    assert!(running());
+    // Killed, rampantd can't close it: its pipe closing does.
+    let mut rampantd = live.rampantd.take().unwrap();
+    rampantd.kill().unwrap();
+    rampantd.wait().unwrap();
+    wait_until("the browser to quit", || !running());
 }
 
 /// rampantd refuses to stop for an older build, welcomes an older client, and

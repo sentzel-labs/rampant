@@ -320,6 +320,8 @@ pub struct Shared {
     pub(crate) transfers: transfer::TransferGuard,
     /// The simulators worktrees have.
     pub(crate) devices: devices::Devices,
+    /// The headless browser whose pages `rampant browser` calls use.
+    pub(crate) browsers: rampant_browser::Browsers,
 }
 
 #[derive(Default)]
@@ -484,6 +486,7 @@ impl Daemon {
             .map_err(|e| other("cannot start the session engine", &e))?;
         let history = history::History::start(&paths, settings.clone());
         let devices = devices::Devices::new(&paths, epoch).map_err(StartError::Other)?;
+        let browsers = rampant_browser::Browsers::new(&paths.data_dir);
         let shared = Arc::new(Shared {
             router: Mutex::default(),
             scripts: Default::default(),
@@ -530,6 +533,7 @@ impl Daemon {
             launches: remote_launch::LaunchGuard::default(),
             transfers: transfer::TransferGuard::default(),
             devices,
+            browsers,
         });
         shared.engine.secrets.start(Arc::downgrade(&shared));
         inboxes
@@ -874,6 +878,7 @@ impl Shared {
         self.stop_jobs();
         watches::sched::stop(self);
         self.engine.secrets.shutdown();
+        self.browsers.close_all();
         self.publish(GlobalMsg::Phase);
     }
 

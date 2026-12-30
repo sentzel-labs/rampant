@@ -125,8 +125,10 @@ pub enum ClientKind {
 #[serde(transparent)]
 pub struct FetchId(pub u32);
 
-/// A one-shot request to show a browser beside a chat. Only the app
-/// receives it. It is never stored in the workspace or replayed.
+/// A one-shot request to show a chat's page to the user. Only the app
+/// receives it, when one is connected; rampantd's headless page for the
+/// chat, which agents' calls use, goes to `url` too. It is never stored in
+/// the workspace or replayed.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OpenBrowser {
     pub session: SessionId,
@@ -141,8 +143,10 @@ pub struct OpenBrowser {
     pub call: Option<u64>,
 }
 
-/// An agent's request to read or act on the page in a chat's browser.
-/// Only the app receives it, and answers with [`ClientMsg::BrowserReply`].
+/// An agent's request to read or act on a chat's page, as `ctl`'s
+/// `Request::Browser`. rampantd answers it with its own headless browser;
+/// it no longer sends [`ServerMsg::BrowserCall`], which an app still answers
+/// with [`ClientMsg::BrowserReply`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BrowserCall {
     pub session: SessionId,
@@ -156,9 +160,9 @@ pub enum BrowserCommand {
     /// The page as an outline of its visible elements, with references.
     Snapshot {},
     /// The visible part of the page as a PNG in a new temporary file, whose
-    /// path is the reply, or for a chat on a server, in its
-    /// [`BrowserReply::picture`]. A page out of view takes `size` and
-    /// `theme` first, and keeps them until it is shown.
+    /// path is the reply, or for a chat on a server whose app took it, in
+    /// its [`BrowserReply::picture`]. The page takes `size` and `theme`
+    /// first, and keeps them.
     Screenshot {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         size: Option<crate::PageSize>,
@@ -193,7 +197,7 @@ pub enum BrowserCommand {
     Reload {},
     /// Waits until the page shows `what`, or no longer does if `gone`, for
     /// `limit_ms` at most and [`Self::MAX_WAIT_MS`] whatever it says. It
-    /// ends early with [`ServerMsg::BrowserCallEnded`].
+    /// ends early when whoever asked is gone.
     Wait {
         what: PageSight,
         #[serde(default)]
@@ -253,9 +257,10 @@ impl std::fmt::Debug for BrowserReply {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum ServerMsg {
     OpenBrowser(OpenBrowser),
-    /// An agent's request for the page in a chat's browser, sent only to
-    /// the app, which answers with [`ClientMsg::BrowserReply`] under the
-    /// same `call`.
+    /// An agent's request for the page in a chat's browser, for the app,
+    /// which answers with [`ClientMsg::BrowserReply`] under the same `call`.
+    /// rampantd answers these calls itself now and doesn't send it; it stays
+    /// so that apps of this protocol read the same messages.
     BrowserCall {
         call: u64,
         request: BrowserCall,

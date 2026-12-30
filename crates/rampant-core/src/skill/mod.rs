@@ -68,7 +68,7 @@ pub const SKILL_MD: &str = concat!(
 /// The coordinator guide.
 pub const COORDINATOR: &str = include_str!("skill_coordinator.md");
 
-/// How to show, read and use a page in a chat's browser split.
+/// How to show a page to the user, and read and use it in the headless browser.
 pub const BROWSER: &str = include_str!("skill_browser.md");
 
 /// How to run commands in terminals, and list, read and close them.

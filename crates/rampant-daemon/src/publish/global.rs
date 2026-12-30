@@ -117,19 +117,18 @@ pub enum GlobalMsg {
         done: Sender<()>,
     },
     Closed(ConnId),
-    /// Forward a private, transient request only to the channel's app;
-    /// `reply` as for a [`Self::BrowserCall`].
+    /// Forward a private, transient request only to the channel's app, if
+    /// one is connected; `reply` gets the app's answer, at once if there is
+    /// none, or is dropped if the app goes first.
     OpenBrowser {
         open: rampant_protocol::OpenBrowser,
         reply: Sender<Result<rampant_protocol::BrowserReply, String>>,
     },
-    /// Forward an agent's browser call to the channel's app; `reply`
-    /// gets the app's answer, or is dropped if the app or the `caller`
-    /// goes first.
-    BrowserCall {
-        request: rampant_protocol::BrowserCall,
-        caller: Arc<Conn>,
-        reply: Sender<Result<rampant_protocol::BrowserReply, String>>,
+    /// Whose cookies the headless page of a session shares, or why it has
+    /// no page: it is no main chat.
+    BrowserStore {
+        session: SessionId,
+        reply: Sender<Result<rampant_browser::Store, String>>,
     },
     /// The app's answer to browser call `call`, on connection `conn`.
     BrowserReply {
@@ -972,21 +971,9 @@ impl Actor {
                 self.welcomed.insert(conn.id, conn);
                 let _ = done.send(());
             }
-            GlobalMsg::OpenBrowser { mut open, reply } => {
-                self.ask_app(open.session, None, reply, |call| {
-                    open.call = Some(call);
-                    ServerMsg::OpenBrowser(open)
-                });
-            }
-            GlobalMsg::BrowserCall {
-                request,
-                caller,
-                reply,
-            } => {
-                let session = request.session;
-                self.ask_app(session, Some(&caller), reply, |call| {
-                    ServerMsg::BrowserCall { call, request }
-                });
+            GlobalMsg::OpenBrowser { open, reply } => self.ask_app(open, reply),
+            GlobalMsg::BrowserStore { session, reply } => {
+                let _ = reply.send(self.browser_store(session).map_err(Into::into));
             }
             GlobalMsg::BrowserReply { conn, call, result } => self.app_answered(conn, call, result),
             GlobalMsg::Broadcast(msg) => self.broadcast(msg),
