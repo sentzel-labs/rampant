@@ -31,8 +31,10 @@ mod ahead;
 mod arrival;
 mod comment_cards;
 mod commenting;
-pub mod comments;
-mod conflict;
+pub use rampant_view::changes::comments;
+use rampant_view::changes::conflict;
+#[cfg(test)]
+mod conflict_tests;
 mod departure;
 mod diff_view;
 mod drafts;
@@ -46,11 +48,13 @@ mod prefs;
 mod reading;
 mod recipient;
 mod rendered;
-pub mod review;
+pub use rampant_view::changes::review;
+#[cfg(test)]
+mod review_tests;
 mod timeline;
 mod toolbar;
 mod tray;
-pub mod tree;
+pub use rampant_view::changes::tree;
 mod tree_split;
 mod unchanged;
 mod whole;
@@ -63,6 +67,7 @@ pub use self::recipient::{Chat, Offered, SendTo};
 pub use self::timeline::CommitMenu;
 pub use self::tree_split::TreeShare;
 pub(crate) use self::whole::WHOLE_KEY;
+use rampant_view::changes::short_oid;
 
 use crate::style::Pressable;
 use rampant_ui::tip::Beside as _;
@@ -2030,10 +2035,6 @@ fn renames(was: &[String], now: &[ChangedFile]) -> HashMap<String, String> {
         .filter(|(old, _)| had.contains(old) && !listed.contains(old))
         .map(|(old, f)| (old.to_owned(), f.path.clone()))
         .collect()
-}
-
-fn short_oid(oid: &str) -> &str {
-    oid.get(..7).unwrap_or(oid)
 }
 
 /// `patch` of the file at `path`, ready to draw.

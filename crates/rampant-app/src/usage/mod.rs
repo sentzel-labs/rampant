@@ -9,7 +9,7 @@
 //! [`draw`]. The shell opens the chat chosen ([`UsageEvent`]).
 
 mod draw;
-pub mod figures;
+pub use rampant_view::usage::figures;
 mod tip;
 
 pub(crate) use draw::at as local_time;

@@ -114,6 +114,15 @@ impl Harness {
         }
     }
 
+    /// The name a transcript or a session's fallback title uses: the
+    /// display name, but "Claude" for Claude Code.
+    pub fn short_name(self) -> &'static str {
+        match self {
+            Self::Claude => "Claude",
+            other => other.display_name(),
+        }
+    }
+
     /// The arguments after the harness's own command that sign in to it
     /// interactively in a terminal. Pi signs in to each model provider from
     /// its own interface (`/login`), so it is started with none.

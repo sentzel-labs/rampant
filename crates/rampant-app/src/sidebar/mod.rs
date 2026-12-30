@@ -2422,16 +2422,6 @@ fn loose_card(label: &str, lines: &[Line], before: Option<&[Line]>, cx: &Ctx) ->
         .children(card_rows(rows))
 }
 
-impl focus::LinePorts for crate::resources::Ports {
-    fn agent_has(&self, session: SessionId) -> bool {
-        !self.agent(session, &[]).is_empty()
-    }
-
-    fn shell_has(&self, terminal: TerminalId) -> bool {
-        !self.window(&[terminal]).is_empty()
-    }
-}
-
 /// The glyph and semantic colour role of an agent's state
 /// ([`agent_status`]), as the app draws them.
 pub(crate) fn agent_glyph_tone(row: Option<&AgentRow>) -> (Icon, style::GlyphTone) {

@@ -8,10 +8,8 @@ use rampant_protocol::{
     ChatUsage, Harness, ProjectId, SessionId, UsageChat, UsageReport, UsageUse,
 };
 
-use crate::harness;
-use crate::search;
 use crate::sidebar::SidebarModel;
-use crate::sidebar::model::ProjectGroup;
+use crate::sidebar::model::{ProjectGroup, worktree_holding};
 
 /// What the bars and the table beside them are split by.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -40,7 +38,7 @@ pub struct Sum {
     pub output: u64,
     pub cost: Option<f64>,
     /// The cost of some of them isn't known.
-    pub(super) unpriced: bool,
+    pub unpriced: bool,
     /// Some of the cost is worked out from a list of prices.
     pub listed: bool,
     /// The part of the weekly limit, in points, where it is split.
@@ -258,7 +256,7 @@ pub fn figures(
         let (of, name) = match split {
             Split::Agent => (
                 Of::Agent(chat.harness),
-                harness::short_name(chat.harness).to_owned(),
+                chat.harness.short_name().to_owned(),
             ),
             Split::Project => {
                 let (id, name) = places[used.chat as usize].clone();
@@ -404,7 +402,7 @@ fn chats(
                 title: match named.trim() {
                     _ if opens == Opens::Together => counted(count(chat), "other chat"),
                     _ if opens == Opens::Deleted => "Deleted chat".to_owned(),
-                    "" => format!("Untitled {} chat", harness::short_name(chat.harness)),
+                    "" => format!("Untitled {} chat", chat.harness.short_name()),
                     named => title(named),
                 },
                 project: project.clone(),
@@ -557,7 +555,7 @@ fn project(model: &SidebarModel, chat: &UsageChat) -> Place {
     }
     let cwd = chat.cwd.trim_end_matches('/');
     if let Some(found) =
-        search::worktree_holding(model, cwd).and_then(|(worktree, ..)| listed(&worktree.project))
+        worktree_holding(model, cwd).and_then(|(worktree, ..)| listed(&worktree.project))
     {
         return found;
     }

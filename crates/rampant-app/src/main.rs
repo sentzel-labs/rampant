@@ -77,7 +77,7 @@ mod svg_draw;
 mod switcher;
 mod sync;
 mod tabs;
-mod text_search;
+use rampant_view::text_search;
 mod text_size;
 mod theme_picker;
 mod themes;

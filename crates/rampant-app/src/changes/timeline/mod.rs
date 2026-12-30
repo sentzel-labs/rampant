@@ -15,7 +15,6 @@ mod card;
 mod draw;
 mod keys;
 mod menu;
-mod rows;
 mod split;
 
 use gpui::ScrollHandle;
@@ -31,11 +30,28 @@ pub use self::menu::CommitMenu;
 pub(super) use self::rows::{Chosen, Row, Shown};
 use self::rows::{detached, find, own, successor};
 pub(super) use self::rows::{dirty, own_total};
+use rampant_view::changes::timeline as rows;
 
 /// The height of the row over the commits, in design pixels.
 const TOP: f32 = 34.;
 /// The height of the base's row.
 const BASE: f32 = 35.;
+
+/// A timeline row's height in design pixels.
+pub(super) trait RowHeight {
+    fn height(self) -> f32;
+}
+
+impl RowHeight for Row {
+    fn height(self) -> f32 {
+        match self {
+            Row::All => TOP,
+            Row::Base => BASE,
+            Row::Before | Row::Unlisted(_) | Row::NewUnlisted(_) => 24.,
+            _ => 26.,
+        }
+    }
+}
 
 /// Narrower than this, what the closed list's row says is shortened.
 const TIGHT: f32 = 440.;

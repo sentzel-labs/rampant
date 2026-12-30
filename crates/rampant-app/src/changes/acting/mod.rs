@@ -25,149 +25,15 @@ use rampant_protocol::{
     Returned, SeenFile, SeenRebase, SeenRemote,
 };
 
+pub(super) use rampant_view::changes::acting::{Blocked, HALF_UNDONE, Source};
+pub use rampant_view::changes::acting::{Discards, GitUndo, Standing, rebased};
+use rampant_view::changes::acting::{Doing, lowered, resolve_prompt};
+
 use self::bar::Naming;
 use super::*;
 use crate::actions::draft::describe;
 
 pub(super) use self::bar::bindings;
-
-/// What the shell knows of the worktree shown that the panel doesn't.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Standing {
-    /// rampantd can't be asked for anything now.
-    pub offline: bool,
-    pub pr: Option<PullRequest>,
-    /// The rebase or merge under way, as the base's row says it.
-    pub busy: Option<String>,
-    /// The branch's commits landed in the base, and it has none since.
-    pub landed: bool,
-    /// An agent in a turn there, by its harness's name.
-    pub working: Option<&'static str>,
-    /// The agent a new chat there starts, by name, while it has none.
-    pub starts: Option<&'static str>,
-    /// Its branch, its HEAD, and the commits it has past its base, as the
-    /// sidebar has them: for what shows before its history is read.
-    pub branch: Option<String>,
-    pub head: Option<String>,
-    pub commits: usize,
-}
-
-/// Something done that can be undone.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct GitUndo {
-    pub worktree: WorktreeRef,
-    pub id: ActionId,
-    /// It was a rebase, not a discard.
-    pub rebase: bool,
-    /// What was said when it was done.
-    pub said: String,
-}
-
-/// Why something can't be done now.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Blocked {
-    /// For a menu.
-    pub short: String,
-    /// For a tooltip.
-    pub tip: String,
-}
-
-/// A menu's Discard.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct Discards {
-    pub worktree: WorktreeRef,
-    /// Why it can't be picked.
-    pub blocked: Option<String>,
-}
-
-/// A write under way.
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Doing {
-    Discard { said: String },
-    Undo(GitUndo),
-    PutBack { rebase: ActionId },
-    Continue { onto: String },
-    Abort,
-    Push { commits: usize, replace: bool },
-    Branch,
-}
-
-impl Doing {
-    /// What didn't happen.
-    fn failed(&self) -> &'static str {
-        match self {
-            Self::Discard { .. } => "Nothing was discarded",
-            Self::Undo(_) => "Nothing was undone",
-            Self::PutBack { .. } => "Nothing was put back",
-            Self::Continue { .. } => "The rebase didn't go on",
-            Self::Abort => "The rebase wasn't stopped",
-            Self::Push { .. } => "Nothing was pushed",
-            Self::Branch => "The branch wasn't created",
-        }
-    }
-
-    fn says(&self) -> &'static str {
-        match self {
-            Self::Discard { .. } => "discarding",
-            Self::Undo(_) => "undoing",
-            Self::PutBack { .. } => "putting changes back",
-            Self::Continue { .. } => "rebasing",
-            Self::Abort => "stopping the rebase",
-            Self::Push { .. } => "pushing",
-            Self::Branch => "creating the branch",
-        }
-    }
-}
-
-/// A patch of uncommitted changes as rampantd gave it, to discard its hunks.
-pub(super) struct Source {
-    hunks: Vec<rampant_model::Hunk>,
-    within: Vec<String>,
-    /// Its end was cut off: the last hunk isn't whole.
-    cut: bool,
-    /// The state read before it.
-    seen: Option<Rc<GitState>>,
-}
-
-impl Source {
-    pub(super) fn of(patch: &FilePatch, seen: Option<Rc<GitState>>) -> Option<Rc<Self>> {
-        let FilePatch::Hunks {
-            hunks,
-            within,
-            truncated,
-            ..
-        } = patch
-        else {
-            return None;
-        };
-        Some(Rc::new(Source {
-            hunks: hunks.clone(),
-            within: within.clone(),
-            cut: *truncated,
-            seen,
-        }))
-    }
-
-    /// What hunk `k` is called: the function it is in, else its first line
-    /// changed.
-    fn name(&self, k: usize) -> String {
-        if let Some(within) = self.within.get(k).filter(|w| !w.is_empty()) {
-            return within.clone();
-        }
-        let Some(hunk) = self.hunks.get(k) else {
-            return String::new();
-        };
-        let (mut old, mut new) = (hunk.old_start, hunk.new_start);
-        for line in &hunk.lines {
-            match line.as_bytes().first() {
-                Some(b'+') => return format!("line {new}"),
-                Some(b'-') => return format!("line {old}"),
-                _ => (old, new) = (old + 1, new + 1),
-            }
-        }
-        format!("line {new}")
-    }
-}
 
 #[derive(Default)]
 pub(super) struct Acting {
@@ -759,11 +625,6 @@ impl ChangesView {
     }
 }
 
-/// Said where the undo of a rebase took the branch back but couldn't put
-/// back all of the changes set aside.
-pub(super) const HALF_UNDONE: &str = "The branch is back as it was before the rebase, but its \
-     uncommitted changes aren't all in the files yet. They are safe: “Put them back” finishes it.";
-
 /// What came of it.
 impl ChangesView {
     /// Says that `what` isn't as it was seen, and reads everything again.
@@ -949,17 +810,6 @@ impl ChangesView {
     }
 }
 
-/// What a finished rebase says.
-pub fn rebased(commits: Option<u64>, onto: &str) -> String {
-    match commits {
-        Some(n) => format!(
-            "Rebased {} onto {onto}",
-            plural(n as usize, "commit", "commits")
-        ),
-        None => format!("Rebased onto {onto}"),
-    }
-}
-
 /// A few of `paths` by name, and how many more there are.
 fn listed_names(paths: &[String]) -> String {
     const NAMED: usize = 3;
@@ -970,40 +820,4 @@ fn listed_names(paths: &[String]) -> String {
         0 => names.join(", "),
         more => format!("{} and {more} more", names.join(", ")),
     }
-}
-
-/// `text` within a sentence.
-fn lowered(text: &str) -> String {
-    let mut chars = text.chars();
-    match chars.next() {
-        Some(first) => first.to_lowercase().chain(chars).collect(),
-        None => String::new(),
-    }
-}
-
-/// What asks an agent to resolve the conflict the rebase stopped at.
-fn resolve_prompt(history: &rampant_protocol::WorktreeHistory) -> Option<String> {
-    let rebase = history.rebase.as_ref()?;
-    let branch = history.branch.as_deref().unwrap_or("this branch");
-    let base = (history.base.as_ref()).map_or("its base", |b| b.name.as_str());
-    let at = match &rebase.commit {
-        Some(c) => format!(" at commit {} (“{}”)", short_oid(&c.oid), c.subject),
-        None => String::new(),
-    };
-    let mut files: Vec<String> = (rebase.conflicts.iter())
-        .filter(|c| !c.resolved)
-        .map(|c| format!("- {}", c.path))
-        .collect();
-    let more = (rebase.conflicts_total as usize).saturating_sub(rebase.conflicts.len());
-    if more > 0 {
-        files.push(format!("- and {more} more, which `git status` lists"));
-    }
-    Some(format!(
-        "The rebase of {branch} onto {base} stopped{at}. These files are in conflict:\n\n{}\n\n\
-         Resolve the conflicts so that what both sides meant is kept, and leave no conflict \
-         markers. `git add` or `git rm` only a file that can't have markers, such as one a side \
-         deleted. Don't continue or abort the rebase: I read the result first and continue it \
-         myself.",
-        files.join("\n")
-    ))
 }

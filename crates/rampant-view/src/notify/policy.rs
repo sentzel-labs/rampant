@@ -27,7 +27,8 @@ use rampant_config::{BannerScope, NotificationSound, NotificationSounds};
 use rampant_model::SessionId;
 use rampant_protocol::{AttentionRank, AttentionReason, Key, ProjectId, Row};
 
-use crate::sync::AttentionEdge;
+use rampant_client::sync::state::AttentionEdge;
+
 use crate::workspace::Selection;
 
 /// How long a session's edges gather before its banner is decided.
@@ -284,7 +285,6 @@ impl Posted {
         self.shells.insert(terminal);
     }
 
-    #[cfg(test)]
     pub fn has(&self, leaf: Selection) -> bool {
         match leaf {
             Selection::Agent(id) => self.agents.contains_key(&id),

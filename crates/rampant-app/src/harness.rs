@@ -21,10 +21,7 @@ pub fn offered(order: Option<&[Harness]>) -> &[Harness] {
 
 /// The name a transcript or a session's fallback title uses.
 pub fn short_name(harness: Harness) -> &'static str {
-    match harness {
-        Harness::Claude => "Claude",
-        other => other.display_name(),
-    }
+    harness.short_name()
 }
 
 /// The harness's mark in a `slot` square. Claude's and Antigravity's
@@ -155,16 +152,7 @@ pub fn unavailable(harness: Harness, availability: &Availability) -> Option<(Str
     })
 }
 
-/// What an agent's row says once `harness` ended its turn signed out. A
-/// Claude process can say so while its profile is signed in, so that is
-/// put as what it said.
-pub fn signed_out_label(harness: Harness) -> String {
-    let name = short_name(harness);
-    match harness {
-        Harness::Claude => format!("{name} said it was signed out"),
-        _ => format!("Not signed in to {name}"),
-    }
-}
+pub use rampant_view::notify::content::signed_out_label;
 
 /// What Rampant stops `harness`'s process to start it again for: a new
 /// approvals mode where the agent takes one only at launch, else a login

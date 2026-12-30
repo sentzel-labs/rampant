@@ -12,7 +12,6 @@
 //! the frontend's registry; this is what it keeps and decides without them.
 
 use std::collections::HashSet;
-use std::fmt;
 use std::path::{Path, PathBuf};
 
 use rampant_client::ssh::{
@@ -32,62 +31,7 @@ use crate::reconnect::Causes;
 pub const SERVERS_FILE: &str = "servers.json";
 /// On-disk schema version for [`SERVERS_FILE`].
 const SERVERS_VERSION: u32 = 1;
-/// Identifies the daemon owning a session, project, worktree, draft, or view.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum HostId {
-    Local,
-    Remote(ServerId),
-}
-
-impl HostId {
-    pub fn is_local(&self) -> bool {
-        matches!(self, Self::Local)
-    }
-
-    pub fn remote_id(&self) -> Option<&ServerId> {
-        match self {
-            Self::Local => None,
-            Self::Remote(id) => Some(id),
-        }
-    }
-
-    /// Qualifies a native daemon identifier with this host.
-    pub fn bind<T>(&self, value: T) -> Hosted<T> {
-        Hosted {
-            host: self.clone(),
-            value,
-        }
-    }
-}
-
-impl fmt::Display for HostId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Local => f.write_str("local"),
-            Self::Remote(id) => write!(f, "remote:{id}"),
-        }
-    }
-}
-
-/// A native daemon identifier qualified by its owning [`HostId`].
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct Hosted<T> {
-    pub host: HostId,
-    pub value: T,
-}
-
-impl<T> Hosted<T> {
-    pub fn new(host: HostId, value: T) -> Self {
-        Self { host, value }
-    }
-
-    pub fn map<U>(self, f: impl FnOnce(T) -> U) -> Hosted<U> {
-        Hosted {
-            host: self.host,
-            value: f(self.value),
-        }
-    }
-}
+pub use rampant_client::host::{HostId, Hosted};
 
 /// Minimal persisted metadata for an uncertain or in-flight remote launch so
 /// reconnects can query the original [`LaunchRequestId`] against the pinned

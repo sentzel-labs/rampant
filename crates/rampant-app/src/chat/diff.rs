@@ -55,20 +55,7 @@ pub(super) const DIFF_ROWS: usize = 500;
 /// Edits kept prepared before the least recently drawn is dropped.
 const CAPACITY: usize = 128;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Sign {
-    Same,
-    Added,
-    Removed,
-}
-
-/// Part of an edit: its lines, and where it starts in the old and the new
-/// file if known.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Hunk {
-    pub start: Option<(u32, u32)>,
-    pub lines: Vec<(Sign, String)>,
-}
+pub(crate) use rampant_view::changes::diff::{DiffRows, Hidden, Hunk, Row, Sign, patch_hunks};
 
 /// The hunks of a call of `tool` with `input` and `result`.
 pub(super) fn hunks(tool: ToolKind, input: &Value, result: Option<&ToolResult>) -> Vec<Hunk> {
@@ -96,27 +83,6 @@ pub(super) fn hunks(tool: ToolKind, input: &Value, result: Option<&ToolResult>) 
                 .collect()
         }
     }
-}
-
-/// The hunks of a unified diff whose hunks say where they are.
-pub(crate) fn patch_hunks(patch: &[rampant_model::Hunk]) -> Vec<Hunk> {
-    (patch.iter())
-        .map(|hunk| Hunk {
-            start: Some((hunk.old_start, hunk.new_start)),
-            lines: (hunk.lines.iter())
-                // `\ No newline at end of file` is no line.
-                .filter(|line| !line.starts_with('\\'))
-                .map(|line| {
-                    let sign = match line.as_bytes().first() {
-                        Some(b'+') => Sign::Added,
-                        Some(b'-') => Sign::Removed,
-                        _ => Sign::Same,
-                    };
-                    (sign, line.get(1..).unwrap_or("").to_owned())
-                })
-                .collect(),
-        })
-        .collect()
 }
 
 /// Lines of a replacement aligned line by line; past this many pairs of
@@ -168,43 +134,6 @@ fn replacement(old: &str, new: &str) -> Hunk {
         start: None,
         lines: out,
     }
-}
-
-/// One row of a diff.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Row {
-    /// Between hunks.
-    Gap,
-    /// Unchanged lines that can be shown.
-    Hidden(Hidden),
-    Line {
-        sign: Sign,
-        /// The new file's line, or the old file's for a removed line.
-        number: Option<u32>,
-        /// Which side's text the line is in: the new file's, or for a
-        /// removed line the old file's.
-        new: bool,
-        range: Range<usize>,
-        /// Its line in the old file and in the new, where it is in them and
-        /// the hunk says where that is: a removed line has no new one, an
-        /// added line no old one.
-        at: (Option<u32>, Option<u32>),
-        /// The hunk it is in, by its order in the edit.
-        hunk: usize,
-        /// The new file's line a click on it opens the file at, where the
-        /// hunk says: its own, or for a removed line the one now where it
-        /// was.
-        line: Option<u32>,
-    },
-}
-
-/// `count` unchanged lines not shown, from line `old` of the old file and
-/// line `new` of the new one on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Hidden {
-    pub old: u32,
-    pub new: u32,
-    pub count: u32,
 }
 
 /// Removed rows and the added ones right after them.
@@ -276,6 +205,20 @@ pub(crate) struct Prepared {
     /// shown, until all of the sides' highlighting is known.
     carried: bool,
     settled: bool,
+}
+
+impl DiffRows for Prepared {
+    fn rows(&self) -> &[Row] {
+        &self.rows
+    }
+
+    fn text(&self, row: usize) -> Option<&str> {
+        Prepared::text(self, row)
+    }
+
+    fn beside(&self, row: usize) -> Option<impl Iterator<Item = (Option<usize>, Option<usize>)>> {
+        Prepared::beside(self, row)
+    }
 }
 
 /// The rows a [`Prepared`] keeps styled, so a long diff costs the rows

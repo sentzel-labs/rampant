@@ -19,8 +19,7 @@
 
 #[cfg(target_os = "linux")]
 mod activation;
-mod content;
-mod policy;
+use rampant_view::notify::{content, policy};
 #[cfg(test)]
 mod server_tests;
 #[cfg(test)]

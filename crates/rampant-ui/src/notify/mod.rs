@@ -68,17 +68,7 @@ impl Tag {
     }
 }
 
-/// What a notification says. Empty fields are left out.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Content {
-    pub title: String,
-    /// A line under the title.
-    pub subtitle: String,
-    pub body: String,
-    /// Notifications with equal threads group together where the system
-    /// groups them.
-    pub thread: String,
-}
+pub use rampant_view::notify::Content;
 
 /// The operating system's notification permission for this app.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -10,9 +10,10 @@ use std::collections::HashMap;
 use chrono::{DateTime, Datelike, Local, NaiveDate, TimeZone};
 use rampant_protocol::{Harness, HistoryFilter, HistoryHit, HistoryScope, ProjectId, WorktreeRef};
 
-use crate::hosts::{HostId, Hosted};
-use crate::search;
+use rampant_client::host::{HostId, Hosted};
+
 use crate::sidebar::SidebarModel;
+use crate::sidebar::model::worktree_holding;
 
 /// When sessions were last active.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -255,7 +256,7 @@ pub fn day_label(ms: i64, now: DateTime<Local>) -> String {
 /// The project `hit` ran in, with its name: the project of the listed
 /// worktree holding its directory, else none.
 pub fn project_of(model: &SidebarModel, hit: &HistoryHit) -> Option<(ProjectId, String)> {
-    let (worktree, name, _) = search::worktree_holding(model, hit.cwd.as_deref()?)?;
+    let (worktree, name, _) = worktree_holding(model, hit.cwd.as_deref()?)?;
     Some((worktree.project, name))
 }
 
@@ -276,7 +277,7 @@ pub fn ran_in(model: &SidebarModel, path: &str, hit: &HistoryHit) -> bool {
     let Some(cwd) = hit.cwd.as_deref() else {
         return false;
     };
-    match search::worktree_holding(model, cwd) {
+    match worktree_holding(model, cwd) {
         Some((w, ..)) if w.path.len() >= path.len() => w.path == path,
         _ => cwd
             .strip_prefix(path)
@@ -619,7 +620,7 @@ mod tests {
             ]
         );
         // A project of the same ID on a server is another.
-        let build = HostId::Remote(crate::hosts::ServerId::parse("srv-build").unwrap());
+        let build = HostId::Remote(rampant_client::host::ServerId::parse("srv-build").unwrap());
         let there = |hit: Hosted<HistoryHit>| Hosted::new(build.clone(), hit.value);
         let both = [
             hits[0].clone(),

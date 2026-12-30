@@ -19,9 +19,9 @@
 //! ([`find`]).
 
 pub mod delete;
-pub mod filter;
+pub use rampant_view::history::filter;
 pub mod find;
-mod merge;
+use rampant_view::history::merge;
 mod source;
 
 pub use source::Machine;

@@ -27,7 +27,7 @@ use rampant_ui::float::Floats as _;
 
 use super::agents::{Agents, Machine, Told};
 use super::pieces::{Clicked, PictureView, Place};
-use super::{BarState, OpenProcesses, OpenUpdate, OpenUsage, Own, PartView, Slot};
+use super::{BarState, OpenProcesses, OpenUpdate, OpenUsage, Own, OwnInset as _, PartView, Slot};
 use crate::hosts::{HostRegistry, Hosted};
 use crate::icons::{Icon, beside_text, icon};
 use crate::sidebar::peek::DWELL;

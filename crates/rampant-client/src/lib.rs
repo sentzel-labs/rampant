@@ -43,6 +43,7 @@ pub mod bridge;
 mod conn;
 mod core;
 pub mod ctl;
+pub mod host;
 pub mod read_file;
 pub mod send_file;
 pub mod ssh;

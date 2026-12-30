@@ -12,7 +12,7 @@ use rampant_protocol::{ChangeScope, HistoryCommit, StoppedRebase, WorktreeHistor
 /// A row of the timeline. The numbers are places in the lists of the
 /// history it is of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(in crate::changes) enum Row {
+pub enum Row {
     /// Everything since the base.
     All,
     /// The latest turn of the agent the panel is for.
@@ -38,21 +38,9 @@ pub(in crate::changes) enum Row {
     Earlier(usize),
 }
 
-impl Row {
-    /// Its height in design pixels.
-    pub(in crate::changes) fn height(self) -> f32 {
-        match self {
-            Row::All => super::TOP,
-            Row::Base => super::BASE,
-            Row::Before | Row::Unlisted(_) | Row::NewUnlisted(_) => 24.,
-            _ => 26.,
-        }
-    }
-}
-
 /// What the scope shown is in the timeline.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::changes) enum Chosen {
+pub enum Chosen {
     All,
     Last,
     /// The places from the first, the newer, to the second.
@@ -67,7 +55,7 @@ pub(in crate::changes) enum Chosen {
 
 impl Chosen {
     /// Its name for dev control, counting commits as their rows do.
-    pub(in crate::changes) fn id(self) -> String {
+    pub fn id(self) -> String {
         match self {
             Chosen::All => "all".to_owned(),
             Chosen::Last => "last".to_owned(),
@@ -87,22 +75,22 @@ impl Chosen {
 
 /// A history as the timeline shows it.
 #[derive(Clone, Copy)]
-pub(in crate::changes) struct Shown<'a> {
-    pub(in crate::changes) history: &'a WorktreeHistory,
-    pub(in crate::changes) scope: &'a ChangeScope,
+pub struct Shown<'a> {
+    pub history: &'a WorktreeHistory,
+    pub scope: &'a ChangeScope,
     /// The scope's turn was picked as the last one.
-    pub(in crate::changes) last: bool,
+    pub last: bool,
     /// The agent the panel is for.
-    pub(in crate::changes) session: Option<SessionId>,
-    pub(in crate::changes) by_turn: bool,
+    pub session: Option<SessionId>,
+    pub by_turn: bool,
     /// The list shows; closed, only what it always has can be stepped to.
-    pub(in crate::changes) open: bool,
-    pub(in crate::changes) base_open: bool,
+    pub open: bool,
+    pub base_open: bool,
 }
 
 /// The branch's own commits, newest first: those past its base, or without
 /// one, the latest it has.
-pub(in crate::changes) fn own(history: &WorktreeHistory) -> &[HistoryCommit] {
+pub fn own(history: &WorktreeHistory) -> &[HistoryCommit] {
     match history.base {
         Some(_) => &history.commits,
         None => &history.earlier,
@@ -110,19 +98,19 @@ pub(in crate::changes) fn own(history: &WorktreeHistory) -> &[HistoryCommit] {
 }
 
 /// How many commits [`own`] has, listed or not.
-pub(in crate::changes) fn own_total(history: &WorktreeHistory) -> usize {
+pub fn own_total(history: &WorktreeHistory) -> usize {
     match history.base {
         Some(_) => (history.total as usize).max(history.commits.len()),
         None => history.earlier.len(),
     }
 }
 
-pub(in crate::changes) fn dirty(history: &WorktreeHistory) -> bool {
+pub fn dirty(history: &WorktreeHistory) -> bool {
     history.uncommitted.is_some_and(|u| u.files > 0)
 }
 
 /// HEAD is on no branch, and no rebase put it there.
-pub(in crate::changes) fn detached(history: &WorktreeHistory) -> bool {
+pub fn detached(history: &WorktreeHistory) -> bool {
     history.branch.is_none() && history.rebase.is_none() && history.head.is_some()
 }
 
@@ -132,7 +120,7 @@ fn stopped_at(rebase: &StoppedRebase) -> Option<&HistoryCommit> {
 }
 
 /// The scope of commit `oid` alone.
-pub(in crate::changes) fn alone(oid: &str) -> ChangeScope {
+pub fn alone(oid: &str) -> ChangeScope {
     ChangeScope::Commits {
         first: oid.to_owned(),
         last: oid.to_owned(),
@@ -142,7 +130,7 @@ pub(in crate::changes) fn alone(oid: &str) -> ChangeScope {
 /// Where the commit `was` had as `oid` is in `now`: itself, or the one it
 /// was rewritten as, which keeps its author and when it was made. None if
 /// it is gone or that can't be told.
-pub(in crate::changes) fn successor(
+pub fn successor(
     was: Option<&WorktreeHistory>,
     now: &WorktreeHistory,
     oid: &str,
@@ -169,10 +157,7 @@ pub(in crate::changes) fn successor(
 }
 
 /// The commit `oid` where `history` lists it.
-pub(in crate::changes) fn find<'a>(
-    history: &'a WorktreeHistory,
-    oid: &str,
-) -> Option<(Row, &'a HistoryCommit)> {
+pub fn find<'a>(history: &'a WorktreeHistory, oid: &str) -> Option<(Row, &'a HistoryCommit)> {
     fn of<'a>(
         list: &'a [HistoryCommit],
         oid: &str,
@@ -193,15 +178,15 @@ pub(in crate::changes) fn find<'a>(
 }
 
 impl<'a> Shown<'a> {
-    pub(in crate::changes) fn own(&self) -> &'a [HistoryCommit] {
+    pub fn own(&self) -> &'a [HistoryCommit] {
         own(self.history)
     }
 
-    pub(in crate::changes) fn dirty(&self) -> bool {
+    pub fn dirty(&self) -> bool {
         dirty(self.history)
     }
 
-    pub(in crate::changes) fn rebase(&self) -> Option<&'a StoppedRebase> {
+    pub fn rebase(&self) -> Option<&'a StoppedRebase> {
         self.history.rebase.as_ref()
     }
 
@@ -210,7 +195,7 @@ impl<'a> Shown<'a> {
     }
 
     /// Whether the commits can be grouped by turn: one was made in one.
-    pub(in crate::changes) fn has_turns(&self) -> bool {
+    pub fn has_turns(&self) -> bool {
         (0..self.own().len()).any(|at| self.turn_of(at).is_some())
     }
 
@@ -233,13 +218,13 @@ impl<'a> Shown<'a> {
 
     /// Whether the latest turn has changes to show. One whose changes can't
     /// be told is taken to have some, and says why when shown.
-    pub(in crate::changes) fn last_changed(&self) -> bool {
+    pub fn last_changed(&self) -> bool {
         self.last_turn()
             .is_some_and(|t| t.unavailable.is_some() || t.changed.is_some_and(|c| c.files > 0))
     }
 
     /// The rows, from the top.
-    pub(in crate::changes) fn rows(&self) -> Vec<Row> {
+    pub fn rows(&self) -> Vec<Row> {
         let mut rows = Vec::new();
         if self.has_all() {
             rows.push(Row::All);
@@ -287,7 +272,7 @@ impl<'a> Shown<'a> {
     }
 
     /// The scope a row shows; none for one that only says something.
-    pub(in crate::changes) fn scope_of(&self, row: Row) -> Option<ChangeScope> {
+    pub fn scope_of(&self, row: Row) -> Option<ChangeScope> {
         let base = self.history.base.as_ref();
         let commit = |list: &[HistoryCommit], at: usize| Some(alone(&list.get(at)?.oid));
         match row {
@@ -317,7 +302,7 @@ impl<'a> Shown<'a> {
     }
 
     /// The commit a row is of.
-    pub(in crate::changes) fn commit_of(&self, row: Row) -> Option<&'a HistoryCommit> {
+    pub fn commit_of(&self, row: Row) -> Option<&'a HistoryCommit> {
         match row {
             Row::Commit(at) => self.own().get(at),
             Row::Todo(at) => self.rebase()?.todo.get(at),
@@ -329,7 +314,7 @@ impl<'a> Shown<'a> {
     }
 
     /// The scope from one place in the branch to another, either first.
-    pub(in crate::changes) fn between(&self, a: usize, b: usize) -> Option<ChangeScope> {
+    pub fn between(&self, a: usize, b: usize) -> Option<ChangeScope> {
         let (new, old) = (a.min(b), a.max(b));
         let oid = |place: usize| Some(self.own().get(place.checked_sub(1)?)?.oid.clone());
         Some(match (new, old) {
@@ -343,7 +328,7 @@ impl<'a> Shown<'a> {
     }
 
     /// The place in the branch of a row that has one.
-    pub(in crate::changes) fn place_of(&self, row: Row) -> Option<usize> {
+    pub fn place_of(&self, row: Row) -> Option<usize> {
         match row {
             Row::Work => self.dirty().then_some(0),
             Row::Commit(at) => Some(at + 1),
@@ -364,7 +349,7 @@ impl<'a> Shown<'a> {
         Some(self.own().iter().position(|c| c.oid == oid)? + 1)
     }
 
-    pub(in crate::changes) fn chosen(&self) -> Chosen {
+    pub fn chosen(&self) -> Chosen {
         let place = |oid: &str| self.place(oid);
         match self.scope {
             ChangeScope::Branch {} if self.history.base.is_none() => Chosen::Span(0, 0),
@@ -415,7 +400,7 @@ impl<'a> Shown<'a> {
     }
 
     /// The scope takes in the branch at `place`.
-    pub(in crate::changes) fn lit(&self, place: usize) -> bool {
+    pub fn lit(&self, place: usize) -> bool {
         match self.chosen() {
             Chosen::All => true,
             Chosen::Span(new, old) => (new..=old).contains(&place),
@@ -432,7 +417,7 @@ impl<'a> Shown<'a> {
 
     /// The first and last places the scope takes in, if it is part of the
     /// branch.
-    pub(in crate::changes) fn span(&self) -> Option<(usize, usize)> {
+    pub fn span(&self) -> Option<(usize, usize)> {
         match self.chosen() {
             Chosen::Span(new, old) => Some((new, old)),
             Chosen::Last | Chosen::Turn(_) => {
@@ -445,7 +430,7 @@ impl<'a> Shown<'a> {
     }
 
     /// The scope is one commit of the branch: its place in the list.
-    pub(in crate::changes) fn single(&self) -> Option<usize> {
+    pub fn single(&self) -> Option<usize> {
         match self.chosen() {
             Chosen::Span(new, old) if new == old => new.checked_sub(1),
             _ => None,
@@ -453,12 +438,12 @@ impl<'a> Shown<'a> {
     }
 
     /// The number of the commit at `at`, the branch's first being 1.
-    pub(in crate::changes) fn number(&self, at: usize) -> usize {
+    pub fn number(&self, at: usize) -> usize {
         own_total(self.history) - at
     }
 
     /// The rows that can be stepped to, from the top.
-    pub(super) fn stops(&self) -> Vec<Row> {
+    pub fn stops(&self) -> Vec<Row> {
         let mut rows = self.rows();
         if !self.open {
             rows.retain(|row| !matches!(row, Row::Turn(..) | Row::New(_) | Row::Earlier(_)));
@@ -469,7 +454,7 @@ impl<'a> Shown<'a> {
 
     /// The row the keys are on: of a range, the end away from `from`, the
     /// place it was begun at.
-    pub(in crate::changes) fn cursor(&self, from: Option<usize>) -> Option<Row> {
+    pub fn cursor(&self, from: Option<usize>) -> Option<Row> {
         match self.chosen() {
             Chosen::All => Some(Row::All),
             Chosen::Last => Some(Row::Last),
@@ -487,12 +472,7 @@ impl<'a> Shown<'a> {
     /// The row a step goes to, towards the older end or the newer; with
     /// `extend`, only along the branch. From everything the newer one is
     /// the branch's first commit.
-    pub(in crate::changes) fn step(
-        &self,
-        older: bool,
-        extend: bool,
-        from: Option<usize>,
-    ) -> Option<Row> {
+    pub fn step(&self, older: bool, extend: bool, from: Option<usize>) -> Option<Row> {
         let stops = self.stops();
         let cursor = self.cursor(from);
         if !older && !extend && cursor == Some(Row::All) {
@@ -529,11 +509,11 @@ impl<'a> Shown<'a> {
 
     /// The agents that made the branch's commits, and none for one made
     /// outside any turn.
-    pub(super) fn makers(&self) -> HashSet<Option<Harness>> {
+    pub fn makers(&self) -> HashSet<Option<Harness>> {
         (0..self.own().len()).map(|at| self.maker(at)).collect()
     }
 
-    pub(super) fn maker(&self, at: usize) -> Option<Harness> {
+    pub fn maker(&self, at: usize) -> Option<Harness> {
         Some(self.history.turns[self.turn_of(at)? as usize].agent)
     }
 }

@@ -5542,18 +5542,13 @@ dependencies = [
  "emojis",
  "flate2",
  "futures-lite",
- "globset",
  "gpui",
  "gpui_platform",
  "gpui_wgpu",
- "grep-matcher",
- "grep-regex",
- "grep-searcher",
  "image",
  "libc",
  "lyon",
  "md-5",
- "memchr",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-core-foundation",
@@ -5636,6 +5631,7 @@ dependencies = [
 name = "rampant-check-features"
 version = "0.1.11"
 dependencies = [
+ "aho-corasick",
  "cc",
  "chrono",
  "crc32fast",
@@ -6205,6 +6201,7 @@ dependencies = [
  "rampant-core",
  "rampant-editor",
  "rampant-theme",
+ "rampant-view",
  "raw-window-handle",
  "resvg",
  "tempfile",
@@ -6252,13 +6249,21 @@ name = "rampant-view"
 version = "0.1.11"
 dependencies = [
  "chrono",
+ "globset",
+ "grep-matcher",
+ "grep-regex",
+ "grep-searcher",
+ "libc",
+ "memchr",
  "rampant-client",
  "rampant-config",
  "rampant-core",
  "rampant-model",
  "rampant-protocol",
+ "rampant-run",
  "serde",
  "serde_json",
+ "tempfile",
  "url",
 ]
 

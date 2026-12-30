@@ -11,6 +11,7 @@ editor = { package = "rampant-editor", path = "../rampant-editor" }
 rampant-config = { path = "../rampant-config" }
 rampant-core = { path = "../rampant-core" }
 rampant-theme = { path = "../rampant-theme" }
+rampant-view = { path = "../rampant-view" }
 gpui.workspace = true
 
 [features]

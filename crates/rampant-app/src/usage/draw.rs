@@ -23,6 +23,7 @@ use crate::harness;
 use crate::icons::{Icon, icon};
 use crate::settings::scroll_by;
 use crate::sidebar::{self, text_width};
+use crate::status_bar::PaceColor as _;
 use crate::status_bar::{Pace, Standing, current_windows};
 use crate::style::{self, Pressable as _, Typed as _};
 

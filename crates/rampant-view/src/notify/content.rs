@@ -9,10 +9,9 @@
 
 use std::collections::HashMap;
 
-use rampant_protocol::{AttentionReason, Key, PeekPreview, Row, SessionSummary};
-use rampant_ui::notify::Content;
-
+use super::Content;
 use crate::sidebar::limit::Limit;
+use rampant_protocol::{AttentionReason, Key, PeekPreview, Row, SessionSummary};
 
 /// Characters of a title at most.
 const TITLE_CHARS: usize = 80;
@@ -23,7 +22,6 @@ const SEPARATOR: &str = " · ";
 
 /// The banner for `row`, drawing attention for `reason`. `preview` is the
 /// session's peek ([`rampant_protocol::FetchReq::Peek`]), when it came.
-#[cfg(test)]
 pub fn content(
     row: &SessionSummary,
     rows: &HashMap<Key, Row>,
@@ -117,15 +115,15 @@ fn body(row: &SessionSummary, reason: &AttentionReason, preview: Option<&PeekPre
             with("Needs you in Rampant", Some(&format!("{subtype} request")))
         }
         AttentionReason::RateLimited { resets_at_ms } => {
-            Limit::needing(*resets_at_ms).label(crate::sidebar::now_ms())
+            Limit::needing(*resets_at_ms).label(rampant_core::clock::now_ms())
         }
         AttentionReason::TurnFailed { message } => {
-            let label = crate::chat::error_label::error_label(message);
+            let label = super::error_label::error_label(message);
             with("Turn failed", Some(label.as_deref().unwrap_or(message)))
         }
         // Claude can say so while its profile is signed in.
         AttentionReason::SignedOut {} if row.harness == rampant_model::Harness::Claude => {
-            crate::harness::signed_out_label(row.harness)
+            signed_out_label(row.harness)
         }
         AttentionReason::SignedOut {} => "Signed out: sign in to continue".to_owned(),
         AttentionReason::SpawnFailed { message } => with("Failed to start", Some(message)),
@@ -185,6 +183,17 @@ fn clip(text: &str, chars: usize) -> String {
     }
     let kept: String = line.chars().take(chars - 1).collect();
     format!("{}…", kept.trim_end())
+}
+
+/// What an agent's row says once `harness` ended its turn signed out. A
+/// Claude process can say so while its profile is signed in, so that is
+/// put as what it said.
+pub fn signed_out_label(harness: rampant_model::Harness) -> String {
+    let name = harness.short_name();
+    match harness {
+        rampant_model::Harness::Claude => format!("{name} said it was signed out"),
+        _ => format!("Not signed in to {name}"),
+    }
 }
 
 #[cfg(test)]

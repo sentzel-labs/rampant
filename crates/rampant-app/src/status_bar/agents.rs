@@ -42,18 +42,16 @@ impl PartialEq for Machine {
     }
 }
 
-/// What the item in the bar says.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Summary {
-    /// The sessions not archived, with a process or not.
-    pub sessions: usize,
-    /// At least one of them needs the user.
-    pub needs_you: bool,
+pub use rampant_view::status::Summary;
+
+/// The bar's summary of the agents of machines.
+pub trait SummaryOf: Sized {
+    /// Of all `machines`; unknown before any has an index.
+    fn of(machines: &[Machine]) -> Option<Self>;
 }
 
-impl Summary {
-    /// Of all `machines`; unknown before any has an index.
-    pub fn of(machines: &[Machine]) -> Option<Self> {
+impl SummaryOf for Summary {
+    fn of(machines: &[Machine]) -> Option<Self> {
         let agents = machines.iter().flat_map(|m| m.model.agents());
         (!machines.is_empty()).then(|| {
             agents.fold(Self::default(), |all, row| Self {
@@ -61,13 +59,6 @@ impl Summary {
                 needs_you: all.needs_you || matches!(Key::of(row), Some(Key::NeedsYou(..))),
             })
         })
-    }
-
-    pub(super) fn text(self) -> String {
-        match self.sessions {
-            1 => "1 session".to_owned(),
-            n => format!("{n} sessions"),
-        }
     }
 }
 

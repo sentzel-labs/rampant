@@ -15,8 +15,6 @@
 //! - [`reconnect`]: paging through what a server did while it was away.
 //! - [`ports`]: what forwards a server's ports here and takes files to it.
 
-mod server_id;
-
 pub mod files;
 pub mod hosts;
 pub mod launch;
@@ -26,4 +24,4 @@ pub mod reconnect;
 pub mod servers;
 pub mod transfer;
 
-pub use server_id::ServerId;
+pub use rampant_client::host::ServerId;

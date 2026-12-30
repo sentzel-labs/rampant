@@ -15,9 +15,7 @@ use gpui::{
     ScrollHandle, SharedString, Subscription, Task, Window, div, prelude::*, px,
 };
 use rampant_editor::{Editor, EditorEvent};
-use rampant_protocol::{
-    FetchBody, FetchError, FetchId, FetchReq, Harness, HistoryHit, WorktreeRef,
-};
+use rampant_protocol::{FetchBody, FetchError, FetchId, FetchReq, Harness, HistoryHit};
 
 use crate::chooser::{self, Confirm, Dismiss, Next, Previous, key_hint, query_style};
 use crate::harness;
@@ -59,32 +57,7 @@ pub enum Continue {
     },
 }
 
-/// The listed worktree holding `path`: the deepest whose directory is it
-/// or contains it; a folder project's folder holds only itself.
-pub fn worktree_holding(model: &SidebarModel, path: &str) -> Option<(WorktreeRef, String, String)> {
-    model
-        .projects
-        .iter()
-        .flat_map(|p| p.worktrees.iter().map(move |w| (p, w)))
-        .filter(|(_, w)| {
-            path == w.path
-                || !w.folder
-                    && path
-                        .strip_prefix(w.path.as_str())
-                        .is_some_and(|rest| rest.starts_with('/'))
-        })
-        .max_by_key(|(_, w)| w.path.len())
-        .map(|(p, w)| {
-            (
-                WorktreeRef {
-                    project: p.id.clone(),
-                    path: w.path.clone(),
-                },
-                p.name.clone(),
-                w.label.clone(),
-            )
-        })
-}
+pub use rampant_view::sidebar::model::worktree_holding;
 
 /// How `hit` continues.
 pub fn continuation(hit: &HistoryHit) -> Result<Continue, String> {

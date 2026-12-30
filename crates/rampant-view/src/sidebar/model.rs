@@ -1365,6 +1365,33 @@ pub struct Target {
     pub cwd: String,
 }
 
+/// The listed worktree holding `path`: the deepest whose directory is it
+/// or contains it; a folder project's folder holds only itself.
+pub fn worktree_holding(model: &SidebarModel, path: &str) -> Option<(WorktreeRef, String, String)> {
+    model
+        .projects
+        .iter()
+        .flat_map(|p| p.worktrees.iter().map(move |w| (p, w)))
+        .filter(|(_, w)| {
+            path == w.path
+                || !w.folder
+                    && path
+                        .strip_prefix(w.path.as_str())
+                        .is_some_and(|rest| rest.starts_with('/'))
+        })
+        .max_by_key(|(_, w)| w.path.len())
+        .map(|(p, w)| {
+            (
+                WorktreeRef {
+                    project: p.id.clone(),
+                    path: w.path.clone(),
+                },
+                p.name.clone(),
+                w.label.clone(),
+            )
+        })
+}
+
 /// Rows to build models from in tests, here and in other crates.
 #[cfg(any(test, feature = "test-support"))]
 pub mod tests {

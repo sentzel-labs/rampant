@@ -3,7 +3,7 @@
 
 use rampant_protocol::ChangeScope;
 
-use super::Prepared;
+use super::diff::DiffRows;
 use super::review::{self, Anchor, Placed};
 
 /// A comment on lines of a file's changes.
@@ -37,11 +37,11 @@ impl Comment {
     /// Follows its lines to where they are in `new`, read in `scope`: from
     /// where they were `placed` in the rows before, which went to `rows`,
     /// or without those by their text, if it is there once.
-    pub(super) fn follow(
+    pub fn follow<R: DiffRows>(
         &mut self,
-        placed: Option<(&Prepared, Placed)>,
+        placed: Option<(&R, Placed)>,
         rows: Option<&[Option<usize>]>,
-        new: &Prepared,
+        new: &R,
         scope: &ChangeScope,
     ) {
         let side = self.anchor.side;

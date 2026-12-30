@@ -8,7 +8,7 @@ use rampant_protocol::{
 
 use super::drafts::patched_a;
 use super::*;
-use crate::changes::timeline::{Chosen, Row};
+use crate::changes::timeline::{Chosen, Row, RowHeight as _};
 
 pub(super) fn oid(n: usize) -> String {
     format!("{n:040x}")

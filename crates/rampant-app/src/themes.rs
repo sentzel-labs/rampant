@@ -19,71 +19,7 @@ use rampant_config::ThemeId;
 /// before writing the theme reached to the config.
 pub const SAVE_AFTER: Duration = Duration::from_millis(1500);
 
-/// The setting a theme is chosen for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Target {
-    /// The one shown, whatever the system's appearance.
-    Theme,
-    /// The one shown while the system is light, as the app follows it.
-    Light,
-    /// The one shown while the system is dark, likewise.
-    Dark,
-}
-
-impl Target {
-    /// Its key in the config file.
-    pub fn key(self) -> &'static str {
-        match self {
-            Self::Theme => "ui.theme",
-            Self::Light => "ui.light_theme",
-            Self::Dark => "ui.dark_theme",
-        }
-    }
-
-    /// The themes to offer first.
-    pub fn kinds(self) -> Kinds {
-        match self {
-            Self::Theme => Kinds::All,
-            Self::Light => Kinds::Light,
-            Self::Dark => Kinds::Dark,
-        }
-    }
-}
-
-/// Which themes the picker lists.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kinds {
-    All,
-    Dark,
-    Light,
-}
-
-impl Kinds {
-    pub const EACH: [Self; 3] = [Self::All, Self::Dark, Self::Light];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::All => "All",
-            Self::Dark => "Dark",
-            Self::Light => "Light",
-        }
-    }
-
-    pub fn has(self, id: ThemeId) -> bool {
-        match self {
-            Self::All => true,
-            Self::Dark => id.is_dark(),
-            Self::Light => !id.is_dark(),
-        }
-    }
-
-    /// The one after or before this, wrapping.
-    pub fn step(self, forward: bool) -> Self {
-        let n = Self::EACH.len();
-        let by = if forward { 1 } else { n - 1 };
-        Self::EACH[(self as usize + by) % n]
-    }
-}
+pub use rampant_view::settings::{Kinds, Target};
 
 /// The themes as the picker lists them and the steps go: `custom`, the
 /// user's, then the built-in ones, each the dark before the light.
