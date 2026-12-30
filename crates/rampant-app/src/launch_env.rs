@@ -195,14 +195,8 @@ mod tests {
         let tree = home.join("tree/rampant-app");
         fs::create_dir(home.join("tree")).unwrap();
         fs::write(home.join("tree/.rampant-channel"), "own\n").unwrap();
-        let bundle = home.join("g.app/Contents");
-        fs::create_dir_all(&bundle).unwrap();
-        fs::write(
-            bundle.join("Info.plist"),
-            "<dict><key>RampantChannel</key><string>own</string></dict>",
-        )
-        .unwrap();
-        for exe in [&tree, &bundle.join("MacOS/rampant-app")] {
+        {
+            let exe = &tree;
             let text = run(exe, false);
             line(&text, "channel=own");
             line(

@@ -1,9 +1,12 @@
 //! `rampant ctl launch-agent`: a per-user LaunchAgent that runs the channel's
 //! rampantd under launchd, from login on.
 //!
-//! The job runs the rampantd next to this `rampant` (or `RAMPANTD_BIN`) by its
-//! resolved path, so replacing the bundle at that path in one rename
-//! upgrades the job with no new registration. It is a plist in
+//! The job runs the rampantd next to this `rampant` (or `RAMPANTD_BIN`) by a
+//! path that outlives an update ([`job_path`]): the resolved one, so
+//! `rampant update` replacing the installed tree at that path in one rename
+//! upgrades the job with no new registration, or for a Homebrew install
+//! the formula's `opt` link, which `brew upgrade` moves to the new keg
+//! before it deletes the old one. It is a plist in
 //! `~/Library/LaunchAgents` loaded with `launchctl bootstrap`, which works
 //! without a Developer ID signature or a Login Items approval.
 //!
@@ -66,8 +69,7 @@ pub fn run(paths: &ChannelPaths, command: LaunchAgent) -> Result<()> {
     match command {
         LaunchAgent::Install => {
             let rampantd = daemon::rampantd_bin()?;
-            let rampantd = fs::canonicalize(&rampantd)
-                .with_context(|| format!("cannot find rampantd at {}", rampantd.display()))?;
+            let rampantd = job_path(&rampantd)?;
             daemon::ensure_data_dir(&paths.data_dir)?;
             let dir = agent.plist.parent().expect("the plist has a directory");
             fs::create_dir_all(dir)?;
@@ -233,6 +235,36 @@ impl Agent {
             Err(e) => println!("loaded=unknown ({e:#})"),
         }
     }
+}
+
+/// The path the job runs `rampantd` by: the resolved one, or for a
+/// rampantd in a Homebrew keg the formula's `opt` link to it, when that
+/// names the same file.
+fn job_path(rampantd: &Path) -> Result<PathBuf> {
+    let resolved = fs::canonicalize(rampantd)
+        .with_context(|| format!("cannot find rampantd at {}", rampantd.display()))?;
+    Ok(homebrew_opt(&resolved)
+        .filter(|opt| fs::canonicalize(opt).is_ok_and(|same| same == resolved))
+        .unwrap_or(resolved))
+}
+
+/// `<prefix>/opt/<formula>/<rest>` for `<prefix>/Cellar/<formula>/<version>/<rest>`,
+/// a file in a Homebrew keg, from the path alone.
+fn homebrew_opt(path: &Path) -> Option<PathBuf> {
+    let parts: Vec<_> = path.components().collect();
+    let cellar = parts.iter().rposition(|c| c.as_os_str() == "Cellar")?;
+    let (prefix, rest) = parts.split_at(cellar);
+    let [_, formula, _version, inside @ ..] = rest else {
+        return None;
+    };
+    if inside.is_empty() {
+        return None;
+    }
+    let mut opt: PathBuf = prefix.iter().collect();
+    opt.push("opt");
+    opt.push(formula);
+    opt.extend(inside);
+    Some(opt)
 }
 
 fn launchctl(args: &[&str]) -> Result<Output> {
@@ -427,14 +459,12 @@ mod tests {
         let plist = render(
             &paths,
             &agent.label,
-            Path::new("/Apps/a&b <1>.app/Contents/MacOS/rampantd"),
+            Path::new("/Users/u/.local/lib/a&b <1>/rampantd"),
             "/usr/bin:/bin",
             Some(xdg),
             Some(Path::new("/Users/u/rampant.yaml")),
         );
-        assert!(
-            plist.contains("<string>/Apps/a&amp;b &lt;1&gt;.app/Contents/MacOS/rampantd</string>")
-        );
+        assert!(plist.contains("<string>/Users/u/.local/lib/a&amp;b &lt;1&gt;/rampantd</string>"));
         assert!(plist.contains("<key>RAMPANT_CHANNEL</key>\n    <string>pkg-1</string>"));
         assert!(plist.contains("<key>RAMPANT_LAUNCH_AGENT</key>\n    <string>1</string>"));
         assert!(plist.contains(&format!(
@@ -458,6 +488,44 @@ mod tests {
             "<string>{}</string>",
             paths.data_dir.join("rampantd.log").display()
         )));
+    }
+
+    #[test]
+    fn a_homebrew_keg_s_rampantd_runs_by_the_opt_link() {
+        assert_eq!(
+            homebrew_opt(Path::new("/opt/homebrew/Cellar/rampant/0.4.0/bin/rampantd")),
+            Some(PathBuf::from("/opt/homebrew/opt/rampant/bin/rampantd"))
+        );
+        for other in [
+            "/Users/u/.local/lib/rampant/rampantd",
+            "/opt/homebrew/Cellar/rampant/0.4.0",
+            "/Cellar/rampant",
+        ] {
+            assert_eq!(homebrew_opt(Path::new(other)), None, "{other}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_job_runs_the_opt_link_only_when_it_names_the_same_rampantd() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
+        let keg = root.join("Cellar/rampant/0.4.0/bin");
+        fs::create_dir_all(&keg).unwrap();
+        fs::write(keg.join("rampantd"), "").unwrap();
+        let linked = root.join("bin/rampantd");
+        fs::create_dir_all(linked.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(keg.join("rampantd"), &linked).unwrap();
+        // No opt link yet: the keg's own path.
+        assert_eq!(job_path(&linked).unwrap(), keg.join("rampantd"));
+        fs::create_dir_all(root.join("opt")).unwrap();
+        std::os::unix::fs::symlink(root.join("Cellar/rampant/0.4.0"), root.join("opt/rampant"))
+            .unwrap();
+        assert_eq!(
+            job_path(&linked).unwrap(),
+            root.join("opt/rampant/bin/rampantd")
+        );
+        assert!(job_path(&root.join("missing")).is_err());
     }
 
     #[test]

@@ -35,17 +35,21 @@ mod watch;
 mod worktree;
 
 #[derive(Parser)]
-#[command(name = "rampant", about = "Agent session manager")]
+#[command(
+    name = "rampant",
+    about = "Agent session manager",
+    long_about = "Agent session manager. Run without a command, it opens the terminal UI \
+                  (`rampant tui`)"
+)]
 struct Cli {
     #[command(subcommand)]
-    command: Commands,
+    command: Option<Commands>,
 }
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Open a directory in the app as a project, starting the app if it
-    /// isn't running and bringing it to the front if it is; or open a
-    /// Rampant link in the running app or terminal UI
+    /// Open a directory as a project in the running terminal UI, or start
+    /// the terminal UI on it here; or open a Rampant link the same way
     Open(open::Args),
     /// Create a worktree with an agent in it, on a new branch, an existing
     /// one or a remote's (`origin/<branch>`): short for `worktree add`
@@ -117,8 +121,8 @@ enum Commands {
         #[arg(value_enum)]
         shell: complete::ShellName,
     },
-    /// Open the terminal UI on this channel (in progress; the desktop app
-    /// stays the default). Runs `rampant-tui`, installed beside rampant
+    /// Open the terminal UI on this channel, as `rampant` alone does.
+    /// Runs `rampant-tui`, installed beside rampant
     Tui {
         /// Passed on to rampant-tui
         #[arg(trailing_var_arg = true, allow_hyphen_values = true, hide = true)]
@@ -200,6 +204,10 @@ fn run() -> Result<ExitCode> {
             error.exit()
         })
         .command;
+    // `rampant` alone opens the terminal UI.
+    let Some(command) = command else {
+        return tui::run(Vec::new());
+    };
     if let Commands::Secret(cmd) = command {
         return Ok(secret::run(cmd));
     }

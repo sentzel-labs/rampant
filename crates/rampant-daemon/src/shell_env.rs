@@ -1,8 +1,8 @@
 //! The user's login shell environment, for a rampantd started outside it.
 //!
-//! An app launched from a Linux desktop entry has the session's
-//! environment, and one opened from Finder or the Dock on macOS has
-//! launchd's, whose `PATH` is `/usr/bin:/bin:/usr/sbin:/sbin`. Either
+//! A rampantd started by a systemd user service or a LaunchAgent has the
+//! session's or launchd's environment, whose `PATH` on macOS is
+//! `/usr/bin:/bin:/usr/sbin:/sbin`. Either
 //! often lacks what the user's shell startup files add, such as
 //! `~/.local/bin`, where Claude Code's installer puts `claude`. rampantd
 //! finds harnesses on its own `PATH` and passes it to every terminal and
@@ -25,8 +25,9 @@ use std::time::{Duration, Instant};
 use memchr::memmem;
 
 /// `1` has rampantd take its login shell's environment, `0` stops it. Unset,
-/// it does when it is an installed app's rampantd: one with the installed
-/// Linux tree's `.rampant-channel` beside it, or in a macOS `.app` bundle.
+/// it does when it is an installed rampantd: one with an installed tree's
+/// `.rampant-channel` beside it, symlinks resolved, or in a Homebrew keg
+/// (under `Cellar`), which launchd may start without the shell's `PATH`.
 pub const SHELL_ENV: &str = "RAMPANT_SHELL_ENV";
 /// Set in the environment of the shell rampantd reads, so the user's startup
 /// files can tell and skip what shouldn't run there.
@@ -53,10 +54,12 @@ pub fn wanted() -> bool {
     match std::env::var_os(SHELL_ENV) {
         Some(v) if v == "1" => true,
         Some(v) if v == "0" => false,
-        _ => rampant_core::executable().is_ok_and(|exe| {
-            exe.with_file_name(".rampant-channel").is_file()
-                || rampant_core::channel::bundle_info_plist(&exe).is_some()
-        }),
+        _ => rampant_core::executable()
+            .and_then(rampant_core::os::canonicalize)
+            .is_ok_and(|exe| {
+                exe.with_file_name(".rampant-channel").is_file()
+                    || exe.components().any(|c| c.as_os_str() == "Cellar")
+            }),
     }
 }
 

@@ -155,26 +155,16 @@ fn an_installed_rampant_and_rampantd_prefer_the_variable() {
     let id = std::process::id();
     let (own, other) = (format!("test-ctl-own-{id}"), format!("test-ctl-var-{id}"));
     let _end = [ended(&own, home.path()), ended(&other, home.path())];
-    let bundle = home.path().join("g.app/Contents");
     let tree = home.path().join("tree");
-    let mut dirs = vec![bundle.join("MacOS")];
-    if cfg!(target_os = "linux") {
-        dirs.push(tree.clone());
-    }
-    for dir in &dirs {
+    {
+        let dir = &tree;
         std::fs::create_dir_all(dir).unwrap();
         std::fs::copy(rampant_bin(), dir.join("rampant")).unwrap();
         std::fs::copy(&rampantd, dir.join("rampantd")).unwrap();
     }
-    std::fs::write(
-        bundle.join("Info.plist"),
-        format!("<dict><key>RampantChannel</key><string>{own}</string></dict>"),
-    )
-    .unwrap();
-    if cfg!(target_os = "linux") {
-        std::fs::write(tree.join(".rampant-channel"), format!("{own}\n")).unwrap();
-    }
-    for dir in &dirs {
+    std::fs::write(tree.join(".rampant-channel"), format!("{own}\n")).unwrap();
+    {
+        let dir = &tree;
         for (var, expected) in [(Some(&other), &other), (None, &own)] {
             let run = |sub: &str| {
                 let mut cmd = rampant_fake::locate::channel_command(dir.join("rampant"));

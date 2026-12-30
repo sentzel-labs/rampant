@@ -3,19 +3,16 @@
 //! A process takes the first of:
 //!
 //! 1. `RAMPANT_CHANNEL`, which rampantd also sets for the processes it starts;
-//! 2. the installed Linux tree's `.rampant-channel` or the `RampantChannel`
-//!    string in the `Info.plist` of the `.app` bundle
-//!    whose `Contents/MacOS` holds the executable, so a packaged bundle
-//!    names its own channel and every binary inside it agrees;
+//! 2. the `.rampant-channel` of the installed tree the executable runs
+//!    from, symlinks resolved (what `install.sh`, `scripts/install-linux`
+//!    and `scripts/install` write), so every binary of an installation
+//!    agrees on its channel;
 //! 3. the build default: `stable` for release builds, `dev-<checkout>` for
 //!    debug builds, where `<checkout>` is the basename of the directory
 //!    holding the `target` directory the executable runs from, so each
 //!    worktree gets its own data, runtime directory and sockets. The name
 //!    comes from the executable's path rather than being compiled in, so
 //!    the crates of every checkout compile alike and share build caches.
-//!
-//! An installed desktop app skips the first: at startup it drops the
-//! variable, as one opened from a rampant terminal inherits that rampant's.
 //!
 //! A shim instead takes the channel from its run's `intent.json`, so it
 //! stays on the channel the run started on.
@@ -44,9 +41,6 @@ const TEST_RUN_ENV: &str = "NEXTEST";
 /// a child profile changes LOCALAPPDATA.
 #[cfg(windows)]
 pub const LOCAL_APP_DATA_ENV: &str = "RAMPANT_LOCALAPPDATA";
-
-/// The `Info.plist` key naming a bundle's channel.
-pub const BUNDLE_CHANNEL_KEY: &str = "RampantChannel";
 
 /// Size of `sockaddr_un.sun_path`, including the trailing NUL, so a
 /// socket path must be shorter than this many bytes.
@@ -87,10 +81,11 @@ impl Channel {
         let invoked = cfg!(debug_assertions)
             .then(|| exe.as_deref().map(invoked_path))
             .flatten();
-        #[cfg(target_os = "linux")]
+        #[cfg(unix)]
         if let Some(exe) = &exe {
             // The exchange can win even before main. Never use a displaced
             // tree or fall through to stable after its marker disappears.
+            #[cfg(target_os = "linux")]
             if exe
                 .parent()
                 .and_then(Path::file_name)
@@ -105,30 +100,26 @@ impl Channel {
                 ));
             }
             if env.is_some() {
-                return resolve(env, None, build_default(invoked.as_deref()));
+                return resolve(env, build_default(invoked.as_deref()));
             }
             if let Some(channel) = tree_channel(exe)? {
                 return Ok(channel);
             }
         }
-        let plist = exe.as_deref().and_then(bundle_info_plist);
-        resolve(env, plist.as_deref(), build_default(invoked.as_deref()))
+        resolve(env, build_default(invoked.as_deref()))
     }
 
     /// The channel the executable `exe` was installed for, whatever
     /// `RAMPANT_CHANNEL` says: `None` outside an installation, as a bare
     /// build is, and on Windows, whose installations don't record one.
     pub fn installed_at(exe: &Path) -> Result<Option<Self>, ChannelError> {
-        #[cfg(target_os = "linux")]
-        if let Some(channel) = tree_channel(exe)? {
-            return Ok(Some(channel));
+        #[cfg(unix)]
+        return tree_channel(exe);
+        #[cfg(not(unix))]
+        {
+            let _ = exe;
+            Ok(None)
         }
-        let Some(plist) = bundle_info_plist(exe) else {
-            return Ok(None);
-        };
-        plist_string(&plist, BUNDLE_CHANNEL_KEY)?
-            .map(|name| Self::parse(&name))
-            .transpose()
     }
 
     pub fn as_str(&self) -> &str {
@@ -250,7 +241,6 @@ fn checkout_above(exe: &Path) -> Option<String> {
 
 fn resolve(
     env_override: Option<OsString>,
-    info_plist: Option<&Path>,
     default: BuildDefault<'_>,
 ) -> Result<Channel, ChannelError> {
     if let Some(value) = env_override {
@@ -259,21 +249,20 @@ fn resolve(
             .map_err(|value| ChannelError::InvalidName(value.to_string_lossy().into_owned()))?;
         return Channel::parse(&value);
     }
-    if let Some(path) = info_plist
-        && let Some(name) = plist_string(path, BUNDLE_CHANNEL_KEY)?
-    {
-        return Channel::parse(&name);
-    }
     match default {
         BuildDefault::Stable => Ok(Channel("stable".to_owned())),
         BuildDefault::Dev(exe) => Ok(dev_channel(&exe.map(checkout_of).unwrap_or_default())),
     }
 }
 
-/// The channel an installed Linux tree records beside `exe`, `None` if
-/// `exe` is in no such tree.
-#[cfg(target_os = "linux")]
+/// The channel an installed tree records beside `exe`, symlinks
+/// resolved, `None` if `exe` is in no such tree. A `rampant` linked onto
+/// `PATH` finds its tree; a Homebrew installation has none and runs on the
+/// build's default channel.
+#[cfg(unix)]
 fn tree_channel(exe: &Path) -> Result<Option<Channel>, ChannelError> {
+    let resolved = crate::os::canonicalize(exe);
+    let exe = resolved.as_deref().unwrap_or(exe);
     let path = exe.with_file_name(".rampant-channel");
     match fs::read_to_string(&path) {
         Ok(name) => Channel::parse(name.trim_end_matches('\n')).map(Some),
@@ -288,14 +277,6 @@ fn tree_channel(exe: &Path) -> Result<Option<Channel>, ChannelError> {
     }
 }
 
-/// `Contents/Info.plist` of the `.app` bundle whose `Contents/MacOS` holds
-/// `exe`, after resolving symlinks, if it exists.
-pub fn bundle_info_plist(exe: &Path) -> Option<PathBuf> {
-    let exe = crate::os::canonicalize(exe).ok()?;
-    let plist = bundle_of(&exe)?.join("Contents/Info.plist");
-    plist.is_file().then_some(plist)
-}
-
 /// The `.app` bundle whose `Contents/MacOS` holds `exe`, from the path
 /// alone.
 pub fn bundle_of(exe: &Path) -> Option<PathBuf> {
@@ -306,33 +287,6 @@ pub fn bundle_of(exe: &Path) -> Option<PathBuf> {
         && contents.file_name()? == "Contents"
         && bundle.extension()? == "app")
         .then(|| bundle.to_owned())
-}
-
-/// The string under `key` in the XML property list at `path`, `None` if the
-/// key is absent. Only the `<key>K</key><string>V</string>` form that rampant's
-/// bundle scripts write is understood, with no entities in `V`; a binary
-/// plist, or `key` holding anything else, is an error rather than a silent
-/// fallback to the build's default channel.
-pub fn plist_string(path: &Path, key: &str) -> Result<Option<String>, ChannelError> {
-    let error = |reason: &str| ChannelError::InfoPlist {
-        path: path.to_owned(),
-        reason: reason.to_owned(),
-    };
-    let text = fs::read(path).map_err(|e| error(&e.to_string()))?;
-    if text.starts_with(b"bplist") {
-        return Err(error(
-            "is a binary plist; convert it with plutil -convert xml1",
-        ));
-    }
-    let text = String::from_utf8(text).map_err(|_| error("is not UTF-8"))?;
-    let Some((_, rest)) = text.split_once(&format!("<key>{key}</key>")) else {
-        return Ok(None);
-    };
-    rest.trim_start()
-        .strip_prefix("<string>")
-        .and_then(|value| value.split_once("</string>"))
-        .map(|(value, _)| Some(value.to_owned()))
-        .ok_or_else(|| error(&format!("{key} is not followed by a <string>")))
 }
 
 /// Maps a checkout directory name to a valid `dev-` channel. A name that
@@ -639,11 +593,6 @@ pub enum ChannelError {
         path: PathBuf,
         len: usize,
     },
-    /// The bundle's `Info.plist` can't be read for its channel.
-    InfoPlist {
-        path: PathBuf,
-        reason: String,
-    },
 }
 
 impl fmt::Display for ChannelError {
@@ -673,9 +622,6 @@ impl fmt::Display for ChannelError {
                 "socket path {} is {len} bytes, must be under {SOCKET_PATH_MAX}",
                 path.display()
             ),
-            Self::InfoPlist { path, reason } => {
-                write!(f, "bundle channel: {} {reason}", path.display())
-            }
         }
     }
 }
@@ -752,7 +698,7 @@ mod tests {
 
     #[test]
     fn debug_default_names_the_checkout_holding_target() {
-        let dev = |exe: &str| resolve(None, None, BuildDefault::Dev(Some(Path::new(exe))));
+        let dev = |exe: &str| resolve(None, BuildDefault::Dev(Some(Path::new(exe))));
         for exe in [
             "/src/rampant__worktrees/scaffold/target/debug/rampant",
             "/src/rampant__worktrees/scaffold/target/test/debug/deps/rampant_core-0123abcd",
@@ -779,7 +725,7 @@ mod tests {
         assert_ne!(a, b);
         assert_eq!(dev("/a/debug/rampantd"), Ok(a));
         assert!(
-            resolve(None, None, BuildDefault::Dev(None))
+            resolve(None, BuildDefault::Dev(None))
                 .unwrap()
                 .as_str()
                 .starts_with("dev-local-")
@@ -894,72 +840,38 @@ mod tests {
     fn override_wins_and_is_validated() {
         let default = BuildDefault::Dev(Some(Path::new("/src/rampant/target/debug/rampant")));
         assert_eq!(
-            resolve(Some("test-1".into()), None, default),
+            resolve(Some("test-1".into()), default),
             Ok(channel("test-1"))
         );
         assert_eq!(
-            resolve(Some("".into()), None, BuildDefault::Stable),
+            resolve(Some("".into()), BuildDefault::Stable),
             Err(ChannelError::InvalidName(String::new()))
         );
-        assert!(resolve(Some("../x".into()), None, BuildDefault::Stable).is_err());
-    }
-
-    /// A bundle at `dir/g.app` with `plist` as its `Info.plist` and an
-    /// executable `bin`; returns the executable's path.
-    fn bundle(dir: &Path, plist: &str) -> PathBuf {
-        let macos = dir.join("g.app/Contents/MacOS");
-        fs::create_dir_all(&macos).unwrap();
-        fs::write(dir.join("g.app/Contents/Info.plist"), plist).unwrap();
-        fs::write(macos.join("bin"), "").unwrap();
-        macos.join("bin")
-    }
-
-    const PLIST: &str = "<plist version=\"1.0\">\n<dict>\n  <key>CFBundleName</key>\n  \
-        <string>rampant</string>\n  <key>RampantChannel</key>\n  <string>pkg-1</string>\n</dict>\n</plist>\n";
-
-    #[test]
-    #[cfg(unix)]
-    fn bundle_plist_beats_default_and_loses_to_override() {
-        let tmp = tempfile::tempdir().unwrap();
-        let exe = bundle(tmp.path(), PLIST);
-        let plist = bundle_info_plist(&exe).unwrap();
-        assert_eq!(
-            resolve(None, Some(&plist), BuildDefault::Stable),
-            Ok(channel("pkg-1"))
-        );
-        assert_eq!(
-            resolve(Some("test-1".into()), Some(&plist), BuildDefault::Stable),
-            Ok(channel("test-1"))
-        );
-        // Through a symlink, as a `rampant` linked onto PATH runs.
-        let link = tmp.path().join("rampant");
-        std::os::unix::fs::symlink(&exe, &link).unwrap();
-        assert_eq!(bundle_info_plist(&link), Some(plist));
-        // Outside a bundle.
-        let loose = tmp.path().join("loose");
-        fs::write(&loose, "").unwrap();
-        assert_eq!(bundle_info_plist(&loose), None);
+        assert!(resolve(Some("../x".into()), BuildDefault::Stable).is_err());
     }
 
     #[test]
     #[cfg(unix)]
     fn an_installation_names_its_channel() {
         let tmp = tempfile::tempdir().unwrap();
-        let exe = bundle(tmp.path(), PLIST);
-        assert_eq!(Channel::installed_at(&exe), Ok(Some(channel("pkg-1"))));
-        let loose = tmp.path().join("loose");
-        fs::write(&loose, "").unwrap();
-        assert_eq!(Channel::installed_at(&loose), Ok(None));
-        #[cfg(target_os = "linux")]
-        {
-            let marker = tmp.path().join(".rampant-channel");
-            fs::write(&marker, "tree-1\n").unwrap();
-            assert_eq!(Channel::installed_at(&loose), Ok(Some(channel("tree-1"))));
-            // A tree that lost its marker is no bare build.
-            fs::remove_file(&marker).unwrap();
-            fs::write(tmp.path().join(".rampant-links"), "[]").unwrap();
-            assert!(Channel::installed_at(&loose).is_err());
-        }
+        let tree = tmp.path().join("tree");
+        fs::create_dir(&tree).unwrap();
+        let exe = tree.join("rampant");
+        fs::write(&exe, "").unwrap();
+        assert_eq!(Channel::installed_at(&exe), Ok(None));
+        let marker = tree.join(".rampant-channel");
+        fs::write(&marker, "tree-1\n").unwrap();
+        assert_eq!(Channel::installed_at(&exe), Ok(Some(channel("tree-1"))));
+        // Through a symlink, as a `rampant` linked onto PATH runs.
+        let link = tmp.path().join("rampant");
+        std::os::unix::fs::symlink(&exe, &link).unwrap();
+        assert_eq!(Channel::installed_at(&link), Ok(Some(channel("tree-1"))));
+        fs::write(&marker, "Tree 1\n").unwrap();
+        assert!(Channel::installed_at(&exe).is_err());
+        // A tree that lost its marker is no bare build.
+        fs::remove_file(&marker).unwrap();
+        fs::write(tree.join(".rampant-links"), "[]").unwrap();
+        assert!(Channel::installed_at(&exe).is_err());
     }
 
     #[test]
@@ -975,37 +887,6 @@ mod tests {
             bundle_of(Path::new("/x.app/Contents/Resources/rampant-app")),
             None
         );
-    }
-
-    #[test]
-    fn bundle_without_the_key_keeps_the_default() {
-        let tmp = tempfile::tempdir().unwrap();
-        let exe = bundle(tmp.path(), "<plist><dict></dict></plist>");
-        let plist = bundle_info_plist(&exe).unwrap();
-        assert_eq!(
-            resolve(None, Some(&plist), BuildDefault::Stable),
-            Ok(channel("stable"))
-        );
-    }
-
-    #[test]
-    fn bad_bundle_channel_is_an_error() {
-        let tmp = tempfile::tempdir().unwrap();
-        for (i, plist) in [
-            PLIST.replace("pkg-1", "Pkg 1"),
-            "<key>RampantChannel</key><true/>".to_owned(),
-            "bplist00".to_owned(),
-        ]
-        .iter()
-        .enumerate()
-        {
-            let exe = bundle(&tmp.path().join(i.to_string()), plist);
-            let plist = bundle_info_plist(&exe).unwrap();
-            assert!(
-                resolve(None, Some(&plist), BuildDefault::Stable).is_err(),
-                "{i}"
-            );
-        }
     }
 
     #[test]
