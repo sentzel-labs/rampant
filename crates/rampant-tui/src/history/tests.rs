@@ -606,3 +606,33 @@ fn calls_line_names_the_tools_once() {
     );
     assert_eq!(super::preview::calls_line(&calls[..1], &[]), "Bash · a");
 }
+
+#[test]
+fn it_lists_the_profile_shown_s_sessions_until_told_every_profile_s() {
+    let mut parts = crate::pickers::testing::Parts::default();
+    let profile = |id: &str| rampant_protocol::ProfileRow {
+        id: id.into(),
+        label: id.into(),
+        color: "#3366cc".into(),
+        roots: Vec::new(),
+        default: false,
+        harnesses: Vec::new(),
+    };
+    parts.sidebar.profiles = vec![profile("home"), profile("work")];
+    let ctx = parts.ctx();
+    use super::{FilterAct, HistoryView};
+    let mut view = HistoryView::new(Some("home".into()));
+    let menu = view.filters_menu(&ctx);
+    let entry = (menu.entries.iter()).find(|e| e.act == FilterAct::Profiles);
+    assert_eq!(entry.and_then(|e| e.value.as_deref()), Some("This one's"));
+    assert_eq!(view.question(&ctx).filter.profile.as_deref(), Some("home"));
+    assert!(view.step_filter(&ctx, FilterAct::Profiles, 1));
+    assert_eq!(view.question(&ctx).filter.profile, None);
+    assert!(view.step_filter(&ctx, FilterAct::Profiles, 1));
+    assert_eq!(view.question(&ctx).filter.profile.as_deref(), Some("home"));
+    // One profile has nothing to toggle.
+    parts.sidebar.profiles.truncate(1);
+    let ctx = parts.ctx();
+    let menu = view.filters_menu(&ctx);
+    assert!(!(menu.entries.iter()).any(|e| e.act == FilterAct::Profiles));
+}

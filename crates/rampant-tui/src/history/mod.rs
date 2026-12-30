@@ -107,6 +107,8 @@ pub enum FilterAct {
     Kind,
     Status,
     Tools,
+    /// The shown profile's sessions, or every profile's.
+    Profiles,
     Group,
     Clear,
 }
@@ -169,6 +171,8 @@ pub struct HistoryView {
     preview_width: std::cell::Cell<u16>,
     /// It shows only the session it opened with, until a query is typed.
     only: bool,
+    /// It lists every profile's sessions, not only the shown profile's.
+    everywhere: bool,
 }
 
 impl HistoryView {
@@ -198,6 +202,7 @@ impl HistoryView {
             refresh_at: None,
             preview_width: std::cell::Cell::new(60),
             only: false,
+            everywhere: false,
         }
     }
 
@@ -228,7 +233,7 @@ impl HistoryView {
     fn question(&self, ctx: &Ctx) -> Question {
         let query = self.list.query().to_owned();
         let mut filter = self.filters.request(ctx.sidebar, Local::now());
-        filter.profile = self.profile.clone();
+        filter.profile = self.profile.clone().filter(|_| !self.everywhere);
         let order = match searches(&query) {
             true => HistoryOrder::Best,
             false => HistoryOrder::Newest,
@@ -581,7 +586,12 @@ impl HistoryView {
             _ => "Day",
         };
         let tools = if f.tools { "Listed" } else { "Hidden" };
-        let entries = vec![
+        let profiles = if self.everywhere {
+            "Every one's"
+        } else {
+            "This one's"
+        };
+        let mut entries = vec![
             PopEntry::new("Agent", FilterAct::Harness).value(harness),
             PopEntry::new("When", FilterAct::When).value(f.when.label()),
             PopEntry::new("Where", FilterAct::Place).value(place),
@@ -592,6 +602,14 @@ impl HistoryView {
             PopEntry::new("Clear the filters", FilterAct::Clear)
                 .disabled((f.count() == 0).then(|| "none on".to_owned())),
         ];
+        // As the desktop app's toggle beside the filters, with profiles.
+        if ctx.sidebar.multi() && self.profile.is_some() {
+            let at = entries.len() - 2;
+            entries.insert(
+                at,
+                PopEntry::new("Profiles", FilterAct::Profiles).value(profiles),
+            );
+        }
         Popup::new("Filters", entries)
     }
 
@@ -629,6 +647,7 @@ impl HistoryView {
             FilterAct::Kind => f.kind = step(&Kind::ALL, &f.kind, by),
             FilterAct::Status => f.status = step(&Status::ALL, &f.status, by),
             FilterAct::Tools => f.tools = !f.tools,
+            FilterAct::Profiles => self.everywhere = !self.everywhere,
             FilterAct::Group => {
                 self.group = match self.group {
                     Group::Project => Group::Day,
