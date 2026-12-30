@@ -36,6 +36,7 @@ pub mod keys;
 pub mod palette;
 pub mod pickers;
 pub mod runtime;
+pub mod shell;
 pub mod sidebar;
 pub mod status;
 pub mod sync;

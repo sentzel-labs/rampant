@@ -21,7 +21,8 @@
 //!   on timeout `ok` is false, and `lines` shows the screen as it was.
 //! - `{"op":"state"}` → `connection` (`connected`, `text`), `focus`,
 //!   `sidebar_shown`, `selected` and `opened` (sidebar items as `kind`
-//!   and `id`), `selected_row`, `view` (the main pane's title), `overlay`
+//!   and `id`; `opened` is the selected pane of the tab shown, or what
+//!   is open outside a tab), `selected_row`, `view` (that pane's title), `overlay`
 //!   (its title, or null), `prefix` (`armed`, `card`), `message`, `size`.
 //!
 //! The runtime's loop calls [`Control::serve`] after each turn
@@ -453,6 +454,8 @@ fn state_json(app: &App, size: (u16, u16)) -> Value {
         now: Instant::now(),
     };
     let connection = crate::status::connection(app.sync.state());
+    // The pane of the tab shown, once rampantd placed what was opened.
+    let shown = app.focused_pane();
     json!({
         "ok": true,
         "connection": {
@@ -464,10 +467,13 @@ fn state_json(app: &App, size: (u16, u16)) -> Value {
             Focus::Main => "main",
         },
         "sidebar_shown": app.sidebar_shown,
-        "selected": app.sidebar.selected().map(item_json),
-        "selected_row": app.sidebar.selected_index(),
-        "opened": app.opened.as_ref().map(item_json),
-        "view": app.main.title(&ctx),
+        "selected": app.sidebar.selected().as_ref().map(item_json),
+        "selected_row": app.sidebar.cursor_index(),
+        "opened": shown.map(Item::from).or_else(|| app.opened.clone()).as_ref().map(item_json),
+        "view": match shown.and_then(|s| app.panes.get(s)) {
+            Some(pane) => pane.title(&ctx),
+            None => app.main.title(&ctx),
+        },
         "overlay": app.overlay.as_ref().map(|o| o.title(&Ctx { focused: true, ..ctx })),
         "prefix": {
             "armed": app.prefix.is_armed(),
@@ -584,7 +590,7 @@ mod tests {
             &mut control,
             &mut driver,
             &[
-                r#"{"op":"keys","keys":"Down Enter"}"#,
+                r#"{"op":"keys","keys":"Down Down Enter"}"#,
                 r#"{"op":"state"}"#,
                 r#"{"op":"keys","keys":"C-f ?"}"#,
                 r#"{"op":"wait","appears":"Esc closes","timeout_ms":5000}"#,
@@ -651,10 +657,11 @@ mod tests {
         assert_eq!(replies[3]["lines"].as_array().unwrap().len(), 20);
         assert_eq!(replies[4]["ok"], true);
         assert_eq!(replies[5]["ok"], true);
-        assert_eq!(
+        // The project's main worktree's card, under its heading.
+        assert!(matches!(
             driver.app.sidebar.selected(),
-            Some(&Item::Session(crate::testing::sid(1)))
-        );
+            Some(Item::Worktree(_))
+        ));
     }
 
     #[test]

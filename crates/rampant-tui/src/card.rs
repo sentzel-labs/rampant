@@ -62,7 +62,11 @@ pub fn extra_lines(keymap: &Keymap) -> Vec<CardLine> {
 fn here(app: &App) -> Here {
     let title = match &app.opened {
         Some(Item::Session(_)) => Some("this chat".to_owned()),
-        Some(Item::Shell(id)) => app.sidebar.model.shell(*id).map(|s| s.name.clone()),
+        Some(Item::Shell(id)) => app
+            .sidebar
+            .model
+            .any_shell(*id)
+            .map(|s| s.name().to_owned()),
         _ => None,
     };
     Here {

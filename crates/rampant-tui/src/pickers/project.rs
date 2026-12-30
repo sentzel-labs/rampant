@@ -31,7 +31,7 @@ pub fn project_of(model: &SidebarModel, item: &Item) -> Option<ProjectId> {
         Item::Project(id) => Some(id.clone()),
         Item::Worktree(at) => Some(at.project.clone()),
         Item::Session(id) => {
-            let entry = model.session(*id)?;
+            let entry = model.agent(*id)?;
             if let Some(at) = &entry.worktree {
                 return Some(at.project.clone());
             }
@@ -39,7 +39,7 @@ pub fn project_of(model: &SidebarModel, item: &Item) -> Option<ProjectId> {
                 .find(|p| p.loose.iter().any(|s| s.id == *id))
                 .map(|p| p.id.clone())
         }
-        Item::Shell(id) => model.shell(*id).map(|s| s.at.project.clone()),
+        Item::Shell(id) => model.any_shell(*id).map(|s| s.worktree.project.clone()),
         Item::Other => None,
     }
 }
@@ -58,29 +58,29 @@ pub fn order(model: &SidebarModel, visits: &Visits, here: Option<&ProjectId>) ->
 
 /// Where going back to `project` goes: see the [module](self).
 pub fn destination(model: &SidebarModel, visits: &Visits, project: &ProjectId) -> Option<Item> {
-    let entry = model.project(project)?;
+    let entry = crate::sidebar::project(model, project)?;
     if let Some(visit) = visits.get(project) {
         match visit.shows {
-            Some(Selection::Agent(id)) if model.session(id).is_some() => {
+            Some(Selection::Agent(id)) if model.agent(id).is_some() => {
                 return Some(Item::Session(id));
             }
-            Some(Selection::Terminal(id)) if model.shell(id).is_some() => {
+            Some(Selection::Terminal(id)) if model.any_shell(id).is_some() => {
                 return Some(Item::Shell(id));
             }
             _ => {}
         }
         if let Some(path) = &visit.worktree
-            && let Some(w) = entry.worktrees.iter().find(|w| w.at.path == *path)
+            && let Some(w) = entry.worktrees.iter().find(|w| w.path == *path)
         {
-            return Some(Item::Worktree(w.at.clone()));
+            return Some(Item::Worktree(crate::sidebar::worktree_at(entry, w)));
         }
     }
-    let sessions = (entry.worktrees.iter()).flat_map(|w| &w.sessions);
+    let sessions = (entry.worktrees.iter()).flat_map(|w| &w.agents);
     if let Some(s) = sessions.chain(&entry.loose).next() {
         return Some(Item::Session(s.id));
     }
     (entry.worktrees.first())
-        .map(|w| Item::Worktree(w.at.clone()))
+        .map(|w| Item::Worktree(crate::sidebar::worktree_at(entry, w)))
         .or(Some(Item::Project(project.clone())))
 }
 
@@ -116,14 +116,14 @@ impl Switcher {
         let now = now_ms();
         let entries = (order(model, &visits, here).into_iter())
             .filter_map(|id| {
-                let p = model.project(&id)?;
+                let p = crate::sidebar::project(model, &id)?;
                 let when = match visits.get(&id) {
                     _ if Some(&id) == here => "here now".to_owned(),
                     Some(v) => ago(now, v.at_ms),
                     None => "not visited".to_owned(),
                 };
                 let agents: usize =
-                    (p.worktrees.iter().map(|w| w.sessions.len())).sum::<usize>() + p.loose.len();
+                    (p.worktrees.iter().map(|w| w.agents.len())).sum::<usize>() + p.loose.len();
                 let detail = match agents {
                     0 => when,
                     1 => format!("{when} · 1 agent"),
@@ -206,7 +206,7 @@ mod tests {
 
     #[test]
     fn the_latest_visited_come_first_and_here_last() {
-        let model = SidebarModel::build(two_projects().iter(), None);
+        let model = SidebarModel::rebuild(two_projects().iter(), None);
         let blob = r#"{"visits":{"p1":{"at":5},"p2":{"at":9,"worktree":"/b-feature"}}}"#;
         let visits = Visits::parse(Some(blob));
         let ids = |here: Option<&str>| -> Vec<String> {

@@ -5,7 +5,9 @@
 //! status does, from [`SyncState`]'s own words ([`SyncState::launch_line`],
 //! [`refusal_text`], [`recovering_line`](rampant_client::sync::state::recovering_line)).
 //! [`Messages`] keeps one short message for a few seconds, as a command
-//! the TUI doesn't have yet leaves.
+//! the TUI doesn't have yet leaves. [`Counts`] says how many sessions
+//! there are and which want the user, as the desktop app's agents item
+//! does, beside the focused worktree's branch and pull request.
 
 use std::time::{Duration, Instant};
 
@@ -17,6 +19,10 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Widget};
+
+use rampant_view::sidebar::model::{AgentRow, SidebarModel};
+use rampant_view::sidebar::traversal::Key;
+use rampant_view::sidebar::{StatusGlyph, agent_status};
 
 use crate::app::App;
 use crate::theme::Theme;
@@ -31,7 +37,7 @@ pub enum Tone {
 }
 
 impl Tone {
-    fn style(self, theme: &Theme) -> ratatui::style::Style {
+    pub fn style(self, theme: &Theme) -> ratatui::style::Style {
         let s = theme.scheme;
         match self {
             Self::Good => theme.fg(s.done),
@@ -85,6 +91,83 @@ pub fn connection(state: &SyncState) -> Connection {
         Some(error) => say(Tone::Bad, error.lines().next().unwrap_or(error)),
         None => say(Tone::Busy, "Connecting to rampantd…"),
     }
+}
+
+/// The sessions the status bar counts, as the desktop app's agents item
+/// and its card group them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Counts {
+    /// The sessions not archived, with a process or not.
+    pub sessions: usize,
+    pub needs_you: usize,
+    /// At work, or finished while its subagents still work.
+    pub working: usize,
+    /// Finished with nobody having read it.
+    pub unread: usize,
+}
+
+impl Counts {
+    pub fn of(model: &SidebarModel) -> Self {
+        model.agents().fold(Self::default(), |mut all, row| {
+            all.sessions += 1;
+            match group(row) {
+                Some(Group::NeedsYou) => all.needs_you += 1,
+                Some(Group::Working) => all.working += 1,
+                Some(Group::Unread) => all.unread += 1,
+                None => {}
+            }
+            all
+        })
+    }
+
+    /// What the bar says of them: the sessions, then each group with any.
+    pub fn text(self) -> Vec<(Tone, String)> {
+        let mut out = vec![(
+            Tone::Plain,
+            match self.sessions {
+                1 => "1 session".to_owned(),
+                n => format!("{n} sessions"),
+            },
+        )];
+        for (n, tone, what) in [
+            (self.needs_you, Tone::Busy, "need you"),
+            (self.working, Tone::Good, "working"),
+            (self.unread, Tone::Plain, "unread"),
+        ] {
+            if n > 0 {
+                out.push((tone, format!("{n} {what}")));
+            }
+        }
+        out
+    }
+}
+
+enum Group {
+    NeedsYou,
+    Working,
+    Unread,
+}
+
+/// The group of `row`, as the desktop app's card has it; `None` for an
+/// idle one.
+fn group(row: &AgentRow) -> Option<Group> {
+    let works = agent_status(Some(row)).0 == StatusGlyph::Running || !row.subagents.is_empty();
+    match Key::of(row) {
+        Some(Key::NeedsYou(..)) => Some(Group::NeedsYou),
+        _ if works => Some(Group::Working),
+        Some(Key::Unread(..)) => Some(Group::Unread),
+        None => None,
+    }
+}
+
+/// The focused worktree's branch and pull request, for the bar.
+fn focused(app: &App) -> Option<String> {
+    let worktree = app.selected_worktree()?;
+    let (_, group) = app.sidebar.model.worktree(&worktree)?;
+    Some(match &group.pr {
+        Some(pr) => format!("⎇ {} #{}", group.label, pr.number),
+        None => format!("⎇ {}", group.label),
+    })
 }
 
 /// How long a message stays.
@@ -183,6 +266,21 @@ pub fn render(app: &App, area: Rect, buf: &mut Buffer) {
     if app.prefix.is_armed() {
         return;
     }
+    let mut facts = Vec::new();
+    if app.sync.state().connected() && app.sidebar.built() {
+        let fact = |facts: &mut Vec<Span<'static>>, tone: Tone, text: String| {
+            facts.push(Span::styled(text, tone.style(theme)));
+            facts.push(Span::styled("  ·  ", theme.faint()));
+        };
+        if let Some(at) = focused(app) {
+            fact(&mut facts, Tone::Plain, at);
+        }
+        for (tone, text) in Counts::of(&app.sidebar.model).text() {
+            fact(&mut facts, tone, text);
+        }
+        facts.pop();
+        facts.push(Span::raw("   "));
+    }
     let mut right = Vec::new();
     if keymap.prefix_key.is_some() {
         right.push(Span::styled(format!(" {prefix} ? "), theme.key()));
@@ -190,7 +288,16 @@ pub fn render(app: &App, area: Rect, buf: &mut Buffer) {
     }
     right.push(Span::styled(" q ", theme.key()));
     right.push(Span::styled(" quit ", theme.muted()));
-    let right = Line::from(right);
+    let mut right = Line::from(right);
+    let with_facts = Line::from(
+        facts
+            .into_iter()
+            .chain(right.spans.clone())
+            .collect::<Vec<_>>(),
+    );
+    if area.width >= with_facts.width() as u16 + left_width + 2 {
+        right = with_facts;
+    }
     let width = right.width() as u16;
     if area.width >= width + left_width + 2 {
         let at = Rect {
@@ -234,6 +341,28 @@ mod tests {
         state.apply(Event::ConnectFailed("no socket\nmore".into()));
         state.apply(Event::State(ConnState::Disconnected));
         assert_eq!(connection(&state).text, "no socket");
+    }
+
+    #[test]
+    fn the_counts_group_sessions_as_the_agents_card_does() {
+        use crate::testing::{project, session, worktree};
+        use rampant_protocol::SessionStatus;
+        let app = crate::app::tests::connected(vec![
+            project("p1", "alpha"),
+            worktree("p1", "/a", Some("main"), true),
+            session(1, Some(("p1", "/a")), "one", SessionStatus::Idle {}),
+            session(2, Some(("p1", "/a")), "two", SessionStatus::Working {}),
+        ]);
+        let counts = Counts::of(&app.sidebar.model);
+        assert_eq!(
+            (counts.sessions, counts.working, counts.needs_you),
+            (2, 1, 0)
+        );
+        let text: Vec<_> = counts.text().into_iter().map(|(_, t)| t).collect();
+        assert_eq!(text, ["2 sessions", "1 working"]);
+        let screen = crate::screen(&app, 120, 12);
+        let footer = screen.lines().last().unwrap();
+        assert!(footer.contains("2 sessions  ·  1 working"), "{footer}");
     }
 
     #[test]

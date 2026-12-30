@@ -6,22 +6,31 @@
 //! ([`crate::ui::render`]). The runtime hands back what only it learns:
 //! the handle a topic was subscribed under ([`App::subscribed`]) and the
 //! ID a fetch went under ([`App::fetch_sent`]).
+//!
+//! What the main area shows follows the `Workspace` topic ([`crate::shell`]):
+//! the selected worktree's active tab, a view per pane ([`App::panes`]),
+//! else [`App::main`] by itself.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use rampant_client::sync::state::refusal_text;
-use rampant_client::{ConnState, Incompatible, TopicHandle};
+use rampant_client::{ConnState, Incompatible, Showing, TopicHandle};
 use rampant_keymap::{Cmd, Keymap};
 use rampant_model::ActionId;
 use rampant_protocol::{Action, AppConfig, FetchId, FetchReq, Refusal, SubId, Topic};
+use rampant_view::workspace::Selection;
 
 use crate::event::Event;
 use crate::keys::{self, Local, Prefix, Resolved};
+use crate::shell::{Panes, Shell};
 use crate::sidebar::{Item, Sidebar};
 use crate::status::{Messages, Tone};
 use crate::sync::{APP_TOPICS, Sync};
 use crate::theme::{self, Depth, Theme};
-use crate::views::{self, Ctx, Env, Home, Key, Out, Ui, View};
+use crate::views::{Ctx, Env, Home, Key, Out, Ui, View};
+
+/// How often a spinner in view turns.
+const SPIN: Duration = Duration::from_millis(100);
 
 /// What the runtime does for the app.
 #[derive(Clone, Debug, PartialEq)]
@@ -48,6 +57,13 @@ pub enum Effect {
     Copy(String),
     /// Rings the bell of the terminal the TUI runs in.
     Bell,
+    /// Tells rampantd what the TUI shows, which it doesn't remove on merge.
+    Showing(Showing),
+    /// Tells rampantd where the user is, for the status items that ask.
+    StatusFocus(rampant_model::status_bar::Focus),
+    /// Tells rampantd the terminal gained focus: a hint to refresh what it
+    /// reads from elsewhere.
+    Focused,
 }
 
 /// Why the app ended.
@@ -83,10 +99,16 @@ pub struct App {
     pub keymap: Keymap,
     pub prefix: Prefix,
     pub messages: Messages,
-    /// What the main pane shows.
+    /// The window's shell: the layout, what it shows, what it tells
+    /// rampantd.
+    pub shell: Shell,
+    /// The views of the shown tab's panes.
+    pub panes: Panes,
+    /// What the main area shows by itself, out of every tab: the home
+    /// page, or what [`Shell::loose`] shows.
     pub main: Box<dyn View>,
-    main_topics: Vec<Topic>,
-    /// The sidebar item the main pane shows, if it shows one.
+    pub(crate) main_topics: Vec<Topic>,
+    /// The sidebar item the loose main view shows, if it shows one.
     pub opened: Option<Item>,
     /// What is open over everything, taking the keyboard.
     pub overlay: Option<Box<dyn View>>,
@@ -114,6 +136,8 @@ impl App {
             keymap: Keymap::default(),
             prefix: Prefix::default(),
             messages: Messages::default(),
+            shell: Shell::default(),
+            panes: Panes::default(),
             main: Box::new(Home),
             main_topics: Vec::new(),
             opened: None,
@@ -143,13 +167,31 @@ impl App {
         std::mem::take(&mut self.dirty)
     }
 
-    /// When the loop should wake by itself next.
+    /// When the loop should wake by itself next: a message or the undo
+    /// toast going, a spinner turning.
     pub fn deadline(&self) -> Option<Instant> {
-        self.messages.deadline()
+        let spinning = (self.sidebar.rows().iter()).any(|r| {
+            matches!(
+                r.kind,
+                crate::sidebar::RowKind::Agent {
+                    glyph: rampant_view::sidebar::StatusGlyph::Running,
+                    ..
+                }
+            )
+        });
+        let undo = (self.shell.focus_actions.undo_offer()).map(|o| o.expires);
+        [
+            self.messages.deadline(),
+            undo,
+            spinning.then(|| Instant::now() + SPIN),
+        ]
+        .into_iter()
+        .flatten()
+        .min()
     }
 
     /// What views may read, `focused` for the one that has the keyboard.
-    fn ctx(&self, focused: bool, now: Instant) -> Ctx<'_> {
+    pub(crate) fn ctx(&self, focused: bool, now: Instant) -> Ctx<'_> {
         Ctx {
             env: &self.env,
             sync: &self.sync,
@@ -172,6 +214,9 @@ impl App {
             overlay.fetch_sent(id, req);
         }
         self.main.fetch_sent(id, req);
+        for view in self.panes.views_mut() {
+            view.fetch_sent(id, req);
+        }
     }
 
     pub fn update(&mut self, event: Event, now: Instant) -> Vec<Effect> {
@@ -179,7 +224,13 @@ impl App {
         match event {
             Event::Key(key) => self.on_key(&key, now, &mut out),
             Event::Paste(text) => self.on_paste(&text, now, &mut out),
-            Event::Resize(..) | Event::Focus(_) => self.dirty = true,
+            Event::Resize(..) => self.dirty = true,
+            Event::Focus(gained) => {
+                self.dirty = true;
+                if gained {
+                    out.effect(Effect::Focused);
+                }
+            }
             Event::Sync(event) => {
                 if let Some(desync) = self.sync.apply(event) {
                     out.effect(Effect::Resync {
@@ -189,7 +240,14 @@ impl App {
                 }
             }
             Event::SyncClosed => {}
-            Event::Tick => self.dirty |= self.messages.expire(now),
+            Event::Tick => {
+                self.dirty |= self.messages.expire(now);
+                let offered = self.shell.focus_actions.undo_offer().is_some();
+                self.shell.focus_actions.expire(now);
+                self.dirty |= offered != self.shell.focus_actions.undo_offer().is_some();
+                // A spinner turns.
+                self.dirty |= self.deadline().is_some_and(|d| d <= now + SPIN);
+            }
             // The views hear it when the batch is flushed.
             Event::Wake => {}
         }
@@ -225,6 +283,9 @@ impl App {
             });
         }
         for (id, result) in &changes.acks {
+            if self.shell_acked(*id, result, now, &mut out) {
+                continue;
+            }
             self.each_view(now, &mut out, |view, ctx, out| {
                 view.acked(ctx, *id, result, out)
             });
@@ -242,8 +303,39 @@ impl App {
         self.finish(out, now)
     }
 
-    /// Runs `f` on the overlay and the main view in turn, each with its
-    /// context.
+    /// The pane that has the keyboard while the main area does: the shown
+    /// tab's selected pane, if it has a view; `None` for the main view.
+    pub(crate) fn focused_pane(&self) -> Option<Selection> {
+        let shows = self
+            .shown_window()
+            .and_then(|(_, w)| w.root.binding(w.selected).map(Selection::from))?;
+        self.panes.get(shows).is_some().then_some(shows)
+    }
+
+    /// Runs `f` on the view that has the keyboard while the main area
+    /// does, with its context.
+    fn with_focused<R>(&mut self, now: Instant, f: impl FnOnce(&mut dyn View, &Ctx) -> R) -> R {
+        // Asked before the panes are taken out, as it looks among them.
+        let shown = self.focused_pane();
+        let mut panes = std::mem::take(&mut self.panes);
+        let r = match shown {
+            Some(shows) => {
+                let view = panes.get_mut(shows).expect("a pane");
+                f(view.as_mut(), &self.ctx(true, now))
+            }
+            None => {
+                let mut main = std::mem::replace(&mut self.main, Box::new(Home));
+                let r = f(main.as_mut(), &self.ctx(true, now));
+                self.main = main;
+                r
+            }
+        };
+        self.panes = panes;
+        r
+    }
+
+    /// Runs `f` on the overlay, the main view and each pane's in turn,
+    /// each with its context.
     fn each_view(
         &mut self,
         now: Instant,
@@ -251,15 +343,27 @@ impl App {
         mut f: impl FnMut(&mut dyn View, &Ctx, &mut Out),
     ) {
         let focus = self.focus;
+        let focused_pane = self.focused_pane();
         let mut main = std::mem::replace(&mut self.main, Box::new(Home));
         let mut overlay = self.overlay.take();
+        let mut panes = std::mem::take(&mut self.panes);
         if let Some(overlay) = &mut overlay {
             f(overlay.as_mut(), &self.ctx(true, now), out);
         }
-        let focused = overlay.is_none() && focus == Focus::Main;
-        f(main.as_mut(), &self.ctx(focused, now), out);
+        let main_focused = overlay.is_none() && focus == Focus::Main;
+        f(
+            main.as_mut(),
+            &self.ctx(main_focused && focused_pane.is_none(), now),
+            out,
+        );
+        // Each pane's view by what it shows, the order not to matter.
+        for (shows, view) in panes.iter_mut() {
+            let focused = main_focused && focused_pane == Some(shows);
+            f(view.as_mut(), &self.ctx(focused, now), out);
+        }
         self.main = main;
         self.overlay = overlay;
+        self.panes = panes;
     }
 
     /// Makes the keymap and the theme of the config rampantd sent, when it
@@ -318,12 +422,14 @@ impl App {
             }
             Resolved::Unbound => {
                 if self.focus == Focus::Main {
-                    let mut main = std::mem::replace(&mut self.main, Box::new(Home));
-                    let took = main.key(&self.ctx(true, now), &key, out);
-                    self.main = main;
+                    let took = self.with_focused(now, |view, ctx| view.key(ctx, &key, out));
                     if took {
                         return;
                     }
+                }
+                let sidebar = self.focus == Focus::Sidebar && self.sidebar_shown;
+                if sidebar && crate::shell::commands::sidebar_key(self, &pressed, now, out) {
+                    return;
                 }
                 if let Some(local) = keys::local(&pressed) {
                     self.local(local, out);
@@ -337,9 +443,7 @@ impl App {
             overlay.paste(&self.ctx(true, now), text, out);
             self.overlay = Some(overlay);
         } else if self.focus == Focus::Main {
-            let mut main = std::mem::replace(&mut self.main, Box::new(Home));
-            main.paste(&self.ctx(true, now), text, out);
-            self.main = main;
+            self.with_focused(now, |view, ctx| view.paste(ctx, text, out));
         }
         self.dirty = true;
     }
@@ -353,7 +457,7 @@ impl App {
             Local::Down if sidebar => self.sidebar.step(1),
             Local::Top if sidebar => self.sidebar.first(),
             Local::Bottom if sidebar => self.sidebar.last(),
-            Local::Open if sidebar => self.open_selected(out),
+            Local::Open if sidebar => crate::shell::commands::enter(self, out),
             Local::SwapFocus => {
                 self.focus = match self.focus {
                     Focus::Sidebar => Focus::Main,
@@ -366,28 +470,25 @@ impl App {
         }
     }
 
-    /// Opens the sidebar's selection in the main pane; a project folds or
-    /// unfolds instead.
-    fn open_selected(&mut self, out: &mut Out) {
-        let Some(item) = self.sidebar.selected().cloned() else {
-            return;
-        };
-        if let Item::Project(id) = &item {
-            self.sidebar.toggle_fold(id);
-            return;
+    /// Opens `item` as the sidebar does: an agent or shell in its tab, a
+    /// worktree's tabs; a project folds or unfolds instead.
+    pub(crate) fn open_item(&mut self, item: Item, out: &mut Out) {
+        match item {
+            Item::Session(_) | Item::Shell(_) => {
+                let selection = item.selection().expect("a line");
+                self.show(selection, out);
+            }
+            Item::Worktree(worktree) => self.select_worktree(worktree, out),
+            // Going to a project shows its work; Enter on its row folds it
+            // (`shell::commands::enter`).
+            Item::Project(id) => self.sidebar.unfold(&id),
+            Item::Other => {}
         }
-        self.open_item(item, out);
     }
 
-    fn open_item(&mut self, item: Item, out: &mut Out) {
-        let view = views::open(&item);
-        self.opened = Some(item);
-        self.set_main(view, out);
-    }
-
-    /// Shows `view` in the main pane, holding its topics and letting go of
-    /// the last one's.
-    fn set_main(&mut self, view: Box<dyn View>, out: &mut Out) {
+    /// Shows `view` by itself in the main area, holding its topics and
+    /// letting go of the last one's.
+    pub(crate) fn set_main(&mut self, view: Box<dyn View>, out: &mut Out) {
         let topics = view.topics();
         for topic in &topics {
             out.effects.extend(self.sync.hold(topic.clone()));
@@ -421,8 +522,8 @@ impl App {
         self.overlay_topics = topics;
     }
 
-    /// Runs `cmd`: the overlay's or the main view's if one handles it, else
-    /// the app's own; one the TUI doesn't have yet says so.
+    /// Runs `cmd`: the overlay's or the focused view's if one handles it,
+    /// else the app's own; one the TUI doesn't have yet says so.
     pub(crate) fn command(&mut self, cmd: Cmd, now: Instant, out: &mut Out) {
         let mut handled = false;
         if let Some(mut overlay) = self.overlay.take() {
@@ -431,9 +532,10 @@ impl App {
         }
         if !handled {
             let focused = self.overlay.is_none() && self.focus == Focus::Main;
-            let mut main = std::mem::replace(&mut self.main, Box::new(Home));
-            handled = main.command(&self.ctx(focused, now), cmd, out);
-            self.main = main;
+            handled = self.with_focused(now, |view, ctx| {
+                let ctx = Ctx { focused, ..*ctx };
+                view.command(&ctx, cmd, out)
+            });
         }
         if !handled && !crate::commands::run(self, cmd, out) {
             let name = self.keymap.name_of(cmd);
@@ -441,24 +543,21 @@ impl App {
         }
     }
 
-    /// Selects `item` in the sidebar and opens it, if a line shows it.
+    /// Puts the sidebar's cursor on `item` and opens it.
     pub(crate) fn select_and_open(&mut self, item: Item, out: &mut Out) {
-        if self.sidebar.select(item.clone()) {
-            self.open_item(item, out);
-        }
-    }
-
-    /// Opens what the sidebar now selects, unless it is a heading.
-    pub(crate) fn open_selection(&mut self, out: &mut Out) {
-        if let Some(item @ (Item::Session(_) | Item::Shell(_) | Item::Worktree(_))) =
-            self.sidebar.selected().cloned()
-        {
-            self.open_item(item, out);
-        }
+        self.sidebar.select(item.clone());
+        self.open_item(item, out);
     }
 
     /// Applies what views asked of the UI and returns the effects.
     fn finish(&mut self, mut out: Out, now: Instant) -> Vec<Effect> {
+        self.apply_ui(&mut out, now);
+        self.settle(&mut out);
+        self.apply_ui(&mut out, now);
+        out.effects
+    }
+
+    fn apply_ui(&mut self, out: &mut Out, now: Instant) {
         // Applying a change may ask for more.
         while !out.ui.is_empty() {
             for ui in std::mem::take(&mut out.ui) {
@@ -466,30 +565,33 @@ impl App {
                 match ui {
                     Ui::Open(view) => {
                         self.opened = None;
-                        self.set_main(view, &mut out);
+                        self.shell.awaiting = None;
+                        self.set_main(view, out);
+                        self.shell.loose = true;
                     }
-                    Ui::Overlay(view) => self.set_overlay(Some(view), &mut out),
-                    Ui::Close => self.set_overlay(None, &mut out),
+                    Ui::Overlay(view) => self.set_overlay(Some(view), out),
+                    Ui::Close => self.set_overlay(None, out),
                     Ui::FocusSidebar if self.sidebar_shown => self.focus = Focus::Sidebar,
                     Ui::FocusSidebar => {}
                     Ui::FocusMain => self.focus = Focus::Main,
-                    Ui::Select(item) => self.select_and_open(item, &mut out),
+                    Ui::Select(item) => self.select_and_open(item, out),
+                    Ui::Shell(pick) => self.pick(pick, now, out),
                     Ui::Message(tone, text) => self.messages.show(tone, text, now),
-                    Ui::Command(cmd) => self.command(cmd, now, &mut out),
+                    Ui::Command(cmd) => self.command(cmd, now, out),
                     Ui::Quit => self.exit = Some(Exit::Quit),
                 }
             }
         }
-        out.effects
     }
 }
 
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::testing::{connect, project, session, sid, worktree};
+    use crate::testing::{connect, connect_with, project, session, sid, worktree};
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-    use rampant_protocol::SessionStatus;
+    use rampant_protocol::layout::LayoutAction;
+    use rampant_protocol::{ProjectId, SessionStatus};
 
     fn key(code: KeyCode) -> Event {
         Event::Key(KeyEvent::new(code, KeyModifiers::NONE))
@@ -501,6 +603,14 @@ pub(crate) mod tests {
 
     /// An app connected to a rampantd that lists `rows`.
     pub(crate) fn connected(rows: Vec<rampant_protocol::Row>) -> App {
+        connected_with(rows, Vec::new())
+    }
+
+    /// [`connected`], the `Workspace` with `workspace`'s rows.
+    pub(crate) fn connected_with(
+        rows: Vec<rampant_protocol::Row>,
+        workspace: Vec<rampant_protocol::Row>,
+    ) -> App {
         let (mut app, effects) = App::new(Setup::default());
         assert_eq!(
             effects,
@@ -512,8 +622,20 @@ pub(crate) mod tests {
         app.subscribed(Topic::Index {}, TopicHandle(1));
         app.subscribed(Topic::Workspace {}, TopicHandle(2));
         let now = Instant::now();
-        for event in connect(TopicHandle(1), TopicHandle(2), rows, &["p1"], None) {
-            assert_eq!(app.update(Event::Sync(event), now), []);
+        for event in connect_with(
+            TopicHandle(1),
+            TopicHandle(2),
+            rows,
+            &["p1"],
+            None,
+            workspace,
+        ) {
+            // Before the views are in, nothing but what is shown is told.
+            let effects = app.update(Event::Sync(event), now);
+            assert!(
+                effects.iter().all(|e| matches!(e, Effect::Showing(_))),
+                "{effects:?}"
+            );
         }
         app.flush(now);
         app
@@ -534,10 +656,37 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_project_with_live_work_is_kept_in_the_sidebar_once() {
+        let (mut app, _) = App::new(Setup::default());
+        app.subscribed(Topic::Index {}, TopicHandle(1));
+        app.subscribed(Topic::Workspace {}, TopicHandle(2));
+        let now = Instant::now();
+        let mut effects = Vec::new();
+        for event in connect_with(TopicHandle(1), TopicHandle(2), rows(), &[], None, vec![]) {
+            effects.extend(app.update(Event::Sync(event), now));
+        }
+        effects.extend(app.flush(now));
+        // Asked again on the next change, it isn't sent twice.
+        effects.extend(app.update(Event::Tick, now));
+        effects.extend(app.flush(now));
+        let kept: Vec<_> = (effects.iter())
+            .filter_map(|e| match e {
+                Effect::Act {
+                    action: Action::KeepSidebarProjects { projects },
+                    ..
+                } => Some(projects.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(kept, [vec![ProjectId("p1".into())]], "{effects:?}");
+    }
+
+    #[test]
     fn the_sidebar_is_built_once_rampantd_sends_the_index() {
         let app = connected(rows());
         assert!(app.sync.state().connected());
-        let titles: Vec<_> = app.sidebar.model.sessions().map(|s| &s.title).collect();
+        let mut titles: Vec<_> = app.sidebar.model.agents().map(|s| &s.title).collect();
+        titles.sort();
         assert_eq!(titles, ["fix the bug", "write docs"]);
     }
 
@@ -545,21 +694,31 @@ pub(crate) mod tests {
     fn arrows_move_the_selection_and_enter_opens_it() {
         let mut app = connected(rows());
         let now = Instant::now();
+        // The project, its main worktree's card, then its agents.
         app.update(key(KeyCode::Down), now);
-        assert_eq!(app.sidebar.selected(), Some(&Item::Session(sid(1))));
+        assert!(matches!(app.sidebar.selected(), Some(Item::Worktree(_))));
+        app.update(key(KeyCode::Down), now);
+        assert_eq!(app.sidebar.selected(), Some(Item::Session(sid(1))));
         app.update(
             Event::Key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE)),
             now,
         );
-        assert_eq!(app.sidebar.selected(), Some(&Item::Session(sid(2))));
+        assert_eq!(app.sidebar.selected(), Some(Item::Session(sid(2))));
         app.update(
             Event::Key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE)),
             now,
         );
-        assert_eq!(app.sidebar.selected(), Some(&Item::Session(sid(1))));
+        assert_eq!(app.sidebar.selected(), Some(Item::Session(sid(1))));
         assert_eq!(app.opened, None);
-        app.update(key(KeyCode::Enter), now);
+        let effects = app.update(key(KeyCode::Enter), now);
+        // It shows by itself until rampantd puts it in a tab, which it is
+        // asked to.
         assert_eq!(app.opened, Some(Item::Session(sid(1))));
+        assert!(app.shell.loose);
+        let opens = effects.iter().any(|e| {
+            matches!(e, Effect::Act { action: Action::Layout(LayoutAction::OpenAgent { session, .. }), .. } if *session == sid(1))
+        });
+        assert!(opens, "{effects:?}");
     }
 
     #[test]
@@ -604,16 +763,11 @@ pub(crate) mod tests {
     fn a_command_the_tui_lacks_says_so() {
         let mut app = connected(rows());
         let now = Instant::now();
-        app.update(ctrl('f'), now);
-        app.update(
-            Event::Key(KeyEvent::new(KeyCode::Char('v'), KeyModifiers::NONE)),
-            now,
-        );
+        let mut out = Out::default();
+        app.command(Cmd::ShowUsage, now, &mut out);
+        app.finish(out, now);
         let message = app.messages.current().map(|m| m.text.clone());
-        assert_eq!(
-            message.as_deref(),
-            Some("split-right is not in the TUI yet")
-        );
+        assert_eq!(message.as_deref(), Some("show-usage is not in the TUI yet"));
         app.update(Event::Tick, now + crate::status::MESSAGE_FOR);
         assert!(app.messages.current().is_none());
     }

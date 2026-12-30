@@ -1,0 +1,294 @@
+//! The sidebar's menus as a popup over everything: a row's (a project's,
+//! a worktree's, an agent's or several chosen agents'), how long to snooze
+//! for, and the profiles to switch to. ↑ ↓ move, Enter picks, Esc closes.
+
+use rampant_protocol::{SnoozeUntil, WorktreeRef};
+use rampant_view::sidebar::model::AgentRow;
+use rampant_view::workspace::Selection;
+use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{Paragraph, Widget};
+
+use super::pick::{Pick, Rename};
+use crate::app::App;
+use crate::sidebar::{Item, RowKey};
+use crate::views::{Ctx, Key, Out, Ui, View};
+
+pub struct Entry {
+    pub label: String,
+    /// Why it can't be picked, if it can't.
+    pub disabled: Option<String>,
+    pub pick: Pick,
+}
+
+fn entry(label: impl Into<String>, pick: Pick) -> Entry {
+    Entry {
+        label: label.into(),
+        disabled: None,
+        pick,
+    }
+}
+
+pub struct Menu {
+    pub title: String,
+    pub entries: Vec<Entry>,
+    cursor: usize,
+}
+
+impl Menu {
+    pub fn new(title: impl Into<String>, entries: Vec<Entry>) -> Self {
+        let mut menu = Self {
+            title: title.into(),
+            entries,
+            cursor: 0,
+        };
+        menu.cursor = menu.next(0, 1).unwrap_or(0);
+        menu
+    }
+
+    /// The first entry that can be picked from `at` on, going `by`.
+    fn next(&self, at: usize, by: isize) -> Option<usize> {
+        let n = self.entries.len() as isize;
+        let mut i = at as isize;
+        while (0..n).contains(&i) {
+            if self.entries[i as usize].disabled.is_none() {
+                return Some(i as usize);
+            }
+            i += by;
+        }
+        None
+    }
+
+    pub fn labels(&self) -> Vec<&str> {
+        self.entries.iter().map(|e| e.label.as_str()).collect()
+    }
+}
+
+impl View for Menu {
+    fn title(&self, _: &Ctx) -> String {
+        self.title.clone()
+    }
+
+    fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
+        let theme = ctx.theme;
+        let lines: Vec<Line> = (self.entries.iter().enumerate())
+            .map(|(i, e)| {
+                let style = match (&e.disabled, i == self.cursor) {
+                    (Some(_), _) => theme.faint(),
+                    (None, true) => theme.selected(true).patch(theme.strong()),
+                    (None, false) => theme.text(),
+                };
+                let mut spans = vec![Span::styled(format!(" {} ", e.label), style)];
+                if let Some(why) = &e.disabled {
+                    spans.push(Span::styled(format!(" {why}"), theme.faint()));
+                }
+                Line::from(spans)
+            })
+            .collect();
+        Paragraph::new(lines).render(area, buf);
+    }
+
+    fn key(&mut self, _: &Ctx, key: &Key, out: &mut Out) -> bool {
+        let is = |k| crate::keys::is(key.pressed, k);
+        if is("up") || is("k") {
+            self.cursor = self
+                .next(self.cursor.saturating_sub(1), -1)
+                .unwrap_or(self.cursor);
+        } else if is("down") || is("j") {
+            self.cursor = self.next(self.cursor + 1, 1).unwrap_or(self.cursor);
+        } else if is("enter") {
+            if let Some(e) = self
+                .entries
+                .get(self.cursor)
+                .filter(|e| e.disabled.is_none())
+            {
+                out.ui(Ui::Close);
+                out.ui(Ui::Shell(e.pick.clone()));
+            }
+        } else {
+            return false;
+        }
+        true
+    }
+}
+
+/// How long to snooze `ids` for.
+pub fn snooze(ids: Vec<rampant_model::SessionId>) -> Menu {
+    let now_ms = rampant_view::sidebar::now_ms();
+    let tomorrow =
+        rampant_view::sidebar::snooze_time::parse("tomorrow", &rampant_view::sidebar::local_now())
+            .ok()
+            .map(|at| at.timestamp_millis());
+    let at = |at_ms| SnoozeUntil::Deadline { at_ms };
+    let mut entries = vec![
+        entry(
+            "For 1 hour",
+            Pick::Snooze(ids.clone(), at(now_ms + 3_600_000)),
+        ),
+        entry(
+            "For 3 hours",
+            Pick::Snooze(ids.clone(), at(now_ms + 3 * 3_600_000)),
+        ),
+    ];
+    if let Some(t) = tomorrow {
+        entries.push(entry(
+            "Until tomorrow 9:00",
+            Pick::Snooze(ids.clone(), at(t)),
+        ));
+    }
+    entries.extend([
+        entry(
+            "Until it needs you",
+            Pick::Snooze(ids.clone(), SnoozeUntil::UntilNeeded {}),
+        ),
+        entry(
+            "Until woken",
+            Pick::Snooze(ids.clone(), SnoozeUntil::UntilWoken {}),
+        ),
+        entry("Until…", Pick::SnoozePrompt(ids)),
+    ]);
+    Menu::new("Snooze", entries)
+}
+
+/// The profiles config.yaml sets, to switch to.
+pub fn profiles(app: &App) -> Option<Menu> {
+    let active = app.sync.workspace().and_then(|w| w.profile.clone());
+    let profiles = &app.sidebar.model.profiles;
+    if profiles.len() < 2 {
+        return None;
+    }
+    let entries = (profiles.iter())
+        .map(|p| Entry {
+            label: p.label.clone(),
+            disabled: (active.as_deref() == Some(p.id.as_str())).then(|| "active".to_owned()),
+            pick: Pick::Profile(p.id.clone()),
+        })
+        .collect();
+    Some(Menu::new("Switch profile", entries))
+}
+
+/// The menu of the row under the cursor, or of the rows chosen.
+pub fn for_cursor(app: &App) -> Option<Menu> {
+    let chosen = app.sidebar.chosen.listed(&app.sidebar.session_order());
+    if chosen.len() > 1 {
+        return Some(sessions(app, chosen));
+    }
+    let key = app.sidebar.cursor()?.clone();
+    match key {
+        RowKey::Project(id) => Some(project(app, id)),
+        RowKey::Card(w) => Some(worktree(app, w)),
+        RowKey::Line(Selection::Agent(id)) => Some(agent(app, id)),
+        RowKey::Line(selection @ Selection::Terminal(_)) => Some(Menu::new(
+            "Shell",
+            vec![entry("Open", Pick::Open(Item::from(selection)))],
+        )),
+        _ => None,
+    }
+}
+
+fn sessions(app: &App, ids: Vec<rampant_model::SessionId>) -> Menu {
+    let agents: Vec<&AgentRow> = ids
+        .iter()
+        .filter_map(|id| app.sidebar.model.agent(*id))
+        .collect();
+    let n = ids.len();
+    let mut entries = vec![entry(
+        format!("Snooze {n} agents…"),
+        Pick::SnoozeMenu(ids.clone()),
+    )];
+    if agents.iter().any(|a| a.snoozed()) {
+        entries.push(entry(format!("Wake {n} agents"), Pick::Wake(ids.clone())));
+    }
+    entries.push(entry("Mark read", Pick::MarkRead(ids.clone())));
+    entries.push(entry("Mark unread", Pick::MarkUnread(ids.clone())));
+    entries.push(entry(format!("Archive {n} agents"), Pick::Archive(ids)));
+    Menu::new(format!("{n} agents"), entries)
+}
+
+fn agent(app: &App, id: rampant_model::SessionId) -> Menu {
+    let row = app.sidebar.model.agent(id);
+    let title = rampant_view::sidebar::model::agent_name(row);
+    let mut entries = vec![
+        entry("Open", Pick::Open(Item::Session(id))),
+        entry("Open in split right", Pick::OpenInSplit(id)),
+        entry("Rename…", Pick::RenamePrompt(Rename::Session(id))),
+    ];
+    match row.is_some_and(AgentRow::snoozed) {
+        true => entries.push(entry("Wake", Pick::Wake(vec![id]))),
+        false => entries.push(entry("Snooze…", Pick::SnoozeMenu(vec![id]))),
+    }
+    let unread = row.is_some_and(|r| r.needs_attention());
+    entries.push(match unread {
+        true => entry("Mark read", Pick::MarkRead(vec![id])),
+        false => entry("Mark unread", Pick::MarkUnread(vec![id])),
+    });
+    if row.is_some_and(|r| {
+        rampant_view::sidebar::has_process(r)
+            && r.status == rampant_protocol::SessionStatus::Idle {}
+    }) {
+        entries.push(entry("Stop agent", Pick::StopAgent(id)));
+    }
+    entries.push(entry("Archive", Pick::Archive(vec![id])));
+    Menu::new(title, entries)
+}
+
+fn project(app: &App, id: rampant_protocol::ProjectId) -> Menu {
+    let group = app.sidebar.model.projects.iter().find(|p| p.id == id);
+    let name = app.project_name(&id);
+    let folded = app.sidebar.folds.folded.contains(&id);
+    let mut entries = vec![entry(
+        if folded { "Unfold" } else { "Fold" },
+        Pick::Fold(id.clone()),
+    )];
+    if let Some(main) = group.and_then(|g| g.worktrees.iter().find(|w| w.main)) {
+        let at = WorktreeRef {
+            project: id.clone(),
+            path: main.path.clone(),
+        };
+        entries.push(entry("New agent tab", Pick::NewAgent(at.clone())));
+        entries.push(entry("New shell tab", Pick::NewShell(at)));
+    }
+    entries.push(entry(
+        "Rename…",
+        Pick::RenamePrompt(Rename::Project(id.clone())),
+    ));
+    let muted = group.is_some_and(|g| g.muted);
+    entries.push(entry(
+        if muted { "Unmute" } else { "Mute" },
+        Pick::Mute(id.clone(), !muted),
+    ));
+    entries.push(entry("Move up", Pick::MoveProject(id.clone(), false)));
+    entries.push(entry("Move down", Pick::MoveProject(id.clone(), true)));
+    let focused = app.sidebar.folds.focused;
+    entries.push(entry(
+        if focused {
+            "Show every project"
+        } else {
+            "Show only this project"
+        },
+        Pick::ToggleFocusMode,
+    ));
+    let bare = (app.sidebar.rows().iter()).any(|r| {
+        r.key == RowKey::Project(id.clone())
+            && matches!(r.kind, crate::sidebar::RowKind::Project { bare: true, .. })
+    });
+    entries.push(match bare {
+        true => entry("Remove from sidebar", Pick::RemoveProject(id)),
+        false => entry("Close project", Pick::CloseProject(id)),
+    });
+    Menu::new(name, entries)
+}
+
+fn worktree(app: &App, at: WorktreeRef) -> Menu {
+    let label =
+        (app.sidebar.model.worktree(&at)).map_or_else(|| at.path.clone(), |(_, w)| w.label.clone());
+    Menu::new(
+        label,
+        vec![
+            entry("Open", Pick::Open(Item::Worktree(at.clone()))),
+            entry("New agent tab", Pick::NewAgent(at.clone())),
+            entry("New shell tab", Pick::NewShell(at)),
+        ],
+    )
+}

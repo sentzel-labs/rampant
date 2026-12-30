@@ -20,13 +20,15 @@ use crate::views::{Ctx, Out, Ui, View};
 pub fn worktree_of(item: Option<&Item>, model: &SidebarModel) -> Option<WorktreeRef> {
     match item? {
         Item::Worktree(at) => Some(at.clone()),
-        Item::Session(id) => model.session(*id)?.worktree.clone(),
-        Item::Shell(id) => Some(model.shell(*id)?.at.clone()),
+        Item::Session(id) => model.agent(*id)?.worktree.clone(),
+        Item::Shell(id) => Some(model.any_shell(*id)?.worktree.clone()),
         Item::Project(id) => {
-            let p = model.project(id)?;
-            (p.worktrees.iter().find(|w| w.main))
-                .or(p.worktrees.first())
-                .map(|w| w.at.clone())
+            let p = model.projects.iter().find(|p| &p.id == id)?;
+            let w = (p.worktrees.iter().find(|w| w.main)).or(p.worktrees.first())?;
+            Some(WorktreeRef {
+                project: p.id.clone(),
+                path: w.path.clone(),
+            })
         }
         Item::Other => None,
     }

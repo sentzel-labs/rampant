@@ -84,6 +84,9 @@ impl Driver {
                 Effect::Copy(text) if self.on_terminal => crate::term::copy(&text),
                 Effect::Bell if self.on_terminal => crate::term::bell(),
                 Effect::Copy(_) | Effect::Bell => {}
+                Effect::Showing(showing) => self.client.showing(showing),
+                Effect::StatusFocus(focus) => self.client.status_focus(focus),
+                Effect::Focused => self.client.focused(),
             }
         }
     }

@@ -144,16 +144,18 @@ impl OpenProject {
         match choice {
             Choice::Project(id) => {
                 out.ui(Ui::Close);
-                let listed = ctx.sidebar.project(&id);
-                if listed.is_none() {
+                let listed =
+                    (ctx.sync.workspace()).is_some_and(|w| w.sidebar_projects.contains(&id));
+                if !listed {
                     // A project the sidebar left out, or closed, comes back.
                     out.act(Action::ListSidebarProject {
                         project: id.clone(),
                     });
                 }
-                let item = listed.and_then(|p| p.worktrees.first());
+                let project = crate::sidebar::project(ctx.sidebar, &id);
+                let item = project.and_then(|p| Some((p, p.worktrees.first()?)));
                 out.ui(Ui::Select(match item {
-                    Some(w) => Item::Worktree(w.at.clone()),
+                    Some((p, w)) => Item::Worktree(crate::sidebar::worktree_at(p, w)),
                     None => Item::Project(id),
                 }));
             }

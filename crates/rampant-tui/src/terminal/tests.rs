@@ -66,14 +66,17 @@ fn copied(out: &Out) -> Vec<String> {
 fn a_shell_in_the_sidebar_opens_a_terminal_pane_with_the_keyboard() {
     let mut app = crate::app::tests::connected(rows());
     let now = Instant::now();
-    // alpha, its worktree's agents, then the shell.
-    for _ in 0..3 {
+    // Down from alpha to the shell's line in its worktree's card.
+    for _ in 0..6 {
+        if app.sidebar.selected() == Some(Item::Shell(tid(9))) {
+            break;
+        }
         app.update(
             Event::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)),
             now,
         );
     }
-    assert_eq!(app.sidebar.selected(), Some(&Item::Shell(tid(9))));
+    assert_eq!(app.sidebar.selected(), Some(Item::Shell(tid(9))));
     app.update(
         Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
         now,
@@ -125,14 +128,23 @@ fn new_shell_tab_starts_a_shell_in_the_selected_worktree() {
         project: rampant_protocol::ProjectId("p1".into()),
         path: "/a".into(),
     };
+    // Placed in a new tab of the worktree's layout, as the desktop app
+    // does; the pane opens once rampantd lays it out.
     assert!(
         effects.iter().any(|e| matches!(
             e,
-            Effect::Act { action: Action::CreateShell { worktree: w }, .. } if *w == worktree
+            Effect::Act {
+                action: Action::Layout(rampant_protocol::layout::LayoutAction::Place {
+                    target,
+                    resource: rampant_protocol::layout::PlaceResource::Shell { .. },
+                    at: rampant_protocol::layout::Placement::NewTab { .. },
+                }),
+                ..
+            } if *target == rampant_view::workspace::target(&worktree)
         )),
         "{effects:?}"
     );
-    assert!(crate::screen(&app, 90, 6).contains("Starting a shell"));
+    assert_eq!(app.focus, Focus::Main);
 }
 
 #[test]

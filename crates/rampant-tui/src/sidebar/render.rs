@@ -1,0 +1,267 @@
+//! Drawing the sidebar: a row per [`Row`], the cursor's highlighted
+//! (brighter while the sidebar has the keyboard), the line the main pane
+//! shows marked at the left edge, and chosen rows marked with a dot.
+
+use rampant_view::sidebar::{GlyphTone, StatusGlyph};
+use rampant_view::workspace::Selection;
+use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
+use ratatui::style::{Modifier, Style};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{Paragraph, Widget};
+
+use super::{Row, RowKey, RowKind, Sidebar};
+use crate::theme::Theme;
+
+/// The spinner's frames, a tenth of a second each.
+const SPINNER: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+
+/// A glyph as the terminal draws it, `now_ms` turning the spinner.
+pub fn glyph(glyph: StatusGlyph, now_ms: i64) -> &'static str {
+    match glyph {
+        StatusGlyph::Idle => "○",
+        StatusGlyph::Running => SPINNER[(now_ms / 100).rem_euclid(10) as usize],
+        StatusGlyph::Background => "◍",
+        StatusGlyph::Failed => "✗",
+        StatusGlyph::Stopped => "◌",
+        StatusGlyph::Approval => "!",
+        StatusGlyph::Ask => "?",
+        StatusGlyph::Limited => "⏸",
+        StatusGlyph::Done => "✓",
+    }
+}
+
+pub fn tone(theme: &Theme, tone: GlyphTone) -> Style {
+    let s = theme.scheme;
+    theme.fg(match tone {
+        GlyphTone::Faint => s.faint,
+        GlyphTone::Muted => s.muted,
+        GlyphTone::Soft => s.soft,
+        GlyphTone::Accent => s.accent,
+        GlyphTone::Run => s.run,
+        GlyphTone::Wait => s.wait,
+        GlyphTone::Ask => s.ask,
+        GlyphTone::Fail => s.fail,
+        GlyphTone::Done => s.done,
+    })
+}
+
+/// Draws `sidebar` in `area`, scrolled to keep the cursor in view.
+pub fn render(sidebar: &Sidebar, theme: &Theme, focused: bool, area: Rect, buf: &mut Buffer) {
+    buf.set_style(area, theme.panel());
+    let height = usize::from(area.height);
+    if height == 0 {
+        return;
+    }
+    let rows = sidebar.rows();
+    if rows.is_empty() {
+        let text = Line::from(Span::styled(" No projects", theme.muted()));
+        Paragraph::new(text).render(area, buf);
+        return;
+    }
+    let cursor = sidebar.cursor_index();
+    let offset = cursor.map_or(0, |s| (s + 1).saturating_sub(height));
+    let now_ms = rampant_view::sidebar::now_ms();
+    for (y, (i, row)) in rows
+        .iter()
+        .enumerate()
+        .skip(offset)
+        .take(height)
+        .enumerate()
+    {
+        let rect = Rect {
+            y: area.y + y as u16,
+            height: 1,
+            ..area
+        };
+        let mut style = Style::new();
+        if Some(i) == cursor {
+            style = theme.selected(focused);
+            buf.set_style(rect, style);
+        }
+        let (left, right) = spans(sidebar, theme, row, now_ms);
+        let right_width = Line::from(right.clone()).width() as u16;
+        Paragraph::new(Line::from(left))
+            .style(style)
+            .render(rect, buf);
+        if right_width > 0 && right_width + 8 < rect.width {
+            let at = Rect {
+                x: rect.x + rect.width - right_width - 1,
+                width: right_width,
+                ..rect
+            };
+            Paragraph::new(Line::from(right))
+                .style(style)
+                .render(at, buf);
+        }
+    }
+}
+
+/// What a row says on the left, and what it says right-aligned.
+fn spans<'a>(
+    sidebar: &Sidebar,
+    theme: &Theme,
+    row: &'a Row,
+    now_ms: i64,
+) -> (Vec<Span<'a>>, Vec<Span<'a>>) {
+    let shows = |s: Selection| sidebar.shown == Some(s);
+    let marker = match &row.key {
+        RowKey::Line(s) if shows(*s) => Span::styled("▍", theme.accent()),
+        RowKey::Card(w) if sidebar.shown_worktree.as_ref() == Some(w) => {
+            Span::styled("▏", theme.faint())
+        }
+        _ => Span::raw(" "),
+    };
+    let chosen = match row.key {
+        RowKey::Line(Selection::Agent(id)) if sidebar.chosen.ids().contains(&id) => {
+            Span::styled("•", theme.accent())
+        }
+        _ => Span::raw(" "),
+    };
+    let indent = Span::raw(" ".repeat(usize::from(row.depth.saturating_sub(1)) * 2));
+    let mut left = vec![marker, chosen, indent];
+    let mut right = Vec::new();
+    let number = |n: Option<usize>| n.map(|n| Span::styled(format!("{n}"), theme.faint()));
+    match &row.kind {
+        RowKind::Project {
+            name,
+            folded,
+            needs_you,
+            unread,
+            muted,
+            bare,
+        } => {
+            let fold = match (bare, folded) {
+                (true, _) => "  ",
+                (false, true) => "▸ ",
+                (false, false) => "▾ ",
+            };
+            left.push(Span::styled(fold, theme.faint()));
+            left.push(Span::styled(name.as_str(), theme.strong()));
+            if *muted {
+                left.push(Span::styled(" (muted)", theme.faint()));
+            }
+            if *folded {
+                if *needs_you > 0 {
+                    right.push(Span::styled(
+                        format!("!{needs_you}"),
+                        theme.fg(theme.scheme.ask),
+                    ));
+                }
+                if *unread > 0 {
+                    right.push(Span::styled(
+                        format!(" ✓{unread}"),
+                        theme.fg(theme.scheme.done),
+                    ));
+                }
+            }
+        }
+        RowKind::Card {
+            label,
+            main,
+            diff,
+            behind,
+            pr,
+            tag,
+        } => {
+            let label_style = if *main { theme.muted() } else { theme.text() };
+            left.push(Span::styled("⎇ ", theme.faint()));
+            left.push(Span::styled(label.as_str(), label_style));
+            if let Some(tag) = tag {
+                left.push(Span::styled(format!(" {tag}"), theme.fg(theme.scheme.wait)));
+            }
+            if let Some((added, deleted)) = diff {
+                right.push(Span::styled(
+                    format!("+{added}"),
+                    theme.fg(theme.scheme.done),
+                ));
+                right.push(Span::styled(
+                    format!(" −{deleted} "),
+                    theme.fg(theme.scheme.fail),
+                ));
+            }
+            if let Some(n) = behind {
+                right.push(Span::styled(format!("↓{n} "), theme.fg(theme.scheme.wait)));
+            }
+            if let Some(n) = pr {
+                right.push(Span::styled(format!("#{n}"), theme.accent()));
+            }
+        }
+        RowKind::Agent {
+            title,
+            glyph: g,
+            tone: t,
+            shortcut,
+            note,
+            unread,
+            worker,
+            detached,
+        } => {
+            if *worker {
+                left.push(Span::styled("└ ", theme.faint()));
+            }
+            left.push(Span::styled(glyph(*g, now_ms), tone(theme, *t)));
+            left.push(Span::raw(" "));
+            let mut style = if *detached {
+                theme.muted()
+            } else {
+                theme.text()
+            };
+            if *unread {
+                style = style.add_modifier(Modifier::BOLD);
+            }
+            left.push(Span::styled(title.as_str(), style));
+            if let Some(note) = note {
+                left.push(Span::styled(format!("  {note}"), theme.faint()));
+            }
+            right.extend(number(*shortcut));
+        }
+        RowKind::Window {
+            name,
+            shortcut,
+            terminals,
+        } => {
+            left.push(Span::styled("$", theme.muted()));
+            left.push(Span::raw(" "));
+            left.push(Span::styled(name.as_str(), theme.text()));
+            if *terminals > 1 {
+                left.push(Span::styled(format!("  {terminals}"), theme.faint()));
+            }
+            right.extend(number(*shortcut));
+        }
+        RowKind::Shell { name, shortcut } => {
+            left.push(Span::styled("$", theme.muted()));
+            left.push(Span::raw(" "));
+            left.push(Span::styled(name.as_str(), theme.text()));
+            right.extend(number(*shortcut));
+        }
+        RowKind::Workers { count } => {
+            left.push(Span::styled(
+                format!(
+                    "└ {}",
+                    rampant_view::fmt::plural(*count, "worker", "workers")
+                ),
+                theme.muted(),
+            ));
+        }
+        RowKind::Quiet { count, open } => {
+            let fold = if *open { "▾" } else { "▸" };
+            left.push(Span::styled(
+                format!(
+                    "{fold} {}",
+                    rampant_view::fmt::plural(*count, "quiet worktree", "quiet worktrees")
+                ),
+                theme.muted(),
+            ));
+        }
+        RowKind::Former { branch, removed } => {
+            left.push(Span::styled("⎇ ", theme.faint()));
+            left.push(Span::styled(branch.as_str(), theme.muted()));
+            let what = if *removed { " removed" } else { " not listed" };
+            left.push(Span::styled(what, theme.faint()));
+        }
+        RowKind::Heading(text) => left.push(Span::styled(text.as_str(), theme.muted())),
+        RowKind::Empty => left.push(Span::styled("No projects open", theme.muted())),
+    }
+    (left, right)
+}

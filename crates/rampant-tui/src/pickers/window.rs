@@ -8,25 +8,20 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
 use super::list::{Entry, FuzzyList, Outcome};
-use crate::sidebar::{Item, SessionEntry, SidebarModel};
+use crate::sidebar::{Item, SidebarModel};
 use crate::views::{Ctx, Key, Out, Ui, View};
+use rampant_view::sidebar::model::AgentRow;
 
 pub struct Chooser {
     list: FuzzyList<Item>,
 }
 
-fn session(s: &SessionEntry, group: &str, place: &str) -> Entry<Item> {
-    let detail = format!(
-        "{} · {} · {place}",
-        s.harness.display_name(),
-        s.state.label()
-    );
-    Entry::new(
-        Item::Session(s.id),
-        format!("{} {}", s.state.glyph(), s.title),
-    )
-    .detail(detail)
-    .group(group)
+fn session(s: &AgentRow, group: &str, place: &str) -> Entry<Item> {
+    let (glyph, state) = crate::sidebar::agent_state(s);
+    let detail = format!("{} · {state} · {place}", s.harness.display_name());
+    Entry::new(Item::Session(s.id), format!("{glyph} {}", s.title))
+        .detail(detail)
+        .group(group)
 }
 
 /// Every worktree, agent and shell of `model`, under its project's name.
@@ -35,18 +30,19 @@ pub fn entries(model: &SidebarModel) -> Vec<Entry<Item>> {
     for p in &model.projects {
         for w in &p.worktrees {
             let kind = if w.main { "main checkout" } else { "worktree" };
+            let at = crate::sidebar::worktree_at(p, w);
             out.push(
-                Entry::new(Item::Worktree(w.at.clone()), format!("▸ {}", w.label))
+                Entry::new(Item::Worktree(at), format!("▸ {}", w.label))
                     .detail(kind)
-                    .keywords(&w.at.path)
+                    .keywords(&w.path)
                     .group(&p.name),
             );
-            for s in &w.sessions {
+            for s in &w.agents {
                 out.push(session(s, &p.name, &w.label));
             }
             for sh in &w.shells {
                 out.push(
-                    Entry::new(Item::Shell(sh.id), format!("$ {}", sh.name))
+                    Entry::new(Item::Shell(sh.id), format!("$ {}", sh.name()))
                         .detail(format!("shell · {}", w.label))
                         .group(&p.name),
                 );
@@ -137,7 +133,7 @@ mod tests {
         let text = crate::screen(&app, 120, 30);
         assert!(text.contains("Choose a window"), "{text}");
         assert!(text.contains("▸ main  main checkout"), "{text}");
-        assert!(text.contains("● write docs"), "{text}");
+        assert!(text.contains("write docs  Claude Code · working"), "{text}");
         type_text(&mut app, "docs");
         press(&mut app, KeyCode::Enter, KeyModifiers::NONE);
         assert!(app.overlay.is_none());

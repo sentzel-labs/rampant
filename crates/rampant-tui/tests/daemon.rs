@@ -1,5 +1,5 @@
 //! The TUI against a real rampantd on a channel of its own: it connects
-//! as the channel's UI, lists the registered project, and a second TUI is
+//! as the channel's UI, lists the opened project, and a second TUI is
 //! refused while the first holds the channel.
 
 #![cfg(unix)]
@@ -22,6 +22,33 @@ fn git(repo: &Path, args: &[&str]) {
         .unwrap()
         .success();
     assert!(ok, "git {args:?}");
+}
+
+/// Whether the sidebar has a row for the project itself: its name at
+/// the start of a line, after the fold mark.
+fn lists_project(screen: &str) -> bool {
+    screen.lines().any(|line| {
+        let row = line.trim_start().trim_start_matches(['▾', '▸', ' ']);
+        row.split_whitespace().next() == Some("proj")
+    })
+}
+
+/// The first string under `key` in an act's answer.
+fn find_key(answer: &serde_json::Value, key: &str) -> Option<String> {
+    let mut queue = std::collections::VecDeque::from([answer]);
+    while let Some(value) = queue.pop_front() {
+        match value {
+            serde_json::Value::Object(map) => {
+                if let Some(serde_json::Value::String(found)) = map.get(key) {
+                    return Some(found.clone());
+                }
+                queue.extend(map.values());
+            }
+            serde_json::Value::Array(items) => queue.extend(items),
+            _ => {}
+        }
+    }
+    None
 }
 
 #[test]
@@ -71,17 +98,23 @@ fn it_lists_the_project_and_a_second_window_is_refused() {
             String::from_utf8_lossy(&out.stdout),
             String::from_utf8_lossy(&out.stderr)
         );
+        String::from_utf8(out.stdout).unwrap()
     };
     ctl(&["ctl", "start"]);
-    ctl(&["ctl", "project", "add", repo.to_str().unwrap()]);
+    let opened = ctl(&["ctl", "act", "open-project", repo.to_str().unwrap()]);
+    let opened: serde_json::Value = serde_json::from_str(&opened).unwrap();
+    let project = find_key(&opened, "project").unwrap_or_else(|| panic!("{opened}"));
+    // A project without work is listed only when asked to be.
+    ctl(&["ctl", "act", "list-sidebar-project", &project]);
 
     let mut first = Driver::connect(paths.clone(), false, Setup::default());
     let shown = first.pump(WAIT, |app| {
         let text = rampant_tui::screen(app, 80, 12);
-        text.contains("proj") && text.contains("● Connected")
+        lists_project(&text) && !text.contains("No projects") && text.contains("● Connected")
     });
     let screen = rampant_tui::screen(&first.app, 80, 12);
     assert!(shown, "{screen}");
+    assert!(!screen.contains("No projects"), "{screen}");
     assert_eq!(first.app.exit(), None);
 
     let mut second = Driver::connect(paths, false, Setup::default());

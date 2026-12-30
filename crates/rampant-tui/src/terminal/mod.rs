@@ -621,7 +621,13 @@ impl View for TerminalView {
         if self.popup {
             return "Popup shell".into();
         }
-        (ctx.sidebar.shell(self.id).map(|s| s.name.clone()))
+        (ctx.sidebar.any_shell(self.id))
+            .and_then(|s| {
+                (s.foreground.as_ref())
+                    .or(s.title.as_ref())
+                    .or(s.program.as_ref())
+            })
+            .cloned()
             .or_else(|| (self.screen.as_ref()).map(|s| s.title.clone()))
             .filter(|t| !t.is_empty())
             .unwrap_or_else(|| "Shell".into())

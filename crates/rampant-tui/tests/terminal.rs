@@ -12,8 +12,8 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use rampant_core::channel::{Channel, ChannelPaths};
 use rampant_fake::locate::{cargo_bin, channel_command};
 use rampant_tui::event::Event;
-use rampant_tui::sidebar::Item;
 use rampant_tui::{Driver, Setup};
+use rampant_view::workspace::Selection;
 
 const WAIT: Duration = Duration::from_secs(60);
 /// The screen the test draws, as a terminal this size would.
@@ -112,7 +112,7 @@ fn a_new_shell_runs_what_is_typed_at_the_pane_s_size() {
     key(&mut tui, KeyCode::Char('c'), KeyModifiers::NONE);
     let first = shells(&tui.app);
     let opened = tui.pump(WAIT, |app| {
-        matches!(&app.opened, Some(Item::Shell(id)) if !first.contains(id))
+        matches!(app.shown_selection(), Some(Selection::Terminal(id)) if !first.contains(&id))
             && rampant_tui::screen(app, W, H).contains("$")
     });
     assert!(opened, "{}", rampant_tui::screen(&tui.app, W, H));

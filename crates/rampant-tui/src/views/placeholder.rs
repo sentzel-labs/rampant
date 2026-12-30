@@ -3,6 +3,7 @@
 
 use rampant_model::{SessionId, TerminalId};
 use rampant_protocol::{ProjectId, WorktreeRef};
+use rampant_view::sidebar::model::agent_name;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
@@ -23,12 +24,13 @@ impl Placeholder {
         let model = ctx.sidebar;
         match self {
             Self::Session(id) => {
-                let Some(s) = model.session(*id) else {
+                let Some(s) = model.agent(*id) else {
                     return (vec![("Agent", "gone".into())], "");
                 };
+                let (glyph, _) = rampant_view::sidebar::agent_status(Some(s));
                 let mut facts = vec![
                     ("Agent", s.harness.display_name().to_owned()),
-                    ("Status", s.state.label().to_owned()),
+                    ("Status", crate::sidebar::state_word(glyph).to_owned()),
                     ("Folder", s.cwd.clone()),
                 ];
                 if let Some(request) = &s.open_request {
@@ -37,8 +39,9 @@ impl Placeholder {
                 (facts, "The chat comes to the TUI later.")
             }
             Self::Shell(id) => {
-                let name = model.shell(*id).map_or("gone".into(), |t| t.name.clone());
-                let path = model.shell(*id).map(|t| t.at.path.clone());
+                let shell = model.any_shell(*id);
+                let name = shell.map_or("gone".into(), |t| t.name().to_owned());
+                let path = shell.map(|t| t.worktree.path.clone());
                 let mut facts = vec![("Shell", name)];
                 facts.extend(path.map(|p| ("Worktree", p)));
                 (facts, "Terminals come to the TUI later.")
@@ -46,17 +49,17 @@ impl Placeholder {
             Self::Worktree(at) => {
                 let label = model
                     .worktree(at)
-                    .map_or("gone".into(), |w| w.label.clone());
+                    .map_or("gone".into(), |(_, w)| w.label.clone());
                 (
                     vec![("Branch", label), ("Folder", at.path.clone())],
                     "Changes and merging come to the TUI later.",
                 )
             }
             Self::Project(id) => {
-                let Some(p) = model.project(id) else {
+                let Some(p) = model.projects.iter().find(|p| p.id == *id) else {
                     return (vec![("Project", "gone".into())], "");
                 };
-                let agents: usize = p.worktrees.iter().map(|w| w.sessions.len()).sum();
+                let agents: usize = p.worktrees.iter().map(|w| w.agents.len()).sum();
                 (
                     vec![
                         ("Project", p.name.clone()),
@@ -75,15 +78,15 @@ impl View for Placeholder {
     fn title(&self, ctx: &Ctx) -> String {
         let model = ctx.sidebar;
         match self {
-            Self::Session(id) => model
-                .session(*id)
-                .map_or("Agent".into(), |s| s.title.clone()),
-            Self::Shell(id) => model.shell(*id).map_or("Shell".into(), |t| t.name.clone()),
+            Self::Session(id) => agent_name(model.agent(*id)),
+            Self::Shell(id) => model
+                .any_shell(*id)
+                .map_or("Shell".into(), |t| t.name().to_owned()),
             Self::Worktree(at) => model
                 .worktree(at)
-                .map_or("Worktree".into(), |w| w.label.clone()),
-            Self::Project(id) => model
-                .project(id)
+                .map_or("Worktree".into(), |(_, w)| w.label.clone()),
+            Self::Project(id) => (model.projects.iter())
+                .find(|p| p.id == *id)
                 .map_or("Project".into(), |p| p.name.clone()),
         }
     }

@@ -52,6 +52,7 @@ pub struct Env {
 }
 
 /// What a view may read of the app while it draws or handles input.
+#[derive(Clone, Copy)]
 pub struct Ctx<'a> {
     pub env: &'a Env,
     pub sync: &'a Sync,
@@ -85,6 +86,8 @@ pub enum Ui {
     FocusMain,
     /// Selects the item in the sidebar and opens it.
     Select(Item),
+    /// Asks the shell to do what a menu, prompt or confirmation picked.
+    Shell(crate::shell::Pick),
     /// A brief message in the footer.
     Message(Tone, String),
     /// Runs the command as its key would, as the palette does.

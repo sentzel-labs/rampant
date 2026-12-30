@@ -1,6 +1,7 @@
 //! Draws the whole window from the app's state: the sidebar on the left,
-//! the main pane's view, the footer, and over them the overlay and the
-//! card of keys.
+//! the banners and the main area (the selected worktree's tab strip and
+//! panes, its card without tabs, or the main view by itself), the footer,
+//! and over them the undo toast, the overlay and the card of keys.
 
 use std::time::Instant;
 
@@ -58,19 +59,35 @@ pub fn draw(app: &App, area: Rect, buf: &mut Buffer) -> Option<(u16, u16)> {
         focused,
         now,
     };
+    let banners = crate::shell::banner::banners(app);
+    let main = crate::shell::banner::render(app, &banners, main, buf);
     let [title, pane] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(main);
-    let title_style = if focused {
-        theme.strong()
-    } else {
-        theme.muted()
-    };
-    Paragraph::new(Line::from(vec![
-        Span::raw(" "),
-        Span::styled(app.main.title(&ctx), title_style),
-    ]))
-    .render(title, buf);
-    app.main.render(&ctx, pane, buf);
-    let mut cursor = focused.then(|| app.main.cursor(&ctx, pane)).flatten();
+    let mut cursor = None;
+    match (app.shown_window(), app.selected_worktree()) {
+        (Some((worktree, window)), _) => {
+            crate::shell::layout::tab_strip(app, &ctx, &worktree, title, buf);
+            cursor = crate::shell::layout::panes(app, &ctx, &window, pane, buf);
+        }
+        (None, Some(worktree)) if !app.shell.loose => {
+            crate::shell::layout::tab_strip(app, &ctx, &worktree, title, buf);
+            crate::shell::layout::worktree_card(&ctx, &worktree, pane, buf);
+        }
+        _ => {
+            let title_style = if focused {
+                theme.strong()
+            } else {
+                theme.muted()
+            };
+            Paragraph::new(Line::from(vec![
+                Span::raw(" "),
+                Span::styled(app.main.title(&ctx), title_style),
+            ]))
+            .render(title, buf);
+            app.main.render(&ctx, pane, buf);
+            cursor = focused.then(|| app.main.cursor(&ctx, pane)).flatten();
+        }
+    }
+    crate::shell::banner::toast(app, main, buf);
     crate::status::render(app, footer, buf);
     if let Some(overlay) = &app.overlay {
         let ctx = Ctx {
@@ -118,6 +135,7 @@ mod tests {
     use crate::event::Event;
     use crate::testing::sid;
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use rampant_view::workspace::Selection;
     use ratatui::Terminal;
     use ratatui::backend::TestBackend;
 
@@ -154,8 +172,12 @@ mod tests {
         let text = screen(&app, 90, 12);
         let lines: Vec<&str> = text.lines().collect();
         assert!(lines[0].contains("▾ alpha"), "{text}");
-        assert!(lines[1].contains("○ fix the bug  claude"), "{text}");
-        assert!(lines[2].contains("● write docs  claude"), "{text}");
+        assert!(lines[1].contains("⎇ main"), "{text}");
+        assert!(lines[2].contains("○ fix the bug"), "{text}");
+        // A spinner for the agent at work.
+        let working = lines[3].split('│').next().unwrap();
+        assert!(working.contains(" write docs"), "{text}");
+        assert!(!working.contains('○'), "{text}");
         assert!(lines[11].contains("● Connected"), "{text}");
         assert!(text.contains("Choose an agent in the sidebar."), "{text}");
     }
@@ -163,6 +185,7 @@ mod tests {
     #[test]
     fn enter_shows_the_session_in_the_main_pane() {
         let mut app = crate::app::tests::connected(crate::app::tests::rows());
+        press(&mut app, KeyCode::Down, KeyModifiers::NONE);
         press(&mut app, KeyCode::Down, KeyModifiers::NONE);
         press(&mut app, KeyCode::Enter, KeyModifiers::NONE);
         assert_eq!(app.opened, Some(crate::sidebar::Item::Session(sid(1))));
@@ -189,10 +212,140 @@ mod tests {
     #[test]
     fn a_message_shows_in_the_footer() {
         let mut app = crate::app::tests::connected(crate::app::tests::rows());
-        press(&mut app, KeyCode::Char('f'), KeyModifiers::CONTROL);
-        press(&mut app, KeyCode::Char('v'), KeyModifiers::NONE);
+        app.messages.show(
+            crate::status::Tone::Plain,
+            "is not in the TUI yet",
+            Instant::now(),
+        );
         let text = screen(&app, 120, 10);
-        assert!(text.contains("split-right is not in the TUI yet"), "{text}");
+        assert!(text.contains("is not in the TUI yet"), "{text}");
+    }
+
+    fn split() -> App {
+        use crate::testing::layout_rows;
+        let mut rows = crate::app::tests::rows();
+        rows.push(crate::testing::session(
+            3,
+            Some(("p1", "/a")),
+            "review",
+            rampant_protocol::SessionStatus::Idle {},
+        ));
+        crate::app::tests::connected_with(rows, layout_rows("p1", "/a", 1, Some(3)))
+    }
+
+    #[test]
+    fn the_selected_worktree_s_tab_shows_its_split_panes() {
+        let app = split();
+        let text = screen(&app, 120, 12);
+        let lines: Vec<&str> = text.lines().collect();
+        // The tab strip, named after its first agent.
+        assert!(lines[0].contains("⎇ main │  1 fix the bug"), "{text}");
+        // Two panes side by side, each with its header.
+        let main = |y: usize| lines[y].split_once('│').unwrap().1;
+        assert!(main(1).contains("○ fix the bug"), "{text}");
+        assert!(main(1).contains("○ review"), "{text}");
+        assert!(main(2).contains('│'), "{text}");
+        assert_eq!(app.panes.len(), 2);
+        // The sidebar marks the line shown: the selected pane's.
+        assert_eq!(app.sidebar.shown, Some(Selection::Agent(sid(3))));
+    }
+
+    #[test]
+    fn a_zoomed_tab_shows_its_selected_pane_alone() {
+        let mut layout = crate::testing::layout_rows("p1", "/a", 1, Some(3));
+        if let rampant_protocol::Row::WorktreeLayout(l) = &mut layout[0] {
+            l.windows[0].zoomed = true;
+        }
+        let mut rows = crate::app::tests::rows();
+        rows.push(crate::testing::session(
+            3,
+            Some(("p1", "/a")),
+            "review",
+            rampant_protocol::SessionStatus::Idle {},
+        ));
+        let app = crate::app::tests::connected_with(rows, layout);
+        let text = screen(&app, 120, 12);
+        let line = text
+            .lines()
+            .nth(1)
+            .unwrap()
+            .split_once('│')
+            .unwrap()
+            .1
+            .to_owned();
+        assert!(line.contains("review"), "{text}");
+        assert!(!line.contains("fix the bug"), "{text}");
+        assert_eq!(app.panes.len(), 1);
+    }
+
+    #[test]
+    fn a_hidden_sidebar_gives_the_main_area_its_width_and_is_stored() {
+        let mut app = split();
+        let mut out = crate::views::Out::default();
+        app.command(rampant_keymap::Cmd::ToggleSidebar, Instant::now(), &mut out);
+        assert!(!app.sidebar_shown);
+        let effects = app.update(Event::Tick, Instant::now());
+        let stored = effects.iter().any(|e| matches!(e,
+            crate::app::Effect::Act { action: rampant_protocol::Action::SetDisplayState { display }, .. }
+                if display.contains("\"sidebar_hidden\":true")));
+        assert!(stored, "{effects:?}");
+        let text = screen(&app, 120, 12);
+        assert!(
+            text.lines().next().unwrap().starts_with(" ⎇ main"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn showing_tells_rampantd_the_tab_s_worktree_and_panes() {
+        let (mut app, _) = crate::app::App::new(Setup::default());
+        app.subscribed(
+            rampant_protocol::Topic::Index {},
+            rampant_client::TopicHandle(1),
+        );
+        app.subscribed(
+            rampant_protocol::Topic::Workspace {},
+            rampant_client::TopicHandle(2),
+        );
+        let mut rows = crate::app::tests::rows();
+        rows.push(crate::testing::session(
+            3,
+            Some(("p1", "/a")),
+            "review",
+            rampant_protocol::SessionStatus::Idle {},
+        ));
+        let now = Instant::now();
+        let mut effects = Vec::new();
+        for event in crate::testing::connect_with(
+            rampant_client::TopicHandle(1),
+            rampant_client::TopicHandle(2),
+            rows,
+            &["p1"],
+            None,
+            crate::testing::layout_rows("p1", "/a", 1, Some(3)),
+        ) {
+            effects.extend(app.update(Event::Sync(event), now));
+        }
+        effects.extend(app.flush(now));
+        // The last told is what holds.
+        effects.reverse();
+        let showing = effects.iter().find_map(|e| match e {
+            crate::app::Effect::Showing(s) => Some(s.clone()),
+            _ => None,
+        });
+        let showing = showing.expect("told");
+        assert_eq!(showing.worktrees.len(), 1);
+        assert_eq!(showing.sessions, [sid(1), sid(3)]);
+        let focus = effects.iter().find_map(|e| match e {
+            crate::app::Effect::StatusFocus(f) => Some(f.clone()),
+            _ => None,
+        });
+        assert_eq!(focus.and_then(|f| f.branch).as_deref(), Some("main"));
+        // Focus-in is a hint to refresh.
+        assert_eq!(
+            app.update(Event::Focus(true), now),
+            [crate::app::Effect::Focused]
+        );
     }
 
     #[test]

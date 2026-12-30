@@ -192,6 +192,18 @@ pub fn connect(
     order: &[&str],
     config: Option<AppConfig>,
 ) -> Vec<Event> {
+    connect_with(index, workspace, rows, order, config, Vec::new())
+}
+
+/// [`connect`] with the `Workspace`'s rows: its layouts and selection.
+pub fn connect_with(
+    index: TopicHandle,
+    workspace: TopicHandle,
+    rows: Vec<Row>,
+    order: &[&str],
+    config: Option<AppConfig>,
+    workspace_rows: Vec<Row>,
+) -> Vec<Event> {
     let mut rows = rows;
     rows.push(daemon_row());
     vec![
@@ -233,11 +245,66 @@ pub fn connect(
                     config: config.map(Box::new),
                     profile: None,
                     sidebar_projects: order.iter().map(|p| ProjectId((*p).into())).collect(),
-                    rows: Vec::new(),
+                    rows: workspace_rows,
                 },
             },
         },
         Event::State(ConnState::Ready),
         Event::DaemonReady,
+    ]
+}
+
+pub fn pid(n: u8) -> rampant_model::PaneId {
+    format!("01JEB6Q8Z3M4N5P6Q7R8S9T2{n:02}").parse().unwrap()
+}
+
+pub fn wid(n: u8) -> rampant_model::WindowId {
+    format!("01JEB6Q8Z3M4N5P6Q7R8S9T3{n:02}").parse().unwrap()
+}
+
+pub fn did(n: u8) -> rampant_model::DividerId {
+    format!("01JEB6Q8Z3M4N5P6Q7R8S9T4{n:02}").parse().unwrap()
+}
+
+/// `worktree`'s layout: tab `wid(1)` with the agents `left` and `right`
+/// side by side (or `left` alone), the right one selected; and the
+/// selection of `worktree`.
+pub fn layout_rows(project: &str, path: &str, left: u8, right: Option<u8>) -> Vec<Row> {
+    use rampant_protocol::layout::{
+        Axis, Binding, LayoutRev, Node, Ratio, Window, WorkspaceSelection, WorktreeLayout,
+    };
+    let at = WorktreeRef {
+        project: ProjectId(project.into()),
+        path: path.into(),
+    };
+    let agent = |n| Binding::Agent { session: sid(n) };
+    let (root, selected) = match right {
+        None => (Node::leaf(pid(left), agent(left)), pid(left)),
+        Some(right) => (
+            Node::Split {
+                divider: did(1),
+                axis: Axis::LeftRight,
+                ratio: Ratio::HALF,
+                first: Box::new(Node::leaf(pid(left), agent(left))),
+                second: Box::new(Node::leaf(pid(right), agent(right))),
+            },
+            pid(right),
+        ),
+    };
+    let mut layout = WorktreeLayout::new(at.clone(), LayoutRev(1));
+    layout.windows.push(Window {
+        id: wid(1),
+        name: None,
+        root,
+        selected,
+        zoomed: false,
+    });
+    layout.active = Some(wid(1));
+    vec![
+        Row::WorktreeLayout(layout),
+        Row::WorkspaceSelection(WorkspaceSelection {
+            rev: LayoutRev(1),
+            worktree: Some(at),
+        }),
     ]
 }
