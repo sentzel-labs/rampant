@@ -27,6 +27,9 @@ pub struct Driver {
     pub app: App,
     client: Client,
     events: Events,
+    /// Whether the TUI is on the terminal, to which effects such as the
+    /// clipboard go; a headless driver drops them.
+    on_terminal: bool,
 }
 
 impl Driver {
@@ -34,7 +37,9 @@ impl Driver {
     /// `spawn` and it isn't running.
     pub fn connect(paths: ChannelPaths, spawn: bool, setup: Setup) -> Self {
         let channel = paths.channel.to_string();
-        Self::start(channel, ChannelConnector::new(paths, spawn), setup)
+        let mut driver = Self::start(channel, ChannelConnector::new(paths.clone(), spawn), setup);
+        driver.app.env.paths = Some(paths);
+        driver
     }
 
     pub fn start(channel: String, connector: impl Connector, setup: Setup) -> Self {
@@ -47,11 +52,13 @@ impl Driver {
         let (client, client_events) = Client::start(config, connector);
         let events = Events::default();
         events.follow(client_events);
-        let (app, effects) = App::new(setup);
+        let (mut app, effects) = App::new(setup);
+        app.env.waker = events.waker();
         let mut driver = Self {
             app,
             client,
             events,
+            on_terminal: false,
         };
         driver.apply(effects);
         driver
@@ -74,8 +81,18 @@ impl Driver {
                     self.app.fetch_sent(id, &req);
                 }
                 Effect::Retry => self.client.retry(),
+                Effect::Copy(text) if self.on_terminal => crate::term::copy(&text),
+                Effect::Bell if self.on_terminal => crate::term::bell(),
+                Effect::Copy(_) | Effect::Bell => {}
             }
         }
+    }
+
+    /// Sends `action` to rampantd as the UI, outside the app: for tests
+    /// that set rampantd up as a user would have.
+    pub fn act(&mut self, action: rampant_protocol::Action) {
+        let id = rampant_client::new_action_id();
+        self.apply(vec![Effect::Act { id, action }]);
     }
 
     /// Hands `event` to the app.
@@ -138,6 +155,7 @@ pub(crate) fn run_tty(
     };
     let mut guard = crate::term::Guard::enter()?;
     let mut driver = Driver::connect(paths, true, setup);
+    driver.on_terminal = true;
     driver.events.read_terminal();
     drive(&mut driver, &mut guard.terminal, cap, hook)
 }

@@ -14,6 +14,8 @@
 //! - [`sidebar`], [`status`] (the footer), [`card`] (the keys after the
 //!   prefix), [`views`] (the main pane and overlays): what is drawn, and
 //!   [`ui`], which lays them out.
+//! - [`terminal`]: the terminal pane, a shell's PTY shim attached
+//!   directly.
 //! - [`theme`]: the configured colours as the terminal's.
 //! - [`runtime`]: the client, the terminal and the loop; [`term`] sets the
 //!   terminal up and restores it.
@@ -32,6 +34,7 @@ pub mod sidebar;
 pub mod status;
 pub mod sync;
 pub mod term;
+pub mod terminal;
 pub mod theme;
 pub mod ui;
 pub mod views;

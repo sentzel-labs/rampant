@@ -26,7 +26,8 @@ def run(tui):
         tui.check(state["prefix"] == {"armed": False, "card": False}, f"prefix {state['prefix']}")
 
     with tui.step("a command the TUI lacks"):
-        tui.keys("C-f", "c")
+        # Split right; pick another key once the TUI has splits.
+        tui.keys("C-f", "v")
         tui.wait(appears="not in the TUI yet")
         state = tui.state()
         tui.check("not in the TUI yet" in (state["message"] or ""), f"message {state['message']!r}")

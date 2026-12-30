@@ -11,7 +11,9 @@ use rampant_protocol::layout::Direction;
 use crate::app::{App, Focus};
 use crate::sidebar::Item;
 use crate::status::Tone;
-use crate::views::Out;
+use crate::terminal::NewShell;
+use crate::views::{Out, Ui};
+use rampant_model::config::PopupScope;
 
 /// Runs `cmd` if the app handles it. Returns whether it did.
 pub fn run(app: &mut App, cmd: Cmd, out: &mut Out) -> bool {
@@ -43,6 +45,19 @@ pub fn run(app: &mut App, cmd: Cmd, out: &mut Out) -> bool {
             };
         }
         Cmd::ShowKeys => app.prefix.open_card(),
+        Cmd::NewShellTab => {
+            match crate::terminal::worktree_of(app.sidebar.selected(), &app.sidebar.model) {
+                Some(at) => out.ui(Ui::Open(Box::new(NewShell::shell(at)))),
+                None => out.message(Tone::Plain, "Choose a worktree for the shell"),
+            }
+        }
+        Cmd::TogglePopup => {
+            let global = (app.sync.workspace().and_then(|w| w.config.as_ref()))
+                .is_some_and(|c| c.interaction.popup_shell_scope == PopupScope::Global);
+            let at = crate::terminal::worktree_of(app.sidebar.selected(), &app.sidebar.model);
+            let at = at.filter(|_| !global);
+            out.ui(Ui::Overlay(Box::new(NewShell::popup(at))));
+        }
         _ => return false,
     }
     true

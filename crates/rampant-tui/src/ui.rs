@@ -50,6 +50,7 @@ pub fn draw(app: &App, area: Rect, buf: &mut Buffer) -> Option<(u16, u16)> {
     };
     let focused = app.focus == Focus::Main && app.overlay.is_none();
     let ctx = Ctx {
+        env: &app.env,
         sync: &app.sync,
         sidebar: &app.sidebar.model,
         theme,
@@ -189,12 +190,9 @@ mod tests {
     fn a_message_shows_in_the_footer() {
         let mut app = crate::app::tests::connected(crate::app::tests::rows());
         press(&mut app, KeyCode::Char('f'), KeyModifiers::CONTROL);
-        press(&mut app, KeyCode::Char('c'), KeyModifiers::NONE);
+        press(&mut app, KeyCode::Char('v'), KeyModifiers::NONE);
         let text = screen(&app, 120, 10);
-        assert!(
-            text.contains("new-shell-tab is not in the TUI yet"),
-            "{text}"
-        );
+        assert!(text.contains("split-right is not in the TUI yet"), "{text}");
     }
 
     #[test]

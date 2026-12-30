@@ -6168,6 +6168,8 @@ dependencies = [
  "rampant-model",
  "rampant-protocol",
  "rampant-run",
+ "rampant-shim-protocol",
+ "rampant-terminal-model",
  "rampant-theme",
  "ratatui",
  "serde",

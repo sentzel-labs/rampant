@@ -17,6 +17,8 @@ rampant-core = { path = "../rampant-core" }
 rampant-keymap = { path = "../rampant-keymap" }
 rampant-model = { path = "../rampant-model" }
 rampant-protocol = { path = "../rampant-protocol" }
+rampant-shim-protocol = { path = "../rampant-shim-protocol" }
+rampant-terminal-model = { path = "../rampant-terminal-model" }
 rampant-theme = { path = "../rampant-theme" }
 # The control socket's JSON requests and replies.
 serde = { workspace = true, features = ["derive"] }

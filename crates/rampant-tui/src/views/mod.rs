@@ -29,7 +29,10 @@ use rampant_protocol::{ActResult, FetchBody, FetchError, FetchId, FetchReq, Topi
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
+use rampant_core::channel::ChannelPaths;
+
 use crate::app::Effect;
+use crate::event::Waker;
 use crate::sidebar::{Item, SidebarModel};
 use crate::status::Tone;
 use crate::sync::Sync;
@@ -38,8 +41,19 @@ use crate::theme::Theme;
 pub use home::Home;
 pub use placeholder::Placeholder;
 
+/// What views may use of the world outside the app: the channel's files
+/// and a [`Waker`] for their own threads. The defaults are of no channel
+/// and no loop, as in unit tests.
+#[derive(Clone, Debug, Default)]
+pub struct Env {
+    /// The channel rampantd and its shells run on; `None` without one.
+    pub paths: Option<ChannelPaths>,
+    pub waker: Waker,
+}
+
 /// What a view may read of the app while it draws or handles input.
 pub struct Ctx<'a> {
+    pub env: &'a Env,
     pub sync: &'a Sync,
     pub sidebar: &'a SidebarModel,
     pub theme: &'a Theme,
@@ -122,6 +136,18 @@ pub trait View {
         Vec::new()
     }
 
+    /// It opened, in the main pane or over everything; its topics are
+    /// held.
+    fn opened(&mut self, ctx: &Ctx, out: &mut Out) {
+        let _ = (ctx, out);
+    }
+
+    /// A [`Waker`] from [`Ctx::env`] was woken: every open view hears it
+    /// and looks whether its own work has something.
+    fn woken(&mut self, ctx: &Ctx, out: &mut Out) {
+        let _ = (ctx, out);
+    }
+
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer);
 
     /// Where the terminal's cursor goes, if the view shows one, as when
@@ -189,8 +215,7 @@ pub fn open(item: &Item) -> Box<dyn View> {
     match item {
         // The chat view goes here.
         Item::Session(id) => Box::new(Placeholder::Session(*id)),
-        // The terminal pane goes here.
-        Item::Shell(id) => Box::new(Placeholder::Shell(*id)),
+        Item::Shell(id) => Box::new(crate::terminal::TerminalView::new(*id)),
         Item::Worktree(at) => Box::new(Placeholder::Worktree(at.clone())),
         Item::Project(id) => Box::new(Placeholder::Project(id.clone())),
         Item::Other => Box::new(Home),

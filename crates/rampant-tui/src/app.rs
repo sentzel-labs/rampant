@@ -21,7 +21,7 @@ use crate::sidebar::{Item, Sidebar};
 use crate::status::{Messages, Tone};
 use crate::sync::{APP_TOPICS, Sync};
 use crate::theme::{self, Depth, Theme};
-use crate::views::{self, Ctx, Home, Key, Out, Ui, View};
+use crate::views::{self, Ctx, Env, Home, Key, Out, Ui, View};
 
 /// What the runtime does for the app.
 #[derive(Clone, Debug, PartialEq)]
@@ -43,6 +43,11 @@ pub enum Effect {
     Fetch(FetchReq),
     /// Connects again now, after a refusal or while waiting to.
     Retry,
+    /// Puts the text on the clipboard of the terminal the TUI runs in
+    /// (OSC 52).
+    Copy(String),
+    /// Rings the bell of the terminal the TUI runs in.
+    Bell,
 }
 
 /// Why the app ended.
@@ -70,6 +75,8 @@ pub struct Setup {
 }
 
 pub struct App {
+    /// The channel's files and the loop's waker, for views.
+    pub env: Env,
     pub sync: Sync,
     pub sidebar: Sidebar,
     pub theme: Theme,
@@ -98,6 +105,7 @@ impl App {
     /// starts with.
     pub fn new(setup: Setup) -> (Self, Vec<Effect>) {
         let mut app = Self {
+            env: Env::default(),
             sync: Sync::default(),
             sidebar: Sidebar::default(),
             theme: Theme::new(theme::configured(None, setup.light), setup.depth),
@@ -140,6 +148,7 @@ impl App {
     /// What views may read, `focused` for the one that has the keyboard.
     fn ctx(&self, focused: bool, now: Instant) -> Ctx<'_> {
         Ctx {
+            env: &self.env,
             sync: &self.sync,
             sidebar: &self.sidebar.model,
             theme: &self.theme,
@@ -178,6 +187,8 @@ impl App {
             }
             Event::SyncClosed => {}
             Event::Tick => self.dirty |= self.messages.expire(now),
+            // The views hear it when the batch is flushed.
+            Event::Wake => {}
         }
         self.finish(out, now)
     }
@@ -185,6 +196,10 @@ impl App {
     /// Takes in what the last batch of rampantd's events changed.
     pub fn flush(&mut self, now: Instant) -> Vec<Effect> {
         let mut out = Out::default();
+        if self.env.waker.take() {
+            self.dirty = true;
+            self.each_view(now, &mut out, |view, ctx, out| view.woken(ctx, out));
+        }
         let (changes, topics) = self.sync.take_changes();
         if changes.status || !topics.is_empty() {
             self.dirty = true;
@@ -376,6 +391,9 @@ impl App {
         if view.takes_focus() {
             self.focus = Focus::Main;
         }
+        let mut view = view;
+        let focused = self.overlay.is_none() && self.focus == Focus::Main;
+        view.opened(&self.ctx(focused, Instant::now()), out);
         self.main = view;
         self.main_topics = topics;
     }
@@ -387,6 +405,10 @@ impl App {
         }
         for topic in std::mem::take(&mut self.overlay_topics) {
             out.effects.extend(self.sync.release(&topic));
+        }
+        let mut view = view;
+        if let Some(view) = &mut view {
+            view.opened(&self.ctx(true, Instant::now()), out);
         }
         self.overlay = view;
         self.overlay_topics = topics;
@@ -576,13 +598,13 @@ pub(crate) mod tests {
         let now = Instant::now();
         app.update(ctrl('f'), now);
         app.update(
-            Event::Key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::NONE)),
+            Event::Key(KeyEvent::new(KeyCode::Char('v'), KeyModifiers::NONE)),
             now,
         );
         let message = app.messages.current().map(|m| m.text.clone());
         assert_eq!(
             message.as_deref(),
-            Some("new-shell-tab is not in the TUI yet")
+            Some("split-right is not in the TUI yet")
         );
         app.update(Event::Tick, now + crate::status::MESSAGE_FOR);
         assert!(app.messages.current().is_none());
