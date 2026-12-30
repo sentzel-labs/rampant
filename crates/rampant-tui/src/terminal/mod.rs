@@ -17,10 +17,16 @@
 //!   mark and select, `y` copies (OSC 52 to the TUI's own terminal), Esc
 //!   goes back to the live screen. `terminal-select-all` copies it all.
 //! - `find` opens the find bar ([`find`]); `terminal-clear` clears.
+//! - The mouse reports to a program that asks, else selects, copies and
+//!   scrolls ([`mouse`]); Ctrl-click, or `o` in copy mode, opens a link
+//!   ([`links`]); `terminal-add-to-chat` gives the selection to a chat
+//!   ([`to_chat`]).
 //! - A shell that ended says so; ↵ starts a new run of it.
 //!
 //! [`NewShell`] starts a shell (`new-shell-tab`) or finds the popup shell
-//! (`toggle-popup`) and opens it.
+//! (`toggle-popup`) and opens it; [`command`] runs configured popups and
+//! scripts. A bell or a finished command out of view marks the sidebar's
+//! line ([`marks`]).
 
 pub mod colors;
 pub mod command;
@@ -1011,6 +1017,11 @@ impl View for TerminalView {
                 let selection =
                     (self.selection().or_else(|| self.selection.clone())).filter(|s| !s.is_empty());
                 match selection {
+                    // Its chat would need the text uploaded to the server.
+                    Some(_) if self.server.is_some() => out.message(
+                        Tone::Plain,
+                        "A server's terminal text can't go to a chat from the TUI yet",
+                    ),
                     Some(selection) => {
                         self.copy = None;
                         self.to_chat = Some((to_chat::chat_beside(ctx, self.id), None));
