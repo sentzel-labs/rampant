@@ -85,6 +85,12 @@ fn it_lists_the_project_and_a_second_window_is_refused() {
             .current_dir(&repo)
             .env("RAMPANT_CHANNEL", &channel)
             .env("HOME", home.path())
+            // CI sets these to the runner's own; rampantd must read and
+            // write the test's home instead.
+            .env("XDG_CONFIG_HOME", home.path().join(".config"))
+            .env("XDG_DATA_HOME", home.path().join(".local/share"))
+            .env("XDG_STATE_HOME", home.path().join(".local/state"))
+            .env("XDG_CACHE_HOME", home.path().join(".cache"))
             .env("RAMPANTD_BIN", &rampantd)
             .env("RAMPANT_SHIM_BIN", &shim)
             .env("RAMPANT_TITLE_BIN", "")
