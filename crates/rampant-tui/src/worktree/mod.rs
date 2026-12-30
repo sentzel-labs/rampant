@@ -545,7 +545,9 @@ pub fn acked(app: &mut App, id: ActionId, result: &ActResult, now: Instant, out:
         return false;
     };
     match pending {
-        Pending::Rebase { worktree, label } => rebase::rebased(app, &worktree, &label, result, out),
+        Pending::Rebase { worktree, label } => {
+            rebase::rebased(app, &worktree, &label, id, result, out)
+        }
         Pending::Merge {
             worktree,
             label,

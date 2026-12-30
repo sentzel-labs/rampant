@@ -141,6 +141,8 @@ pub struct Rewind {
     asked: Vec<(FetchId, FetchReq)>,
     pub files: bool,
     rewinding: Option<ActionId>,
+    /// The prompt it rewinds to before, as its toast names it.
+    rewinding_to: String,
     error: Option<String>,
 }
 
@@ -156,6 +158,7 @@ impl Rewind {
             asked: Vec::new(),
             files: false,
             rewinding: None,
+            rewinding_to: String::new(),
             error: None,
         };
         sheet.ask(
@@ -356,6 +359,7 @@ impl View for Rewind {
             } else if let Some((to, files)) = self.can_rewind() {
                 let session = self.session;
                 self.error = None;
+                self.rewinding_to = (self.chosen()).map_or_else(String::new, |p| p.text.clone());
                 self.rewinding = Some(out.act(Action::Rewind { session, to, files }));
             }
         } else if is(pressed, "escape") {
@@ -370,7 +374,20 @@ impl View for Rewind {
         }
         self.rewinding = None;
         match result {
-            ActResult::Done { .. } => out.ui(Ui::Close),
+            // Its toast takes it back, as the notice's Undo does.
+            ActResult::Done { .. } => {
+                out.ui(Ui::Close);
+                let prompt = rampant_model::prompt_title(&self.rewinding_to).unwrap_or_default();
+                let text = match prompt.is_empty() {
+                    true => "Rewound".to_owned(),
+                    false => format!("Rewound to before “{prompt}”"),
+                };
+                let offer = crate::shell::toast::Offer::Rewind {
+                    session: self.session,
+                    rewind: id,
+                };
+                out.ui(Ui::Toast(text, offer));
+            }
             ActResult::Rejected { reason } => {
                 self.error = Some(format!("Not rewound: {}", describe(reason)))
             }

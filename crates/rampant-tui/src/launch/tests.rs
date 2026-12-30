@@ -361,6 +361,22 @@ fn rewind_previews_a_prompt_and_rewinds_to_it() {
     );
     h.ack(id, rejected(Rejection::NotFound {}));
     assert!(h.screen().contains("Not rewound:"));
+    // Done, its toast offers to undo it, which ⌃Z past the views takes.
+    h.enter();
+    let (id, _) = h.sent(|a| matches!(a, Action::Rewind { .. }));
+    h.ack(id, crate::worktree::tests::done(None));
+    let toast = h.app.shell.toasts.current().cloned().expect("a toast");
+    assert_eq!(toast.text, "Rewound to before “first prompt”");
+    assert!(h.screen().contains("Rewound to before “first prompt”"));
+    h.key(KeyCode::Char('z'), KeyModifiers::CONTROL);
+    let (_, action) = h.sent(|a| matches!(a, Action::UndoRewind { .. }));
+    assert_eq!(
+        action,
+        Action::UndoRewind {
+            session: sid(1),
+            rewind: id
+        }
+    );
 }
 
 #[test]

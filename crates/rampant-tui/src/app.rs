@@ -240,10 +240,12 @@ impl App {
             _ => false,
         });
         let undo = (self.shell.focus_actions.undo_offer()).map(|o| o.expires);
+        let toast = crate::shell::toast::deadline(self);
         [
             self.messages.deadline(),
             self.notifier.next_due(),
             undo,
+            toast,
             spinning.then(|| Instant::now() + SPIN),
         ]
         .into_iter()
@@ -321,6 +323,7 @@ impl App {
                 let offered = self.shell.focus_actions.undo_offer().is_some();
                 self.shell.focus_actions.expire(now);
                 self.dirty |= offered != self.shell.focus_actions.undo_offer().is_some();
+                self.dirty |= self.shell.toasts.expire(now);
                 // A spinner turns.
                 self.dirty |= self.deadline().is_some_and(|d| d <= now + SPIN);
                 crate::notify::tick(self, now, &mut out);
@@ -550,6 +553,11 @@ impl App {
                 if sidebar && crate::external::sidebar_key(&pressed, out) {
                     return;
                 }
+                // The undo key past every view that keeps it.
+                let undo = keys::is(&pressed, "u") || keys::is(&pressed, "ctrl-z");
+                if undo && crate::shell::toast::undo_latest(self, now, out) {
+                    return;
+                }
                 if let Some(local) = keys::local(&pressed) {
                     self.local(local, out);
                 }
@@ -728,6 +736,9 @@ impl App {
                     Ui::Select(item) => self.select_and_open(item, out),
                     Ui::Shell(pick) => self.pick(pick, now, out),
                     Ui::Message(tone, text) => self.messages.show(tone, text, now),
+                    Ui::Toast(text, offer) => {
+                        (self.shell.toasts).offer(crate::shell::toast::Toast::new(text, offer, now))
+                    }
                     Ui::Command(cmd) => self.command(cmd, now, out),
                     Ui::Seek(found) => {
                         let focused = self.overlay.is_none() && self.focus == Focus::Main;

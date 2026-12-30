@@ -209,10 +209,28 @@ fn a_rebase_sends_its_action_and_says_how_it_went() {
             set_aside: None,
         })),
     );
-    assert_eq!(
-        h.message().as_deref(),
-        Some("Rebased feature onto main, 2 commits.")
+    // Its toast offers to undo it, which `u` takes.
+    let toast = h.app.shell.toasts.current().cloned().expect("a toast");
+    assert_eq!(toast.text, "Rebased feature onto main, 2 commits.");
+    let screen = h.screen();
+    let line = (screen.lines()).find(|l| l.contains("Rebased feature onto main"));
+    assert!(
+        line.is_some_and(|l| l.contains(" u ") && l.contains("Undo")),
+        "{screen}"
     );
+    h.app.focus = crate::app::Focus::Sidebar;
+    h.press('u');
+    let (undo, action) = h.sent(|a| matches!(a, Action::Git { .. }));
+    assert_eq!(
+        action,
+        Action::Git {
+            worktree: at("/a"),
+            act: GitAct::UndoRebase { rebase: id },
+        }
+    );
+    h.ack(undo, done(None));
+    assert_eq!(h.message().as_deref(), Some("Undone"));
+    assert!(h.app.shell.toasts.current().is_none());
 
     h.run(Do::Rebase(at("/a")));
     let (id, _) = h.sent(|a| matches!(a, Action::RebaseWorktree { .. }));
@@ -407,8 +425,20 @@ fn a_worktree_with_changes_asks_before_it_goes() {
             config_error: None,
         })),
     );
-    let said = h.message().unwrap_or_default();
-    assert!(said.starts_with("Removed feature."), "{said}");
+    // Its toast restores it from the snapshot.
+    let toast = h.app.shell.toasts.current().cloned().expect("a toast");
+    assert_eq!(toast.text, "Removed feature");
+    assert_eq!(toast.offer.label(), "Restore");
+    h.app.focus = crate::app::Focus::Sidebar;
+    h.press('u');
+    let (_, action) = h.sent(|a| matches!(a, Action::RestoreWorktree { .. }));
+    assert_eq!(
+        action,
+        Action::RestoreWorktree {
+            project: ProjectId("p1".into()),
+            snapshot: "s".into(),
+        }
+    );
 }
 
 #[test]

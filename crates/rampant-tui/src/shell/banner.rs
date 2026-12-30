@@ -122,14 +122,10 @@ pub fn render(app: &App, banners: &[Banner], area: Rect, buf: &mut Buffer) -> Re
 /// The undo toast in the bottom right of `area`, while one is offered.
 pub fn toast(app: &App, area: Rect, buf: &mut Buffer) {
     let theme = &app.theme;
-    let Some(offer) = app.shell.focus_actions.undo_offer() else {
+    let Some((text, label, undoing)) = super::toast::shown(app) else {
         return;
     };
-    let mut text = offer.text();
-    if let Some(stopped) = offer.stopped() {
-        text = format!("{text} · {stopped}");
-    }
-    let action = if offer.undoing { "Undoing…" } else { "Undo" };
+    let action = if undoing { "Undoing…" } else { label };
     let line = Line::from(vec![
         Span::styled(format!(" {text}  "), theme.text()),
         Span::styled(" u ", theme.key()),

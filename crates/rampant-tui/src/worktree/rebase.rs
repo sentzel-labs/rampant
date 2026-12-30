@@ -252,11 +252,35 @@ pub(super) fn rebased(
     app: &mut App,
     worktree: &WorktreeRef,
     label: &str,
+    id: rampant_model::ActionId,
     result: &ActResult,
     out: &mut Out,
 ) {
-    let _ = (app, worktree);
+    let _ = app;
     match result {
+        // A rebase that moved the branch can be undone from its toast.
+        ActResult::Done {
+            created:
+                Some(Created::Rebased {
+                    branch,
+                    onto,
+                    moved: true,
+                    commits,
+                    set_aside,
+                }),
+            ..
+        } => {
+            let mut text = rebased_text(branch, onto, true, *commits);
+            if let Some(rampant_protocol::Returned::Kept { .. }) = set_aside.as_deref() {
+                text = format!("{}, changes still set aside.", text.trim_end_matches('.'));
+            }
+            let offer = crate::shell::toast::Offer::Git {
+                worktree: worktree.clone(),
+                id,
+                rebase: true,
+            };
+            out.ui(Ui::Toast(text, offer));
+        }
         ActResult::Done {
             created:
                 Some(Created::Rebased {

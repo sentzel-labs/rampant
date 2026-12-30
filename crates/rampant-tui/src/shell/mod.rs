@@ -3,7 +3,8 @@
 //! split panes), the layout actions on their way to rampantd
 //! ([`LayoutOps`], the desktop app's, so the stored layout stays one both
 //! UIs read), opening what the sidebar lists, the snoozes and archives
-//! with their undo ([`FocusActions`]), banners, and what the TUI tells
+//! with their undo ([`FocusActions`]), the other undos' toasts
+//! ([`toast`]), banners, and what the TUI tells
 //! rampantd it shows (`Showing`), where the user is (`StatusFocus`) and
 //! that the terminal gained focus (`Focused`).
 //!
@@ -23,6 +24,7 @@ pub mod pick;
 pub mod prompt;
 #[cfg(test)]
 mod tests;
+pub mod toast;
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -77,6 +79,8 @@ pub struct Shell {
     pub work: crate::worktree::Work,
     /// The places shown, for back and forward.
     pub visits: navigation::Visits,
+    /// The toast offering to undo what was just done.
+    pub toasts: toast::Toasts,
 }
 
 /// Whether a `display` blob keeps the sidebar hidden; it shows when the
@@ -568,6 +572,9 @@ impl App {
         out: &mut Out,
     ) -> bool {
         if crate::worktree::acked(self, id, result, now, out) {
+            return true;
+        }
+        if toast::acked(self, id, result, out) {
             return true;
         }
         if let Some(why) = self.sidebar.acked(id, result) {

@@ -850,12 +850,25 @@ impl View for Remove {
                             "{merged}emoved {}, but its branch {name} wasn't deleted: {reason}. Restore it from Recently removed in its project's menu.",
                             self.name
                         ),
+                        // Its toast restores it.
+                        Some(Created::Removed { snapshot, .. }) => {
+                            let offer = crate::shell::toast::Offer::Restore {
+                                project: self.worktree.project.clone(),
+                                snapshot: snapshot.clone(),
+                                name: self.name.clone(),
+                            };
+                            let text = format!("{merged}emoved {}", self.name);
+                            out.ui(Ui::Toast(text, offer));
+                            String::new()
+                        }
                         _ => format!(
                             "{merged}emoved {}. Recently removed in its project's menu restores it.",
                             self.name
                         ),
                     };
-                    out.message(Tone::Good, text);
+                    if !text.is_empty() {
+                        out.message(Tone::Good, text);
+                    }
                     self.stage = Stage::Review;
                     out.ui(Ui::Close);
                 }

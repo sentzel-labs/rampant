@@ -107,6 +107,9 @@ pub enum Ui {
     Shell(crate::shell::Pick),
     /// A brief message in the footer.
     Message(Tone, String),
+    /// A toast offering to undo what was just done
+    /// ([`crate::shell::toast`]).
+    Toast(String, crate::shell::toast::Offer),
     /// Runs the command as its key would, as the palette does.
     Command(Cmd),
     /// Has the main pane go to the message a search of past sessions

@@ -583,11 +583,8 @@ pub fn sidebar_key(app: &mut App, pressed: &Pressed, now: Instant, out: &mut Out
             app.pick(Pick::MoveProject(id, true), now, out);
         }
     } else if is(pressed, "u") {
-        match app.shell.focus_actions.undo_offer().map(|o| o.token()) {
-            Some(token) => {
-                app.shell.focus_actions.undo(token, now);
-            }
-            None => return false,
+        if !super::toast::undo_latest(app, now, out) {
+            return false;
         }
     } else if is(pressed, "shift-r") {
         if app.sync.state().connected() {
