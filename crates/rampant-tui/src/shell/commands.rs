@@ -606,7 +606,7 @@ pub fn sidebar_key(app: &mut App, pressed: &Pressed, now: Instant, out: &mut Out
 }
 
 /// What Enter on the cursor's row does: opens a line or a worktree, folds
-/// a project, opens a disclosure.
+/// a project, opens a disclosure or a former checkout's card.
 pub fn enter(app: &mut App, out: &mut Out) {
     let Some(key) = app.sidebar.cursor().cloned() else {
         return;
@@ -621,10 +621,10 @@ pub fn enter(app: &mut App, out: &mut Out) {
         RowKey::Workers(lead) => app.sidebar.toggle_workers(lead),
         RowKey::Quiet(id) => app.sidebar.toggle_quiet(&id),
         RowKey::SnoozedHeading => app.sidebar.toggle_snoozed(),
-        RowKey::Former(_)
-        | RowKey::Elsewhere(_)
-        | RowKey::OtherHeading
-        | RowKey::Empty
-        | RowKey::Remote(_) => {}
+        // Its card offers the way back.
+        RowKey::Former(worktree) => out.ui(crate::views::Ui::Overlay(
+            crate::worktree::former::open(worktree),
+        )),
+        RowKey::Elsewhere(_) | RowKey::OtherHeading | RowKey::Empty | RowKey::Remote(_) => {}
     }
 }

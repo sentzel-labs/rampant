@@ -13,6 +13,7 @@
 
 pub mod base;
 pub mod cleanup;
+pub mod former;
 pub mod rebase;
 pub mod remove;
 pub mod removed;
@@ -135,6 +136,11 @@ pub enum Do {
         command: String,
         name: String,
     },
+    /// Checks `branch` out again at a former checkout's path.
+    Recreate {
+        worktree: WorktreeRef,
+        branch: String,
+    },
     /// Sends `action`, saying `failed` if rampantd refuses it.
     Act {
         action: Box<Action>,
@@ -170,6 +176,7 @@ enum Pending {
         project: ProjectId,
     },
     Act(String),
+    Recreate,
 }
 
 /// What a fetch the app asked is for.
@@ -446,6 +453,16 @@ pub fn run(app: &mut App, what: Do, out: &mut Out) {
             let id = out.act(*action);
             app.shell.work.pending.insert(id, Pending::Act(failed));
         }
+        Do::Recreate { worktree, branch } => {
+            if !can_act {
+                return out.message(
+                    Tone::Bad,
+                    "Couldn't recreate checkout: rampantd isn't connected.",
+                );
+            }
+            let id = out.act(Action::RecreateWorktree { worktree, branch });
+            app.shell.work.pending.insert(id, Pending::Recreate);
+        }
     }
 }
 
@@ -630,6 +647,13 @@ pub fn acked(app: &mut App, id: ActionId, result: &ActResult, now: Instant, out:
                 out.message(Tone::Bad, format!("{failed}: {}", describe(reason)));
             }
         }
+        Pending::Recreate => match result {
+            ActResult::Done { .. } => out.message(Tone::Good, "Checkout recreated"),
+            ActResult::Rejected { reason } => out.message(
+                Tone::Bad,
+                format!("Couldn't recreate checkout: {}", describe(reason)),
+            ),
+        },
     }
     true
 }

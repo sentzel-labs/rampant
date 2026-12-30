@@ -41,6 +41,8 @@ pub enum Act {
     Banners(bool),
     /// Lists more to choose from, under a title.
     Choose(String, Vec<Entry>),
+    /// Closes the sheet and has the shell do what was picked.
+    Pick(crate::shell::Pick),
 }
 
 /// A line, with what it does if anything.
@@ -175,6 +177,10 @@ fn run(act: Act, sent: &mut Vec<(ActionId, String)>, out: &mut Out) {
         Act::Sheet(opens) => out.ui(Ui::Overlay(opens())),
         Act::Banners(on) => out.ui(Ui::Banners(on)),
         Act::Choose(title, entries) => out.ui(Ui::Overlay(choose(title, entries))),
+        Act::Pick(pick) => {
+            out.ui(Ui::Close);
+            out.ui(Ui::Shell(pick));
+        }
     }
 }
 

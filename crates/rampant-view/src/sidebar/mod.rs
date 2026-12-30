@@ -4,11 +4,12 @@
 //! user ([`traversal`]), closing a project ([`close`]), typed snooze times
 //! ([`snooze_time`]), usage limits ([`limit`]), how far a main checkout
 //! is behind its remote ([`upstream`]) and merges in the background
-//! ([`merge`]).
+//! ([`merge`]), and bringing back a former checkout ([`former`]).
 
 pub mod close;
 pub mod focus;
 pub mod folds;
+pub mod former;
 mod items;
 pub mod limit;
 pub mod merge;
