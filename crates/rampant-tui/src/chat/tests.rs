@@ -1198,3 +1198,95 @@ fn picks_of_a_closed_request_are_not_kept() {
     w.reopen();
     assert_eq!(w.chat.dock.kept(), None);
 }
+
+// ---- The composer's follow-up to a request.
+
+fn sent(acts: &[Action]) -> Vec<String> {
+    (acts.iter())
+        .filter_map(|a| match a {
+            Action::Send { text, .. } => Some(text.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_follow_up_denies_an_approval_with_its_text_as_the_reason() {
+    let mut l = running(live());
+    l.state.open_requests = vec![request("a", bash("rm -rf target"))];
+    let mut w = World::new(l, Vec::new());
+    let text = w.screen(70, 24);
+    // The composer says what its send does.
+    assert!(text.contains("Deny and say what to do instead"), "{text}");
+    assert!(text.contains(" deny"), "{text}");
+    w.wait(SETTLE);
+    w.typed("keep the cache");
+    w.code(KeyCode::Enter);
+    let acts = w.acts();
+    assert!(sent(&acts).is_empty(), "{acts:?}");
+    assert!(
+        acts.contains(&Action::Deny {
+            session: sid(SESSION),
+            request: id("a"),
+            message: Some("keep the cache".into()),
+            from: None,
+            chat: None,
+        }),
+        "{acts:?}"
+    );
+    assert_eq!(w.chat.composer.text(), "");
+}
+
+#[test]
+fn a_follow_up_answers_a_lone_question_in_its_own_words() {
+    let mut l = running(live());
+    let ask = Request::Question {
+        questions: vec![question("Which branch?", &[], false)],
+    };
+    l.state.open_requests = vec![request("q", ask)];
+    let mut w = World::new(l, Vec::new());
+    let text = w.screen(70, 24);
+    assert!(text.contains("Type your answer"), "{text}");
+    w.wait(SETTLE);
+    w.typed("main");
+    w.code(KeyCode::Enter);
+    let acts = w.acts();
+    assert!(sent(&acts).is_empty(), "{acts:?}");
+    assert!(
+        acts.iter().any(|a| matches!(a,
+            Action::Answer { request, answers, .. }
+                if *request == id("q") && answers[0].text.as_deref() == Some("main"))),
+        "{acts:?}"
+    );
+}
+
+#[test]
+fn a_draft_begun_before_a_request_came_goes_as_a_prompt() {
+    let mut w = World::new(running(live()), Vec::new());
+    w.typed("also check the docs");
+    let mut l = running(live());
+    l.state.open_requests = vec![request("a", bash("ls"))];
+    w.serve(l);
+    w.wait(SETTLE);
+    w.code(KeyCode::Enter);
+    let acts = w.acts();
+    assert_eq!(sent(&acts), ["also check the docs"], "{acts:?}");
+    assert!(
+        !acts.iter().any(|a| matches!(a, Action::Deny { .. })),
+        "{acts:?}"
+    );
+}
+
+#[test]
+fn a_follow_up_begun_before_the_request_settled_goes_as_a_prompt() {
+    let mut w = World::new(running(live()), Vec::new());
+    let mut l = running(live());
+    l.state.open_requests = vec![request("a", bash("ls"))];
+    w.serve(l);
+    // Typed at once, before the card could be read.
+    w.typed("x");
+    w.wait(SETTLE);
+    w.code(KeyCode::Enter);
+    let acts = w.acts();
+    assert_eq!(sent(&acts), ["x"], "{acts:?}");
+}

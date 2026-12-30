@@ -171,6 +171,10 @@ pub struct Composer {
     tray_height: std::cell::Cell<u16>,
     /// Files on their way in ([`attach`]).
     arriving: Vec<attach::Arriving>,
+    /// What the send key does to a request waiting on the user, and the
+    /// empty composer's text then, as the chat says
+    /// ([`crate::chat::follow_up`]).
+    pub on_send: Option<(&'static str, &'static str)>,
 }
 
 impl Composer {
@@ -203,6 +207,7 @@ impl Composer {
             held: None,
             tray_height: std::cell::Cell::new(0),
             arriving: Vec::new(),
+            on_send: None,
         }
     }
 
@@ -288,6 +293,21 @@ impl Composer {
         }
         self.refresh(ctx, false);
         self.poll_drafts(ctx, out);
+    }
+
+    /// Whether `key` would send the draft now: a send or steer key, with
+    /// no list, tray or picker of the composer's taking it.
+    pub fn sends(&self, ctx: &Ctx, key: &Key) -> bool {
+        let p = key.pressed;
+        let open = self.picked.is_some()
+            || self.tray.is_some()
+            || self.picker.is_some()
+            || self.menu.showing()
+            || self.holds
+            || self.edit.is_some();
+        !open
+            && (ctx.keymap.composer().iter())
+                .any(|(k, name)| is(p, k) && matches!(name, Some("send" | "steer")))
     }
 
     /// Whether an edit of a queued prompt shows in place of the draft.
@@ -1879,6 +1899,9 @@ impl Composer {
         if self.edit.is_some() {
             return "Edit the queued prompt".into();
         }
+        if let Some((_, placeholder)) = self.on_send {
+            return placeholder.into();
+        }
         let live = self.live(ctx);
         match running_turn(live) {
             Some(_) => "Write a follow-up".into(),
@@ -1896,6 +1919,9 @@ impl Composer {
         let mut parts = Vec::new();
         if let Some(primary) = &keys.primary {
             let what = match (keys.mode, running) {
+                _ if self.edit.is_none() && self.on_send.is_some() => {
+                    self.on_send.map_or("send", |(label, _)| label)
+                }
                 (SendMode::Steer, true) => "steer",
                 (SendMode::Queue, true) => "queue",
                 _ => "send",

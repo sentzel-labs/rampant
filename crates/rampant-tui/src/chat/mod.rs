@@ -19,6 +19,7 @@
 
 pub mod composer;
 pub mod dock;
+mod follow_up;
 mod found;
 mod reading;
 pub mod timeline;
@@ -173,6 +174,10 @@ pub struct ChatView {
     /// What the chat keeps for the session's next is left
     /// ([`Self::leave`]).
     left: bool,
+    /// The request a follow-up begun now would be for.
+    shown: follow_up::Shown,
+    /// The request the composer's draft was begun to answer.
+    follow_up: Option<rampant_model::RequestId>,
 }
 
 impl ChatView {
@@ -190,6 +195,8 @@ impl ChatView {
             seek: None,
             kept: None,
             left: false,
+            shown: follow_up::Shown::default(),
+            follow_up: None,
         }
     }
 
@@ -484,6 +491,9 @@ impl ChatView {
                 return true;
             }
         }
+        if self.follow_up_key(ctx, key, out) {
+            return true;
+        }
         if self.composer.key(ctx, key, out) {
             return true;
         }
@@ -516,6 +526,7 @@ impl ChatView {
             self.timeline.to_bottom();
         }
         self.mark_seen(ctx, out);
+        self.show_on_send(ctx);
     }
 }
 
@@ -590,6 +601,7 @@ impl View for ChatView {
 
     fn key(&mut self, ctx: &Ctx, key: &Key, out: &mut Out) -> bool {
         let p = key.pressed;
+        let was_empty = self.draft_empty();
         let took = match self.part {
             Part::Composer => self.composer_key(ctx, key, out),
             _ if (is(p, "tab") || is(p, "shift-tab"))
@@ -619,6 +631,7 @@ impl View for ChatView {
             }
             tab
         };
+        self.draft_began(ctx.now, was_empty);
         self.after(ctx, out);
         took
     }
@@ -628,7 +641,9 @@ impl View for ChatView {
             return true;
         }
         self.part = Part::Composer;
+        let was_empty = self.draft_empty();
         self.composer.paste(ctx, text, out);
+        self.draft_began(ctx.now, was_empty);
         self.after(ctx, out);
         true
     }
@@ -715,6 +730,7 @@ impl View for ChatView {
         self.dock.sync(&data, out);
         let docked = !self.dock.is_empty(&data);
         drop(data);
+        self.note_request(ctx);
         // A card that comes while the transcript has the keys takes them,
         // as nothing is being written there.
         if docked && !self.docked && self.part == Part::Timeline {

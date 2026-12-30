@@ -17,6 +17,7 @@
 
 pub mod asked;
 pub mod field;
+pub mod follow_up;
 pub mod kept;
 pub mod workers;
 
@@ -1165,22 +1166,7 @@ impl Dock {
                 Typing::Own(r, qi) => {
                     let text = self.field.take();
                     self.typing = None;
-                    if let Some(form) = self.forms.get_mut(&r) {
-                        if form.own.len() <= qi {
-                            form.own.resize(qi + 1, String::new());
-                        }
-                        form.own[qi] = text;
-                        form.open = None;
-                    }
-                    // An own answer replaces a single choice's pick.
-                    if let Some(questions) = self.can_pick(data, &r) {
-                        if !questions[qi].multi_select
-                            && let Some(p) = self.picks.get_mut(&r).and_then(|p| p.get_mut(qi))
-                        {
-                            p.clear();
-                        }
-                        self.advance(data, &r, &questions, out);
-                    }
+                    self.answer_own(data, &r, qi, text, out);
                 }
                 Typing::Input(r, at) => {
                     let text = self.field.take();
