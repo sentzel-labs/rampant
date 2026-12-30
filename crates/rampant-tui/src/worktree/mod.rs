@@ -68,6 +68,9 @@ pub enum Do {
         project: ProjectId,
         snapshot: String,
         name: String,
+        /// The former checkout it brings back, whose sessions' queued
+        /// prompts go on once it is.
+        former: Option<WorktreeRef>,
     },
     SetBase {
         worktree: WorktreeRef,
@@ -168,7 +171,7 @@ enum Pending {
     HandOver,
     Move,
     SetBase(String),
-    Restore(String),
+    Restore(String, Option<Queued>),
     SetUpGit(String),
     Open {
         label: String,
@@ -176,7 +179,35 @@ enum Pending {
         project: ProjectId,
     },
     Act(String),
-    Recreate,
+    Recreate(Option<Queued>),
+}
+
+/// A session's prompt first in its queue, to send once its checkout is
+/// back: that resumes it there.
+type Queued = (SessionId, ActionId);
+
+/// The prompt to send once the former checkout at `at` is back, as the
+/// desktop app's card does: first in the queue of the session shown, else
+/// of another left there whose chat is open.
+fn next_queued(app: &App, at: &WorktreeRef) -> Option<Queued> {
+    let f = rampant_view::sidebar::former::find(&app.sidebar.model, at)?;
+    let shown =
+        (app.shown_selection().and_then(Selection::agent)).filter(|s| f.sessions.contains(s));
+    (shown.into_iter().chain(f.sessions.iter().copied())).find_map(|session| {
+        match app.sync.view(&rampant_protocol::Topic::Live { session })? {
+            (rampant_client::View::Live(Some(live)), _) => {
+                Some((session, live.queued.first()?.action))
+            }
+            _ => None,
+        }
+    })
+}
+
+/// Sends the queued prompt `next` now, if there is one.
+fn send_queued(next: Option<Queued>, out: &mut Out) {
+    if let Some((session, prompt)) = next {
+        out.act(Action::SendQueuedNow { session, prompt });
+    }
 }
 
 /// What a fetch the app asked is for.
@@ -353,6 +384,7 @@ pub fn run(app: &mut App, what: Do, out: &mut Out) {
             project,
             snapshot,
             name,
+            former,
         } => {
             if !can_act {
                 return out.message(
@@ -360,8 +392,12 @@ pub fn run(app: &mut App, what: Do, out: &mut Out) {
                     format!("Couldn't restore {name}: rampantd isn't connected."),
                 );
             }
+            let next = former.and_then(|at| next_queued(app, &at));
             let id = out.act(Action::RestoreWorktree { project, snapshot });
-            app.shell.work.pending.insert(id, Pending::Restore(name));
+            app.shell
+                .work
+                .pending
+                .insert(id, Pending::Restore(name, next));
         }
         Do::SetBase { worktree, base } => {
             let id = out.act(Action::SetWorktreeBase {
@@ -464,8 +500,9 @@ pub fn run(app: &mut App, what: Do, out: &mut Out) {
                     "Couldn't recreate checkout: rampantd isn't connected.",
                 );
             }
+            let next = next_queued(app, &worktree);
             let id = out.act(Action::RecreateWorktree { worktree, branch });
-            app.shell.work.pending.insert(id, Pending::Recreate);
+            app.shell.work.pending.insert(id, Pending::Recreate(next));
         }
     }
 }
@@ -665,12 +702,13 @@ pub fn acked(app: &mut App, id: ActionId, result: &ActResult, now: Instant, out:
                 format!("Couldn't change the base: {}", describe(reason)),
             ),
         },
-        Pending::Restore(name) => match result {
+        Pending::Restore(name, next) => match result {
             ActResult::Done {
                 created: Some(Created::Worktree { path, .. }),
                 ..
             } => {
                 out.message(Tone::Good, format!("Restored {name}"));
+                send_queued(next, out);
                 let project = (app.sidebar.model.projects.iter())
                     .find(|p| p.worktrees.iter().any(|w| w.path == *path))
                     .map(|p| p.id.clone());
@@ -682,7 +720,10 @@ pub fn acked(app: &mut App, id: ActionId, result: &ActResult, now: Instant, out:
                     app.select_worktree(worktree, out);
                 }
             }
-            ActResult::Done { .. } => out.message(Tone::Good, format!("Restored {name}")),
+            ActResult::Done { .. } => {
+                out.message(Tone::Good, format!("Restored {name}"));
+                send_queued(next, out);
+            }
             ActResult::Rejected { reason } => out.message(
                 Tone::Bad,
                 couldnt(&format!("Couldn't restore {name}"), reason),
@@ -708,8 +749,11 @@ pub fn acked(app: &mut App, id: ActionId, result: &ActResult, now: Instant, out:
                 out.message(Tone::Bad, format!("{failed}: {}", describe(reason)));
             }
         }
-        Pending::Recreate => match result {
-            ActResult::Done { .. } => out.message(Tone::Good, "Checkout recreated"),
+        Pending::Recreate(next) => match result {
+            ActResult::Done { .. } => {
+                out.message(Tone::Good, "Checkout recreated");
+                send_queued(next, out);
+            }
             ActResult::Rejected { reason } => out.message(
                 Tone::Bad,
                 format!("Couldn't recreate checkout: {}", describe(reason)),

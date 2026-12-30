@@ -191,6 +191,7 @@ fn take(app: &mut App, offer: Offer, out: &mut Out) {
                 project,
                 snapshot,
                 name,
+                former: None,
             };
             return crate::worktree::run(app, restore, out);
         }

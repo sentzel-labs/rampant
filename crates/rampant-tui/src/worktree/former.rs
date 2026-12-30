@@ -28,9 +28,10 @@ fn pick(option: &Recovery, name: &str) -> Pick {
             Pick::Work(Box::new(Do::Recreate { worktree, branch }))
         }
         Recovery::Restore(worktree, snapshot) => Pick::Work(Box::new(Do::Restore {
-            project: worktree.project,
+            project: worktree.project.clone(),
             snapshot,
             name: name.to_owned(),
+            former: Some(worktree),
         })),
         Recovery::Archive(_, ids) => Pick::Archive(ids),
     }
@@ -196,6 +197,58 @@ mod tests {
         ));
         h.ack(id, crate::worktree::tests::done(None));
         assert_eq!(h.message().as_deref(), Some("Checkout recreated"));
+    }
+
+    #[test]
+    fn a_checkout_brought_back_sends_the_prompt_first_in_its_queue() {
+        use rampant_client::{Event, TopicHandle};
+        use rampant_protocol::{ServerMsg, SubId, Topic, TopicSnapshot};
+        let mut h = left(false);
+        // Session 2's chat is open, a prompt queued in it.
+        let topic = Topic::Live { session: sid(2) };
+        let handle = TopicHandle(50);
+        h.app.sync.hold(topic.clone());
+        h.app.sync.subscribed(topic, handle);
+        let sub = SubId(50);
+        h.app.sync.apply(Event::Resubscribed { handle, sub });
+        let mut live = crate::chat::tests::live();
+        live.queued = vec![rampant_protocol::QueuedPrompt {
+            action: "01JEB6Q8Z3M4N5P6Q7R8S9T307"
+                .parse::<rampant_model::ActionId>()
+                .unwrap(),
+            text: "go on".into(),
+            attachments: Vec::new(),
+            mode: rampant_protocol::SendMode::Queue,
+            queued_ms: 0,
+            source: None,
+            editable: true,
+        }];
+        h.app.sync.apply(Event::Topic {
+            handle,
+            msg: ServerMsg::Snapshot {
+                sub,
+                seq: 0,
+                body: TopicSnapshot::Live {
+                    live: Box::new(live),
+                },
+            },
+        });
+        h.enter();
+        h.enter();
+        h.enter();
+        let (id, _) = h.sent(|a| matches!(a, Action::RecreateWorktree { .. }));
+        assert!(h.acts.is_empty());
+        h.ack(id, crate::worktree::tests::done(None));
+        let (_, send) = h.sent(|a| matches!(a, Action::SendQueuedNow { .. }));
+        assert_eq!(
+            send,
+            Action::SendQueuedNow {
+                session: sid(2),
+                prompt: "01JEB6Q8Z3M4N5P6Q7R8S9T307"
+                    .parse::<rampant_model::ActionId>()
+                    .unwrap(),
+            }
+        );
     }
 
     #[test]
