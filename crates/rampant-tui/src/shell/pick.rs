@@ -111,6 +111,9 @@ pub enum Pick {
     /// A file was opened from the picker: the worktree's path and the
     /// file in it, remembered to list first next time.
     Opened(String, String),
+    /// Gives the place asked about this profile
+    /// ([`super::place_profile`]).
+    AssignPlace(String),
 }
 
 impl Pick {
@@ -245,6 +248,7 @@ impl App {
                 out.effect(crate::app::Effect::Run(run));
             }
             Pick::Opened(worktree, file) => self.sidebar.note_opened(&worktree, &file),
+            Pick::AssignPlace(profile) => self.assign_place(profile, out),
             Pick::EditFile(root, file, line) => {
                 let model = &self.sidebar.model;
                 let at = (model.projects.iter())

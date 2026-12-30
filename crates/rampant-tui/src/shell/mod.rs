@@ -22,6 +22,7 @@ pub mod menu;
 pub mod navigation;
 pub mod panes;
 pub mod pick;
+pub mod place_profile;
 pub mod prompt;
 pub mod recent;
 #[cfg(test)]
@@ -90,6 +91,8 @@ pub struct Shell {
     pub recent: recent::Recent,
     /// The branch's log the worktree shown without tabs lists.
     pub log: worktree_log::Log,
+    /// Which profile a place without one is for, as asked.
+    pub place_profile: place_profile::Asking,
 }
 
 /// Whether a `display` blob keeps the sidebar hidden; it shows when the
@@ -585,6 +588,9 @@ impl App {
         if crate::worktree::acked(self, id, result, now, out) {
             return true;
         }
+        if self.place_assigned(id, result, out) {
+            return true;
+        }
         if toast::acked(self, id, result, out) {
             return true;
         }
@@ -609,6 +615,15 @@ impl App {
         }
         match self.shell.ops.acked(id, result) {
             None => false,
+            Some(Outcome::Rejected {
+                reason: rampant_protocol::Rejection::ProfileRequired { path },
+                unplaced: Some((action, intent)),
+                opens,
+                ..
+            }) => {
+                self.ask_place_profile(path, *action, intent, opens, out);
+                true
+            }
             Some(Outcome::Rejected {
                 reason,
                 quiet,

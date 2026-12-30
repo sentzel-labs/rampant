@@ -592,8 +592,17 @@ pub fn merge_waiting(
 /// whether it did; a new agent tab's placing goes on to the layout's own
 /// handling after the launch sheet opens over it.
 pub fn acked(app: &mut App, id: ActionId, result: &ActResult, now: Instant, out: &mut Out) -> bool {
+    // One rejected as its place has no profile goes again once it has
+    // one, its sheet still to open.
+    let unplaced = matches!(
+        result,
+        ActResult::Rejected {
+            reason: Rejection::ProfileRequired { .. }
+        }
+    ) && app.sidebar.model.multi();
     if let Some(opens) = app.shell.ops.opens(id)
         && let Some(at) = (app.shell.work.launching.iter()).position(|(o, _)| *o == opens)
+        && !unplaced
     {
         let (_, launching) = app.shell.work.launching.remove(at);
         if let ActResult::Done {

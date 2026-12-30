@@ -474,3 +474,62 @@ fn a_worktree_without_tabs_lists_the_commits_only_it_has() {
             .is_none()
     );
 }
+
+#[test]
+fn a_place_without_a_profile_is_asked_about_and_the_tab_asked_for_again() {
+    let mut h = Harness::new(SessionStatus::Idle {});
+    let profile = |id: &str, label: &str| rampant_protocol::ProfileRow {
+        id: id.into(),
+        label: label.into(),
+        color: "#3366cc".into(),
+        roots: Vec::new(),
+        default: false,
+        harnesses: Vec::new(),
+    };
+    h.app.sidebar.model.profiles = vec![profile("home", "Home"), profile("work", "Work")];
+    h.run(crate::worktree::Do::NewAgent {
+        worktree: crate::worktree::tests::at("/a"),
+        form: false,
+    });
+    let place = |a: &Action| {
+        matches!(
+            a,
+            Action::Layout(rampant_protocol::layout::LayoutAction::Place { .. })
+        )
+    };
+    let (id, _) = h.sent(place);
+    h.ack(
+        id,
+        rejected(Rejection::ProfileRequired { path: "/a".into() }),
+    );
+    let screen = h.screen();
+    assert!(screen.contains("Which profile is /a for?"), "{screen}");
+    assert!(screen.contains("Work"), "{screen}");
+    let profile = "work".to_owned();
+    h.ui(crate::views::Ui::Close);
+    h.ui(crate::views::Ui::Shell(super::pick::Pick::AssignPlace(
+        profile.clone(),
+    )));
+    let (id, assign) = h.sent(|a| matches!(a, Action::AssignPlaceProfile { .. }));
+    assert_eq!(
+        assign,
+        Action::AssignPlaceProfile {
+            path: "/a".into(),
+            profile,
+        }
+    );
+    assert!(!h.acts.iter().any(|(_, a)| place(a)));
+    h.ack(id, done(None));
+    let (id, _) = h.sent(place);
+    // Placed now, its launch sheet opens over the blank session.
+    h.ack(
+        id,
+        done(Some(rampant_protocol::Created::Placed {
+            window: "01JEB6Q8Z3M4N5P6Q7R8S9T301".parse().unwrap(),
+            pane: "01JEB6Q8Z3M4N5P6Q7R8S9T401".parse().unwrap(),
+            resource: rampant_protocol::layout::Placed::Agent { session: sid(1) },
+            row: None,
+        })),
+    );
+    assert!(h.app.overlay.is_some());
+}
