@@ -21,9 +21,9 @@ missing follows), ❌ a gap, ➖ dropped by a decision (§20). (The Logic column
 
 | ✅ done | 🟡 partial | ❌ gap | ➖ dropped | total |
 |---|---|---|---|---|
-| 79 | 49 | 7 | 6 | 141 |
+| 83 | 48 | 4 | 6 | 141 |
 
-The parity gate isn't met: 56 rows still miss something. Most 🟡 rows miss a detail, not the
+The parity gate isn't met: 52 rows still miss something. Most 🟡 rows miss a detail, not the
 feature. Gaps, most important first:
 
 1. **Terminal pane input** (#84–87): no mouse (reporting, wheel, click selection), no
@@ -36,15 +36,15 @@ feature. Gaps, most important first:
    request with its text as the GUI's follow-up does; dock answers, review comments and the
    launch sheet's text are lost on switching chats or restarting; a chat's reading position
    is lost on switching (#58, the view is rebuilt).
-5. **Changes panel** (#91, #93, #95, #97): side-by-side, wrap, all files in one scroll,
-   expanding unchanged lines, another worktree's arrival, kept diff prefs; comments to a new
-   chat and their tray; rendered Markdown in file mode; since departure.
+5. **Changes panel** (#91, #93, #95, #97): another worktree's arrival; comments to a new
+   chat and their tray; rendered Markdown in file mode; the note of how far the local branch
+   moved since departure.
 6. **Command popups and scripts** (#89): configured popups and personal scripts listed in the
    palette don't run (RunPopup, RunScript, PopupOutput).
-7. **Merges in the background** (#20, #99): no merge stage glyph, landed counts or merge card;
-   `MergeWaiting` is dropped by `rampant-client` and never shown.
-8. **Recovery and undo** (#78, #77/#46, #6): former checkouts can't be recreated or restored;
-   no undo of a rewind; undo toasts only for snooze/archive, and `u` only from the sidebar.
+7. **Recovery** (#78): a recreated checkout's queued prompts aren't offered to send now
+   (`SendQueuedNow`).
+8. **Rewind undo on the notice** (#46): undoing a rewind is a toast and `u`, not a button on
+   the Rewound notice.
 9. **Chat extras** (#50, #52, #49, #51, #53, #45, #56): heartbeats, MCP controls, goal
     set/clear, watch pause/resume/stop, status-item cards, opening tool images, linked file
     citations and commit hashes.
@@ -148,7 +148,7 @@ names and pins the one that still says "not in the TUI yet" (terminal-add-to-cha
 | 3 | Connecting / launch screen | Dimmed afterimage of last run, logo on long waits, "can't reach rampantd" page | `shell/launch.rs`, `shell/dimmed.rs`, `shell/launch_logo.rs`, `afterimage.rs` | T Index, Workspace | 🔴 | S — a "connecting…/starting rampantd…" line; afterimage not needed (TUI draws fast) | ✅ |
 | 4 | Self-relaunch on version refusal | rampantd refuses an old app → app restarts itself from disk, keeping unsent text | `relaunch.rs`, `relaunch/`, `shell/relaunch.rs`, `kept.rs`, `kept/` | S→ Refused; C→ ShutdownForUpgrade | 🔴 controller; 🟡 kept file format | M — `exec()` the new binary in place, restore kept text; or ask rampantd to upgrade | ✅ |
 | 5 | Banners | Connection lost, config-file problems (dismissable, reappear on new problems), crash reports since last seen | `shell/config_banner.rs`, `shell/crash_banner.rs`, `shell/launch.rs` | T Workspace (`AppConfig` problems) | 🔴 small | S — one-line banner rows over the main area | 🟡 no crash-reports banner |
-| 6 | Toasts with Undo | "Archived — Undo", "Rebased", "Removed — Restore", etc., auto-dismiss | `toast.rs`, `shell/toasts.rs` | A UndoArchive, UndoSnooze, RestoreWorktree, RestoreQueued, Git UndoRebase/UndoDiscard … | 🔴 | S — bottom-right overlay; Undo bound to a key (e.g. `u` while shown) | 🟡 undo toast only for snooze/archive, `u` only from the sidebar; no Removed → Restore toast |
+| 6 | Toasts with Undo | "Archived — Undo", "Rebased", "Removed — Restore", etc., auto-dismiss | `toast.rs`, `shell/toasts.rs` | A UndoArchive, UndoSnooze, RestoreWorktree, RestoreQueued, Git UndoRebase/UndoDiscard … | 🔴 | S — bottom-right overlay; Undo bound to a key (e.g. `u` while shown) | ✅ |
 | 7 | Window/frame chrome | Title bar drag, traffic lights, Linux decorations, window bounds & display restore, Dock icon clicks | `titlebar.rs`, `app_window.rs`, `window_state.rs`, `macos.rs`, `linux.rs`, `launch_env.rs` | — | — | **Drop** (terminal owns the window). Set terminal title via OSC 2 | ➖ Decided: the terminal owns the window; terminal title (OSC 2) not set |
 | 8 | Text size | ⌘= / ⌘- / ⌘0 | `text_size.rs` | A SetDisplayState | — | **Drop** (terminal font); keep the commands as no-ops or hide | ➖ terminal font; the commands say so |
 | 9 | Kept unsent text | Composer drafts, answers, review comments survive an app restart | `kept.rs`, `chat/kept.rs`, `changes/kept.rs` | — | 🟡 data model | S | 🟡 drafts live in rampantd; dock answers, review comments and launch-sheet text aren't kept across a restart |
@@ -167,7 +167,7 @@ names and pins the one that still says "not in the TUI yet" (terminal-add-to-cha
 | 17 | Hover peek | Rest on an agent line → last prompt, last reply, what holds it up | `sidebar/peek.rs` | F Peek | 🔴 | M — no hover: show on selection after a dwell, or `K`; mouse-move events can still trigger | ✅ |
 | 18 | PR badge card | PR checks (failing/running by name), review state, mergeability | `sidebar/pr_card.rs` | F Ci | 🔴 | S | ✅ from Index; no `Ci` fetch |
 | 19 | Worktree hover card | Processes and their CPU/mem for a worktree | `sidebar/worktree_hover.rs`, `resources/view.rs` | T Jobs; C→ WatchJobs | 🟡 `resources/mod.rs` numbers (gpui `Global` only) | S | ✅ |
-| 20 | Merge state on lines | Merge stage glyph, landed counts, merge card | `sidebar/merge.rs` | T Index (WorktreeMerge rows); S→ MergeWaiting | 🔴 | S | ❌ only a “merging…” tag: no stage glyph, landed counts or merge card; `MergeWaiting` dropped |
+| 20 | Merge state on lines | Merge stage glyph, landed counts, merge card | `sidebar/merge.rs` | T Index (WorktreeMerge rows); S→ MergeWaiting | 🔴 | S | ✅ |
 | 21 | Upstream behind count | Main checkout "↓3", click to update | `sidebar/upstream.rs`, `shell/update_main.rs` | G Update | 🟡 | S | ✅ |
 | 22 | Attention traversal | ⌃F Space walks sessions needing the user | `sidebar/traversal.rs` | — | 🟡 | S | ✅ |
 | 23 | Hide/show sidebar | Toggle sidebar, main area takes its width | `shell/sidebar_toggle.rs` | T Workspace | 🔴 | S | ✅ |
@@ -203,7 +203,7 @@ names and pins the one that still says "not in the TUI yet" (terminal-add-to-cha
 | 43 | Full output view | Whole tool output over the window, numbered lines, copy | `chat/output_view.rs` | F ItemContent | 🔴 | S — full-screen pager | 🟡 pager has no line numbers |
 | 44 | Inline diffs | File edits as diffs with line numbers, word-level highlights, hunk gaps; Codex whole-patch | `chat/diff.rs` (1.7k), `chat/diff/words.rs`, `chat/patch.rs` | — | 🟡 `diff/words.rs`, `patch.rs` | M | ✅ |
 | 45 | Images in chat | Tool images under calls, sent image thumbnails, Markdown local images & video stills; full-size viewer with zoom/pan | `chat/tool_images.rs`, `chat/attachments/images*.rs`, `chat/attachments/video*`, `chat/viewer.rs` (2.7k), `image_stage.rs` | F ToolImage | 🟡 `attachments/import_image.rs`, `png_rows.rs`, `video/still.rs` | M — `ratatui-image` (kitty/iTerm2/sixel, halfblock fallback); viewer = full-screen image or `open` in Preview | 🟡 tool images can't open (no ToolImage fetch), no thumbnails, no video stills |
-| 46 | Notices & errors | Notices (rewound, compacted, harness errors with short labels), agent reports (turn finished/failed/merged) folding | `chat/rows/notice.rs`, `chat/error_label.rs`, `chat/agent_report.rs` | A UndoRewind | 🟡 `error_label.rs`, `agent_report.rs` | S | 🟡 no Undo on a Rewound notice; harness errors not short-labelled (`error_label.rs`) |
+| 46 | Notices & errors | Notices (rewound, compacted, harness errors with short labels), agent reports (turn finished/failed/merged) folding | `chat/rows/notice.rs`, `chat/error_label.rs`, `chat/agent_report.rs` | A UndoRewind | 🟡 `error_label.rs`, `agent_report.rs` | S | 🟡 harness errors not short-labelled (`error_label.rs`); a rewind's Undo is a toast (`u`), not a button on the notice |
 | 47 | Subagents | Handoff/report cards in lead transcript, agents dock above composer, subagent pane (read-only transcript beside/over), step tape | `chat/subagent_cards.rs`, `chat/subagent_dock.rs`, `chat/subagent_pane.rs` (1.8k), `subagents/mod.rs`, `subagents/tape.rs`, `subagents/status.rs` | T Timeline (other scope), Live; A StopTask | 🟡 `subagents/status.rs` | M | ❌ no agents dock, subagent pane, step tape or StopTask (L) |
 | 48 | Tasks dock | "Tasks n" heading, current step / all steps | `chat/tasks.rs` | T Live | 🔴 small | S | ✅ |
 | 49 | Goal | Agent's goal for harnesses with goals; set/clear | `chat/goal.rs` | A SetGoal | 🔴 | S | 🟡 goal notices only; no SetGoal or banner |
@@ -244,8 +244,8 @@ names and pins the one that still says "not in the TUI yet" (terminal-add-to-cha
 | 74 | Open branch or PR | Picker of branches & open PRs; open worktree with agent or shell | `branch_picker.rs`, `shell/open_branch.rs` | F CheckoutBranches, PullRequests, InspectWorktree; A CreateWorktree, Layout, DismissWorktreeOp | 🔴 | M | ✅ |
 | 75 | Worktree setup progress | Step running/how far/stopped at; retry, continue, skip, stop, dismiss | `shell/setup.rs` | T Index (WorktreeOp rows); A RetryWorktreeOp, ContinueWorktreeOp, SkipWorktreeStep, StopWorktreeOp, DismissWorktreeOp | ✅ `client::sync::stages`; 🔴 view | M | ✅ |
 | 76 | Fork / hand over / move | Fork session (where), hand over to another harness, move session to (new) worktree | `shell/moving.rs`, `branch_picker/moving.rs`, `shell/menu_commands.rs` | A ForkSession, HandOver, MoveSession, DismissWorktreeOp, StopWorktreeOp; F MoveOptions, CheckoutBranches | 🟡 `menu_commands.rs` | M | ✅ |
-| 77 | Rewind | Esc Esc opens rewind dock; choose prompt; transcript previews the cut; files option; undo rewind | `chat/rewind.rs` (1.9k), `chat/rewind_keys.rs`, `chat/rewinding.rs` | A Rewind, UndoRewind; F RewindPreview | 🔴 | M | 🟡 no undo rewind (`UndoRewind` never sent) |
-| 78 | Former checkout recovery | Conversations left in a removed checkout: recreate/restore | `shell/former.rs` | A RecreateWorktree, RestoreWorktree, SendQueuedNow | 🔴 | S | ❌ former rows drawn; Enter does nothing; no recreate/restore |
+| 77 | Rewind | Esc Esc opens rewind dock; choose prompt; transcript previews the cut; files option; undo rewind | `chat/rewind.rs` (1.9k), `chat/rewind_keys.rs`, `chat/rewinding.rs` | A Rewind, UndoRewind; F RewindPreview | 🔴 | M | ✅ |
+| 78 | Former checkout recovery | Conversations left in a removed checkout: recreate/restore | `shell/former.rs` | A RecreateWorktree, RestoreWorktree, SendQueuedNow | 🔴 | S | 🟡 no send-queued-now after recreating a checkout (`SendQueuedNow`) |
 
 ## 7. Approvals, questions, permissions
 
@@ -273,20 +273,20 @@ names and pins the one that still says "not in the TUI yet" (terminal-add-to-cha
 
 | # | Feature | User sees / does | GUI files | Protocol | Logic | TUI | P6 |
 |---|---|---|---|---|---|---|---|
-| 91 | Changed files tree & diff | Tree (dirs, statuses), one-file or all-in-one-scroll, side-by-side, wrap, hide whitespace/tests, unchanged lines expand, keeps reading position while reloading, other worktree arrival | `changes/mod.rs` (2.6k), `changes/{diff_view,file_list,tree,tree_split,items,toolbar,prefs,unchanged,reading,arrival,ahead}.rs` | F Changes, ChangedFile, UnchangedLines, FilesMoved, FilesMovedEnd; T Workspace (`changes` prefs) | 🟡 `tree.rs`, `items.rs`, `reading.rs`, `arrival.rs`, `ahead.rs`; 🔴 rest | L | 🟡 no side-by-side, wrap, all-files scroll, unchanged-line expansion, arrival; diff prefs not kept |
+| 91 | Changed files tree & diff | Tree (dirs, statuses), one-file or all-in-one-scroll, side-by-side, wrap, hide whitespace/tests, unchanged lines expand, keeps reading position while reloading, other worktree arrival | `changes/mod.rs` (2.6k), `changes/{diff_view,file_list,tree,tree_split,items,toolbar,prefs,unchanged,reading,arrival,ahead}.rs` | F Changes, ChangedFile, UnchangedLines, FilesMoved, FilesMovedEnd; T Workspace (`changes` prefs) | 🟡 `tree.rs`, `items.rs`, `reading.rs`, `arrival.rs`, `ahead.rs`; 🔴 rest | L | 🟡 no other worktree's arrival |
 | 92 | Commit timeline | Branch commits over the files; cards per commit/range/turn; step commits; rebase stopped over both; draggable split | `changes/timeline/*` | F WorktreeHistory | 🟡 `timeline/rows.rs` | M | ✅ |
 | 93 | Review comments | Comment on line ranges, drafts follow edits, cards under lines, tray with recipient (chat/new chat), send one or all as one prompt; reply effects | `changes/{comments,commenting,review,drafts,comment_cards,tray,recipient}.rs` | A Send, NewSession | 🟡 `comments.rs`, `commenting.rs`, `review.rs`, `drafts.rs`; 🔴 `recipient.rs`, tray | M | 🟡 no new-chat recipient, no tray; comments not kept across a restart |
 | 94 | Git actions | Discard file/hunk (+undo), push, create branch for detached HEAD, PR in header, ask agent to commit, continue/abort stopped rebase, put back set-aside changes | `changes/acting/{mod,bar,strips,commit}.rs`, `actions/commit.rs`, `file_actions.rs` | A Git; G Discard, UndoDiscard, Push, CreateBranch, ContinueRebase, AbortRebase, PutBack, UndoRebase; F GitState; T Live | 🟡 `acting/mod.rs` | M | ✅ no PR in the panel's header |
 | 95 | File mode | One file whole with bar, back to diff place; rendered Markdown; images as pictures (checkerboard, zoom); conflicts' two sides | `changes/{file_mode,whole,rendered,picture,conflict}.rs` | F ChangedFile | 🟡 `conflict.rs` | M — images via `ratatui-image` | 🟡 no rendered Markdown |
 | 96 | Find in changes | Find bar in panel | `changes/find.rs` | — | 🔴 | S | ✅ |
-| 97 | Since departure | Changes since files left another machine | `changes/departure.rs` | — | 🔴 | S | ❌ since departure |
+| 97 | Since departure | Changes since files left another machine | `changes/departure.rs` | — | 🔴 | S | 🟡 no note of how far the local branch has moved since departure |
 
 ## 10. Worktree operations
 
 | # | Feature | User sees / does | GUI files | Protocol | Logic | TUI | P6 |
 |---|---|---|---|---|---|---|---|
 | 98 | Rebase | Rebase worktree onto base; toast or banner; conflict stops; undo | `shell/rebase.rs` | A RebaseWorktree; G UndoRebase | 🟡 | S | ✅ |
-| 99 | Merge (and remove) | Merge into base (`--rebase`), ask before rebasing under a working agent, toast/banner, merged worktree removal | `shell/merge.rs`, `rebase_busy.rs`, `sidebar/merge.rs` | A MergeWorktree, RebaseWorktree, RemoveWorktree; F InspectWorktree; S→ MergeWaiting | 🔴 | M | 🟡 `MergeWaiting` not surfaced |
+| 99 | Merge (and remove) | Merge into base (`--rebase`), ask before rebasing under a working agent, toast/banner, merged worktree removal | `shell/merge.rs`, `rebase_busy.rs`, `sidebar/merge.rs` | A MergeWorktree, RebaseWorktree, RemoveWorktree; F InspectWorktree; S→ MergeWaiting | 🔴 | M | ✅ |
 | 100 | Update main | Fetch & fast-forward main checkout | `shell/update_main.rs` | G Update | 🔴 | S | ✅ |
 | 101 | Remove worktree | Clean → straight to Recently removed; else sheet of what exists only there/what runs; remove anyway, unlock, stop processes; restore; recently removed list | `remove_worktree.rs` (2.5k) | A RemoveWorktree, RemoveAnyway, RestoreWorktree, RetryWorktreeOp, UnlockWorktree, StopProcesses, DismissWorktreeOp, MergeWorktree; F InspectWorktree, RemovedWorktrees; S→ WorktreeRemoved | 🔴 | M | ✅ |
 | 102 | Clean up worktrees | Sheet of candidates grouped by reason, merged preselected, checked then removed a few at a time | `cleanup.rs` (3.5k) | F CleanupCandidates, InspectWorktree, WorktreeSize; A RemoveWorktree, DismissWorktreeOp | 🔴 | M | ✅ |
