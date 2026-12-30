@@ -37,8 +37,8 @@ fn stable() -> Result<Target, NotUpdatable> {
         tree: r"C:\nonexistent\Rampant".into(),
     });
     #[cfg(not(windows))]
-    Ok(Target::MacBundle {
-        bundle: "/nonexistent/Rampant.app".into(),
+    Ok(Target::MacTree {
+        tree: "/nonexistent/rampant".into(),
     })
 }
 
@@ -695,7 +695,6 @@ fn updater(dir: &Path, key: Option<&str>) -> Updater {
         feed: rampant_update::Feed::parse(&format!("file://{}", dir.display())).unwrap(),
         trust: rampant_update::Trust {
             public_key: key.map(str::to_owned),
-            codesign_requirement: String::new(),
         },
         state: StateDir::new(dir),
         current: rampant_update::Build::parse("0.2.1", 1).unwrap(),

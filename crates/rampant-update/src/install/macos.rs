@@ -1,71 +1,82 @@
-//! Replacing the running `Rampant.app` with a release's.
+//! Replacing an installed macOS tree with a release's.
 //!
-//! The release is extracted beside the bundle, in a locked
+//! `install.sh` installs the release's binaries into a tree, by default
+//! `~/.local/lib/rampant` (`rampant-<channel>` for another channel), with
+//! the tree's channel in `.rampant-channel` and the CLI link it made in
+//! `.rampant-links`, as `scripts/install-linux` does on Linux. A Homebrew
+//! installation has neither and updates with `brew upgrade`.
+//!
+//! The release is extracted beside the tree, in a locked
 //! `.rampant-update-XXXXXX` directory on the same volume, and checked: its
-//! Info.plist names the stable bundle and the release's version and build,
-//! its code signature satisfies the release requirement, and each binary's
-//! `--version` prints the release version. Then one
-//! `renamex_np(RENAME_SWAP)` exchanges it with the installed bundle, so the
+//! `SHA256SUMS` lists every file, and each binary's `--version` prints the
+//! release version. Its own integrity comes from the signed manifest, which
+//! gives the archive's SHA-256. The tree's markers are copied in, then one
+//! `renamex_np(RENAME_SWAP)` exchanges it with the installed tree, so the
 //! path is never missing and running processes keep their files. The
-//! previous bundle moves to `.rampant-update-previous/`, deleted once the new
+//! previous tree moves to `.rampant-update-previous/`, deleted once the new
 //! build runs ([`crate::cleanup`]). The CLI link and the LaunchAgent name
-//! the bundle's path, so they follow the swap.
+//! the tree's path, so they follow the swap.
 
 use std::ffi::CString;
 use std::fs;
 use std::io;
 use std::os::unix::ffi::OsStrExt as _;
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
-
-use rampant_core::channel::{BUNDLE_CHANNEL_KEY, plist_string};
 
 use super::{Installed, NotUpdatable, Target, made_by_updater, mark};
 use crate::archive;
 use crate::error::{Error, Result};
 use crate::manifest::Manifest;
 use crate::state::StateDir;
-use crate::verify::{self, Trust};
 
-/// The stable channel's bundle identifier, the only one a release has.
-pub const BUNDLE_ID: &str = "com.sentzel.rampant";
-/// The bundle directory in a release archive.
-pub const ARCHIVE_ROOT: &str = "Rampant.app";
+/// The tree directory in a release archive.
+pub const ARCHIVE_ROOT: &str = "rampant-macos";
 const STAGING_PREFIX: &str = ".rampant-update-";
-/// Where the bundle an update replaced waits to be deleted.
+/// Where the tree an update replaced waits to be deleted.
 pub const PREVIOUS_DIR: &str = ".rampant-update-previous";
-/// The binaries in `Contents/MacOS` whose `--version` must match.
-const BINARIES: [&str; 6] = [
-    "rampant-app",
+/// The binaries in a release tree whose `--version` must match.
+pub(crate) const BINARIES: [&str; 5] = [
+    "rampant",
     "rampantd",
     "rampant-shim",
-    "rampant",
     "rampant-tui",
     "rampant-device-shim",
 ];
+/// The installation's own files, which an update keeps.
+const MARKERS: [&str; 2] = [".rampant-channel", ".rampant-links"];
+/// The release's list of its files, which the installed tree doesn't keep.
+const SUMS: &str = "SHA256SUMS";
 /// A staging directory this old that nobody holds was left by a process
 /// that exited mid-install.
 const STAGING_GRACE: Duration = Duration::from_secs(60);
 
-/// The bundle `exe` runs from, if it may update itself. A link to the
+/// The tree `exe` runs from, if it may update itself. A link to the
 /// executable, as `~/.local/bin/rampant` is, is followed; the directories
-/// above the bundle are resolved, but not the bundle itself, so a linked
-/// bundle is refused rather than replaced by the swap.
+/// above the tree are resolved, but not the tree itself, so a linked tree
+/// is refused rather than replaced by the swap.
 pub fn target(exe: &Path) -> Result<Target, NotUpdatable> {
-    let source = || NotUpdatable::SourceBuild {
-        exe: exe.to_owned(),
-    };
+    let source = || super::not_installed(exe);
     let exe = follow_links(exe).ok_or_else(source)?;
-    let bundle = bundle_of(&exe).ok_or_else(source)?;
-    let parent = bundle
+    let tree = exe.parent().ok_or_else(source)?;
+    if MARKERS
+        .iter()
+        .all(|m| fs::symlink_metadata(tree.join(m)).is_err())
+    {
+        return Err(super::not_installed(&exe));
+    }
+    let parent = tree
         .parent()
         .and_then(|p| fs::canonicalize(p).ok())
         .ok_or_else(source)?;
-    let bundle = parent.join(bundle.file_name().ok_or_else(source)?);
-    check_bundle(&bundle)?;
-    Ok(Target::MacBundle { bundle })
+    let tree = parent.join(tree.file_name().ok_or_else(source)?);
+    check_tree(&tree).map_err(|reason| NotUpdatable::UnknownLayout {
+        path: tree.clone(),
+        reason,
+    })?;
+    Ok(Target::MacTree { tree })
 }
 
 /// `path` with its own symbolic links followed, but none of its
@@ -82,96 +93,77 @@ fn follow_links(path: &Path) -> Option<PathBuf> {
     None
 }
 
-/// The `.app` whose `Contents/MacOS` holds `exe`.
-fn bundle_of(exe: &Path) -> Option<PathBuf> {
-    rampant_core::channel::bundle_of(exe)
-}
-
-/// A string from the bundle's Info.plist: `None` if absent, an error if
-/// the plist can't be read or the key holds something else.
-fn plist(bundle: &Path, key: &str) -> Result<Option<String>, String> {
-    plist_string(&bundle.join("Contents/Info.plist"), key).map_err(|e| e.to_string())
-}
-
-/// Whether the bundle may take a release: rampant's stable bundle, from its
-/// own Info.plist (not the process's channel, which `RAMPANT_CHANNEL` may
-/// override), in a writable directory, not translocated.
-pub fn check_bundle(bundle: &Path) -> Result<(), NotUpdatable> {
-    let other = |reason: String| NotUpdatable::OtherBundle {
-        bundle: bundle.to_owned(),
-        reason,
-    };
-    let unknown = |reason: &str| NotUpdatable::UnknownLayout {
-        path: bundle.to_owned(),
-        reason: reason.to_owned(),
-    };
-    let meta = fs::symlink_metadata(bundle).map_err(|e| unknown(&e.to_string()))?;
+/// Fails unless `tree` is an installation `install.sh` made, in a
+/// directory this user can write: a real directory named for the channel
+/// its `.rampant-channel` gives, whose `.rampant-links` names the CLI link.
+pub(crate) fn check_tree(tree: &Path) -> Result<(), String> {
+    let meta = fs::symlink_metadata(tree).map_err(|e| e.to_string())?;
     if !meta.is_dir() {
-        return Err(unknown("not a bundle directory"));
+        return Err("not a directory".into());
     }
-    match plist(bundle, "CFBundleIdentifier") {
-        Ok(Some(id)) if id == BUNDLE_ID => {}
-        Ok(id) => {
-            return Err(other(format!(
-                "its bundle id is {}, releases are {BUNDLE_ID}",
-                id.as_deref().unwrap_or("missing")
-            )));
+    let read = |name: &str| -> Result<String, String> {
+        let path = tree.join(name);
+        let meta = fs::symlink_metadata(&path).map_err(|e| format!("{name}: {e}"))?;
+        // SAFETY: getuid has no preconditions.
+        let uid = unsafe { libc::getuid() };
+        if !meta.is_file() || meta.uid() != uid {
+            return Err(format!("{name} is not a file of yours"));
         }
-        Err(e) => return Err(other(e)),
+        fs::read_to_string(&path).map_err(|e| format!("{name}: {e}"))
+    };
+    let channel = read(".rampant-channel")?;
+    let channel = channel
+        .strip_suffix('\n')
+        .and_then(|c| rampant_core::channel::Channel::parse(c).ok())
+        .ok_or("invalid .rampant-channel")?;
+    let name = if channel.as_str() == "stable" {
+        "rampant".to_owned()
+    } else {
+        format!("rampant-{channel}")
+    };
+    if tree.file_name().is_none_or(|n| *n != *name) {
+        return Err(format!("the tree of channel {channel} is named {name}"));
     }
-    match plist(bundle, BUNDLE_CHANNEL_KEY) {
-        Ok(None) => {}
-        Ok(Some(channel)) if channel == "stable" => {}
-        Ok(Some(channel)) => {
-            return Err(other(format!(
-                "it is on channel {channel}, releases are stable"
-            )));
-        }
-        Err(e) => return Err(other(e)),
+    let links: Vec<PathBuf> = serde_json::from_str(&read(".rampant-links")?)
+        .map_err(|e| format!("invalid .rampant-links: {e}"))?;
+    match links.as_slice() {
+        [command] if command.is_absolute() && command.file_name().is_some_and(|n| *n == *name) => {}
+        _ => return Err("invalid .rampant-links: expected the CLI link".into()),
     }
-    if bundle.to_string_lossy().contains("/AppTranslocation/") {
-        return Err(unknown(
-            "macOS runs it from a read-only copy; move it to Applications first",
-        ));
-    }
-    let parent = bundle
-        .parent()
-        .ok_or_else(|| unknown("no parent directory"))?;
-    let c_parent =
-        CString::new(parent.as_os_str().as_bytes()).map_err(|_| unknown("an invalid path"))?;
+    let parent = tree.parent().ok_or("no parent directory")?;
+    let c_parent = CString::new(parent.as_os_str().as_bytes()).map_err(|_| "an invalid path")?;
     // SAFETY: a NUL-terminated path that outlives the call.
     if unsafe { libc::access(c_parent.as_ptr(), libc::W_OK) } != 0 {
-        return Err(unknown(&format!("{} is not writable", parent.display())));
+        return Err(format!("{} is not writable", parent.display()));
     }
     Ok(())
 }
 
-/// The installed bundle's build sequence (`CFBundleVersion`).
-pub fn installed_build_seq(bundle: &Path) -> Option<u64> {
-    plist(bundle, "CFBundleVersion").ok()??.parse().ok()
-}
-
-/// Installs the verified `archive` of `manifest`'s release over `bundle`,
-/// unless the bundle already has that build or a newer one.
+/// Installs the verified `archive` of `manifest`'s release over `tree`,
+/// unless its `rampant` already is that version or newer.
 pub(crate) fn install(
-    bundle: &Path,
+    tree: &Path,
     archive: fs::File,
     manifest: &Manifest,
-    trust: &Trust,
     state: &StateDir,
     cancel: &AtomicBool,
 ) -> Result<Installed> {
-    let target = Target::MacBundle {
-        bundle: bundle.to_owned(),
+    let target = Target::MacTree {
+        tree: tree.to_owned(),
     };
-    if installed_build_seq(bundle).is_some_and(|seq| seq >= manifest.build_seq) {
+    if super::installed_version(tree).is_some_and(|v| v >= manifest.version) {
         return Ok(Installed {
             target,
             already: true,
         });
     }
-    check_bundle(bundle).map_err(Error::NotUpdatable)?;
-    let parent = bundle.parent().expect("check_bundle checked the parent");
+    check_tree(tree).map_err(|reason| {
+        Error::NotUpdatable(NotUpdatable::UnknownLayout {
+            path: tree.to_owned(),
+            reason,
+        })
+    })?;
+    let parent = tree.parent().expect("check_tree checked the parent");
     sweep_staging(parent);
     let staging = tempfile::Builder::new()
         .prefix(STAGING_PREFIX)
@@ -180,63 +172,36 @@ pub(crate) fn install(
     let _held = lock_dir(staging.path()).map_err(Error::at("lock", staging.path()))?;
     mark(staging.path()).map_err(Error::at("mark", staging.path()))?;
     let staged = archive::extract_from(archive, staging.path(), ARCHIVE_ROOT, cancel)?;
-    verify_staged(&staged, manifest, trust)?;
+    verify_tree(&staged, &manifest.version)?;
+    fs::remove_file(staged.join(SUMS)).map_err(Error::at("remove", &staged.join(SUMS)))?;
+    for marker in MARKERS {
+        fs::copy(tree.join(marker), staged.join(marker))
+            .map_err(Error::at("copy", &tree.join(marker)))?;
+    }
     if cancel.load(std::sync::atomic::Ordering::Relaxed) {
         return Err(Error::Cancelled);
     }
-    rename_swap(&staged, bundle)
-        .map_err(|e| Error::Install(format!("cannot swap {} into place: {e}", bundle.display())))?;
-    // `staged` now holds the previous bundle. Failing to keep it only
+    rename_swap(&staged, tree)
+        .map_err(|e| Error::Install(format!("cannot swap {} into place: {e}", tree.display())))?;
+    // `staged` now holds the previous tree. Failing to keep it only
     // means deleting it with the staging directory now.
-    if let Some(previous) = keep_previous(&staged, bundle) {
+    if let Some(previous) = keep_previous(&staged, tree) {
         let _ = state.modify(|s| s.pending_cleanup = Some(previous));
     }
-    register(bundle);
     Ok(Installed {
         target,
         already: false,
     })
 }
 
-/// Fails unless the staged bundle is the release `manifest` describes.
-pub(crate) fn verify_staged(staged: &Path, manifest: &Manifest, trust: &Trust) -> Result<()> {
-    verify_release(staged, &manifest.version, manifest.build_seq, trust)
-}
-
-/// Fails unless the bundle at `staged` is the stable release `version`,
-/// built as `build_seq`, signed to satisfy `trust`'s requirement.
-pub(crate) fn verify_release(
-    staged: &Path,
-    version: &semver::Version,
-    build_seq: u64,
-    trust: &Trust,
-) -> Result<()> {
-    let read = |key: &str| {
-        plist(staged, key).map_err(|e| Error::Verification(format!("the update's {e}")))
-    };
-    let expect = |key: &str, want: &str| -> Result<()> {
-        match read(key)? {
-            Some(got) if got == want => Ok(()),
-            got => Err(Error::Verification(format!(
-                "the update's {key} is {}, expected {want}",
-                got.as_deref().unwrap_or("missing")
-            ))),
-        }
-    };
-    expect("CFBundleIdentifier", BUNDLE_ID)?;
-    if let Some(channel) = read(BUNDLE_CHANNEL_KEY)?
-        && channel != "stable"
-    {
-        return Err(Error::Verification(format!(
-            "the update is for channel {channel}"
-        )));
-    }
+/// Fails unless the extracted release tree at `root` is whole and is
+/// `version`: its `SHA256SUMS` lists every file, and each of [`BINARIES`]
+/// prints `version` for `--version`.
+pub(crate) fn verify_tree(root: &Path, version: &semver::Version) -> Result<()> {
+    super::check_sums(root)?;
     let version = version.to_string();
-    expect("CFBundleShortVersionString", &version)?;
-    expect("CFBundleVersion", &build_seq.to_string())?;
-    verify::codesign(staged, &trust.codesign_requirement)?;
     for name in BINARIES {
-        verify::probe_version(&staged.join("Contents/MacOS").join(name), name, &version)?;
+        crate::verify::probe_version(&root.join(name), name, &version)?;
     }
     Ok(())
 }
@@ -253,12 +218,12 @@ pub(crate) fn rename_swap(a: &Path, b: &Path) -> io::Result<()> {
     }
 }
 
-/// Moves the previous bundle at `old` to [`PREVIOUS_DIR`] beside
-/// `bundle`, replacing an older one the updater kept there, and returns
-/// that directory. A [`PREVIOUS_DIR`] the updater didn't make stays, and
+/// Moves the previous tree at `old` to [`PREVIOUS_DIR`] beside `tree`,
+/// replacing an older one the updater kept there, and returns that
+/// directory. A [`PREVIOUS_DIR`] the updater didn't make stays, and
 /// nothing is kept.
-fn keep_previous(old: &Path, bundle: &Path) -> Option<PathBuf> {
-    let dir = bundle.parent()?.join(PREVIOUS_DIR);
+fn keep_previous(old: &Path, tree: &Path) -> Option<PathBuf> {
+    let dir = tree.parent()?.join(PREVIOUS_DIR);
     if fs::symlink_metadata(&dir).is_ok() {
         if !made_by_updater(&dir) {
             return None;
@@ -267,7 +232,7 @@ fn keep_previous(old: &Path, bundle: &Path) -> Option<PathBuf> {
     }
     fs::create_dir(&dir).ok()?;
     mark(&dir).ok()?;
-    fs::rename(old, dir.join(bundle.file_name()?)).ok()?;
+    fs::rename(old, dir.join(tree.file_name()?)).ok()?;
     Some(dir)
 }
 
@@ -279,7 +244,7 @@ fn lock_dir(dir: &Path) -> io::Result<fs::File> {
     Ok(file)
 }
 
-/// Removes the staging directories beside the bundle that the updater
+/// Removes the staging directories beside the tree that the updater
 /// made (they have its marker) and no process holds, left by one that
 /// exited mid-install. A directory younger than [`STAGING_GRACE`] may be
 /// about to be locked.
@@ -311,137 +276,103 @@ fn sweep_staging(parent: &Path) {
     }
 }
 
-/// Refreshes LaunchServices' cached Info.plist of an app in an
-/// Applications folder, as `just install` does; a bundle elsewhere, such
-/// as a test's, stays unregistered.
-fn register(bundle: &Path) {
-    if bundle
-        .parent()
-        .and_then(Path::file_name)
-        .is_none_or(|name| name != "Applications")
-    {
-        return;
-    }
-    let _ = rampant_core::spawn::output(
-        Command::new(
-            "/System/Library/Frameworks/CoreServices.framework/Frameworks/\
-             LaunchServices.framework/Support/lsregister",
-        )
-        .arg("-f")
-        .arg(bundle),
-    );
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn bundle(dir: &Path, name: &str, id: &str, channel: Option<&str>) -> PathBuf {
-        let bundle = dir.join(name);
-        fs::create_dir_all(bundle.join("Contents/MacOS")).unwrap();
-        let channel = channel
-            .map(|c| format!("<key>RampantChannel</key><string>{c}</string>"))
-            .unwrap_or_default();
+    /// A tree of `channel` in `dir`, its CLI linked from `dir/bin`.
+    fn tree(dir: &Path, channel: &str) -> PathBuf {
+        let name = if channel == "stable" {
+            "rampant".to_owned()
+        } else {
+            format!("rampant-{channel}")
+        };
+        let tree = dir.join(&name);
+        fs::create_dir_all(&tree).unwrap();
+        fs::write(tree.join(".rampant-channel"), format!("{channel}\n")).unwrap();
+        let link = dir.join("bin").join(&name);
         fs::write(
-            bundle.join("Contents/Info.plist"),
-            format!(
-                "<plist><dict><key>CFBundleIdentifier</key><string>{id}</string>\
-                 <key>CFBundleVersion</key><string>42</string>{channel}</dict></plist>"
-            ),
+            tree.join(".rampant-links"),
+            serde_json::to_string(&[link]).unwrap(),
         )
         .unwrap();
-        fs::write(bundle.join("Contents/MacOS/rampant"), "").unwrap();
-        bundle
+        fs::write(tree.join("rampant"), "").unwrap();
+        tree
     }
 
     #[test]
-    fn only_the_stable_bundle_updates_itself() {
+    fn only_an_installed_tree_updates_itself() {
         let dir = tempfile::tempdir().unwrap();
         let dir = fs::canonicalize(dir.path()).unwrap();
-        let stable = bundle(&dir, "Rampant.app", BUNDLE_ID, None);
+        let stable = tree(&dir, "stable");
         assert_eq!(
-            target(&stable.join("Contents/MacOS/rampant")),
-            Ok(Target::MacBundle {
-                bundle: stable.clone()
+            target(&stable.join("rampant")),
+            Ok(Target::MacTree {
+                tree: stable.clone()
             })
         );
-        assert_eq!(installed_build_seq(&stable), Some(42));
-        let named = bundle(&dir, "named.app", BUNDLE_ID, Some("stable"));
-        assert!(target(&named.join("Contents/MacOS/rampant")).is_ok());
-        let preview = bundle(
-            &dir,
-            "Rampant (preview).app",
-            "com.sentzel.rampant.preview",
-            Some("preview"),
-        );
+        let preview = tree(&dir, "preview");
+        assert!(target(&preview.join("rampant")).is_ok());
+        let loose = dir.join("loose");
+        fs::create_dir(&loose).unwrap();
+        fs::write(loose.join("rampant"), "").unwrap();
         assert!(matches!(
-            target(&preview.join("Contents/MacOS/rampant")),
-            Err(NotUpdatable::OtherBundle { .. })
-        ));
-        let channel = bundle(&dir, "odd.app", BUNDLE_ID, Some("preview"));
-        assert!(matches!(
-            target(&channel.join("Contents/MacOS/rampant")),
-            Err(NotUpdatable::OtherBundle { .. })
-        ));
-        let loose = dir.join("rampant");
-        fs::write(&loose, "").unwrap();
-        assert!(matches!(
-            target(&loose),
+            target(&loose.join("rampant")),
             Err(NotUpdatable::SourceBuild { .. })
         ));
-        // A link to the bundle's CLI, as ~/.local/bin/rampant is.
+        let keg = dir.join("Cellar/rampant/0.4.0/bin");
+        fs::create_dir_all(&keg).unwrap();
+        fs::write(keg.join("rampant"), "").unwrap();
+        assert!(matches!(
+            target(&keg.join("rampant")),
+            Err(NotUpdatable::Homebrew { .. })
+        ));
+        // A link to the tree's CLI, as ~/.local/bin/rampant is.
         let link = dir.join("link");
-        std::os::unix::fs::symlink(stable.join("Contents/MacOS/rampant"), &link).unwrap();
-        assert_eq!(target(&link), Ok(Target::MacBundle { bundle: stable }));
+        std::os::unix::fs::symlink(stable.join("rampant"), &link).unwrap();
+        assert_eq!(target(&link), Ok(Target::MacTree { tree: stable }));
     }
 
     #[test]
-    fn a_linked_bundle_or_an_unreadable_channel_is_refused() {
+    fn a_tree_unlike_its_markers_is_refused() {
         let dir = tempfile::tempdir().unwrap();
         let dir = fs::canonicalize(dir.path()).unwrap();
-        let real = bundle(&dir.join("real"), "Rampant.app", BUNDLE_ID, None);
-        // The bundle directory itself a link: the swap would replace the
-        // link, not the bundle.
-        let linked = dir.join("Rampant.app");
+        let unknown = |exe: &Path| matches!(target(exe), Err(NotUpdatable::UnknownLayout { .. }));
+        // Misnamed for its channel.
+        let misnamed = tree(&dir.join("a"), "stable");
+        fs::write(misnamed.join(".rampant-channel"), "preview\n").unwrap();
+        assert!(unknown(&misnamed.join("rampant")));
+        // Links that aren't the CLI's.
+        let links = tree(&dir.join("b"), "stable");
+        fs::write(links.join(".rampant-links"), "[\"/x/other\"]").unwrap();
+        assert!(unknown(&links.join("rampant")));
+        // A marker lost.
+        let lost = tree(&dir.join("c"), "stable");
+        fs::remove_file(lost.join(".rampant-channel")).unwrap();
+        assert!(unknown(&lost.join("rampant")));
+        // The tree directory itself a link: the swap would replace the
+        // link, not the tree.
+        let real = tree(&dir.join("d"), "stable");
+        let linked = dir.join("e/rampant");
+        fs::create_dir_all(linked.parent().unwrap()).unwrap();
         std::os::unix::fs::symlink(&real, &linked).unwrap();
         assert!(
-            matches!(
-                target(&linked.join("Contents/MacOS/rampant")),
-                Err(NotUpdatable::UnknownLayout { .. })
-            ),
+            unknown(&linked.join("rampant")),
             "{:?}",
-            target(&linked.join("Contents/MacOS/rampant"))
-        );
-        // A link to the CLI in the linked bundle is refused too.
-        let cli = dir.join("cli");
-        std::os::unix::fs::symlink(linked.join("Contents/MacOS/rampant"), &cli).unwrap();
-        assert!(target(&cli).is_err());
-
-        let odd = bundle(&dir, "odd.app", BUNDLE_ID, None);
-        fs::write(
-            odd.join("Contents/Info.plist"),
-            format!(
-                "<plist><dict><key>CFBundleIdentifier</key><string>{BUNDLE_ID}</string>\
-                 <key>RampantChannel</key><integer>1</integer></dict></plist>"
-            ),
-        )
-        .unwrap();
-        assert!(
-            target(&odd.join("Contents/MacOS/rampant")).is_err(),
-            "a RampantChannel that isn't a string counted as absent"
+            target(&linked.join("rampant"))
         );
     }
 
     #[test]
     fn a_previous_directory_the_updater_didn_t_make_is_kept() {
         let dir = tempfile::tempdir().unwrap();
-        let bundle = dir.path().join("Rampant.app");
+        let tree = dir.path().join("rampant");
         let foreign = dir.path().join(PREVIOUS_DIR);
         fs::create_dir(&foreign).unwrap();
         fs::write(foreign.join("precious"), "x").unwrap();
         let old = dir.path().join("staged");
         fs::create_dir(&old).unwrap();
-        assert_eq!(keep_previous(&old, &bundle), None);
+        assert_eq!(keep_previous(&old, &tree), None);
         assert!(foreign.join("precious").exists());
     }
 

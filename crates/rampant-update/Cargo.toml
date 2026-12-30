@@ -8,7 +8,7 @@ license.workspace = true
 # Finding, verifying and installing rampant releases, without GPUI: the app
 # and the CLI are frontends over the same blocking calls.
 [features]
-# Lets RAMPANT_UPDATE_PUBKEY and RAMPANT_UPDATE_CODESIGN_REQUIREMENT replace the
+# Lets RAMPANT_UPDATE_PUBKEY replace the
 # compiled-in trust roots, for end-to-end tests of local feeds. Never part
 # of a published release.
 update-test = []

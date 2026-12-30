@@ -862,7 +862,6 @@ mod headless_archive {
                     feed,
                     trust: Trust {
                         public_key: Some(public_key),
-                        ..Trust::release()
                     },
                     build_id: "0.3.0".into(),
                     protocol: rampant_protocol::PROTOCOL,

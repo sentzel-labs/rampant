@@ -61,7 +61,6 @@ impl TestFeed {
             feed: Feed::parse(&format!("file://{}", self.dir.path().display())).unwrap(),
             trust: Trust {
                 public_key: Some(self.key.pk.to_base64()),
-                ..Trust::release()
             },
             build_id: build_id.to_owned(),
             protocol: PROTOCOL,

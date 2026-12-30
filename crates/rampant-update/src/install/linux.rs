@@ -2,54 +2,40 @@
 //! installer.
 //!
 //! The tree records its channel in `.rampant-channel` and its links in
-//! `.rampant-links`: the CLI link in the bin directory and the desktop entry
-//! under the data home. Trees installed before the PNG-only icon also list
-//! the scalable SVG icon under the data home, which the release's installer
-//! removes. The release is extracted into a private
+//! `.rampant-links`: the CLI link in the bin directory. Trees installed with
+//! the desktop app also list its desktop entry under the data home, and
+//! those installed before the PNG-only icon the scalable SVG icon there,
+//! which the release's installer removes. The release is extracted into a private
 //! directory, its `SHA256SUMS` checked and its programs' `--version`
 //! probed, and only then its `install` run with the options those files
 //! give, so the installer stages, probes and exchanges the tree as a
 //! manual upgrade would.
 
-use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use sha2::{Digest, Sha256};
-
-use super::{Installed, NotUpdatable, Target};
+use super::{Installed, NotUpdatable, Target, installed_version};
 use crate::archive;
 use crate::error::{Error, Result};
-use crate::manifest::{Manifest, hex};
+use crate::manifest::Manifest;
 use crate::state::StateDir;
 use crate::verify;
-use crate::version::parse_version;
 
 /// The tree directory in a release archive.
 pub const ARCHIVE_ROOT: &str = "rampant-linux";
 /// The programs in a release tree whose `--version` must match.
-pub(crate) const BINARIES: [&str; 5] = [
-    "rampant",
-    "rampantd",
-    "rampant-shim",
-    "rampant-tui",
-    "rampant-app",
-];
+pub(crate) const BINARIES: [&str; 4] = ["rampant", "rampantd", "rampant-shim", "rampant-tui"];
 /// The programs of a headless archive, which installs servers.
 pub(crate) const HEADLESS_BINARIES: [&str; 3] = ["rampant", "rampantd", "rampant-shim"];
 
 /// The tree `exe` runs from, if it may update itself.
 pub fn target(exe: &Path) -> Result<Target, NotUpdatable> {
-    let tree = exe.parent().ok_or_else(|| NotUpdatable::SourceBuild {
-        exe: exe.to_owned(),
-    })?;
+    let tree = exe.parent().ok_or_else(|| super::not_installed(exe))?;
     if !tree.join(".rampant-channel").exists() && !tree.join(".rampant-links").exists() {
-        return Err(NotUpdatable::SourceBuild {
-            exe: exe.to_owned(),
-        });
+        return Err(super::not_installed(exe));
     }
     tree_target(tree).map_err(|reason| NotUpdatable::UnknownLayout {
         path: tree.to_owned(),
@@ -89,9 +75,10 @@ fn tree_target(tree: &Path) -> Result<Target, String> {
     let links: Vec<PathBuf> = serde_json::from_str(&read(".rampant-links")?)
         .map_err(|e| format!("invalid .rampant-links: {e}"))?;
     let (command, entry, icon) = match links.as_slice() {
-        [command, entry] => (command, entry, None),
-        [command, entry, icon] => (command, entry, Some(icon)),
-        _ => return Err("invalid .rampant-links: expected two or three links".into()),
+        [command] => (command, None, None),
+        [command, entry] => (command, Some(entry), None),
+        [command, entry, icon] => (command, Some(entry), Some(icon)),
+        _ => return Err("invalid .rampant-links: expected one to three links".into()),
     };
     if !links.iter().all(|link| link.is_absolute()) {
         return Err("invalid .rampant-links: relative path".into());
@@ -100,22 +87,27 @@ fn tree_target(tree: &Path) -> Result<Target, String> {
         .parent()
         .filter(|_| command.file_name().is_some_and(|n| *n == *name))
         .ok_or("invalid .rampant-links: unexpected CLI link")?;
+    // The desktop app's entry, in a tree installed with it.
     let data_home = entry
-        .parent()
-        .filter(|dir| dir.file_name().is_some_and(|n| n == "applications"))
-        .and_then(Path::parent)
-        .filter(|_| {
+        .map(|entry| {
             entry
-                .file_name()
-                .is_some_and(|n| *n == *format!("{identity}.desktop"))
+                .parent()
+                .filter(|dir| dir.file_name().is_some_and(|n| n == "applications"))
+                .and_then(Path::parent)
+                .filter(|_| {
+                    entry
+                        .file_name()
+                        .is_some_and(|n| *n == *format!("{identity}.desktop"))
+                })
+                .ok_or("invalid .rampant-links: unexpected desktop entry")
         })
-        .ok_or("invalid .rampant-links: unexpected desktop entry")?;
-    if icon.is_some_and(|icon| {
-        *icon
+        .transpose()?;
+    if let (Some(icon), Some(data_home)) = (icon, data_home)
+        && *icon
             != data_home
                 .join("icons/hicolor/scalable/apps")
                 .join(format!("{identity}.svg"))
-    }) {
+    {
         return Err("invalid .rampant-links: unexpected icon".into());
     }
     Ok(Target::LinuxTree {
@@ -123,7 +115,7 @@ fn tree_target(tree: &Path) -> Result<Target, String> {
         channel,
         dest: tree.parent().ok_or("no parent directory")?.to_owned(),
         bin_dir: bin_dir.to_owned(),
-        data_home: data_home.to_owned(),
+        data_home: data_home.map(Path::to_owned),
     })
 }
 
@@ -165,18 +157,22 @@ pub(crate) fn install(
     if cancel.load(Ordering::Relaxed) {
         return Err(Error::Cancelled);
     }
-    let output = rampant_core::spawn::output(
-        Command::new(root.join("install"))
-            .arg("--channel")
-            .arg(channel)
-            .arg("--dest")
-            .arg(dest)
-            .arg("--bin-dir")
-            .arg(bin_dir)
-            .env("XDG_DATA_HOME", data_home)
-            .current_dir(staging.path()),
-    )
-    .map_err(Error::at("run", &root.join("install")))?;
+    let mut installer = Command::new(root.join("install"));
+    installer
+        .arg("--channel")
+        .arg(channel)
+        .arg("--dest")
+        .arg(dest)
+        .arg("--bin-dir")
+        .arg(bin_dir)
+        .current_dir(staging.path());
+    // Where the desktop app's entry and icons are, for the installer to
+    // remove.
+    if let Some(data_home) = data_home {
+        installer.env("XDG_DATA_HOME", data_home);
+    }
+    let output = rampant_core::spawn::output(&mut installer)
+        .map_err(Error::at("run", &root.join("install")))?;
     if !output.status.success() {
         let message = format!(
             "the release's installer failed ({}): {}",
@@ -205,56 +201,10 @@ pub(crate) fn install(
 /// `version`: `SHA256SUMS` lists every file, and each of `binaries` prints
 /// `version` for `--version`.
 pub(crate) fn verify_tree(root: &Path, version: &semver::Version, binaries: &[&str]) -> Result<()> {
-    check_sums(root)?;
+    super::check_sums(root)?;
     let version = version.to_string();
     for &name in binaries {
         verify::probe_version(&root.join(name), name, &version)?;
-    }
-    Ok(())
-}
-
-/// The version the tree's `rampant --version` prints.
-fn installed_version(tree: &Path) -> Option<semver::Version> {
-    let out = verify::probe_output(&tree.join("rampant")).ok()?;
-    parse_version(out.strip_prefix("rampant ")?)
-}
-
-/// Fails unless `SHA256SUMS` in `root` lists every other file there, as
-/// `./NAME`, with its hash.
-pub(crate) fn check_sums(root: &Path) -> Result<()> {
-    let bad = |why: String| Error::Verification(format!("release SHA256SUMS: {why}"));
-    let sums = fs::read_to_string(root.join("SHA256SUMS")).map_err(|e| bad(e.to_string()))?;
-    let mut listed = BTreeMap::new();
-    for line in sums.lines() {
-        let (hash, name) = line
-            .split_once("  ")
-            .ok_or_else(|| bad(format!("invalid line {line:?}")))?;
-        let name = name.strip_prefix("./").unwrap_or(name);
-        if name.contains('/') || listed.insert(name.to_owned(), hash.to_owned()).is_some() {
-            return Err(bad(format!("invalid entry {name:?}")));
-        }
-    }
-    let mut files = Vec::new();
-    for entry in fs::read_dir(root).map_err(Error::at("read", root))? {
-        let entry = entry.map_err(Error::at("read", root))?;
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if name != "SHA256SUMS" {
-            files.push(name);
-        }
-    }
-    files.sort();
-    if files != listed.keys().cloned().collect::<Vec<_>>() {
-        return Err(bad(format!(
-            "lists {:?}, the archive has {files:?}",
-            listed.keys()
-        )));
-    }
-    for (name, hash) in &listed {
-        let path = root.join(name);
-        let bytes = fs::read(&path).map_err(Error::at("read", &path))?;
-        if hex(&Sha256::digest(&bytes)) != *hash {
-            return Err(bad(format!("{name} doesn't match")));
-        }
     }
     Ok(())
 }
@@ -304,7 +254,7 @@ mod tests {
                 channel: "stable".into(),
                 dest: d.join("lib"),
                 bin_dir: d.join("bin"),
-                data_home: d.join("share"),
+                data_home: Some(d.join("share")),
             })
         );
         let preview = tree(
@@ -322,7 +272,24 @@ mod tests {
                 channel: "stable".into(),
                 dest: legacy.join("lib"),
                 bin_dir: legacy.join("bin"),
-                data_home: legacy.join("share"),
+                data_home: Some(legacy.join("share")),
+            })
+        );
+        // Installed without the desktop app: the CLI link alone.
+        let bare = d.join("bare");
+        let tree = tree(
+            &bare,
+            "stable",
+            &format!("[\"{}/bin/rampant\"]", bare.display()),
+        );
+        assert_eq!(
+            target(&tree.join("rampant")),
+            Ok(Target::LinuxTree {
+                tree: tree.clone(),
+                channel: "stable".into(),
+                dest: bare.join("lib"),
+                bin_dir: bare.join("bin"),
+                data_home: None,
             })
         );
     }
@@ -376,28 +343,5 @@ mod tests {
             target(&misnamed.join("rampant")),
             Err(NotUpdatable::UnknownLayout { .. })
         ));
-    }
-
-    #[test]
-    fn sums_must_cover_every_file() {
-        let dir = tempfile::tempdir().unwrap();
-        let root = dir.path();
-        fs::write(root.join("a"), "a").unwrap();
-        fs::write(root.join("b"), "b").unwrap();
-        let sum = |s: &str| hex(&Sha256::digest(s.as_bytes()));
-        let write = |text: String| fs::write(root.join("SHA256SUMS"), text).unwrap();
-        write(format!("{}  ./a\n{}  ./b\n", sum("a"), sum("b")));
-        check_sums(root).unwrap();
-        write(format!("{}  ./a\n", sum("a")));
-        assert!(check_sums(root).is_err(), "unlisted file");
-        write(format!("{}  ./a\n{}  ./b\n", sum("a"), sum("c")));
-        assert!(check_sums(root).is_err(), "wrong hash");
-        write(format!(
-            "{}  ./a\n{}  ./b\n{}  ./c\n",
-            sum("a"),
-            sum("b"),
-            sum("c")
-        ));
-        assert!(check_sums(root).is_err(), "missing file");
     }
 }

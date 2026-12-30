@@ -6,7 +6,7 @@ publish.workspace = true
 license.workspace = true
 
 [features]
-# Lets RAMPANT_UPDATE_PUBKEY and RAMPANT_UPDATE_CODESIGN_REQUIREMENT replace the
+# Lets RAMPANT_UPDATE_PUBKEY replace the
 # updater's compiled-in trust roots, for end-to-end tests of a local feed.
 # Never part of a published release.
 update-test = ["rampant-update/update-test"]

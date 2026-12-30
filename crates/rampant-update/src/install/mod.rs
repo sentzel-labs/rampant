@@ -1,10 +1,10 @@
 //! Where an update goes and how it gets there.
 //!
 //! An installation updates itself only in the layouts rampant installs: on
-//! macOS a stable-channel `Rampant.app` (the release signature covers its
-//! Info.plist, so a bundle of another channel can't take the release's
-//! bytes), on Linux a tree `install-linux` made. Anything else gets
-//! [`NotUpdatable`], whose message says what to do instead.
+//! macOS a tree `install.sh` made, on Linux a tree `install-linux` made, on
+//! Windows the tree `install.ps1` made. Anything else, a Homebrew
+//! installation included, gets [`NotUpdatable`], whose message says what to
+//! do instead.
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -43,53 +43,45 @@ pub(crate) fn mark(dir: &Path) -> std::io::Result<()> {
 
 /// Checks the release archive at `archive` for this platform as an
 /// install does before it changes anything: extracts it into a private
-/// directory, then verifies the tree it holds is `version`, built as
-/// `build_seq`. On macOS that includes the code signature against
-/// `trust`'s requirement. The release workflow runs it on the archives it
-/// publishes.
-pub fn verify_archive(
-    archive: &Path,
-    version: &semver::Version,
-    build_seq: u64,
-    trust: &crate::verify::Trust,
-) -> Result<()> {
+/// directory, then verifies the tree it holds is `version`: whole, and
+/// every binary printing that version. The release workflows run it on the
+/// archives they publish.
+pub fn verify_archive(archive: &Path, version: &semver::Version) -> Result<()> {
     let staging = tempfile::tempdir().map_err(Error::io("create a staging directory"))?;
     let file = std::fs::File::open(archive).map_err(Error::at("open", archive))?;
     let cancel = std::sync::atomic::AtomicBool::new(false);
     #[cfg(windows)]
     {
-        let _ = (build_seq, trust);
         let root =
             crate::archive::extract_from(file, staging.path(), windows::ARCHIVE_ROOT, &cancel)?;
         windows::verify_tree(&root, version)
     }
     #[cfg(target_os = "macos")]
     {
-        let staged =
+        let root =
             crate::archive::extract_from(file, staging.path(), macos::ARCHIVE_ROOT, &cancel)?;
-        macos::verify_release(&staged, version, build_seq, trust)
+        macos::verify_tree(&root, version)
     }
     #[cfg(target_os = "linux")]
     {
-        let _ = (build_seq, trust);
         let root =
             crate::archive::extract_from(file, staging.path(), linux::ARCHIVE_ROOT, &cancel)?;
         linux::verify_tree(&root, version, &linux::BINARIES)
     }
 }
 
-/// Checks a Linux headless release archive as [`verify_archive`] checks a
-/// desktop one: its `SHA256SUMS` and the `--version` of `rampant`, `rampantd`
-/// and `rampant-shim`, and that it holds no desktop app.
+/// Checks a Linux headless release archive as [`verify_archive`] checks the
+/// full one: its `SHA256SUMS` and the `--version` of `rampant`, `rampantd`
+/// and `rampant-shim`, and that it holds no terminal UI.
 #[cfg(target_os = "linux")]
 pub fn verify_headless_archive(archive: &Path, version: &semver::Version) -> Result<()> {
     let staging = tempfile::tempdir().map_err(Error::io("create a staging directory"))?;
     let file = std::fs::File::open(archive).map_err(Error::at("open", archive))?;
     let cancel = std::sync::atomic::AtomicBool::new(false);
     let root = crate::archive::extract_from(file, staging.path(), linux::ARCHIVE_ROOT, &cancel)?;
-    if root.join("rampant-app").exists() {
+    if root.join("rampant-tui").exists() {
         return Err(Error::Verification(
-            "a headless archive holds rampant-app".into(),
+            "a headless archive holds rampant-tui".into(),
         ));
     }
     linux::verify_tree(&root, version, &linux::HEADLESS_BINARIES)
@@ -100,16 +92,17 @@ pub fn verify_headless_archive(archive: &Path, version: &semver::Version) -> Res
 pub enum Target {
     #[cfg(windows)]
     WindowsTree { tree: PathBuf },
-    /// A stable-channel `Rampant.app`.
-    MacBundle { bundle: PathBuf },
+    /// A tree `install.sh` installed on macOS.
+    MacTree { tree: PathBuf },
     /// A tree `install-linux` installed, with the options that installed
-    /// it.
+    /// it. `data_home` is the `XDG_DATA_HOME` of a tree installed with the
+    /// desktop app, whose entry and icons an update removes.
     LinuxTree {
         tree: PathBuf,
         channel: String,
         dest: PathBuf,
         bin_dir: PathBuf,
-        data_home: PathBuf,
+        data_home: Option<PathBuf>,
     },
 }
 
@@ -138,10 +131,10 @@ impl Target {
         })
     }
 
-    /// The installation's own path: the bundle or the tree.
+    /// The installation's own path, its tree.
     pub fn path(&self) -> &Path {
         match self {
-            Self::MacBundle { bundle } => bundle,
+            Self::MacTree { tree } => tree,
             Self::LinuxTree { tree, .. } => tree,
             #[cfg(windows)]
             Self::WindowsTree { tree } => tree,
@@ -151,8 +144,7 @@ impl Target {
     /// The installed `rampant` CLI.
     pub fn cli(&self) -> PathBuf {
         match self {
-            Self::MacBundle { bundle } => bundle.join("Contents/MacOS/rampant"),
-            Self::LinuxTree { tree, .. } => tree.join("rampant"),
+            Self::MacTree { tree } | Self::LinuxTree { tree, .. } => tree.join("rampant"),
             #[cfg(windows)]
             Self::WindowsTree { tree } => tree.join("rampant.exe"),
         }
@@ -164,6 +156,8 @@ impl Target {
 pub enum NotUpdatable {
     /// Not in an installed layout: a cargo build, say.
     SourceBuild { exe: PathBuf },
+    /// Installed by Homebrew, which updates it.
+    Homebrew { exe: PathBuf },
     /// A macOS bundle of another channel than stable, or another app.
     OtherBundle { bundle: PathBuf, reason: String },
     /// Something that looks installed but that the updater can't vouch
@@ -180,6 +174,11 @@ impl fmt::Display for NotUpdatable {
                  `git pull` and `just install`",
                 exe.display()
             ),
+            Self::Homebrew { exe } => write!(
+                f,
+                "{} was installed with Homebrew; update it with `brew upgrade rampant`",
+                exe.display()
+            ),
             Self::OtherBundle { bundle, reason } => write!(
                 f,
                 "{} can't update itself ({reason}); install the release archive \
@@ -193,6 +192,74 @@ impl fmt::Display for NotUpdatable {
             ),
         }
     }
+}
+
+/// Why `exe`, outside any installation the updater knows, can't update
+/// itself: a Homebrew keg's, whose path has a `Cellar` directory, or a
+/// build's.
+#[cfg(unix)]
+pub(crate) fn not_installed(exe: &Path) -> NotUpdatable {
+    let resolved = std::fs::canonicalize(exe).unwrap_or_else(|_| exe.to_owned());
+    if resolved.components().any(|c| c.as_os_str() == "Cellar") {
+        NotUpdatable::Homebrew {
+            exe: exe.to_owned(),
+        }
+    } else {
+        NotUpdatable::SourceBuild {
+            exe: exe.to_owned(),
+        }
+    }
+}
+
+/// The version the tree's `rampant --version` prints.
+#[cfg(unix)]
+pub(crate) fn installed_version(tree: &Path) -> Option<semver::Version> {
+    let out = crate::verify::probe_output(&tree.join("rampant")).ok()?;
+    crate::version::parse_version(out.strip_prefix("rampant ")?)
+}
+
+/// Fails unless `SHA256SUMS` in `root` lists every other file there, as
+/// `./NAME`, with its hash.
+#[cfg(unix)]
+pub(crate) fn check_sums(root: &Path) -> Result<()> {
+    use sha2::{Digest as _, Sha256};
+    use std::collections::BTreeMap;
+    use std::fs;
+    let bad = |why: String| Error::Verification(format!("release SHA256SUMS: {why}"));
+    let sums = fs::read_to_string(root.join("SHA256SUMS")).map_err(|e| bad(e.to_string()))?;
+    let mut listed = BTreeMap::new();
+    for line in sums.lines() {
+        let (hash, name) = line
+            .split_once("  ")
+            .ok_or_else(|| bad(format!("invalid line {line:?}")))?;
+        let name = name.strip_prefix("./").unwrap_or(name);
+        if name.contains('/') || listed.insert(name.to_owned(), hash.to_owned()).is_some() {
+            return Err(bad(format!("invalid entry {name:?}")));
+        }
+    }
+    let mut files = Vec::new();
+    for entry in fs::read_dir(root).map_err(Error::at("read", root))? {
+        let entry = entry.map_err(Error::at("read", root))?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name != "SHA256SUMS" {
+            files.push(name);
+        }
+    }
+    files.sort();
+    if files != listed.keys().cloned().collect::<Vec<_>>() {
+        return Err(bad(format!(
+            "lists {:?}, the archive has {files:?}",
+            listed.keys()
+        )));
+    }
+    for (name, hash) in &listed {
+        let path = root.join(name);
+        let bytes = fs::read(&path).map_err(Error::at("read", &path))?;
+        if crate::manifest::hex(&Sha256::digest(&bytes)) != *hash {
+            return Err(bad(format!("{name} doesn't match")));
+        }
+    }
+    Ok(())
 }
 
 /// An installed update.
@@ -241,4 +308,52 @@ pub fn handover(cli: &Path, start: bool) -> Result<String> {
         )));
     }
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::fs;
+
+    use sha2::{Digest as _, Sha256};
+
+    use super::*;
+    use crate::manifest::hex;
+
+    #[test]
+    fn sums_must_cover_every_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::write(root.join("a"), "a").unwrap();
+        fs::write(root.join("b"), "b").unwrap();
+        let sum = |s: &str| hex(&Sha256::digest(s.as_bytes()));
+        let write = |text: String| fs::write(root.join("SHA256SUMS"), text).unwrap();
+        write(format!("{}  ./a\n{}  ./b\n", sum("a"), sum("b")));
+        check_sums(root).unwrap();
+        write(format!("{}  ./a\n", sum("a")));
+        assert!(check_sums(root).is_err(), "unlisted file");
+        write(format!("{}  ./a\n{}  ./b\n", sum("a"), sum("c")));
+        assert!(check_sums(root).is_err(), "wrong hash");
+        write(format!(
+            "{}  ./a\n{}  ./b\n{}  ./c\n",
+            sum("a"),
+            sum("b"),
+            sum("c")
+        ));
+        assert!(check_sums(root).is_err(), "missing file");
+    }
+
+    #[test]
+    fn a_homebrew_keg_updates_with_brew() {
+        let dir = tempfile::tempdir().unwrap();
+        let keg = dir.path().join("Cellar/rampant/0.4.0/bin");
+        fs::create_dir_all(&keg).unwrap();
+        fs::write(keg.join("rampant"), "").unwrap();
+        let why = not_installed(&keg.join("rampant"));
+        assert!(matches!(why, NotUpdatable::Homebrew { .. }), "{why:?}");
+        assert!(why.to_string().contains("brew upgrade rampant"), "{why}");
+        assert!(matches!(
+            not_installed(&dir.path().join("target/release/rampant")),
+            NotUpdatable::SourceBuild { .. }
+        ));
+    }
 }

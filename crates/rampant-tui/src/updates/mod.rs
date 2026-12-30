@@ -165,12 +165,12 @@ impl Setup {
     }
 }
 
-/// Whether this process runs from where an install put it.
+/// Whether this process runs from where an install put it: an installed
+/// tree, symlinks resolved. A Homebrew installation updates with `brew`.
 fn installed() -> bool {
-    rampant_core::executable().is_ok_and(|exe| {
-        rampant_core::channel::bundle_of(&exe).is_some()
-            || (exe.parent()).is_some_and(|dir| dir.join(".rampant-channel").exists())
-    })
+    rampant_core::executable()
+        .and_then(rampant_core::os::canonicalize)
+        .is_ok_and(|exe| (exe.parent()).is_some_and(|dir| dir.join(".rampant-channel").exists()))
 }
 
 /// Restart to update's work: install, and hand rampantd over. The TUI

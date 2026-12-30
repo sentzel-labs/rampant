@@ -20,9 +20,7 @@ const USAGE: &str = "\
 Usage:
   rampant-release manifest DIR --version X.Y.Z --build-seq N --key FILE [--test-key]
   rampant-release keygen DIR
-  rampant-release verify-archive ARCHIVE --version X.Y.Z --build-seq N
-                              [--codesign-requirement REQ]
-  rampant-release verify-archive ARCHIVE --headless --version X.Y.Z
+  rampant-release verify-archive ARCHIVE [--headless] --version X.Y.Z
 
 manifest  Describes the release in DIR: its rampant-X.Y.Z-<platform>.tar.gz
           archives and CHANGELOG.md, whose `## vX.Y.Z (YYYY-MM-DD)` heading
@@ -37,12 +35,10 @@ keygen    Writes a new unencrypted minisign key pair to DIR/rampant-release.key
 verify-archive
           Checks a release archive for this platform as the updater does
           before installing it: extracts it with the updater's extractor,
-          then on macOS checks Rampant.app's Info.plist, its code signature
-          against the release requirement (or REQ) and each binary's
-          --version, and on Linux the tree's SHA256SUMS and each binary's
-          --version. With --headless (Linux), checks a headless archive:
-          its SHA256SUMS, no rampant-app, and the --version of rampant, rampantd
-          and rampant-shim.
+          then checks the tree it holds is whole (its SHA256SUMS on macOS
+          and Linux) and each binary's --version. With --headless (Linux),
+          checks a headless archive: its SHA256SUMS, no rampant-tui, and
+          the --version of rampant, rampantd and rampant-shim.
 ";
 
 fn main() -> ExitCode {
@@ -109,17 +105,13 @@ fn parse_manifest(args: &[String]) -> Result<ManifestArgs, String> {
 struct VerifyArgs {
     archive: PathBuf,
     version: Version,
-    /// `None` for a headless archive, which has no bundle to read it from.
-    build_seq: Option<u64>,
-    trust: Trust,
+    headless: bool,
 }
 
 fn parse_verify(args: &[String]) -> Result<VerifyArgs, String> {
     let mut archive = None;
     let mut version = None;
-    let mut build_seq = None;
     let mut headless = false;
-    let mut trust = Trust::release();
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         let mut value = || {
@@ -129,8 +121,6 @@ fn parse_verify(args: &[String]) -> Result<VerifyArgs, String> {
         };
         match arg.as_str() {
             "--version" => version = Some(parse_version(&value()?)?),
-            "--build-seq" => build_seq = Some(parse_build_seq(&value()?)?),
-            "--codesign-requirement" => trust.codesign_requirement = value()?,
             "--headless" => headless = true,
             other if !other.starts_with('-') && archive.is_none() => {
                 archive = Some(PathBuf::from(other));
@@ -142,23 +132,18 @@ fn parse_verify(args: &[String]) -> Result<VerifyArgs, String> {
     Ok(VerifyArgs {
         archive: archive.ok_or_else(|| missing("ARCHIVE"))?,
         version: version.ok_or_else(|| missing("--version"))?,
-        build_seq: match (headless, build_seq) {
-            (true, None) => None,
-            (true, Some(_)) => return Err(format!("--headless takes no --build-seq\n\n{USAGE}")),
-            (false, seq) => Some(seq.ok_or_else(|| missing("--build-seq"))?),
-        },
-        trust,
+        headless,
     })
 }
 
 fn verify_archive(args: &VerifyArgs) -> Result<(), String> {
-    let Some(build_seq) = args.build_seq else {
+    if args.headless {
         return verify_headless_archive(args);
-    };
-    rampant_update::install::verify_archive(&args.archive, &args.version, build_seq, &args.trust)
+    }
+    rampant_update::install::verify_archive(&args.archive, &args.version)
         .map_err(|e| format!("{}: {e}", args.archive.display()))?;
     println!(
-        "{}: rampant {} (build {build_seq}) verifies",
+        "{}: rampant {} verifies",
         args.archive.display(),
         args.version,
     );
@@ -264,7 +249,6 @@ fn write_manifest(args: &ManifestArgs) -> Result<(), String> {
     // What the updater will do with them.
     Trust {
         public_key: Some(public),
-        codesign_requirement: String::new(),
     }
     .verify_manifest(json.as_bytes(), &signature)
     .map_err(|e| e.to_string())?;
@@ -413,25 +397,17 @@ mod tests {
     }
 
     #[test]
-    fn verify_archive_takes_a_build_sequence_unless_headless() {
+    fn verify_archive_takes_a_version_and_whether_headless() {
         let args = |list: &[&str]| -> Vec<String> { list.iter().map(|s| s.to_string()).collect() };
-        let desktop = parse_verify(&args(&[
-            "a.tar.gz",
-            "--version",
-            "0.3.0",
-            "--build-seq",
-            "7",
-        ]))
-        .unwrap();
-        assert_eq!(desktop.build_seq, Some(7));
-        assert!(parse_verify(&args(&["a.tar.gz", "--version", "0.3.0"])).is_err());
+        let full = parse_verify(&args(&["a.tar.gz", "--version", "0.3.0"])).unwrap();
+        assert!(!full.headless);
+        assert!(parse_verify(&args(&["a.tar.gz"])).is_err());
         let headless =
             parse_verify(&args(&["a.tar.gz", "--headless", "--version", "0.3.0"])).unwrap();
-        assert_eq!(headless.build_seq, None);
+        assert!(headless.headless);
         assert!(
             parse_verify(&args(&[
                 "a.tar.gz",
-                "--headless",
                 "--version",
                 "0.3.0",
                 "--build-seq",

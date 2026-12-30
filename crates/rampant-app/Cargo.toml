@@ -13,7 +13,7 @@ dev-control = []
 # (`capture`), for `scripts/demo-app shot` and `shoot`. Needs gpui's test
 # support for `Window::render_to_image`.
 demo-capture = ["gpui/test-support", "gpui_platform/test-support", "dep:gpui_wgpu", "dep:signal-hook"]
-# Lets RAMPANT_UPDATE_PUBKEY and RAMPANT_UPDATE_CODESIGN_REQUIREMENT replace the
+# Lets RAMPANT_UPDATE_PUBKEY replace the
 # updater's trust roots, for end-to-end tests against a local feed. Never
 # part of a published release.
 update-test = ["rampant-update/update-test", "rampant-remote/update-test"]

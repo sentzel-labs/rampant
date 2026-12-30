@@ -82,15 +82,15 @@ pub fn run(args: &[&str], cx: &mut App) -> Result<String> {
                         channel: "stable".into(),
                         dest: "/nonexistent".into(),
                         bin_dir: "/nonexistent/bin".into(),
-                        data_home: "/nonexistent/share".into(),
+                        data_home: None,
                     }),
                     #[cfg(windows)]
                     "stable" => Ok(Target::WindowsTree {
                         tree: r"C:\nonexistent\Rampant".into(),
                     }),
                     #[cfg(not(windows))]
-                    "stable" => Ok(Target::MacBundle {
-                        bundle: "/nonexistent/Rampant.app".into(),
+                    "stable" => Ok(Target::MacTree {
+                        tree: "/nonexistent/rampant".into(),
                     }),
                     "source" => Err(NotUpdatable::SourceBuild {
                         exe: "/nonexistent/target/debug/rampant-app".into(),

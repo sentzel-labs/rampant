@@ -595,10 +595,7 @@ fn forwarded() -> impl Iterator<Item = (&'static str, OsString)> {
     // looks for these names in every binary.
     .chain(
         #[cfg(feature = "update-test")]
-        [
-            rampant_update::verify::PUBLIC_KEY_ENV,
-            rampant_update::verify::CODESIGN_REQUIREMENT_ENV,
-        ],
+        [rampant_update::verify::PUBLIC_KEY_ENV],
         #[cfg(not(feature = "update-test"))]
         [],
     )

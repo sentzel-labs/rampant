@@ -396,8 +396,8 @@ impl Updater {
                 install::windows::install(tree, archive, manifest, cancel)
             }
             #[cfg(target_os = "macos")]
-            Target::MacBundle { bundle } => {
-                install::macos::install(bundle, archive, manifest, &self.trust, &self.state, cancel)
+            Target::MacTree { tree } => {
+                install::macos::install(tree, archive, manifest, &self.state, cancel)
             }
             #[cfg(target_os = "linux")]
             Target::LinuxTree { .. } => {

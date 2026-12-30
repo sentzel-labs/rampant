@@ -248,7 +248,6 @@ impl TestFeed {
             feed: Feed::parse(&self.server.base()).unwrap(),
             trust: Trust {
                 public_key: Some(self.key.pk.to_base64()),
-                codesign_requirement: "identifier \"com.sentzel.rampant\"".into(),
             },
             state: StateDir::new(data),
             current: Build::parse(version, build_seq).unwrap(),
@@ -657,6 +656,58 @@ fn stub(dir: &Path, name: &str, version: &str) {
     );
 }
 
+/// A release tree of `version` named `root` in a new directory: stub
+/// `binaries`, those in `wrong` printing another version, the helper
+/// script, the license notices and `SHA256SUMS`. Returns the archive of it,
+/// `root/` at its root, and the tree, which `edit` may change before the
+/// sums and the archive are made, and which lives as long as the returned
+/// directory.
+fn release_tree(
+    root: &str,
+    binaries: &[&str],
+    version: &str,
+    wrong: Option<&str>,
+    edit: impl FnOnce(&Path),
+) -> (Vec<u8>, tempfile::TempDir) {
+    let stage = tempfile::tempdir().unwrap();
+    let tree = stage.path().join(root);
+    fs::create_dir(&tree).unwrap();
+    for &name in binaries {
+        let printed = if wrong == Some(name) {
+            "9.9.9"
+        } else {
+            version
+        };
+        stub(&tree, name, printed);
+    }
+    script(&tree.join("rampant-file-picker"), "exit 0");
+    // The license notices every distribution carries.
+    for name in ["LICENSE", "THIRD_PARTY_LICENSES"] {
+        fs::write(tree.join(name), "notice\n").unwrap();
+    }
+    edit(&tree);
+    // The sums list the regular files: a link `edit` adds goes unlisted.
+    let mut names: Vec<_> = fs::read_dir(&tree)
+        .unwrap()
+        .map(|e| e.unwrap())
+        .filter(|e| e.file_type().unwrap().is_file())
+        .map(|e| e.file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    let sums: String = names
+        .iter()
+        .map(|n| format!("{}  ./{n}\n", hex(&fs::read(tree.join(n)).unwrap())))
+        .collect();
+    fs::write(tree.join("SHA256SUMS"), sums).unwrap();
+    let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(
+        Vec::new(),
+        flate2::Compression::default(),
+    ));
+    tar.follow_symlinks(false);
+    tar.append_dir_all(root, &tree).unwrap();
+    (tar.into_inner().unwrap().finish().unwrap(), stage)
+}
+
 #[cfg(target_os = "macos")]
 mod macos {
     use std::process::Command;
@@ -665,98 +716,69 @@ mod macos {
 
     use super::*;
 
-    /// A `Rampant.app` of `version` at `seq` in `dir`, whose binaries are
-    /// stubs printing `versions[name]` or `version`, ad hoc signed.
-    fn bundle(dir: &Path, version: &str, seq: u64, wrong: Option<&str>) -> PathBuf {
-        let app = dir.join("Rampant.app");
-        let bin = app.join("Contents/MacOS");
-        fs::create_dir_all(&bin).unwrap();
-        fs::write(
-            app.join("Contents/Info.plist"),
-            format!(
-                r#"<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>com.sentzel.rampant</string>
-<key>CFBundleExecutable</key><string>rampant-app</string>
-<key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>{version}</string>
-<key>CFBundleVersion</key><string>{seq}</string>
-</dict></plist>
-"#
-            ),
-        )
-        .unwrap();
-        for name in [
-            "rampant-app",
-            "rampantd",
-            "rampant-shim",
-            "rampant",
-            "rampant-tui",
-            "rampant-device-shim",
-        ] {
-            let printed = if wrong == Some(name) {
-                "9.9.9"
-            } else {
-                version
-            };
-            stub(&bin, name, printed);
-        }
-        let status = rampant_core::spawn::status(
-            Command::new("/usr/bin/codesign")
-                .args(["--sign", "-", "--force", "--deep"])
-                .arg(&app),
-        )
-        .unwrap();
-        assert!(status.success());
-        app
+    const BINARIES: [&str; 5] = [
+        "rampant",
+        "rampantd",
+        "rampant-shim",
+        "rampant-tui",
+        "rampant-device-shim",
+    ];
+
+    /// A macOS release archive of `version`, edited by `edit` before its
+    /// sums are made.
+    fn archive_with(version: &str, wrong: Option<&str>, edit: impl FnOnce(&Path)) -> Vec<u8> {
+        release_tree("rampant-macos", &BINARIES, version, wrong, edit).0
     }
 
-    /// `app` archived as a release is: `Rampant.app/` at the root, the code
-    /// signatures of scripts in `com.apple.cs.*` extended attributes.
-    fn archive(app: &Path) -> Vec<u8> {
-        let out = tempfile::tempdir().unwrap();
-        let path = out.path().join("a.tar.gz");
-        let status = rampant_core::spawn::status(
-            Command::new("/usr/bin/tar")
-                .env("COPYFILE_DISABLE", "1")
-                .arg("-czf")
-                .arg(&path)
-                .arg("-C")
-                .arg(app.parent().unwrap())
-                .arg("Rampant.app"),
-        )
-        .unwrap();
-        assert!(status.success());
-        fs::read(path).unwrap()
-    }
-
-    fn plist(app: &Path, key: &str) -> Option<String> {
-        rampant_core::channel::plist_string(&app.join("Contents/Info.plist"), key).unwrap()
+    fn archive(version: &str, wrong: Option<&str>) -> Vec<u8> {
+        archive_with(version, wrong, |_| {})
     }
 
     struct Setup {
         feed: TestFeed,
         data: tempfile::TempDir,
-        apps: tempfile::TempDir,
-        installed: PathBuf,
+        /// The parent of the installed tree, as `~/.local/lib` is.
+        lib: tempfile::TempDir,
     }
 
-    /// 0.2.0 installed in a temporary Applications-like directory, and a
-    /// feed publishing 0.3.0 built by `make`.
-    fn setup(make: impl FnOnce(&Path) -> PathBuf) -> Setup {
+    impl Setup {
+        fn tree(&self) -> PathBuf {
+            fs::canonicalize(self.lib.path()).unwrap().join("rampant")
+        }
+
+        fn version(&self) -> String {
+            let out = rampant_core::spawn::output(
+                Command::new(self.tree().join("rampantd")).arg("--version"),
+            )
+            .unwrap();
+            String::from_utf8(out.stdout).unwrap()
+        }
+    }
+
+    /// 0.2.0 installed as `install.sh` installs it, and a feed publishing
+    /// `published` as 0.3.0.
+    fn setup(published: Vec<u8>) -> Setup {
+        let lib = tempfile::tempdir().unwrap();
+        let tree = lib.path().join("rampant");
+        fs::create_dir(&tree).unwrap();
+        for name in BINARIES {
+            stub(&tree, name, "0.2.0");
+        }
+        fs::write(tree.join(".rampant-channel"), "stable\n").unwrap();
+        let link = lib.path().join("bin/rampant");
+        fs::write(
+            tree.join(".rampant-links"),
+            format!("[\"{}\"]", link.display()),
+        )
+        .unwrap();
         let feed = TestFeed::new();
-        let apps = tempfile::tempdir().unwrap();
-        let installed = bundle(apps.path(), "0.2.0", 100, None);
-        let build = tempfile::tempdir().unwrap();
-        let mut published = release("0.3.0", 200);
-        published.archive = archive(&make(build.path()));
-        feed.publish(&published);
+        let mut release = release("0.3.0", 200);
+        release.archive = published;
+        feed.publish(&release);
         Setup {
             feed,
             data: tempfile::tempdir().unwrap(),
-            apps,
-            installed,
+            lib,
         }
     }
 
@@ -764,54 +786,41 @@ mod macos {
         let updater = setup.feed.updater(setup.data.path(), "0.2.0", 100);
         let offer = check(&updater).unwrap().unwrap();
         let download = updater.download(&offer, &mut |_| {}, &no_cancel())?;
-        let target =
-            Target::of_executable(&setup.installed.join("Contents/MacOS/rampant")).unwrap();
+        let target = Target::of_executable(&setup.tree().join("rampant")).unwrap();
         updater.install(&download, &target, &no_cancel())
     }
 
     fn leftovers(setup: &Setup) -> Vec<String> {
-        fs::read_dir(setup.apps.path())
+        fs::read_dir(setup.lib.path())
             .unwrap()
             .map(|e| e.unwrap().file_name().into_string().unwrap())
-            .filter(|n| n != "Rampant.app")
+            .filter(|n| n != "rampant")
             .collect()
     }
 
     #[test]
-    fn a_release_swaps_in_and_the_previous_bundle_is_cleaned_up_later() {
-        let setup = setup(|dir| bundle(dir, "0.3.0", 200, None));
+    fn a_release_swaps_in_and_the_previous_tree_is_cleaned_up_later() {
+        let setup = setup(archive("0.3.0", None));
         let installed = install(&setup).unwrap();
         assert!(!installed.already);
+        assert_eq!(installed.target, Target::MacTree { tree: setup.tree() });
+        assert_eq!(setup.version(), "rampantd 0.3.0\n");
+        let tree = setup.tree();
+        // The installation's markers came along; the release's sums didn't.
         assert_eq!(
-            installed.target,
-            Target::MacBundle {
-                bundle: setup.installed.canonicalize().unwrap()
-            }
+            fs::read_to_string(tree.join(".rampant-channel")).unwrap(),
+            "stable\n"
         );
-        let app = &setup.installed;
-        assert_eq!(
-            plist(app, "CFBundleShortVersionString").as_deref(),
-            Some("0.3.0")
-        );
-        let printed = rampant_core::spawn::output(
-            Command::new(app.join("Contents/MacOS/rampantd")).arg("--version"),
-        )
-        .unwrap();
-        assert_eq!(printed.stdout, b"rampantd 0.3.0\n");
-        // The scripts' signatures came through the archive's xattrs.
-        let status = rampant_core::spawn::status(
-            Command::new("/usr/bin/codesign")
-                .args(["--verify", "--strict", "--deep"])
-                .arg(app),
-        )
-        .unwrap();
-        assert!(status.success());
+        assert!(tree.join(".rampant-links").is_file());
+        assert!(!tree.join("SHA256SUMS").exists());
+        assert!(tree.join("rampant-file-picker").is_file());
 
-        let previous = setup.apps.path().join(".rampant-update-previous");
-        assert_eq!(
-            plist(&previous.join("Rampant.app"), "CFBundleShortVersionString").as_deref(),
-            Some("0.2.0")
-        );
+        let previous = setup.lib.path().join(".rampant-update-previous");
+        let old = rampant_core::spawn::output(
+            Command::new(previous.join("rampant/rampantd")).arg("--version"),
+        )
+        .unwrap();
+        assert_eq!(old.stdout, b"rampantd 0.2.0\n");
         assert_eq!(leftovers(&setup), [".rampant-update-previous"]);
         let state = StateDir::new(setup.data.path());
         assert!(state.load().pending_cleanup.is_some());
@@ -825,64 +834,64 @@ mod macos {
     }
 
     #[test]
-    fn a_binary_of_another_version_keeps_the_installed_bundle() {
-        let setup = setup(|dir| bundle(dir, "0.3.0", 200, Some("rampantd")));
-        let error = install(&setup).unwrap_err();
-        assert!(matches!(error, Error::Verification(_)), "{error}");
-        assert!(error.to_string().contains("rampantd"), "{error}");
-        assert_eq!(
-            plist(&setup.installed, "CFBundleShortVersionString").as_deref(),
-            Some("0.2.0")
-        );
-        assert!(leftovers(&setup).is_empty());
+    fn a_binary_of_another_version_keeps_the_installed_tree() {
+        for wrong in BINARIES {
+            let setup = setup(archive("0.3.0", Some(wrong)));
+            let error = install(&setup).unwrap_err();
+            assert!(matches!(error, Error::Verification(_)), "{wrong}: {error}");
+            assert!(error.to_string().contains(wrong), "{error}");
+            assert_eq!(setup.version(), "rampantd 0.2.0\n");
+            assert!(leftovers(&setup).is_empty(), "{wrong}");
+        }
     }
 
     #[test]
-    fn a_bundle_unlike_the_manifest_or_unsigned_is_refused() {
-        // Info.plist names another build than the manifest.
-        let setup1 = setup(|dir| bundle(dir, "0.3.0", 199, None));
-        // Modified after signing.
-        let setup2 = setup(|dir| {
-            let app = bundle(dir, "0.3.0", 200, None);
-            stub(&app.join("Contents/MacOS"), "rampant-shim", "0.3.0 ");
-            app
+    fn a_tree_unlike_its_sums_or_with_links_is_refused() {
+        // A file the sums don't list.
+        let unlisted = {
+            let path = tempfile::tempdir().unwrap();
+            let file = path.path().join("a.tar.gz");
+            fs::write(&file, archive("0.3.0", None)).unwrap();
+            let root =
+                rampant_update::archive::extract(&file, path.path(), "rampant-macos", &no_cancel())
+                    .unwrap();
+            fs::write(root.join("extra"), "x").unwrap();
+            let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(
+                Vec::new(),
+                flate2::Compression::default(),
+            ));
+            tar.append_dir_all("rampant-macos", &root).unwrap();
+            tar.into_inner().unwrap().finish().unwrap()
+        };
+        // A link inside the tree.
+        let linked = archive_with("0.3.0", None, |tree| {
+            std::os::unix::fs::symlink("/etc", tree.join("etc")).unwrap();
         });
-        // A link inside the bundle.
-        let setup3 = setup(|dir| {
-            let app = bundle(dir, "0.3.0", 200, None);
-            std::os::unix::fs::symlink("/etc", app.join("Contents/etc")).unwrap();
-            app
-        });
-        for (what, setup) in [("build", setup1), ("modified", setup2), ("link", setup3)] {
+        for (what, published) in [("unlisted", unlisted), ("link", linked)] {
+            let setup = setup(published);
             let error = install(&setup).unwrap_err();
             assert!(matches!(error, Error::Verification(_)), "{what}: {error}");
-            assert_eq!(
-                plist(&setup.installed, "CFBundleVersion").as_deref(),
-                Some("100"),
-                "{what}"
-            );
+            assert_eq!(setup.version(), "rampantd 0.2.0\n", "{what}");
             assert!(leftovers(&setup).is_empty(), "{what}");
         }
     }
 
     #[test]
-    fn a_signature_the_requirement_rejects_is_refused() {
-        let setup = setup(|dir| bundle(dir, "0.3.0", 200, None));
-        let mut updater = setup.feed.updater(setup.data.path(), "0.2.0", 100);
-        updater.trust.codesign_requirement = "identifier \"com.example.other\"".into();
-        let offer = check(&updater).unwrap().unwrap();
-        let download = updater.download(&offer, &mut |_| {}, &no_cancel()).unwrap();
-        let target = Target::MacBundle {
-            bundle: setup.installed.clone(),
+    fn verify_archive_checks_a_release_tree_as_an_install_does() {
+        let dir = tempfile::tempdir().unwrap();
+        let verify = |bytes: Vec<u8>, version: &str| {
+            let path = dir.path().join("rampant.tar.gz");
+            fs::write(&path, bytes).unwrap();
+            rampant_update::install::verify_archive(
+                &path,
+                &semver::Version::parse(version).unwrap(),
+            )
         };
-        let error = updater
-            .install(&download, &target, &no_cancel())
-            .unwrap_err();
+        verify(archive("0.3.0", None), "0.3.0").unwrap();
+        let error = verify(archive("0.3.0", None), "0.4.0").unwrap_err();
         assert!(matches!(error, Error::Verification(_)), "{error}");
-        assert_eq!(
-            plist(&setup.installed, "CFBundleVersion").as_deref(),
-            Some("100")
-        );
+        let error = verify(archive("0.3.0", Some("rampant-tui")), "0.3.0").unwrap_err();
+        assert!(matches!(error, Error::Verification(_)), "{error}");
     }
 }
 
@@ -906,66 +915,18 @@ mod linux {
     /// [`archive`], with `installer` as the script `install` runs instead
     /// of the real installer.
     fn archive_with(version: &str, wrong: Option<&str>, installer: Option<&str>) -> Vec<u8> {
-        let stage = tempfile::tempdir().unwrap();
-        let tree = stage.path().join("rampant-linux");
-        fs::create_dir(&tree).unwrap();
-        let printed = |name: &str| {
-            if wrong == Some(name) {
-                "9.9.9"
-            } else {
-                version
+        let binaries = ["rampant", "rampantd", "rampant-shim", "rampant-tui"];
+        release_tree("rampant-linux", &binaries, version, wrong, |tree| {
+            let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/install-linux");
+            match installer {
+                Some(text) => script(&tree.join("install"), text),
+                None => {
+                    fs::copy(path, tree.join("install")).unwrap();
+                }
             }
-        };
-        for name in ["rampant", "rampantd", "rampant-shim", "rampant-tui"] {
-            stub(&tree, name, printed(name));
-        }
-        script(
-            &tree.join("rampant-webkit"),
-            &format!("echo \"rampant-webkit {}\"", printed("rampant-webkit")),
-        );
-        let helper = hex(&fs::read(tree.join("rampant-webkit")).unwrap());
-        script(
-            &tree.join("rampant-app"),
-            &format!(
-                "case \"$1\" in --version) echo \"rampant-app {}\";; \
-                 --print-webkit-helper-sha256) echo {helper};; esac",
-                printed("rampant-app")
-            ),
-        );
-        script(&tree.join("rampant-file-picker"), "exit 0");
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/install-linux");
-        match installer {
-            Some(text) => script(&tree.join("install"), text),
-            None => {
-                fs::copy(path, tree.join("install")).unwrap();
-            }
-        }
-        for size in [32, 48, 64, 128, 256, 512] {
-            let icon = format!("rampant-{size}.png");
-            fs::write(tree.join(icon), b"\x89PNG\r\n\x1a\n").unwrap();
-        }
-        fs::write(tree.join("README.md"), "# rampant\n").unwrap();
-        // The license notices every distribution carries.
-        for name in ["LICENSE", "THIRD_PARTY_LICENSES"] {
-            fs::write(tree.join(name), "notice\n").unwrap();
-        }
-        let mut names: Vec<_> = fs::read_dir(&tree)
-            .unwrap()
-            .map(|e| e.unwrap().file_name().into_string().unwrap())
-            .collect();
-        names.sort();
-        let sums: String = names
-            .iter()
-            .map(|n| format!("{}  ./{n}\n", hex(&fs::read(tree.join(n)).unwrap())))
-            .collect();
-        fs::write(tree.join("SHA256SUMS"), sums).unwrap();
-
-        let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(
-            Vec::new(),
-            flate2::Compression::default(),
-        ));
-        tar.append_dir_all("rampant-linux", &tree).unwrap();
-        tar.into_inner().unwrap().finish().unwrap()
+            fs::write(tree.join("README.md"), "# rampant\n").unwrap();
+        })
+        .0
     }
 
     struct Setup {
@@ -1048,7 +1009,7 @@ mod linux {
                 channel: CHANNEL.into(),
                 dest: h.join("lib"),
                 bin_dir: h.join("bin"),
-                data_home: h.join("share"),
+                data_home: None,
             }
         );
         assert_eq!(setup.version(), "rampant 0.2.0\n");
@@ -1083,13 +1044,7 @@ mod linux {
         let marker = tempfile::tempdir().unwrap();
         let ran = marker.path().join("ran");
         let installer = format!("touch '{}'", ran.display());
-        for wrong in [
-            "rampant",
-            "rampantd",
-            "rampant-shim",
-            "rampant-tui",
-            "rampant-app",
-        ] {
+        for wrong in ["rampant", "rampantd", "rampant-shim", "rampant-tui"] {
             let setup = setup(archive_with("0.3.0", Some(wrong), Some(&installer)));
             let error = install(&setup).unwrap_err();
             assert!(matches!(error, Error::Verification(_)), "{wrong}: {error}");
@@ -1136,8 +1091,6 @@ mod linux {
             rampant_update::install::verify_archive(
                 &path,
                 &semver::Version::parse(version).unwrap(),
-                1,
-                &Trust::release(),
             )
         };
         verify(archive("0.3.0", None), "0.3.0").unwrap();

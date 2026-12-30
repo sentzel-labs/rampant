@@ -18,7 +18,7 @@ const FILES: [&str; 7] = [
     "THIRD_PARTY_LICENSES",
     "rampant-shim.exe",
     "rampantd.exe",
-    "rampant-app.exe",
+    "rampant-tui.exe",
     "rampant.exe",
     ".rampant-windows",
 ];

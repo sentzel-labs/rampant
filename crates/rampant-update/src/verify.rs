@@ -1,7 +1,8 @@
 //! What makes a download trustworthy: the manifest's minisign signature
 //! by the release key, each file's SHA-256 and size as the manifest gives
-//! them, on macOS the bundle's code signature, and every staged
-//! executable's `--version`.
+//! them, and every staged executable's `--version`. macOS binaries are
+//! signed ad hoc unless a release has a Developer ID, so no code signing
+//! requirement is checked: the manifest's signature vouches for them.
 
 use std::io::{Read, Write};
 use std::path::Path;
@@ -20,25 +21,14 @@ use crate::manifest::{Asset, hex};
 pub const RELEASE_PUBLIC_KEY: Option<&str> =
     Some("RWRL+39AajbO3lCD5BeullChZz4dzVvM8vBUENGBD/MQB/tgWA3QhUTS");
 
-/// The code signing requirement a release bundle must satisfy: rampant's
-/// Developer ID. Compiled in rather than read from the running bundle, so
-/// a self-signed source build can still check a release.
-pub const RELEASE_CODESIGN_REQUIREMENT: &str = "anchor apple generic and identifier \"com.sentzel.rampant\" \
-     and certificate leaf[subject.OU] = \"YG824X87Y2\"";
-
 /// With the `update-test` feature, replaces [`RELEASE_PUBLIC_KEY`].
 pub const PUBLIC_KEY_ENV: &str = "RAMPANT_UPDATE_PUBKEY";
-/// With the `update-test` feature, replaces
-/// [`RELEASE_CODESIGN_REQUIREMENT`].
-pub const CODESIGN_REQUIREMENT_ENV: &str = "RAMPANT_UPDATE_CODESIGN_REQUIREMENT";
 
 /// The roots an update is verified against.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Trust {
     /// A minisign public key, base64.
     pub public_key: Option<String>,
-    /// A `codesign -R` requirement for the staged bundle (macOS).
-    pub codesign_requirement: String,
 }
 
 impl Trust {
@@ -46,13 +36,11 @@ impl Trust {
     pub fn release() -> Self {
         Self {
             public_key: RELEASE_PUBLIC_KEY.map(str::to_owned),
-            codesign_requirement: RELEASE_CODESIGN_REQUIREMENT.to_owned(),
         }
     }
 
     /// The roots for this process: [`Trust::release`], which a build with
-    /// the `update-test` feature lets [`PUBLIC_KEY_ENV`] and
-    /// [`CODESIGN_REQUIREMENT_ENV`] replace.
+    /// the `update-test` feature lets [`PUBLIC_KEY_ENV`] replace.
     pub fn for_process() -> Self {
         #[allow(unused_mut)]
         let mut trust = Self::release();
@@ -61,9 +49,6 @@ impl Trust {
             let var = |name| std::env::var(name).ok().filter(|v: &String| !v.is_empty());
             if let Some(key) = var(PUBLIC_KEY_ENV) {
                 trust.public_key = Some(key);
-            }
-            if let Some(requirement) = var(CODESIGN_REQUIREMENT_ENV) {
-                trust.codesign_requirement = requirement;
             }
         }
         trust
@@ -244,26 +229,6 @@ pub(crate) fn probe_output(exe: &Path) -> Result<String> {
     Ok(out.trim_end().to_owned())
 }
 
-/// Fails unless the bundle at `path` has a valid code signature, nested
-/// code included, that satisfies `requirement`.
-#[cfg(target_os = "macos")]
-pub(crate) fn codesign(path: &Path, requirement: &str) -> Result<()> {
-    let output = rampant_core::spawn::output(
-        Command::new("/usr/bin/codesign")
-            .args(["--verify", "--strict", "--deep"])
-            .arg(format!("-R={requirement}"))
-            .arg(path),
-    )
-    .map_err(Error::io("running codesign"))?;
-    if !output.status.success() {
-        return Err(Error::Verification(format!(
-            "the update's code signature isn't rampant's: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        )));
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -324,7 +289,6 @@ mod tests {
         };
         let trust = Trust {
             public_key: Some(pair.pk.to_base64()),
-            codesign_requirement: String::new(),
         };
         let manifest = b"{\"schema\":1}";
         trust
@@ -346,10 +310,7 @@ mod tests {
         ] {
             assert!(matches!(result, Err(Error::Verification(_))), "{what}");
         }
-        let keyless = Trust {
-            public_key: None,
-            ..trust
-        };
+        let keyless = Trust { public_key: None };
         assert!(matches!(
             keyless.verify_manifest(manifest, &sign(manifest, &pair)),
             Err(Error::NoKey)

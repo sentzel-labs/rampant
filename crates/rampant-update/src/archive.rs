@@ -1,5 +1,5 @@
 //! Extracting a release archive: a gzipped tar holding one directory,
-//! `Rampant.app/` on macOS and `rampant-linux/` on Linux, of plain directories
+//! `rampant-macos/` on macOS and `rampant-linux/` on Linux, of plain directories
 //! and regular files.
 //!
 //! The archive's checksum is verified before it is opened, but extraction
