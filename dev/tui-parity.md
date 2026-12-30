@@ -21,16 +21,15 @@ missing follows), ❌ a gap, ➖ dropped by a decision (§20). (The Logic column
 
 | ✅ done | 🟡 partial | ❌ gap | ➖ dropped | total |
 |---|---|---|---|---|
-| 91 | 44 | 0 | 6 | 141 |
+| 101 | 34 | 0 | 6 | 141 |
 
-The parity gate isn't met: 44 rows still miss something. Most 🟡 rows miss a detail, not the
+The parity gate isn't met: 34 rows still miss something. Most 🟡 rows miss a detail, not the
 feature. Gaps, most important first:
 
 1. **Terminal pane input** (#84–87): no mouse (reporting, wheel, click selection), no
    link/path opening or hints, no bell/finished-command marks on sidebar lines
    (`rampant_view::shell::marks` is unused), no terminal-add-to-chat.
-2. **Servers' leftovers (P4b's gaps)**: the open-file picker doesn't list a server's
-   worktree and server images have no inline previews (#129).
+2. **Servers' leftovers (P4b's gaps)**: server images have no inline previews (#129).
 3. **Subagents** (#47, L): no agents dock, subagent pane, step tape or StopTask.
 4. **Answers that don't survive** (#79, #80, #9): the composer doesn't answer or deny an open
    request with its text as the GUI's follow-up does; dock answers, review comments and the
@@ -48,17 +47,15 @@ feature. Gaps, most important first:
 9. **Chat extras** (#50, #52, #49, #51, #53, #45, #56): heartbeats, MCP controls, goal
     set/clear, watch pause/resume/stop, status-item cards, opening tool images, linked file
     citations and commit hashes.
-10. **Sidebar details** (#12, #15, #16, #25–29, #32, #34): line clocks, runaway/ports chips,
-    fuller line menus, choosing worktree rows, profile moves and the active profile's name,
-    opening a GitHub item as a worktree, the empty worktree card's past sessions, tab moves,
-    the pane header's subagent and setup lines, input typed before a chat exists.
-11. **Pickers and palette** (#104, #107, #110, #111, #113): palette availability with reasons,
-    every profile in the chooser, recent files first, text search options, History across
-    machines.
-12. **Small** (#5, #11, #36, #43, #68, #69, #73, #133, #137, #140): crash-reports banner,
-    reopening a loose view, the `editor` config's place and template, numbered pager lines,
-    speed/default mode/context ring, deleting side chats, a first-run screen, device wait
-    reasons, copying images, the limit sentence above the composer.
+10. **Sidebar details** (#25, #26, #28, #29, #32, #34): assigning a place's profile, linking
+    a GitHub item's worktree to it, the empty worktree card's commit log, the popup-shell
+    chip and new-tab menu, the pane header's subagent and setup lines, input typed before a
+    chat exists.
+11. **Pickers and palette** (#104, #113): watches, ports and jobs as palette entries; servers'
+    rows in History and resuming a session whose directory is gone in another one.
+12. **Small** (#11, #43, #68, #69, #73, #133, #140): reopening a loose view, numbered pager
+    lines, speed/default mode/context ring, deleting side chats, a first-run screen, device
+    wait reasons, the limit sentence above the composer.
 
 `commands.rs`' test `only_the_known_gaps_are_not_in_the_tui` runs every command the keymap
 names and pins the one that still says "not in the TUI yet" (terminal-add-to-chat).
@@ -147,7 +144,7 @@ names and pins the one that still says "not in the TUI yet" (terminal-add-to-cha
 | 2 | Single instance & handoff | Second `rampant open`/launch shows the running UI or hands it links | `instance.rs`, `open_links.rs`, `main.rs` | — | ✅ `rampant_core::app_instance` | S — a running TUI accepts `Open(links)` over the instance socket; a second TUI prints "already open in <tty>" and exits (or forwards links) | ✅ |
 | 3 | Connecting / launch screen | Dimmed afterimage of last run, logo on long waits, "can't reach rampantd" page | `shell/launch.rs`, `shell/dimmed.rs`, `shell/launch_logo.rs`, `afterimage.rs` | T Index, Workspace | 🔴 | S — a "connecting…/starting rampantd…" line; afterimage not needed (TUI draws fast) | ✅ |
 | 4 | Self-relaunch on version refusal | rampantd refuses an old app → app restarts itself from disk, keeping unsent text | `relaunch.rs`, `relaunch/`, `shell/relaunch.rs`, `kept.rs`, `kept/` | S→ Refused; C→ ShutdownForUpgrade | 🔴 controller; 🟡 kept file format | M — `exec()` the new binary in place, restore kept text; or ask rampantd to upgrade | ✅ |
-| 5 | Banners | Connection lost, config-file problems (dismissable, reappear on new problems), crash reports since last seen | `shell/config_banner.rs`, `shell/crash_banner.rs`, `shell/launch.rs` | T Workspace (`AppConfig` problems) | 🔴 small | S — one-line banner rows over the main area | 🟡 no crash-reports banner |
+| 5 | Banners | Connection lost, config-file problems (dismissable, reappear on new problems), crash reports since last seen | `shell/config_banner.rs`, `shell/crash_banner.rs`, `shell/launch.rs` | T Workspace (`AppConfig` problems) | 🔴 small | S — one-line banner rows over the main area | ✅ |
 | 6 | Toasts with Undo | "Archived — Undo", "Rebased", "Removed — Restore", etc., auto-dismiss | `toast.rs`, `shell/toasts.rs` | A UndoArchive, UndoSnooze, RestoreWorktree, RestoreQueued, Git UndoRebase/UndoDiscard … | 🔴 | S — bottom-right overlay; Undo bound to a key (e.g. `u` while shown) | ✅ |
 | 7 | Window/frame chrome | Title bar drag, traffic lights, Linux decorations, window bounds & display restore, Dock icon clicks | `titlebar.rs`, `app_window.rs`, `window_state.rs`, `macos.rs`, `linux.rs`, `launch_env.rs` | — | — | **Drop** (terminal owns the window). Set terminal title via OSC 2 | ➖ Decided: the terminal owns the window; terminal title (OSC 2) not set |
 | 8 | Text size | ⌘= / ⌘- / ⌘0 | `text_size.rs` | A SetDisplayState | — | **Drop** (terminal font); keep the commands as no-ops or hide | ➖ terminal font; the commands say so |
@@ -159,11 +156,11 @@ names and pins the one that still says "not in the TUI yet" (terminal-add-to-cha
 
 | # | Feature | User sees / does | GUI files | Protocol | Logic | TUI | P6 |
 |---|---|---|---|---|---|---|---|
-| 12 | Focus sidebar | Card per worktree per project; a line per agent (status glyph, title, clock, limit, armed clock, diff stats) and per terminal tab; folded projects; snoozed section; sort | `sidebar/mod.rs`, `sidebar/lines.rs`, `sidebar/headings.rs`, `sidebar/clock.rs`, `sidebar/armed.rs`, `sidebar/limit.rs`, `sidebar/stats.rs`, `shell/sidebar_view.rs`, `status_fade.rs`, `shell/leaving.rs`, `shell/underway.rs`, `shell/read_along.rs` | T Index, Workspace, Jobs; A SetUiState (focus key) | 🟡 `sidebar/model.rs` (2.1k), `sidebar/focus.rs` (3.9k), `sidebar/folds.rs`, `sidebar/upstream.rs`; 🔴 lines/headings | L — `List` of styled lines; spinner as braille frames; fades dropped | 🟡 no per-line clock, armed clock, runaway or ports chips |
+| 12 | Focus sidebar | Card per worktree per project; a line per agent (status glyph, title, clock, limit, armed clock, diff stats) and per terminal tab; folded projects; snoozed section; sort | `sidebar/mod.rs`, `sidebar/lines.rs`, `sidebar/headings.rs`, `sidebar/clock.rs`, `sidebar/armed.rs`, `sidebar/limit.rs`, `sidebar/stats.rs`, `shell/sidebar_view.rs`, `status_fade.rs`, `shell/leaving.rs`, `shell/underway.rs`, `shell/read_along.rs` | T Index, Workspace, Jobs; A SetUiState (focus key) | 🟡 `sidebar/model.rs` (2.1k), `sidebar/focus.rs` (3.9k), `sidebar/folds.rs`, `sidebar/upstream.rs`; 🔴 lines/headings | L — `List` of styled lines; spinner as braille frames; fades dropped | ✅ |
 | 13 | Workers under a lead | Compact worker rows under a lead agent, fold disclosure | `sidebar/workers.rs` | T Index | 🔴 | S | ✅ |
 | 14 | Sidebar project list ops | Keep/move/unlist/remove projects, mute project, project icon & emoji | `shell/projects.rs`, `sidebar/project_icon.rs`, `sidebar/emoji.rs` | A KeepSidebarProjects, MoveSidebarProject, ListSidebarProject, RemoveSidebarProject, MuteProject, SetProjectIcon, MoveTab; F BrowseHistory | 🔴 | S/M — icons as emoji or first letter; image icons via `ratatui-image` optional | 🟡 no project icon/emoji (`SetProjectIcon`) |
-| 15 | Sidebar line/tab menus | Snooze (typed times `30m`, `thu 14`), wake, archive, restore archived (searchable), mark read/unread, rename, stop turn/agent, fork, open in editor/file manager, open in split, merge/remove, copy link/branch/debug info, dismiss runaway | `sidebar/menu.rs` (4.4k), `shell/context_menu.rs`, `shell/menu_commands.rs`, `shell/snooze_time.rs`, `sidebar/snooze_time.rs`, `sidebar/archived.rs`, `shell/session_commands.rs`, `actions/focus.rs` | A Snooze, Wake, UndoSnooze, Archive, UndoArchive, Restore, MarkSeen, MarkUnread, StopAgent, StopPrompt, ForkSession, DismissRunaway, SetGithubLevel, CloseProject, RemoveSidebarProject…; F WorktreeLog, WorktreeHistory, GitState, CleanupCandidates, InspectWorktree, BrowseHistory | 🟡 `actions/focus.rs`, `sidebar/snooze_time.rs`, `shell/menu_commands.rs`; 🔴 menus | M — popup menu widget (shared with palette); right-click → menu, or `m` on selected line | 🟡 line menu lacks stop turn, copy link, open in editor/file manager, dismiss runaway, GitHub levels; terminal lines only Open; entries not disabled while disconnected |
-| 16 | Multi-select | ⇧/⌥-click ranges of session lines or branch rows, bulk archive/remove | `shell/chosen.rs` | as #15 | 🟡 `shell/chosen.rs` | S — `v` visual-select in sidebar | 🟡 branch/worktree rows can't be chosen; no bulk remove |
+| 15 | Sidebar line/tab menus | Snooze (typed times `30m`, `thu 14`), wake, archive, restore archived (searchable), mark read/unread, rename, stop turn/agent, fork, open in editor/file manager, open in split, merge/remove, copy link/branch/debug info, dismiss runaway | `sidebar/menu.rs` (4.4k), `shell/context_menu.rs`, `shell/menu_commands.rs`, `shell/snooze_time.rs`, `sidebar/snooze_time.rs`, `sidebar/archived.rs`, `shell/session_commands.rs`, `actions/focus.rs` | A Snooze, Wake, UndoSnooze, Archive, UndoArchive, Restore, MarkSeen, MarkUnread, StopAgent, StopPrompt, ForkSession, DismissRunaway, SetGithubLevel, CloseProject, RemoveSidebarProject…; F WorktreeLog, WorktreeHistory, GitState, CleanupCandidates, InspectWorktree, BrowseHistory | 🟡 `actions/focus.rs`, `sidebar/snooze_time.rs`, `shell/menu_commands.rs`; 🔴 menus | M — popup menu widget (shared with palette); right-click → menu, or `m` on selected line | ✅ |
+| 16 | Multi-select | ⇧/⌥-click ranges of session lines or branch rows, bulk archive/remove | `shell/chosen.rs` | as #15 | 🟡 `shell/chosen.rs` | S — `v` visual-select in sidebar | ✅ |
 | 17 | Hover peek | Rest on an agent line → last prompt, last reply, what holds it up | `sidebar/peek.rs` | F Peek | 🔴 | M — no hover: show on selection after a dwell, or `K`; mouse-move events can still trigger | ✅ |
 | 18 | PR badge card | PR checks (failing/running by name), review state, mergeability | `sidebar/pr_card.rs` | F Ci | 🔴 | S | ✅ from Index; no `Ci` fetch |
 | 19 | Worktree hover card | Processes and their CPU/mem for a worktree | `sidebar/worktree_hover.rs`, `resources/view.rs` | T Jobs; C→ WatchJobs | 🟡 `resources/mod.rs` numbers (gpui `Global` only) | S | ✅ |
@@ -172,23 +169,23 @@ names and pins the one that still says "not in the TUI yet" (terminal-add-to-cha
 | 22 | Attention traversal | ⌃F Space walks sessions needing the user | `sidebar/traversal.rs` | — | 🟡 | S | ✅ |
 | 23 | Hide/show sidebar | Toggle sidebar, main area takes its width | `shell/sidebar_toggle.rs` | T Workspace | 🔴 | S | ✅ |
 | 24 | Close project | Ask first if agents work/wait or shells run; archive agents, close tabs | `sidebar/close.rs`, `close_project.rs`, `shell/open_close.rs` | A CloseProject, CloseTerminal | 🟡 `sidebar/close.rs`, `shell/open_close.rs` | S | ✅ |
-| 25 | Profiles | Profile button & switcher, switch/last profile, move project to profile, assign place | `switcher.rs`, `shell/profiles.rs` | A SetActiveProfile, MoveProjectProfile, AssignPlaceProfile, SetDisplayState | 🔴 | S/M | 🟡 no MoveProjectProfile/AssignPlaceProfile; active profile never shown |
-| 26 | GitHub inbox | Popover of a project's new/other issues and PRs; open one as a worktree with an agent; marks seen | `shell/github.rs` | F GithubInbox, PromptHistory; A MarkGithubSeen, SetGithubLevel, CreateWorktree, Send, SetModel, SetEffort | 🔴 | M | 🟡 can't open an item as a worktree with an agent; no SetGithubLevel |
-| 27 | Processes & runaways | Runaway chip on lines, ports badge, Processes popover (tree of worktree→owner→job), stop a job, outside processes | `resources/mod.rs`, `resources/view.rs`, `resources/view/tree.rs`, `shell/processes.rs` | T Jobs; C→ WatchJobs; A StopJob, DismissRunaway, StopProcesses | 🟡 numbers; 🔴 views | M | 🟡 no runaway chip or ports badge on lines |
-| 28 | Empty worktree card | Worktree without tabs: branch vs base, uncommitted, PR, commits only it has; past sessions to continue | `shell/worktree_log.rs`, `shell/projects.rs` | F WorktreeLog, BrowseHistory | 🔴 | S | 🟡 no past sessions to continue, no commit log |
+| 25 | Profiles | Profile button & switcher, switch/last profile, move project to profile, assign place | `switcher.rs`, `shell/profiles.rs` | A SetActiveProfile, MoveProjectProfile, AssignPlaceProfile, SetDisplayState | 🔴 | S/M | 🟡 no AssignPlaceProfile (asking which profile a place belongs to) |
+| 26 | GitHub inbox | Popover of a project's new/other issues and PRs; open one as a worktree with an agent; marks seen | `shell/github.rs` | F GithubInbox, PromptHistory; A MarkGithubSeen, SetGithubLevel, CreateWorktree, Send, SetModel, SetEffort | 🔴 | M | 🟡 an item starts an agent in a new worktree with the configured action's prompt, but the worktree isn't linked to the issue or PR and an action's harness and send settings are ignored |
+| 27 | Processes & runaways | Runaway chip on lines, ports badge, Processes popover (tree of worktree→owner→job), stop a job, outside processes | `resources/mod.rs`, `resources/view.rs`, `resources/view/tree.rs`, `shell/processes.rs` | T Jobs; C→ WatchJobs; A StopJob, DismissRunaway, StopProcesses | 🟡 numbers; 🔴 views | M | ✅ |
+| 28 | Empty worktree card | Worktree without tabs: branch vs base, uncommitted, PR, commits only it has; past sessions to continue | `shell/worktree_log.rs`, `shell/projects.rs` | F WorktreeLog, BrowseHistory | 🔴 | S | 🟡 no commit log |
 
 ## 3. Workspace: tabs, panes, layout (Workspace topic)
 
 | # | Feature | User sees / does | GUI files | Protocol | Logic | TUI | P6 |
 |---|---|---|---|---|---|---|---|
-| 29 | Tab strip | Selected worktree's tabs numbered 1–9, new-tab menu, popup-shell chip, rename, close, move | `tabs.rs`, `workspace.rs` | T Workspace; A Layout{Place, SelectTab, MoveTab, RenameTab, CloseTab, SelectWorktree, OpenAgent} | 🟡 `workspace.rs` (1.7k, the reading of Workspace + pending layout ops) | S — `Tabs` widget | 🟡 no MoveTab, popup-shell chip, new-tab menu; no mouse |
+| 29 | Tab strip | Selected worktree's tabs numbered 1–9, new-tab menu, popup-shell chip, rename, close, move | `tabs.rs`, `workspace.rs` | T Workspace; A Layout{Place, SelectTab, MoveTab, RenameTab, CloseTab, SelectWorktree, OpenAgent} | 🟡 `workspace.rs` (1.7k, the reading of Workspace + pending layout ops) | S — `Tabs` widget | 🟡 no popup-shell chip, new-tab menu or mouse |
 | 30 | Pane splits | Split tree, headers, dividers, zoom, swap, rotate, resize, next layout, focus by direction, ended-terminal "Enter to reopen" | `shell/split.rs` (2.7k), `side_line.rs`, `shell/keys.rs` | A Layout{SelectPane, SetRatio, SetZoom, SwapPanes, RotatePanes, NextLayout, ClosePane, Pane}, StartTerminal, ReopenTerminal | 🟡 `workspace.rs`; 🔴 split view | M — recursive `Layout` constraint split; drag dividers with mouse | ✅ keys only, no mouse drag |
 | 31 | Changes split | Divider between main area and changes panel; maximise | `shell/changes_split.rs` | T Workspace, Index | 🔴 | S | 🟡 the panel replaces the main area: no side split; maximise = toggle |
 | 32 | Pane header | Agent status, model, worktree setup progress line, subagent counts, "Working" before Index catches up | `shell/split.rs`, `shell/setup.rs`, `shell/underway.rs`, `subagents/status.rs` | T Index, Live | 🟡 `subagents/status.rs` | S | 🟡 no subagent counts, setup line, or “Working” before Index catches up |
 | 33 | Rename | Inline rename of tab/session/project | `shell/rename.rs` | A RenameSession, RenameProject, Layout RenameTab | 🔴 | S | ✅ |
 | 34 | Opening placeholders | Chats/terminals asked for but not yet created take typed/pasted input in order | `shell/opening.rs`, `chat/new_chat.rs` | A NewSession, Send, Layout | 🔴 | M | 🟡 text typed before a chat/terminal exists isn't queued |
 | 35 | Archived transcript viewer | Link to an archived session shows its transcript read-only over the tabs | `shell/archive.rs` | T Timeline | 🔴 | S (reuses chat renderer) | ✅ |
-| 36 | Open in editor | Open worktree or file:line in `editor` config, in split/tab/popup/process | `shell/edit.rs`, `open_in.rs` | A Place | 🔴 `open_in.rs` mostly process logic | S — same config; "in split" = terminal pane | 🟡 opens the worktree in $VISUAL/$EDITOR; ignores the `editor` config (place, template) and file:line |
+| 36 | Open in editor | Open worktree or file:line in `editor` config, in split/tab/popup/process | `shell/edit.rs`, `open_in.rs` | A Place | 🔴 `open_in.rs` mostly process logic | S — same config; "in split" = terminal pane | ✅ |
 
 ## 4. Chat timeline
 
@@ -296,21 +293,21 @@ names and pins the one that still says "not in the TUI yet" (terminal-add-to-cha
 
 | # | Feature | User sees / does | GUI files | Protocol | Logic | TUI | P6 |
 |---|---|---|---|---|---|---|---|
-| 104 | Command palette | ⇧⌘P / prefix `:` — every command with its current keys, disabled reason | `palette.rs` (2.9k), `shell/commands.rs`, `shell/session_commands.rs` | F Watches, RunScript; A Layout NextLayout | ✅ `rampant-keymap::Cmd`; 🔴 availability rules | M | 🟡 no availability rules or disabled reasons; watches/ports/jobs not entries |
+| 104 | Command palette | ⇧⌘P / prefix `:` — every command with its current keys, disabled reason | `palette.rs` (2.9k), `shell/commands.rs`, `shell/session_commands.rs` | F Watches, RunScript; A Layout NextLayout | ✅ `rampant-keymap::Cmd`; 🔴 availability rules | M | 🟡 watches, ports and jobs aren't entries |
 | 105 | Prefix key & key card | ⌃F arms prefix; card listing what next key does (dims unavailable); Show Keys list | `prefix.rs`, `shell/prefix_mode.rs`, `shell/keys.rs` (2.7k), `keymap.rs` | F ConfigFile | ✅ `rampant-keymap::{keymap,card}` | S/M — card is a centred popup grid | ✅ |
 | 106 | Menu bar | macOS menus (Rampant/File/Edit/View/Session/Window/Help) mirroring commands | `menu_bar.rs` | — | ✅ table of command names | S — palette groups by menu name; no native menu | ✅ |
-| 107 | Window chooser / project switcher / project picker | tmux choose-tree of worktrees+tabs (all profiles on second press); switch/last project with visits; open or create project, roots, typed paths, Tab completion, "Open folder…" | `chooser.rs` (5.3k), `visits.rs`, `folder_dialog.rs` | F Repos, HostInfo, BrowseDirectory, ValidateCheckout; A OpenProject, CreateProject, AddProjectRoot | 🟡 `visits.rs`; 🔴 chooser (rows said GPUI-free but file mixes) | L — no system folder dialog: path field with completion | 🟡 a second press doesn't show every profile; recency ties |
+| 107 | Window chooser / project switcher / project picker | tmux choose-tree of worktrees+tabs (all profiles on second press); switch/last project with visits; open or create project, roots, typed paths, Tab completion, "Open folder…" | `chooser.rs` (5.3k), `visits.rs`, `folder_dialog.rs` | F Repos, HostInfo, BrowseDirectory, ValidateCheckout; A OpenProject, CreateProject, AddProjectRoot | 🟡 `visits.rs`; 🔴 chooser (rows said GPUI-free but file mixes) | L — no system folder dialog: path field with completion | ✅ |
 | 108 | Add project root | Sheet: typed/pasted/completed path, preview of repos found | `root_sheet.rs` | F RootPreview; A AddProjectRoot | 🔴 | S | ✅ |
 | 109 | Search past sessions | ⌘K: every harness's past sessions searched as you type, hits with snippets; open at message | `search.rs`, `history_hit.rs`, `shell/found.rs`, `chat/found_message.rs` | F SearchHistory, FindMessage | 🔴 | M | ✅ no date groups when empty; this machine only |
-| 110 | Open file | File picker over git-tracked & untracked files, recent first | `file_picker.rs`, `file_search.rs`, `files.rs`, `opened_files.rs`, `shell/open_file.rs` | T Workspace (`opened_files`) | 🟡 `opened_files.rs` | M | 🟡 recent files not first |
-| 111 | Search file text | ripgrep-backed search window over worktree files | `file_search_window.rs`, `text_search.rs`, `shell/search_files.rs` | — | 🟡 `text_search.rs` | M | 🟡 no regex/word/case/glob options (rampant_view::text_search unused) |
+| 110 | Open file | File picker over git-tracked & untracked files, recent first | `file_picker.rs`, `file_search.rs`, `files.rs`, `opened_files.rs`, `shell/open_file.rs` | T Workspace (`opened_files`) | 🟡 `opened_files.rs` | M | ✅ |
+| 111 | Search file text | ripgrep-backed search window over worktree files | `file_search_window.rs`, `text_search.rs`, `shell/search_files.rs` | — | 🟡 `text_search.rs` | M | ✅ |
 | 112 | Tooltips | Label + key caps of the command | `tooltip.rs` | — | ✅ keymap | S — status-line hints instead | ✅ |
 
 ## 12. History, usage, settings, diagnostics
 
 | # | Feature | User sees / does | GUI files | Protocol | Logic | TUI | P6 |
 |---|---|---|---|---|---|---|---|
-| 113 | History | Every harness's past sessions, paged, filters (project/harness/date), grouped, preview conversation, find in preview, across machines, continue/delete (Trash plan) | `history/mod.rs` (4.5k), `history/{filter,find,merge,source,delete}.rs`, `shell/past_sessions.rs` | F BrowseHistory, HistoryMessages, HistoryDeletion; A DeleteHistory | 🟡 `filter.rs`, `merge.rs` | L | 🟡 this machine only; no every-profile toggle |
+| 113 | History | Every harness's past sessions, paged, filters (project/harness/date), grouped, preview conversation, find in preview, across machines, continue/delete (Trash plan) | `history/mod.rs` (4.5k), `history/{filter,find,merge,source,delete}.rs`, `shell/past_sessions.rs` | F BrowseHistory, HistoryMessages, HistoryDeletion; A DeleteHistory | 🟡 `filter.rs`, `merge.rs` | L | 🟡 this machine's history only (servers' rows aren't merged in); no recover/resume in another directory for a missing one |
 | 114 | Usage | Per-agent tabs, weekly limit, tokens by day/week/month, by project/model, chats & workers | `usage/{mod,draw,figures,tip}.rs`, `shell/usage.rs` | F Usage, HistorySession | 🟡 `usage/figures.rs` | M — ratatui `BarChart`/`Sparkline` | ✅ |
 | 115 | Settings page | Sections Agents, Servers, Notifications, Appearance, Status bar, Sidebar, Terminal, Devices, Projects; advanced Profiles, Keys, Commands, All; ~48 rows writing config keys (`agents.idle_stop`, `agents.auto_continue`, `power.keep_awake`, `titles.*`, `notifications.*`, `ui.theme/light_theme/dark_theme/spinner/...`, `status_bar.usage.style`, `sidebar.*`, `github.show_new`, `terminal.*`, `devices.*`) | `settings.rs` (4.5k), `settings/agents.rs`, `settings/status_bar.rs` | T Workspace (AppConfig), Index; A SetConfig, RemoveProjectRoot, ArrangeStatusBar, StatusItem; F Repos | 🔴 rows table is static → extract | L — form list; terminal-only keys (`terminal.font_*`, `ui.text_size`, `ui.inactive_pane_opacity`) hidden or marked GUI-only | ✅ |
 | 116 | Themes | Theme picker with swatches + live sample sidebar, light/dark filter, step theme, system appearance | `theme_picker.rs`, `themes.rs`, `shell/themes.rs`, `sidebar/sample.rs`, `style.rs` | A SetConfig ui.theme | ✅ `rampant-theme` | M — map theme tokens to RGB; system light/dark via OSC 11 background query | ✅ |
@@ -336,7 +333,7 @@ names and pins the one that still says "not in the TUI yet" (terminal-add-to-cha
 | 126 | Multi-host sidebar | Per-host collapsible sections, reconnect, "While away" summary cards | `shell/multi_sidebar.rs`, `sidebar/hosts.rs`, `reconnect.rs`, `shell/peers.rs` | F ActivitySince | ✅ `rampant_remote::reconnect`; 🟡 `reconnect.rs` | M | ✅ P4b does the follow-ups |
 | 127 | Remote launch | Durable idempotent agent launch on a server, cancel, status | `remote_launch.rs` (2.5k, gpui) | A LaunchRemote, CancelLaunch; F LaunchStatus | 🔴 coordinator (gpui tasks) | M | ✅ P4b does the follow-ups |
 | 128 | Transfers | Copy from this Mac…, Use current files, return worktree; pairing; failure text | `transfer.rs`, `transfer/{machine,runner,sheet,origin,failure}.rs` | A Transfer (TransferAction…); F Transfer, Branches, HostInfo, Repos, ValidateCheckout | 🟡 `transfer/machine.rs` (3.9k, blocked on moving `HostId`, `LaunchChoice/LaunchPlace/CurrentFiles`); ✅ `rampant_remote::transfer` | L | ✅ the server worktree is listed and opened after a seed copy; ⌃B goes back from the seed confirm step to the picker |
-| 129 | Remote ports & files | Server ports forwarded here on demand (sidebar, menus, links), address rewriting; server files listing/copies | `remote_ports.rs`, `shell/server_ports.rs`, `server_files.rs` | F FileFacts | ✅ `rampant_remote::ports`, `rampant_client::tunnel` | M | 🟡 server files open from chat links as copies (picture or file viewer); server chats' @-mentions list the server worktree. The open-file picker doesn't list a server's worktree; no inline previews of server images |
+| 129 | Remote ports & files | Server ports forwarded here on demand (sidebar, menus, links), address rewriting; server files listing/copies | `remote_ports.rs`, `shell/server_ports.rs`, `server_files.rs` | F FileFacts | ✅ `rampant_remote::ports`, `rampant_client::tunnel` | M | 🟡 server files open from chat links as copies (picture or file viewer); server chats' @-mentions and the open-file picker list the server worktree. No inline previews of server images |
 
 ## 15. Browser preview and device (delegate to external apps)
 
@@ -354,7 +351,7 @@ names and pins the one that still says "not in the TUI yet" (terminal-add-to-cha
 |---|---|---|---|---|---|---|---|
 | 135 | `rampant://` URL scheme | `rampant://session/<id>[#turn]`, `rampant://open?path=` from other apps → show session/turn or open folder (ask for unknown folders) | `links.rs`, `open_links.rs`, `shell/open_links.rs`, `open_folder.rs`, `rampant-ui/scheme` (LaunchServices registration), `main.rs` | A OpenProject, KeepSidebarProjects, ListSidebarProject, Layout, SelectWorktree, OpenAgent | ✅ `rampant_model::link`, ✅ `app_instance` | M — `rampant open <link>` forwards to the running TUI. OS-level scheme registration needs a bundle: **decision**: ship a tiny `Rampant Links.app` shim that runs `rampant open "$url"`, or drop OS registration | ✅ OS registration dropped (Decided 2) |
 | 136 | Drag-and-drop | Files/images onto composer; folders onto Dock icon | `chat/attachments/importing.rs`, `open_links.rs` | — | — | S — terminals paste dropped paths (bracketed paste) → treat as attachments | ✅ files dropped into a server's terminal are sent there first and their server paths typed |
-| 137 | Clipboard | Copy text; copy image (PNG) to clipboard; demo clipboard isolation | `image_clipboard.rs`, `demo_clipboard.rs` | — | 🟡 `demo_clipboard.rs` | S — OSC 52 for text; images via `osascript`/`wl-copy` | 🟡 no image (PNG) copy |
+| 137 | Clipboard | Copy text; copy image (PNG) to clipboard; demo clipboard isolation | `image_clipboard.rs`, `demo_clipboard.rs` | — | 🟡 `demo_clipboard.rs` | S — OSC 52 for text; images via `osascript`/`wl-copy` | ✅ |
 | 138 | Dev control socket | Agents drive a debug app: snapshots, clicks, keys, update states (`scripts/demo-app --control`, `ui_test.py`, `ui_scenarios/*`) | `dev_control/*`, `updates/control.rs` | — | 🔴 | M — TUI equivalent: render to `TestBackend` buffer + control socket (`--control`) returning text frames; much simpler than GPUI's | ✅ |
 | 139 | Debug flags | `--markdown-demo`, `--check-browser`, `--print-webkit-helper*` | `markdown_demo.rs`, `browser_engine/check.rs` | — | — | **Drop** with the GUI (webkit helper only if 131(b)) | ➖ goes with the GUI |
 | 140 | Usage limit messaging | Same wording in row, header, hover, banner, above composer | `sidebar/limit.rs` | T Index | 🔴 small | S | ✅ the limit sentence above the composer |
