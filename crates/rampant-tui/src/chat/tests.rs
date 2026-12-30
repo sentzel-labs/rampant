@@ -988,3 +988,80 @@ fn thinking_folds_and_a_task_list_counts_its_tasks() {
     let text = w.screen(70, 30);
     assert!(text.contains("▾"), "{text}");
 }
+
+fn copied(w: &World) -> Vec<String> {
+    (w.out.effects.iter())
+        .filter_map(|e| match e {
+            Effect::Copy(t) => Some(t.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn copy_last_command_copies_the_last_shell_block_of_the_replies() {
+    let rows = vec![
+        prompt(1, "how do I test it?"),
+        reply(2, "Run:\n\n```sh\ncargo test\n```\n"),
+        prompt(3, "and the docs?"),
+        reply(
+            4,
+            "They build with:\n\n```bash\nmdbook build\n```\n\n```rust\nfn x() {}\n```\n",
+        ),
+        prompt(5, "thanks"),
+        reply(6, "You're welcome."),
+    ];
+    let mut w = World::new(live(), rows);
+    assert!(w.command(Cmd::CopyLastCommand));
+    assert_eq!(copied(&w), ["mdbook build"]);
+    assert_eq!(w.messages(), ["Copied mdbook build"]);
+}
+
+#[test]
+fn copy_last_command_says_when_there_is_none() {
+    let mut w = World::new(live(), vec![prompt(1, "hi"), reply(2, "Run `ls`.")]);
+    assert!(w.command(Cmd::CopyLastCommand));
+    assert!(copied(&w).is_empty());
+    assert_eq!(w.messages(), ["The agent gave no command in this chat"]);
+    // With earlier pages not loaded, it says where the rest is.
+    let older = Some(rampant_protocol::PageCursor {
+        epoch: 1,
+        before: rampant_protocol::TimelinePos(1),
+    });
+    w.serve_timeline(vec![prompt(1, "hi"), reply(2, "Run `ls`.")], older);
+    w.command(Cmd::CopyLastCommand);
+    let said = w.messages();
+    assert!(said.iter().any(|m| m.contains("scroll up")), "{said:?}");
+}
+
+#[test]
+fn find_next_and_previous_step_through_the_matches() {
+    let rows = vec![
+        prompt(1, "gamma one"),
+        reply(2, "beta gamma"),
+        prompt(3, "gamma three"),
+    ];
+    let mut w = World::new(live(), rows);
+    w.screen(60, 20);
+    // Without a find open, it says how to open one.
+    w.command(Cmd::FindNext);
+    assert_eq!(w.messages(), ["Nothing to find yet: find opens with /"]);
+    w.command(Cmd::Find);
+    w.typed("gamma");
+    let first = w.chat.timeline.find.as_ref().and_then(|f| f.current());
+    assert!(w.command(Cmd::FindNext));
+    let next = w.chat.timeline.find.as_ref().and_then(|f| f.current());
+    assert_ne!(first, next);
+    assert!(w.command(Cmd::FindPrev));
+    let back = w.chat.timeline.find.as_ref().and_then(|f| f.current());
+    assert_eq!(first, back);
+}
+
+#[test]
+fn focus_composer_gives_the_composer_the_keyboard() {
+    let mut w = World::new(live(), vec![prompt(1, "first")]);
+    w.command(Cmd::Find);
+    assert_eq!(w.chat.part, Part::Timeline);
+    assert!(w.command(Cmd::FocusComposer));
+    assert_eq!(w.chat.part, Part::Composer);
+}

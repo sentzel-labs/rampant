@@ -150,6 +150,11 @@ pub fn run(app: &mut App, cmd: Cmd, now: Instant, out: &mut Out) -> bool {
             }
         }
         Cmd::Focus(dir) => focus(app, dir, out),
+        Cmd::Navigate { forward } => super::navigation::step(app, forward, out),
+        Cmd::StepProject { down } => match app.project_target() {
+            Some(id) => app.pick(Pick::MoveProject(id, down), now, out),
+            None => out.message(Tone::Plain, "No project to move"),
+        },
         Cmd::Cycle { forward } => {
             if let Some((worktree, window)) = app.tab()
                 && let Some(pane) = window.root.cycle(window.selected, forward)
@@ -268,6 +273,52 @@ pub fn run(app: &mut App, cmd: Cmd, now: Instant, out: &mut Out) -> bool {
                 app.pick(pick, now, out);
             }
             None => out.message(Tone::Plain, "Open a project first"),
+        },
+        Cmd::CloseTerminal => match (app.shown_selection(), app.tab()) {
+            (Some(Selection::Terminal(_)), Some((worktree, window))) => {
+                app.layout(LayoutAction::ClosePane {
+                    target: workspace::target(&worktree),
+                    window: window.id,
+                    pane: window.selected,
+                });
+            }
+            _ => out.message(Tone::Plain, "The selected pane isn't a terminal"),
+        },
+        Cmd::NewShellIn => {
+            let entries: Vec<super::menu::Entry> = (app.sidebar.model.projects.iter())
+                .flat_map(|p| {
+                    p.worktrees.iter().map(move |w| super::menu::Entry {
+                        label: format!("{} · {}", p.name, w.label),
+                        disabled: None,
+                        pick: Pick::NewShell(WorktreeRef {
+                            project: p.id.clone(),
+                            path: w.path.clone(),
+                        }),
+                    })
+                })
+                .collect();
+            if entries.is_empty() {
+                out.message(Tone::Plain, "Open a project first");
+            } else {
+                let menu = super::menu::Menu::new("New shell in…", entries);
+                out.ui(Ui::Overlay(Box::new(menu)));
+            }
+        }
+        Cmd::RevealInFileManager | Cmd::OpenInEditor => match app.worktree_target() {
+            Some(worktree) => {
+                let path = std::path::Path::new(&worktree.path);
+                let run = match cmd {
+                    Cmd::OpenInEditor => {
+                        let editor = crate::diagnostics::editor(|name| {
+                            std::env::var(name).ok().filter(|v| !v.is_empty())
+                        });
+                        crate::diagnostics::edit_command(&editor, path, None)
+                    }
+                    _ => crate::diagnostics::support::reveal_command(path, false),
+                };
+                out.effect(crate::app::Effect::Run(run));
+            }
+            None => out.message(Tone::Plain, "Choose a worktree or an agent in one first"),
         },
         Cmd::ToggleSidebar => {
             let shown = !app.sidebar_shown;

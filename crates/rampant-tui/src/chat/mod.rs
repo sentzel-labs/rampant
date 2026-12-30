@@ -596,6 +596,33 @@ impl View for ChatView {
                 }
                 true
             }
+            Cmd::FindNext | Cmd::FindPrev => {
+                if self.timeline.find.is_some() {
+                    let forward = cmd == Cmd::FindNext;
+                    self.timeline.find_step(&data, ctx.theme, forward, out);
+                } else {
+                    out.message(Tone::Plain, "Nothing to find yet: find opens with /");
+                }
+                drop(data);
+                true
+            }
+            Cmd::CopyLastCommand => {
+                let said = last_command(data.main);
+                drop(data);
+                match said {
+                    Ok(command) => {
+                        out.effect(crate::app::Effect::Copy(command.clone()));
+                        out.message(Tone::Plain, format!("Copied {command}"));
+                    }
+                    Err(why) => out.message(Tone::Plain, why),
+                }
+                true
+            }
+            Cmd::FocusComposer => {
+                drop(data);
+                self.focus(ctx, Part::Composer, out);
+                true
+            }
             Cmd::StepMessage { forward } => {
                 self.timeline.step_prompt(&data, ctx.theme, forward, out);
                 drop(data);
@@ -670,5 +697,24 @@ impl View for ChatView {
         self.composer.fetched(ctx, id, body, out);
         self.dock.fetched(id, body, out);
         self.after(ctx, out);
+    }
+}
+
+/// The last shell command the agent wrote in a reply that is loaded, as
+/// the desktop app's copy-last-command finds it; else why there is none.
+pub(crate) fn last_command(view: Option<&TimelineView>) -> Result<String, &'static str> {
+    use rampant_model::{ItemBody, ItemStatus};
+    let view = view.ok_or("The transcript hasn't loaded yet")?;
+    let found = (view.rows.values().rev()).find_map(|row| match &row.item.body {
+        ItemBody::AssistantText { text, .. } => {
+            let streaming = row.item.status == ItemStatus::Streaming;
+            markup::commands::last_command(text, streaming)
+        }
+        _ => None,
+    });
+    match (found, view.older) {
+        (Some(command), _) => Ok(command),
+        (None, None) => Err("The agent gave no command in this chat"),
+        (None, Some(_)) => Err("No command in the replies loaded: scroll up to load earlier ones"),
     }
 }

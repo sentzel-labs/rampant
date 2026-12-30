@@ -17,6 +17,7 @@ pub mod commands;
 pub mod confirm;
 pub mod layout;
 pub mod menu;
+pub mod navigation;
 pub mod panes;
 pub mod pick;
 pub mod prompt;
@@ -72,6 +73,8 @@ pub struct Shell {
     pub acting: HashMap<ActionId, String>,
     /// The worktree operations and new agents on their way.
     pub work: crate::worktree::Work,
+    /// The places shown, for back and forward.
+    pub visits: navigation::Visits,
 }
 
 /// Whether a `display` blob keeps the sidebar hidden; it shows when the
@@ -185,6 +188,8 @@ impl App {
     /// worktree, or whose worktree is gone, shows by itself; one on its way
     /// to a tab shows by itself until it is there.
     pub(crate) fn show(&mut self, selection: Selection, out: &mut Out) {
+        let shown = self.shown_selection();
+        self.shell.visits.visit(shown, selection);
         let found = self
             .sync
             .workspace()

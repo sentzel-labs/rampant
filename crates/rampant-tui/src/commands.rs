@@ -138,6 +138,35 @@ pub fn run(app: &mut App, cmd: Cmd, out: &mut Out) -> bool {
         | Cmd::CloseDevice
         | Cmd::LookBackDevice
         | Cmd::InspectDevice => return crate::external::command(app, cmd, out),
+        // What a chat or a terminal does, asked where neither has the
+        // keyboard.
+        Cmd::ApproveRequest | Cmd::DenyRequest => out.message(
+            Tone::Plain,
+            "No agent in view waits for an answer: open its chat first",
+        ),
+        Cmd::CopyLastCommand
+        | Cmd::StepMessage { .. }
+        | Cmd::ReopenSideChat
+        | Cmd::StopTurn
+        | Cmd::ChooseModel
+        | Cmd::ChooseMode
+        | Cmd::ChooseEffort
+        | Cmd::EditQueuedPrompt
+        | Cmd::FocusComposer
+        | Cmd::Find
+        | Cmd::FindNext
+        | Cmd::FindPrev => out.message(Tone::Plain, "Give a chat the keyboard first"),
+        Cmd::ChooseAgent => out.message(
+            Tone::Plain,
+            "Only an agent that hasn't started can change its agent",
+        ),
+        Cmd::TerminalSelectAll | Cmd::TerminalClear | Cmd::SendPrefix => {
+            out.message(Tone::Plain, "Show a terminal first")
+        }
+        // The terminal's font is the host terminal's.
+        Cmd::TextLarger | Cmd::TextSmaller | Cmd::TextReset => {
+            out.message(Tone::Plain, "The terminal sets the text size")
+        }
         _ => return crate::attention::command(cmd, out),
     }
     true
@@ -173,4 +202,287 @@ fn here_worktree(app: &App) -> Option<(std::path::PathBuf, String)> {
 fn here_project(app: &App) -> Option<rampant_protocol::ProjectId> {
     let item = app.here()?;
     crate::pickers::project::project_of(&app.sidebar.model, &item)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Instant;
+
+    use rampant_keymap::Cmd;
+
+    use crate::app::tests::{connected, rows};
+    use crate::sidebar::Item;
+    use crate::testing::sid;
+    use crate::views::Out;
+
+    /// Every command a config file can name, with one of each numbered.
+    const NAMES: &[&str] = &[
+        "new-shell-tab",
+        "new-shell-in",
+        "open-project",
+        "new-agent-tab",
+        "new-agent-in",
+        "split-right",
+        "split-down",
+        "split-agent-right",
+        "split-agent-down",
+        "next-tab",
+        "prev-tab",
+        "last-tab",
+        "choose-window",
+        "rename-tab",
+        "close-tab",
+        "close-pane",
+        "close-terminal",
+        "next-line",
+        "prev-line",
+        "focus-left",
+        "focus-down",
+        "focus-up",
+        "focus-right",
+        "navigate-back",
+        "navigate-forward",
+        "next-pane",
+        "prev-pane",
+        "toggle-zoom",
+        "swap-prev",
+        "swap-next",
+        "swap-left",
+        "swap-down",
+        "swap-up",
+        "swap-right",
+        "rotate-panes",
+        "next-layout",
+        "resize-left",
+        "resize-down",
+        "resize-up",
+        "resize-right",
+        "toggle-popup",
+        "send-prefix",
+        "next-attention",
+        "search",
+        "open-file",
+        "search-files",
+        "open-in-editor",
+        "remove-worktree",
+        "clean-up-worktrees",
+        "set-up-git",
+        "rebase-worktree",
+        "merge-worktree",
+        "update-main",
+        "merge-and-remove-worktree",
+        "copy-branch-name",
+        "rename-session",
+        "copy-session-link",
+        "rename-project",
+        "set-up-worktrees",
+        "mute-project",
+        "copy-debug-info",
+        "copy-last-command",
+        "previous-message",
+        "next-message",
+        "reopen-side-chat",
+        "toggle-focus",
+        "toggle-changes",
+        "toggle-sidebar",
+        "show-processes",
+        "open-port",
+        "stop-process",
+        "select-theme",
+        "next-theme",
+        "previous-theme",
+        "maximise-changes",
+        "new-worktree",
+        "open-branch",
+        "open-config",
+        "check-for-updates",
+        "whats-new",
+        "show-settings",
+        "show-diagnostics",
+        "show-usage",
+        "reveal-logs",
+        "open-daemon-log",
+        "reveal-data-folder",
+        "reveal-crash-reports",
+        "copy-support-info",
+        "add-project-root",
+        "add-server",
+        "command-palette",
+        "switch-profile",
+        "last-profile",
+        "switch-project",
+        "last-project",
+        "move-project-up",
+        "move-project-down",
+        "find",
+        "find-next",
+        "find-prev",
+        "terminal-select-all",
+        "terminal-clear",
+        "terminal-add-to-chat",
+        "text-larger",
+        "text-smaller",
+        "text-reset",
+        "show-keys",
+        "archive-session",
+        "restore-session",
+        "snooze-session",
+        "wake-session",
+        "toggle-read",
+        "stop-agent",
+        "stop-turn",
+        "approve-request",
+        "deny-request",
+        "fork-session",
+        "edit-last-prompt",
+        "edit-queued-prompt",
+        "hand-over",
+        "move-to-worktree",
+        "choose-model",
+        "choose-mode",
+        "choose-agent",
+        "choose-effort",
+        "focus-composer",
+        "attach-files",
+        "show-history",
+        "reveal-in-finder",
+        "recently-removed",
+        "close-project",
+        "annotate-page",
+        "toggle-browser-notes",
+        "toggle-browser",
+        "toggle-device",
+        "close-device",
+        "look-back-device",
+        "inspect-device",
+        "choose-device",
+        "maximise-browser",
+        "clear-browser-data",
+        "tab-1",
+        "line-1",
+    ];
+
+    /// The commands the TUI doesn't have, which the parity checklist
+    /// (dev/tui-parity.md) lists as gaps: picking files in a dialog (paths
+    /// are pasted instead) and adding a terminal's text to a chat.
+    const LACKING: &[&str] = &["terminal-add-to-chat", "attach-files"];
+
+    /// The commands that say they aren't in the TUI yet, with the sidebar
+    /// on a chat that is shown or not.
+    fn lacking(shown: bool) -> Vec<&'static str> {
+        let mut lacking = Vec::new();
+        for name in NAMES {
+            let mut app = connected(rows());
+            let now = Instant::now();
+            if shown {
+                let mut out = Out::default();
+                app.select_and_open(Item::Session(sid(1)), &mut out);
+                app.apply(out);
+            }
+            let cmd = Cmd::from_name(name).expect("a command");
+            let mut out = Out::default();
+            app.command(cmd, now, &mut out);
+            app.apply(out);
+            let said = app.messages.current().map(|m| m.text.clone());
+            if said.is_some_and(|m| m.contains("not in the TUI yet")) {
+                lacking.push(*name);
+            }
+        }
+        lacking
+    }
+
+    #[test]
+    fn only_the_known_gaps_are_not_in_the_tui() {
+        assert_eq!(lacking(false), LACKING);
+        assert_eq!(lacking(true), LACKING);
+    }
+
+    fn run(app: &mut crate::app::App, cmd: Cmd) -> Vec<crate::app::Effect> {
+        let mut out = Out::default();
+        app.command(cmd, Instant::now(), &mut out);
+        app.apply(out)
+    }
+
+    fn said(app: &crate::app::App) -> Option<String> {
+        app.messages.current().map(|m| m.text.clone())
+    }
+
+    #[test]
+    fn back_and_forward_retrace_the_chats_shown() {
+        let mut app = connected(rows());
+        for n in [1, 2] {
+            let mut out = Out::default();
+            app.select_and_open(Item::Session(sid(n)), &mut out);
+            app.apply(out);
+        }
+        assert_eq!(app.opened, Some(Item::Session(sid(2))));
+        run(&mut app, Cmd::Navigate { forward: false });
+        assert_eq!(app.opened, Some(Item::Session(sid(1))));
+        assert_eq!(app.sidebar.selected(), Some(Item::Session(sid(1))));
+        run(&mut app, Cmd::Navigate { forward: false });
+        assert_eq!(said(&app).as_deref(), Some("Nothing to go back to"));
+        assert_eq!(app.opened, Some(Item::Session(sid(1))));
+        run(&mut app, Cmd::Navigate { forward: true });
+        assert_eq!(app.opened, Some(Item::Session(sid(2))));
+        run(&mut app, Cmd::Navigate { forward: true });
+        assert_eq!(said(&app).as_deref(), Some("Nothing to go forward to"));
+        // Going back and then elsewhere forgets the way forward.
+        run(&mut app, Cmd::Navigate { forward: false });
+        let mut out = Out::default();
+        app.select_and_open(Item::Session(sid(2)), &mut out);
+        app.apply(out);
+        run(&mut app, Cmd::Navigate { forward: true });
+        assert_eq!(said(&app).as_deref(), Some("Nothing to go forward to"));
+    }
+
+    #[test]
+    fn moving_a_project_is_a_command_too() {
+        let mut app = connected(rows());
+        run(&mut app, Cmd::StepProject { down: true });
+        // The only project listed has nowhere to go.
+        assert_eq!(said(&app).as_deref(), Some("It can't move further"));
+    }
+
+    #[test]
+    fn close_terminal_leaves_a_chat_alone() {
+        let mut app = connected(rows());
+        let mut out = Out::default();
+        app.select_and_open(Item::Session(sid(1)), &mut out);
+        app.apply(out);
+        let effects = run(&mut app, Cmd::CloseTerminal);
+        assert!(
+            !(effects.iter()).any(|e| matches!(e, crate::app::Effect::Act { .. })),
+            "{effects:?}"
+        );
+        assert_eq!(
+            said(&app).as_deref(),
+            Some("The selected pane isn't a terminal")
+        );
+    }
+
+    #[test]
+    fn the_worktree_opens_in_the_editor_and_the_file_manager() {
+        let mut app = connected(rows());
+        app.sidebar.select(Item::Session(sid(1)));
+        for cmd in [Cmd::OpenInEditor, Cmd::RevealInFileManager] {
+            let effects = run(&mut app, cmd);
+            let runs: Vec<_> = (effects.iter())
+                .filter_map(|e| match e {
+                    crate::app::Effect::Run(run) => Some(run.args.clone()),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(runs.len(), 1, "{cmd:?}: {effects:?}");
+            assert!(runs[0].iter().any(|a| a == "/a"), "{cmd:?}: {runs:?}");
+        }
+    }
+
+    #[test]
+    fn new_shell_in_lists_every_worktree() {
+        let mut app = connected(rows());
+        run(&mut app, Cmd::NewShellIn);
+        let text = crate::screen(&app, 100, 30);
+        assert!(text.contains("New shell in…"), "{text}");
+        assert!(text.contains("alpha · "), "{text}");
+    }
 }

@@ -912,12 +912,12 @@ pub(crate) mod tests {
         let mut app = connected(rows());
         let now = Instant::now();
         let mut out = Out::default();
-        app.command(Cmd::TextLarger, now, &mut out);
+        app.command(Cmd::AttachFiles, now, &mut out);
         app.finish(out, now);
         let message = app.messages.current().map(|m| m.text.clone());
         assert_eq!(
             message.as_deref(),
-            Some("text-larger is not in the TUI yet")
+            Some("attach-files is not in the TUI yet")
         );
         app.update(Event::Tick, now + crate::status::MESSAGE_FOR);
         assert!(app.messages.current().is_none());
