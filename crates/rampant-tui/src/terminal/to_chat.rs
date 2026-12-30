@@ -6,9 +6,16 @@
 //! its tab, else the one active last in its worktree, else a new agent
 //! there. The text waits in [`Handoffs`](super::handoff::Handoffs) until that chat's composer has its
 //! draft from rampantd, which then takes it and the keyboard.
+//!
+//! A server's terminal's text goes to a chat on that server: kept in this
+//! machine's attachment store, it goes to the server's as the chat's
+//! composer takes it, as a pasted file does there. A new agent for it is
+//! placed in a new tab of the server's worktree, and shown once the server
+//! names it ([`placed`]).
 
-use rampant_model::{Attachment, SessionId, TerminalId, TerminalSource};
-use rampant_protocol::WorktreeRef;
+use rampant_model::{ActionId, Attachment, SessionId, TerminalId, TerminalSource};
+use rampant_protocol::layout::{LayoutAction, Placed, Placement};
+use rampant_protocol::{ActResult, Action, Created, WorktreeRef};
 use rampant_view::workspace::{self, Selection};
 
 use super::handoff::{For, ForChat};
@@ -76,7 +83,7 @@ pub fn add(ctx: &Ctx, id: TerminalId, text: &str, to: AddTo, out: &mut Out) {
     if text.trim().is_empty() {
         return out.message(Tone::Plain, "The selection has no text.");
     }
-    let Some(paths) = &ctx.env.paths else {
+    let Some(paths) = crate::chat::composer::pasted::store(ctx) else {
         return out.message(
             Tone::Bad,
             "Nothing was added: no channel to keep the text in",
@@ -106,6 +113,20 @@ pub fn add(ctx: &Ctx, id: TerminalId, text: &str, to: AddTo, out: &mut Out) {
             out.ui(Ui::Select(Item::Session(session)));
             out.message(Tone::Good, format!("Added to {title}"));
         }
+        // The server places the agent and names it.
+        AddTo::New(Some(worktree)) if ctx.env.server.is_some() => {
+            let id = out.act(Action::Layout(LayoutAction::Place {
+                target: workspace::target(&worktree),
+                resource: crate::shell::pick::new_agent(),
+                at: Placement::NewTab {
+                    name: None,
+                    activate: true,
+                },
+            }));
+            let server = ctx.env.server.as_ref().map(|s| s.id().clone());
+            (ctx.env.handoffs).for_placed(id, server, ForChat::Attachment(attachment));
+            out.message(crate::status::Tone::Busy, "Starting an agent for it…");
+        }
         AddTo::New(Some(worktree)) => {
             let after_ms = rampant_view::sidebar::now_ms();
             ctx.env.handoffs.for_chat(
@@ -127,4 +148,34 @@ pub fn add(ctx: &Ctx, id: TerminalId, text: &str, to: AddTo, out: &mut Out) {
             "No chat to add it to: this terminal is in no listed worktree",
         ),
     }
+}
+
+/// Gives what waits for the agent placed by `id` to it and shows it, once
+/// placed. Returns whether `id` placed one for a terminal's text.
+pub fn placed(ctx: &Ctx, id: ActionId, result: &ActResult, out: &mut Out) -> bool {
+    let server = ctx.env.server.as_ref().map(|s| s.id());
+    let Some(what) = ctx.env.handoffs.take_placed(id, server) else {
+        return false;
+    };
+    match result {
+        ActResult::Done {
+            created:
+                Some(Created::Placed {
+                    resource: Placed::Agent { session },
+                    ..
+                }),
+            ..
+        } => {
+            ctx.env.handoffs.for_chat(For::Session(*session), what);
+            out.ui(Ui::Select(Item::Session(*session)));
+        }
+        ActResult::Done { .. } => {
+            out.message(Tone::Bad, "No agent was started: nothing was added");
+        }
+        ActResult::Rejected { reason } => {
+            let why = rampant_view::actions::draft::describe(reason);
+            out.message(Tone::Bad, format!("No agent was started: {why}"));
+        }
+    }
+    true
 }

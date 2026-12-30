@@ -715,9 +715,10 @@ mod tests {
         let id = effects
             .iter()
             .find_map(|e| match e {
-                Effect::Act { id, action } if matches!(action, Action::RunPopup { .. }) => {
-                    Some(*id)
-                }
+                Effect::Act {
+                    id,
+                    action: Action::RunPopup { .. },
+                } => Some(*id),
                 _ => None,
             })
             .unwrap_or_else(|| panic!("{effects:?}"));

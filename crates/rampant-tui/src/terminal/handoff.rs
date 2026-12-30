@@ -13,6 +13,7 @@ use rampant_model::config::Paste;
 use rampant_model::{ActionId, Attachment, SessionId, TerminalId};
 use rampant_protocol::{FetchId, FetchReq, WorktreeRef};
 
+use crate::remote::ServerId;
 use crate::views::Ctx;
 
 /// Who something for a chat waits for.
@@ -43,6 +44,9 @@ struct Inner {
     /// answered.
     scripts: Vec<(FetchReq, String)>,
     scripts_sent: HashMap<FetchId, String>,
+    /// What waits for the agent an action places, by its ID and the
+    /// server it went to.
+    placed: Vec<(ActionId, Option<ServerId>, ForChat)>,
     /// The `RunPopup`s of popups closed before rampantd named their
     /// terminals, which close once it does.
     popups_left: Vec<ActionId>,
@@ -113,6 +117,21 @@ impl Handoffs {
             let (_, name) = inner.scripts.remove(at);
             inner.scripts_sent.insert(id, name);
         }
+    }
+
+    /// Keeps `what` for the agent the action `id`, sent to `server`'s
+    /// rampantd, places.
+    pub fn for_placed(&self, id: ActionId, server: Option<ServerId>, what: ForChat) {
+        self.0.borrow_mut().placed.push((id, server, what));
+    }
+
+    /// Takes what waits for the agent the action `id`, sent to `server`'s
+    /// rampantd, places.
+    pub fn take_placed(&self, id: ActionId, server: Option<&ServerId>) -> Option<ForChat> {
+        let mut inner = self.0.borrow_mut();
+        let at = (inner.placed.iter())
+            .position(|(placed, to, _)| *placed == id && to.as_ref() == server)?;
+        Some(inner.placed.remove(at).2)
     }
 
     /// Notes that the popup whose `RunPopup` went as `id` closed before

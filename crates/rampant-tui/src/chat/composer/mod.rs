@@ -266,7 +266,7 @@ impl Composer {
         }
         for text in texts {
             match text {
-                crate::terminal::handoff::ForChat::Attachment(a) => self.attach(a),
+                crate::terminal::handoff::ForChat::Attachment(a) => self.take_kept(ctx, a),
                 crate::terminal::handoff::ForChat::Text(text) => {
                     self.editor.insert(&text);
                     self.edited(ctx, out, false);

@@ -819,7 +819,10 @@ impl View for TerminalView {
         self.take_handed(ctx, out);
     }
 
-    fn acked(&mut self, _: &Ctx, id: ActionId, result: &ActResult, out: &mut Out) {
+    fn acked(&mut self, ctx: &Ctx, id: ActionId, result: &ActResult, out: &mut Out) {
+        if to_chat::placed(ctx, id, result, out) {
+            return;
+        }
         if self.asked != Some(id) {
             return;
         }
@@ -1044,11 +1047,6 @@ impl View for TerminalView {
                 let selection =
                     (self.selection().or_else(|| self.selection.clone())).filter(|s| !s.is_empty());
                 match selection {
-                    // Its chat would need the text uploaded to the server.
-                    Some(_) if self.server.is_some() => out.message(
-                        Tone::Plain,
-                        "A server's terminal text can't go to a chat from the TUI yet",
-                    ),
                     Some(selection) => {
                         self.copy = None;
                         self.to_chat = Some((to_chat::chat_beside(ctx, self.id), None));

@@ -584,3 +584,77 @@ fn the_selection_goes_to_the_chat_beside_the_terminal() {
     assert!(app.env.handoffs.no_chat_waits());
     assert!(view.selection.is_none());
 }
+
+#[test]
+fn a_server_s_terminal_text_goes_to_a_chat_there_or_a_new_agent_it_places() {
+    use rampant_model::Attachment;
+    use rampant_model::{PaneId, WindowId};
+    use rampant_protocol::layout::{LayoutAction, Placed};
+    use rampant_protocol::{ActResult, Created};
+    let mut app = crate::app::tests::connected(rows());
+    let dir = tempfile::tempdir().unwrap();
+    // As a server's view has it: no channel of its own, this machine's
+    // kept for what goes there.
+    let local = crate::remote::files::fake::channel(dir.path());
+    app.env.paths = None;
+    app.env.server = Some(crate::remote::files::ServerFiles::new(
+        crate::remote::ServerId::parse("srv").unwrap(),
+        "build",
+        None,
+        Default::default(),
+        Some(local.clone()),
+    ));
+    let mut view = TerminalView::on_server(tid(9), crate::remote::ServerId::parse("srv").unwrap());
+    view.screen = Some(screen(20, vec![row("cargo test"), row("ok")]));
+    draw(&view, &app, 20, 2);
+    view.selection = view.select_all();
+    let mut out = Out::default();
+    view.command(&ctx(&app), Cmd::TerminalAddToChat, &mut out);
+    let shown = (out.ui.iter()).find_map(|ui| match ui {
+        Ui::Select(Item::Session(s)) => Some(*s),
+        _ => None,
+    });
+    let texts = super::to_chat::take(&ctx(&app), shown.expect("a chat"));
+    let [super::handoff::ForChat::Attachment(Attachment::Text { blob, .. })] = texts.as_slice()
+    else {
+        panic!("{texts:?} {:?}", out.ui.len());
+    };
+    // Kept here until its chat's composer sends it there.
+    assert!(rampant_core::attachments::path(&local, blob.as_str()).is_file());
+    // Without a chat, the server places a new agent, which takes it.
+    let worktree = WorktreeRef {
+        project: rampant_protocol::ProjectId("p1".into()),
+        path: "/a".into(),
+    };
+    let mut out = Out::default();
+    let to = super::to_chat::AddTo::New(Some(worktree));
+    super::to_chat::add(&ctx(&app), tid(9), "ok", to, &mut out);
+    let id = (out.effects.iter())
+        .find_map(|e| match e {
+            crate::app::Effect::Act {
+                id,
+                action: Action::Layout(LayoutAction::Place { .. }),
+            } => Some(*id),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("{:?}", out.effects));
+    assert!(app.env.handoffs.no_chat_waits());
+    let placed = ActResult::Done {
+        created: Some(Created::Placed {
+            window: "01JEB6Q8Z3M4N5P6Q7R8S9T301".parse::<WindowId>().unwrap(),
+            pane: "01JEB6Q8Z3M4N5P6Q7R8S9T401".parse::<PaneId>().unwrap(),
+            resource: Placed::Agent {
+                session: crate::testing::sid(40),
+            },
+            row: None,
+        }),
+        draft_rev: None,
+    };
+    let mut out = Out::default();
+    view.acked(&ctx(&app), id, &placed, &mut out);
+    assert!(
+        (out.ui.iter())
+            .any(|ui| matches!(ui, Ui::Select(Item::Session(s)) if *s == crate::testing::sid(40)))
+    );
+    assert!(!app.env.handoffs.no_chat_waits());
+}

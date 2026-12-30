@@ -108,6 +108,28 @@ impl Composer {
         }
     }
 
+    /// Attaches `file`, kept in this machine's attachment store, as a
+    /// terminal's text is: in a chat on a server once it is there, on a
+    /// thread, as a pasted file goes.
+    pub(super) fn take_kept(&mut self, ctx: &Ctx, file: Attachment) {
+        let Some(server) = ctx.env.server.clone().filter(|_| file.origin().is_none()) else {
+            return self.attach(file);
+        };
+        let sending = Sending::default();
+        let shown = sending.clone();
+        self.arrive(ctx, move |send| {
+            let upload = Upload::new(file);
+            let made = match sending.start(&upload) {
+                true => server.put(&upload),
+                false => Err("the files were canceled".into()),
+            };
+            send(Arrival::File(made));
+        });
+        if let Some(arriving) = self.arriving.last_mut() {
+            arriving.sending = Some(shown);
+        }
+    }
+
     /// Starts `work` on a thread, which hands what arrives to `send`; it
     /// wakes the loop as each arrives, and now and then meanwhile so what
     /// shows how far it is moves.
@@ -562,6 +584,48 @@ mod tests {
         composer.paste(&parts.ctx(), &clip.to_string_lossy(), &mut Out::default());
         let label = intake::label(&composer.attachments()[1]);
         assert_eq!(label, "clip.mp4 · 10 B");
+    }
+
+    #[test]
+    fn in_a_server_s_chat_a_terminal_s_text_goes_there_before_it_is_attached() {
+        use crate::remote::files::fake::{FakeForwards, channel};
+        let dir = tempfile::tempdir().unwrap();
+        let server = Arc::new(FakeForwards::default());
+        let forwards: Arc<dyn rampant_remote::ports::Forwards> = server.clone();
+        let local = channel(dir.path());
+        let mut parts = crate::pickers::testing::Parts::default();
+        parts.env.server = Some(crate::remote::files::ServerFiles::new(
+            crate::remote::ServerId::parse("srv").unwrap(),
+            "build-box",
+            Some(forwards),
+            Arc::default(),
+            Some(local.clone()),
+        ));
+        let blob = rampant_core::attachments::store(&local, b"cargo test").unwrap();
+        let text = Attachment::Text {
+            blob: blob.parse().unwrap(),
+            bytes: 10,
+            lines: 1,
+            terminal: None,
+        };
+        let mut composer = Composer::new(crate::testing::sid(1));
+        composer.take_kept(&parts.ctx(), text.clone());
+        assert!(composer.attaching());
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while composer.attachments().is_empty() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "{:?}",
+                composer.notice()
+            );
+            std::thread::sleep(Duration::from_millis(5));
+            composer.woken(&parts.ctx(), &mut Out::default());
+        }
+        assert_eq!(composer.attachments(), [text]);
+        assert_eq!(
+            server.attachments.lock().unwrap()[..],
+            [b"cargo test".to_vec()]
+        );
     }
 
     #[test]
