@@ -485,24 +485,7 @@ pub(in crate::chat::rows) fn live_tail_well(lines: Vec<String>) -> Div {
         .children(lines.into_iter().map(ellipsis))
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::chat) enum ToolState {
-    Running,
-    Done,
-    Failed,
-    /// The run ended before a result arrived, or the user stopped it.
-    Interrupted,
-}
-
-pub(in crate::chat) fn tool_state(status: ItemStatus, result: Option<&ToolResult>) -> ToolState {
-    match result.map(|r| r.outcome) {
-        Some(ToolOutcome::Success) => ToolState::Done,
-        Some(ToolOutcome::Error) => ToolState::Failed,
-        Some(ToolOutcome::Interrupted) => ToolState::Interrupted,
-        None if status == ItemStatus::Interrupted => ToolState::Interrupted,
-        None => ToolState::Running,
-    }
-}
+pub(in crate::chat) use rampant_view::chat::rows::tool::{ToolState, tool_state};
 
 pub(in crate::chat::rows) fn permission_denied(
     harness: rampant_model::Harness,

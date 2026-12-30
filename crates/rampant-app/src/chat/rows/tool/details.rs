@@ -306,9 +306,4 @@ impl ChatView {
     }
 }
 
-/// What a tool card's output well shows.
-pub(in crate::chat) struct OutputText {
-    pub text: String,
-    /// It is the start of an output whose rest isn't read.
-    pub partial: bool,
-}
+pub(in crate::chat) use rampant_view::chat::rows::tool::details::OutputText;

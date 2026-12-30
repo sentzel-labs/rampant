@@ -51,9 +51,7 @@ pub(in crate::chat) fn tool_title(name: &str) -> String {
     }
 }
 
-/// Claude's tool that loads the tools it holds back, by a `query` of
-/// `select:Name` or keywords.
-pub(in crate::chat::rows) const TOOL_SEARCH: &str = "ToolSearch";
+pub(in crate::chat::rows) use rampant_view::chat::rows::tool::input::TOOL_SEARCH;
 
 /// What a tool search (its input, `query` and `max_results`) looks for: the
 /// tools its `select:` names, or its keywords.

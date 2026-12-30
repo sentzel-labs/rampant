@@ -13,9 +13,9 @@ use std::sync::LazyLock;
 use rampant_core::fuzzy::{positions, score};
 use rampant_model::{AgentCommand, CommandKind, CommandSource, Harness};
 
+use super::file_match::{path_hits, path_score};
 use super::mentions::mentionable;
-use crate::file_search::{path_hits, path_score};
-use crate::files::Listing;
+use rampant_core::files::Listing;
 
 /// The most choices a search offers.
 pub const LIMIT: usize = 50;
@@ -41,7 +41,7 @@ fn built_in((name, description): (&str, &str)) -> AgentCommand {
 
 /// The app-server lists skills separately from its native thread
 /// operations, which Rampant carries out.
-pub(super) static CODEX_COMMANDS: LazyLock<[AgentCommand; 3]> = LazyLock::new(|| {
+pub static CODEX_COMMANDS: LazyLock<[AgentCommand; 3]> = LazyLock::new(|| {
     [
         ("compact", "Summarize the conversation to free up context"),
         CLEAR[0],
@@ -52,10 +52,10 @@ pub(super) static CODEX_COMMANDS: LazyLock<[AgentCommand; 3]> = LazyLock::new(||
 
 /// Antigravity lists no command for a new conversation over ACP; Rampant
 /// opens a new session in it.
-pub(super) static AGY_COMMANDS: LazyLock<[AgentCommand; 2]> = LazyLock::new(|| CLEAR.map(built_in));
+pub static AGY_COMMANDS: LazyLock<[AgentCommand; 2]> = LazyLock::new(|| CLEAR.map(built_in));
 
 /// Skills rampantd expands before the harness receives the prompt.
-pub(super) static RAMPANT_SKILLS: LazyLock<[AgentCommand; 5]> = LazyLock::new(|| {
+pub static RAMPANT_SKILLS: LazyLock<[AgentCommand; 5]> = LazyLock::new(|| {
     [
         (
             "merge",
@@ -94,7 +94,7 @@ pub(super) static RAMPANT_SKILLS: LazyLock<[AgentCommand; 5]> = LazyLock::new(||
 
 /// The commands available in Rampant input. Pi can prefix skill names with
 /// `skill:`, and Claude plugins qualify them with the plugin name.
-pub(super) fn prompt_commands(reported: &[AgentCommand]) -> impl Iterator<Item = &AgentCommand> {
+pub fn prompt_commands(reported: &[AgentCommand]) -> impl Iterator<Item = &AgentCommand> {
     reported
         .iter()
         .filter(|c| {
@@ -875,7 +875,7 @@ mod tests {
         ]
         .map(str::to_owned)
         .to_vec();
-        let changed = vec![crate::files::Changed {
+        let changed = vec![rampant_core::files::Changed {
             path: "src/b.rs".into(),
             added: false,
             modified: None,
@@ -915,7 +915,7 @@ mod tests {
         let paths = ["a\"b.rs", "q\"/", "q\"/x.rs", "ab.rs"]
             .map(str::to_owned)
             .to_vec();
-        let changed = vec![crate::files::Changed {
+        let changed = vec![rampant_core::files::Changed {
             path: "a\"b.rs".into(),
             added: false,
             modified: None,

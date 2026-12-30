@@ -3,7 +3,7 @@
 
 use gpui::{AnyElement, IntoElement, ParentElement, Rgba, Styled, img};
 use rampant_model::Harness;
-use rampant_protocol::{Availability, HarnessRow, ProjectId};
+use rampant_protocol::{HarnessRow, ProjectId};
 
 use crate::icons::{Icon, icon};
 use crate::sidebar::model::SidebarModel;
@@ -63,21 +63,7 @@ fn draw_mark(harness: Harness, slot: gpui::Rems, tone: Rgba, opacity: f32) -> An
     }
 }
 
-/// Whether rampantd can start `harness`'s agents, as `rows` from its
-/// `DaemonRow` say. Claude's can run until rampantd says otherwise; no other
-/// can before it says.
-pub fn availability(rows: &[HarnessRow], harness: Harness) -> Availability {
-    rows.iter().find(|h| h.harness == harness).map_or(
-        if harness == Harness::Claude {
-            Availability::Ready {}
-        } else {
-            Availability::Missing {
-                path: String::new(),
-            }
-        },
-        |h| h.availability.clone(),
-    )
-}
+pub use rampant_view::chat::harness::{availability, unavailable};
 
 /// The harnesses a new session falls back through, in order, when its
 /// project's last one can't run.
@@ -131,25 +117,6 @@ pub fn next_choice(
     (1..choices.len())
         .map(|d| choices[(at + d) % choices.len()])
         .find(|h| ready(*h))
-}
-
-/// Why `harness` can't run, and what fixes it; `None` if it can.
-pub fn unavailable(harness: Harness, availability: &Availability) -> Option<(String, String)> {
-    let name = harness.as_str();
-    let install = match harness {
-        Harness::OpenCode => "Install OpenCode 2.x",
-        Harness::Agy => "Install the Antigravity CLI",
-        _ => "Install it",
-    };
-    Some(match availability {
-        Availability::Ready {} => return None,
-        Availability::Missing { .. } => (format!("{name} isn't installed"), install.to_owned()),
-        Availability::Unavailable { reason } => (reason.clone(), String::new()),
-        Availability::SignedOut { .. } => (
-            format!("{name} isn't signed in"),
-            "Sign in to it".to_owned(),
-        ),
-    })
 }
 
 pub use rampant_view::notify::content::signed_out_label;
@@ -220,6 +187,8 @@ exec sh -c "$1""#;
 
 #[cfg(test)]
 mod tests {
+    use rampant_protocol::Availability;
+
     use super::*;
 
     #[test]

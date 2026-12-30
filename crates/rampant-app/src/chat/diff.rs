@@ -21,7 +21,7 @@
 //! have a stronger background ([`words`]). A block's are worked out when the
 //! first of its rows is drawn, or when its rows are laid side by side.
 
-mod words;
+use rampant_view::chat::diff::words;
 
 use std::cell::OnceCell;
 use std::collections::HashMap;

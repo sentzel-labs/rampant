@@ -92,13 +92,7 @@ impl Watches {
     }
 }
 
-/// How far a watch's spec is.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub(super) enum Loaded {
-    Not,
-    Yes,
-    Failed,
-}
+pub(super) use rampant_view::chat::watches::Loaded;
 
 /// The session's watches that run, active or paused, by when they were
 /// made.

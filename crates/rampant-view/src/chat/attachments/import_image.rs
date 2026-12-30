@@ -19,7 +19,7 @@ const MAX_BYTES: usize = 3_750_000;
 const MAX_EDGE: u32 = 1568;
 const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
 
-pub(super) fn file(paths: &ChannelPaths, path: &Path) -> Result<Attachment, String> {
+pub fn file(paths: &ChannelPaths, path: &Path) -> Result<Attachment, String> {
     let path_error = |e| format!("{}: {e}", path.display());
     let file = File::open(path).map_err(path_error)?;
     let len = file.metadata().map_err(path_error)?.len();
@@ -30,7 +30,7 @@ pub(super) fn file(paths: &ChannelPaths, path: &Path) -> Result<Attachment, Stri
     import(paths, BufReader::new(file), len, name)
 }
 
-pub(super) fn bytes(
+pub fn bytes(
     paths: &ChannelPaths,
     bytes: Vec<u8>,
     name: Option<String>,

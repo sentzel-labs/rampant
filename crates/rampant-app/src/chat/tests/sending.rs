@@ -35,7 +35,7 @@ fn ci_watch_notices_stay_in_the_transcript(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn watch_finding_cards_stay_in_the_transcript(cx: &mut TestAppContext) {
-    use crate::chat::findings::tests::card;
+    use crate::chat::tests::findings::card;
     let (chats, cx) = mount_split(cx);
     serve_live(cx, (1..=3).map(|n| (n, live(1, ""))).collect(), 0);
     for n in 1..=3 {

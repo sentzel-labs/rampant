@@ -13,13 +13,13 @@ use rampant_protocol::{FindingId, WatchFinding, WatchState, WatchSummary};
 use super::model::{Row, RowKey};
 
 /// Cards asked for in one page.
-pub(super) const PAGE: u32 = 20;
+pub const PAGE: u32 = 20;
 
 /// The items a card lists; the rest it counts.
-pub(super) const SHOWN_ITEMS: usize = 3;
+pub const SHOWN_ITEMS: usize = 3;
 
 #[derive(Debug, Default)]
-pub(super) struct FindingLog {
+pub struct FindingLog {
     cards: BTreeMap<FindingId, WatchFinding>,
     /// Cards older than the oldest held remain.
     older: bool,
@@ -36,7 +36,7 @@ impl FindingLog {
     /// remain. Paged cards older than them stay while they adjoin; after
     /// a gap, as when a reconnect brings a window with none of the held
     /// cards, they page in again.
-    pub(super) fn apply_live(&mut self, cards: &[WatchFinding], older: bool) {
+    pub fn apply_live(&mut self, cards: &[WatchFinding], older: bool) {
         let Some(floor) = cards.first().map(|c| c.id) else {
             *self = Self::default();
             return;
@@ -78,7 +78,7 @@ impl FindingLog {
     /// Opens `id` to list every item. Returns whether its full copy must
     /// be fetched, marking it on its way: the copy held lacks some and
     /// none is on its way.
-    pub(super) fn expand(&mut self, id: FindingId) -> bool {
+    pub fn expand(&mut self, id: FindingId) -> bool {
         let Some(card) = self.cards.get(&id) else {
             return false;
         };
@@ -88,7 +88,7 @@ impl FindingLog {
 
     /// `id`'s full copy came, `card` if it was found. A card dropped
     /// meanwhile stays dropped.
-    pub(super) fn apply_full(&mut self, id: FindingId, card: Option<WatchFinding>) {
+    pub fn apply_full(&mut self, id: FindingId, card: Option<WatchFinding>) {
         if !self.fetching_full.remove(&id) || !self.cards.contains_key(&id) {
             return;
         }
@@ -98,18 +98,13 @@ impl FindingLog {
     }
 
     /// Whether `id` lists every item it holds.
-    pub(super) fn is_expanded(&self, id: FindingId) -> bool {
+    pub fn is_expanded(&self, id: FindingId) -> bool {
         self.expanded.contains(&id)
     }
 
     /// The page fetched with `before`, newest first, and whether older ones
     /// remain. Returns whether it was the page on its way.
-    pub(super) fn apply_page(
-        &mut self,
-        before: FindingId,
-        page: Vec<WatchFinding>,
-        more: bool,
-    ) -> bool {
+    pub fn apply_page(&mut self, before: FindingId, page: Vec<WatchFinding>, more: bool) -> bool {
         if self.fetching != Some(before) {
             return false;
         }
@@ -122,7 +117,7 @@ impl FindingLog {
     }
 
     /// The page on its way, `before`, failed: it may be asked again.
-    pub(super) fn page_failed(&mut self, before: FindingId) {
+    pub fn page_failed(&mut self, before: FindingId) {
         self.fetching.take_if(|f| *f == before);
     }
 
@@ -130,7 +125,7 @@ impl FindingLog {
     /// remain and the transcript reaches back to the oldest held one.
     /// `floor` is when the transcript's first loaded item was, while older
     /// ones remain to load, and `None` once all are. Marks it on its way.
-    pub(super) fn want_older(&mut self, floor: Option<i64>) -> Option<FindingId> {
+    pub fn want_older(&mut self, floor: Option<i64>) -> Option<FindingId> {
         let oldest = self.cards.values().next()?;
         let reached = floor.is_none_or(|f| oldest.at_ms >= f);
         if !self.older || !reached || self.fetching.is_some() {
@@ -142,7 +137,7 @@ impl FindingLog {
 
     /// The cards to show, by time and ID: those within the transcript
     /// loaded, which begins at `floor` while older items remain.
-    pub(super) fn shown(&self, floor: Option<i64>) -> Vec<&WatchFinding> {
+    pub fn shown(&self, floor: Option<i64>) -> Vec<&WatchFinding> {
         let mut shown: Vec<_> = (self.cards.values())
             .filter(|c| floor.is_none_or(|f| c.at_ms >= f))
             .collect();
@@ -150,12 +145,12 @@ impl FindingLog {
         shown
     }
 
-    pub(super) fn get(&self, id: FindingId) -> Option<&WatchFinding> {
+    pub fn get(&self, id: FindingId) -> Option<&WatchFinding> {
         self.cards.get(&id)
     }
 
     /// Cards older than those held remain, and none are on their way.
-    pub(super) fn may_page(&self) -> bool {
+    pub fn may_page(&self) -> bool {
         self.older && self.fetching.is_none()
     }
 }
@@ -167,7 +162,7 @@ impl FindingLog {
 /// order. The status row is at `footer_at`: the end of the transcript
 /// while a turn runs or waits, the latest turn's end once it has ended,
 /// so rows from after that go below its footer.
-pub(super) fn place(
+pub fn place(
     rows: &mut Vec<Row>,
     extra: impl IntoIterator<Item = (i64, Row)>,
     at: impl Fn(&RowKey) -> Option<i64>,
@@ -197,7 +192,7 @@ pub(super) fn place(
 }
 
 /// Whether `watch` still runs: active or paused.
-pub(super) fn runs(watch: &WatchSummary) -> bool {
+pub fn runs(watch: &WatchSummary) -> bool {
     matches!(
         watch.state,
         WatchState::Active {} | WatchState::Paused { .. }
@@ -206,7 +201,7 @@ pub(super) fn runs(watch: &WatchSummary) -> bool {
 
 /// What a card offers to do with its watch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(super) struct Offers {
+pub struct Offers {
     /// It still runs, so it can stop.
     pub stop: bool,
     /// It is still paused for what the card says, and can go on.
@@ -214,7 +209,7 @@ pub(super) struct Offers {
 }
 
 /// What `card` offers to do with its watch, among the session's `watches`.
-pub(super) fn offers(card: &WatchFinding, watches: &[WatchSummary]) -> Offers {
+pub fn offers(card: &WatchFinding, watches: &[WatchSummary]) -> Offers {
     let watch = (watches.iter()).find(|w| w.id == card.watch && runs(w));
     let paused = |w: &WatchSummary| match &w.state {
         WatchState::Paused { reason, .. } => card.paused.as_ref() == Some(reason),
@@ -227,7 +222,7 @@ pub(super) fn offers(card: &WatchFinding, watches: &[WatchSummary]) -> Offers {
 }
 
 /// How many of `card`'s items show: all it holds once `expanded`.
-pub(super) fn shown_items(card: &WatchFinding, expanded: bool) -> usize {
+pub fn shown_items(card: &WatchFinding, expanded: bool) -> usize {
     match expanded {
         true => card.items.len(),
         false => card.items.len().min(SHOWN_ITEMS),
@@ -235,13 +230,13 @@ pub(super) fn shown_items(card: &WatchFinding, expanded: bool) -> usize {
 }
 
 /// How many items `card` found: those it lists and those it counts.
-pub(super) fn found(card: &WatchFinding) -> usize {
+pub fn found(card: &WatchFinding) -> usize {
     card.items.len() + card.more as usize
 }
 
 /// "1 match", "3 matches", or of a card of changes, "1 change", "3
 /// changes".
-pub(crate) fn matches_label(card: &WatchFinding) -> String {
+pub fn matches_label(card: &WatchFinding) -> String {
     let (one, many) = match card.changed {
         true => ("change", "changes"),
         false => ("match", "matches"),
@@ -253,12 +248,12 @@ pub(crate) fn matches_label(card: &WatchFinding) -> String {
 }
 
 #[cfg(test)]
-pub(super) mod tests {
+mod tests {
     use rampant_protocol::{FindingItem, WatchId, WatchKey, WatchRunId};
 
     use super::*;
 
-    pub(crate) fn card(id: i64, at_ms: i64, items: usize) -> WatchFinding {
+    pub fn card(id: i64, at_ms: i64, items: usize) -> WatchFinding {
         WatchFinding {
             id: FindingId(id),
             watch: WatchId("w1".into()),
@@ -340,7 +335,7 @@ pub(super) mod tests {
         let mut c = card(1, 100, 0);
         c.paused = Some(blocked.clone());
         let on = |state| {
-            let watch = crate::chat::watches::tests::summary("w1", state);
+            let watch = crate::chat::fixtures::summary("w1", state);
             offers(&c, &[watch])
         };
         let paused = |reason| WatchState::Paused {

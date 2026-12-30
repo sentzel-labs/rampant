@@ -234,8 +234,7 @@ impl Known {
             all.push(Reference {
                 group: Group::Chats,
                 mention: rampant_model::session_mention(s.id),
-                name: (s.title.clone())
-                    .unwrap_or_else(|| crate::harness::short_name(s.harness).to_owned()),
+                name: (s.title.clone()).unwrap_or_else(|| s.harness.short_name().to_owned()),
                 project: project.map_or_else(
                     || basename(&s.cwd).to_owned(),
                     |p| p.display_name().to_owned(),

@@ -4,9 +4,7 @@
 
 use chrono::{Local, TimeZone};
 use gpui::{AnyElement, App, Context, Div, ElementId, SharedString, WeakEntity, div, prelude::*};
-use rampant_model::{
-    ItemBody, LiveState, PromptSource, RampantSource, ScopeId, ToolKind, ToolOutcome, TurnState,
-};
+use rampant_model::{ItemBody, LiveState, PromptSource, RampantSource, ScopeId, TurnState};
 use rampant_protocol::{Action, Heartbeat, HeartbeatCadence, HeartbeatEnd, WakeState};
 use rampant_ui::menu::anchored_menu;
 use rampant_ui::tip::Beside as _;
@@ -19,44 +17,7 @@ use crate::style::Typed as _;
 /// The longest a prompt shows in the popover and the row, in lines.
 const PROMPT_LINES: usize = 2;
 
-/// The ID of the wake-up a finished `rampant agent heartbeat add` call set,
-/// as its output says: such a call shows as the wake-up's row instead.
-pub(crate) fn wake_up_set(body: &ItemBody) -> Option<&str> {
-    let ItemBody::ToolCall {
-        tool: ToolKind::Bash,
-        input,
-        result: Some(result),
-        ..
-    } = body
-    else {
-        return None;
-    };
-    let command = input.get("command").and_then(|c| c.as_str())?;
-    if !(command.contains("heartbeat add") || command.contains("heartbeat create")) {
-        return None;
-    }
-    // A command that failed, or that printed more than the one line an add
-    // does, has more to show than the wake-up it set.
-    if result.outcome != ToolOutcome::Success || result.preview.trim().lines().count() > 2 {
-        return None;
-    }
-    result.preview.lines().find_map(|line| {
-        let (id, _) = line.strip_prefix("wake-up ")?.split_once(':')?;
-        (!id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric())).then_some(id)
-    })
-}
-
-/// A prompt a heartbeat sent, in the parts it is drawn in: the line that
-/// says which wake it is, the agent's own prompt, and the closing line that
-/// says how to remove the heartbeat, if it has one.
-pub(crate) fn wake_parts(text: &str) -> (&str, &str, Option<&str>) {
-    let (head, rest) = text.split_once('\n').unwrap_or((text, ""));
-    match rest.rsplit_once('\n') {
-        Some((body, foot)) if foot.starts_with("(Remove it with ") => (head, body, Some(foot)),
-        _ if rest.starts_with("(Remove it with ") => (head, "", Some(rest)),
-        _ => (head, rest, None),
-    }
-}
+pub(crate) use rampant_view::chat::heartbeats::{wake_parts, wake_up_set};
 
 pub(crate) use rampant_view::fmt::clock;
 
@@ -704,7 +665,7 @@ impl ChatView {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rampant_model::{ToolOutcome, ToolResult};
+    use rampant_model::{ToolKind, ToolOutcome, ToolResult};
 
     fn call(command: &str, out: &str) -> ItemBody {
         ItemBody::ToolCall {

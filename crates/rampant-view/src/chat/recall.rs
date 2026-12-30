@@ -6,15 +6,15 @@
 use rampant_protocol::FetchId;
 
 /// Prompts asked of rampantd for one walk.
-pub(super) const LIMIT: u32 = 200;
+pub const LIMIT: u32 = 200;
 
 #[derive(Default)]
-pub(super) struct Recall {
+pub struct Recall {
     /// The prompts of the walk, newest first, once rampantd has listed them.
     prompts: Option<Vec<String>>,
     /// The fetch of the prompts, and the text and selection a ↑ pressed
     /// before they came was pressed on.
-    pub(super) asked: Option<(FetchId, String, std::ops::Range<usize>)>,
+    pub asked: Option<(FetchId, String, std::ops::Range<usize>)>,
     /// The prompt showing, by its place in `prompts`.
     at: Option<usize>,
     /// The draft the walk started from.
@@ -24,28 +24,28 @@ pub(super) struct Recall {
 impl Recall {
     /// Whether a recalled prompt shows as `text`: an edit made to it, or
     /// any other text, ends the walk.
-    pub(super) fn showing(&self, text: &str) -> bool {
+    pub fn showing(&self, text: &str) -> bool {
         self.at
             .and_then(|at| self.prompts.as_ref()?.get(at))
             .is_some_and(|p| p == text)
     }
 
-    pub(super) fn walking(&self) -> bool {
+    pub fn walking(&self) -> bool {
         self.at.is_some()
     }
 
     /// The draft a walk started from, while a prompt shows in its place.
-    pub(super) fn draft(&self) -> Option<&str> {
+    pub fn draft(&self) -> Option<&str> {
         self.walking().then_some(self.draft.as_str())
     }
 
     /// Whether the walk's prompts are listed.
-    pub(super) fn listed(&self) -> bool {
+    pub fn listed(&self) -> bool {
         self.prompts.is_some()
     }
 
     /// Takes rampantd's list for the walk, in the editor's line endings.
-    pub(super) fn listed_as(&mut self, prompts: Vec<String>) {
+    pub fn listed_as(&mut self, prompts: Vec<String>) {
         // A recalled answer must not send its question ID a second time,
         // nor a recalled browser note the layout of a crop it no longer has.
         let prompts = prompts.into_iter().map(|p| {
@@ -57,13 +57,13 @@ impl Recall {
     }
 
     /// Forgets the walk: the next starts from a fresh list.
-    pub(super) fn end(&mut self) {
+    pub fn end(&mut self) {
         *self = Self::default();
     }
 
     /// Forgets the walk, giving back the draft it started from if a
     /// prompt shows in its place.
-    pub(super) fn abandon(&mut self) -> Option<String> {
+    pub fn abandon(&mut self) -> Option<String> {
         let draft = self.walking().then(|| std::mem::take(&mut self.draft));
         self.end();
         draft
@@ -72,7 +72,7 @@ impl Recall {
     /// The text to show for a step back (`back`) or forward from `text`,
     /// if there is one. A walk starts with a step back, keeping `text` as
     /// its draft; a prompt the same as the draft is passed over.
-    pub(super) fn step(&mut self, back: bool, text: &str) -> Option<String> {
+    pub fn step(&mut self, back: bool, text: &str) -> Option<String> {
         let prompts = self.prompts.as_ref()?;
         if !self.showing(text) {
             if !back {

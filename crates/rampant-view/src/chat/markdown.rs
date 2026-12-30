@@ -14,8 +14,8 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use markup::fences::{Fence, OpenBlock, columns, nested};
+use markup::quote::Part;
 use markup::{Block, Document};
-use rampant_markup_view::Part;
 use rampant_model::ItemId;
 use rampant_protocol::ItemRev;
 
@@ -28,9 +28,8 @@ pub struct MarkdownCache {
     items: HashMap<ItemId, Entry>,
     clock: u64,
     pins: Pins,
-    /// Chunks parsed, for tests.
-    #[cfg(test)]
-    pub(super) parses: usize,
+    /// Chunks parsed, which tests count; the app's tests read it too.
+    pub parses: usize,
 }
 
 /// Only lookups during projection pin entries for the transcript.
@@ -110,11 +109,11 @@ impl Parsed {
         let mut parts = Vec::new();
         for (tail, doc) in docs {
             for (block, b) in doc.into_iter().flat_map(|d| d.blocks.iter().enumerate()) {
-                parts.extend(
-                    rampant_markup_view::parts(b)
-                        .into_iter()
-                        .map(|part| TextPart { tail, block, part }),
-                );
+                parts.extend(markup::quote::parts(b).into_iter().map(|part| TextPart {
+                    tail,
+                    block,
+                    part,
+                }));
             }
         }
         parts
@@ -133,7 +132,7 @@ impl Parsed {
         [Some(&self.settled), self.tail.as_ref()]
             .into_iter()
             .flatten()
-            .flat_map(|doc| rampant_markup_view::doc_texts(doc))
+            .flat_map(|doc| markup::quote::doc_texts(doc))
             .map(|text| text.chars().count())
             .sum()
     }
@@ -156,7 +155,7 @@ impl Parsed {
     }
 
     /// Stable when the streaming block settles without changing its text.
-    pub(super) fn content_version(&self, index: usize) -> Option<u64> {
+    pub fn content_version(&self, index: usize) -> Option<u64> {
         self.parts.get(index).map(|part| self.version(part, false))
     }
 
@@ -265,10 +264,7 @@ impl MarkdownCache {
                 Some(chunk) if chunk.hash == h && (growing || !chunk.provisional) => chunk,
                 _ => {
                     same_settled &= i >= settled_len;
-                    #[cfg(test)]
-                    {
-                        self.parses += 1;
-                    }
+                    self.parses += 1;
                     let part = markup::github::parse_reply_part(source, growing);
                     Chunk {
                         hash: h,
@@ -590,7 +586,7 @@ mod tests {
         plain_runs(&doc.blocks, &mut runs);
         assert_eq!(runs, ["see @a and ", "@a "]);
         let blocks = reword(&doc.blocks, &|run| Some(run.replace("@a", "a")));
-        let texts = rampant_markup_view::doc_texts(&Document { blocks });
+        let texts = markup::quote::doc_texts(&Document { blocks });
         assert_eq!(texts, ["see a and @a", "a x"]);
     }
 

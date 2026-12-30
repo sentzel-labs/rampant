@@ -10,13 +10,13 @@ use rampant_protocol::{Key, Row};
 use super::agent_report::AgentReport;
 
 /// The name of the session whose agent sent a prompt, or is reported on.
-pub(crate) fn name(rows: Option<&HashMap<Key, Row>>, id: SessionId) -> String {
+pub fn name(rows: Option<&HashMap<Key, Row>>, id: SessionId) -> String {
     rows.and_then(|rows| super::facts::sender_name(rows, id))
         .unwrap_or_else(|| "another agent".to_owned())
 }
 
 /// Why rampant sent a prompt; `name` names a session.
-pub(crate) fn reason(reason: &RampantSource, name: impl FnOnce(SessionId) -> String) -> String {
+pub fn reason(reason: &RampantSource, name: impl FnOnce(SessionId) -> String) -> String {
     match reason {
         RampantSource::RateLimit {} => "Continued after the rate limit".to_owned(),
         RampantSource::Heartbeat { once: true, .. } => "Wake-up".to_owned(),
@@ -36,7 +36,7 @@ pub(crate) fn reason(reason: &RampantSource, name: impl FnOnce(SessionId) -> Str
 
 /// Whether the prompt only has the agent go on where its session moved to:
 /// the note of the move says that, so the prompt isn't shown.
-pub(crate) fn goes_on(source: Option<&PromptSource>) -> bool {
+pub fn goes_on(source: Option<&PromptSource>) -> bool {
     matches!(
         source,
         Some(PromptSource::Rampant {
@@ -47,7 +47,7 @@ pub(crate) fn goes_on(source: Option<&PromptSource>) -> bool {
 
 /// The sender of the prompt a card shows the start of.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Sender {
+pub enum Sender {
     User,
     /// The agent of the session of this name.
     Agent(String),
@@ -57,7 +57,7 @@ pub(crate) enum Sender {
 
 /// Who sent the prompt that starts with `text`, and `text` without the
 /// header that says the same.
-pub(crate) fn of<'a>(
+pub fn of<'a>(
     text: &'a str,
     source: Option<&PromptSource>,
     name: impl FnOnce(SessionId) -> String,

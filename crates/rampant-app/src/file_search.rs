@@ -3,9 +3,10 @@
 
 use std::cmp::Ordering;
 
-use rampant_core::fuzzy::{Fit, find, positions, score};
+use rampant_core::fuzzy::{Fit, find, score};
 
 use crate::files::Listing;
+pub use rampant_view::chat::file_match::{path_hits, path_score};
 
 /// The most files a search finds.
 pub const LIMIT: usize = 100;
@@ -18,9 +19,6 @@ const CHUNK: usize = 8_000;
 
 /// The most threads a search scores paths on.
 const THREADS: usize = 8;
-
-/// A match on a path's name, over one anywhere in it.
-const NAME: i32 = 64;
 
 /// A word that starts one of the path's as typed, over the same letters
 /// found apart: "chat" in "chat/mod.rs", not in "rampant/tests/mod.rs".
@@ -156,44 +154,6 @@ fn scattered(word: &str, path: &str) -> bool {
     let name = crate::paths::basename(path);
     (word.split('/').filter(|part| !part.is_empty()))
         .any(|part| loose(part, path) && loose(part, name))
-}
-
-/// How well `query` matches `path`: its name scores higher than the rest.
-pub fn path_score(query: &str, path: &str) -> Option<i32> {
-    // The name is part of the path, so what the path lacks it lacks too.
-    let whole = score(query, path)?;
-    if query.contains('/') {
-        return Some(whole);
-    }
-    let name = crate::paths::basename(path.trim_end_matches('/'));
-    Some(match score(query, name) {
-        Some(s) if whole > s => whole,
-        Some(s) => s + NAME,
-        None => whole,
-    })
-}
-
-/// Which characters of `path` [`path_score`] matched `query` to.
-pub fn path_hits(query: &str, path: &str) -> Vec<usize> {
-    let trimmed = path.trim_end_matches('/');
-    let (dir, name) = trimmed.rsplit_once('/').unwrap_or(("", trimmed));
-    let base = if dir.is_empty() {
-        0
-    } else {
-        dir.chars().count() + 1
-    };
-    if !query.contains('/') {
-        let whole = score(query, path);
-        if let Some(s) = score(query, name)
-            && whole.is_none_or(|w| w <= s)
-        {
-            return positions(query, name)
-                .into_iter()
-                .map(|i| i + base)
-                .collect();
-        }
-    }
-    positions(query, path)
 }
 
 #[cfg(test)]

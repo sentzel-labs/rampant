@@ -115,7 +115,7 @@ pub struct Row {
 
 impl Row {
     /// A lone call that opens on the run's own row.
-    pub(super) fn inline_card(&self) -> bool {
+    pub fn inline_card(&self) -> bool {
         matches!(self.key, RowKey::Run(..))
             && self.members.len() == 1
             && !self.held
@@ -260,7 +260,7 @@ pub struct ChatModel {
     running: Option<TurnId>,
     /// Calls with live output in the projected scopes, including those
     /// tucked into a run while another call has its live row.
-    pub(super) streaming_calls: HashMap<ItemId, ScopeId>,
+    pub streaming_calls: HashMap<ItemId, ScopeId>,
     /// The calls that show as a status bar item's card.
     item_cards: HashSet<ItemId>,
     /// The files opened in a files row, by turn and path.
@@ -278,7 +278,7 @@ pub struct ChatModel {
 impl ChatModel {
     /// Whether the call `id` shows as the card of the status bar item it
     /// checked.
-    pub(super) fn is_item_card(&self, id: &ItemId) -> bool {
+    pub fn is_item_card(&self, id: &ItemId) -> bool {
         self.item_cards.contains(id)
     }
 
@@ -894,7 +894,7 @@ impl ChatModel {
 }
 
 /// The images `row`'s call showed the agent.
-pub(super) fn images(row: &TimelineRow) -> &[ToolImage] {
+pub fn images(row: &TimelineRow) -> &[ToolImage] {
     match &row.item.body {
         ItemBody::ToolCall {
             result: Some(result),
@@ -977,7 +977,7 @@ fn is_move(row: &TimelineRow) -> bool {
     )
 }
 
-pub(super) fn restart_rules(row: &TimelineRow) -> Option<&[rampant_model::PermissionRule]> {
+pub fn restart_rules(row: &TimelineRow) -> Option<&[rampant_model::PermissionRule]> {
     match &row.item.body {
         ItemBody::Notice {
             notice: Notice::Restarted { rules },
@@ -1150,7 +1150,7 @@ fn same_turn(a: &Option<TurnId>, b: &Option<TurnId>) -> bool {
     a == b
 }
 
-pub(super) fn ci_notice(id: i64, text: String) -> Row {
+pub fn ci_notice(id: i64, text: String) -> Row {
     let mut notice = row(RowKey::Ci(id, text), 0, 0);
     notice.gap = Gap::Normal;
     notice
@@ -1159,7 +1159,7 @@ pub(super) fn ci_notice(id: i64, text: String) -> Row {
 /// The row of a watch's finding card, drawn again when what it lists
 /// changes, as when its full copy comes or it is opened (`expanded`), or
 /// what it offers to do with its watch (`offers`).
-pub(super) fn finding_card(
+pub fn finding_card(
     card: &rampant_protocol::WatchFinding,
     offers: super::findings::Offers,
     expanded: bool,
@@ -1174,7 +1174,7 @@ pub(super) fn finding_card(
 /// The row of a running watch's card, drawn again once its spec is in
 /// (`loaded`), and as it pauses, for a reason that takes its own lines
 /// (`paused`), or resumes.
-pub(super) fn watch_card(
+pub fn watch_card(
     watch: &rampant_protocol::WatchSummary,
     loaded: super::watches::Loaded,
     paused: Option<String>,
@@ -1204,7 +1204,7 @@ fn row(key: RowKey, depth: u8, ver: u64) -> Row {
 }
 
 /// `ver` changed by `what`.
-pub(super) fn rehash(ver: u64, what: impl Hash) -> u64 {
+pub fn rehash(ver: u64, what: impl Hash) -> u64 {
     let mut h = DefaultHasher::new();
     ver.hash(&mut h);
     what.hash(&mut h);
@@ -1363,7 +1363,6 @@ pub fn diff(old: &[Row], new: &[Row]) -> Patch {
 
 #[cfg(test)]
 mod tests {
-    use gpui::{ListAlignment, ListOffset, ListState, px};
     use rampant_client::{Event, Store, TopicHandle, View};
     use rampant_model::{Item, ItemStatus, TaskId};
     use rampant_protocol::{
@@ -1532,19 +1531,6 @@ mod tests {
         keys
     }
 
-    fn list_with(rows: &[Row]) -> ListState {
-        ListState::new(rows.len(), ListAlignment::Bottom, px(600.))
-    }
-
-    fn apply(list: &ListState, patch: &Patch) {
-        for s in &patch.splices {
-            list.splice(s.old.clone(), s.count);
-        }
-        for r in &patch.remeasure {
-            list.remeasure_items(r.clone());
-        }
-    }
-
     fn rewind(pos: u64) -> TimelineRow {
         let notice = Notice::Rewound {
             rewind: rampant_client::new_action_id(),
@@ -1706,61 +1692,6 @@ mod tests {
     }
 
     #[test]
-    fn a_page_and_a_stream_in_one_batch_keep_the_top_row() {
-        let mut model = ChatModel::default();
-        let rows: Vec<_> = (10..20).map(text).collect();
-        let mut streaming = text(20);
-        streaming.item.status = ItemStatus::Streaming;
-        let mut all = rows.clone();
-        all.push(streaming.clone());
-        let mut feed = Feed::new(all, 30, Some(10));
-        let old = feed.project(&mut model);
-        assert_eq!(old[0].key, RowKey::Older(ScopeId::Main {}));
-
-        // The reader is 17 px into the item at position 13.
-        let list = list_with(&old);
-        let top = old
-            .iter()
-            .position(|r| r.key == RowKey::Item(ScopeId::Main {}, ItemId::user("i13")))
-            .unwrap();
-        list.scroll_to(ListOffset {
-            item_ix: top,
-            offset_in_item: px(17.),
-        });
-
-        // One batch: a page arrives, the streaming item grows, a new item.
-        feed.page((2..10).map(text).collect(), Some(2));
-        feed.delta(vec![
-            Op::Append {
-                id: streaming.item.id.clone(),
-                rev: ItemRev { epoch: 1, n: 2 },
-                base_len: "text 20".len() as u32,
-                text: " more".into(),
-            },
-            upsert(text(21)),
-            Op::Len { len: 31 },
-        ]);
-        let new = feed.project(&mut model);
-        let patch = diff(&old, &new);
-        replay(&old, &new, &patch);
-        // No splice touches the top row.
-        for s in &patch.splices {
-            assert!(!s.old.contains(&top), "{s:?}");
-        }
-        apply(&list, &patch);
-        assert_eq!(list.item_count(), new.len());
-        let after = list.logical_scroll_top();
-        assert_eq!(new[after.item_ix].key, old[top].key);
-        assert_eq!(after.offset_in_item, px(17.));
-        // The streaming row is remeasured, not replaced.
-        let streaming_ix = new
-            .iter()
-            .position(|r| r.key == RowKey::Item(ScopeId::Main {}, streaming.item.id.clone()))
-            .unwrap();
-        assert!(patch.remeasure.iter().any(|r| r.contains(&streaming_ix)));
-    }
-
-    #[test]
     fn the_last_page_removes_the_older_row_separately() {
         let mut model = ChatModel::default();
         let mut feed = Feed::new((5..8).map(text).collect(), 8, Some(5));
@@ -1781,7 +1712,7 @@ mod tests {
     }
 
     /// A reply's rows for `text`, as the chat cuts it.
-    fn reply_rows(cache: &mut super::super::markdown::MarkdownCache, text: &str) -> Vec<Row> {
+    fn reply_rows(cache: &mut crate::chat::markdown::MarkdownCache, text: &str) -> Vec<Row> {
         let id = ItemId::user("reply");
         let rows = vec![row(RowKey::Item(ScopeId::Main {}, id.clone()), 0, 0)];
         split(rows, |_, _, _| {
@@ -2432,51 +2363,6 @@ mod tests {
             ]
         );
         assert_eq!(rows[0].members.len(), 2);
-    }
-
-    #[test]
-    fn a_page_never_extends_a_shown_run() {
-        let mut model = ChatModel::default();
-        let mut feed = Feed::new(vec![tool(5), tool(6)], 7, Some(5));
-        let old = feed.project(&mut model);
-        let run = RowKey::Run(ScopeId::Main {}, ItemId::user("i5"));
-        assert_eq!(old[1].key, run);
-        let list = list_with(&old);
-        list.scroll_to(ListOffset {
-            item_ix: 1,
-            offset_in_item: px(4.),
-        });
-
-        // The page ends in a tool call of the same turn: a run of its own.
-        feed.page(vec![text(2), tool(3), tool(4)], Some(2));
-        let new = feed.project(&mut model);
-        assert_eq!(
-            keys(&new),
-            vec![
-                RowKey::Older(ScopeId::Main {}),
-                RowKey::Item(ScopeId::Main {}, ItemId::user("i2")),
-                RowKey::Run(ScopeId::Main {}, ItemId::user("i3")),
-                run.clone(),
-            ]
-        );
-        let patch = diff(&old, &new);
-        // The shown run only moves closer to the run above it.
-        assert_eq!(
-            patch.splices,
-            vec![Splice {
-                old: 1..1,
-                count: 2
-            }]
-        );
-        assert_eq!(new[3].gap, Gap::Tight);
-        apply(&list, &patch);
-        assert_eq!(
-            list.logical_scroll_top(),
-            ListOffset {
-                item_ix: 3,
-                offset_in_item: px(4.)
-            }
-        );
     }
 
     fn launch(pos: u64, task: &str) -> TimelineRow {

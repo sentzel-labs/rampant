@@ -1,10 +1,37 @@
 //! Watch finding cards in the transcript: where they show and paging
 //! older ones in.
 
-use rampant_protocol::{FetchBody, FetchReq, FindingId};
+use rampant_protocol::{
+    FetchBody, FetchReq, FindingId, FindingItem, WatchFinding, WatchId, WatchKey, WatchRunId,
+};
 
 use super::*;
-use crate::chat::findings::tests::card;
+
+/// A finding card of watch `w1` listing `items` issues.
+pub(super) fn card(id: i64, at_ms: i64, items: usize) -> WatchFinding {
+    WatchFinding {
+        id: FindingId(id),
+        watch: WatchId("w1".into()),
+        run: WatchRunId(id),
+        at_ms,
+        title: "Issues".into(),
+        items: (0..items)
+            .map(|n| FindingItem {
+                key: WatchKey {
+                    source: "issues".into(),
+                    id: format!("{id}-{n}"),
+                },
+                summary: format!("issue {id}-{n}"),
+                reason: "Reports a crash.".into(),
+                link: None,
+            })
+            .collect(),
+        more: 0,
+        changed: false,
+        ended: false,
+        paused: None,
+    }
+}
 
 fn at(mut row: rampant_protocol::TimelineRow, at_ms: i64) -> rampant_protocol::TimelineRow {
     row.item.at_ms = at_ms;

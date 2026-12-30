@@ -20,7 +20,7 @@ use gpui::{
 };
 pub use markup::highlight::Token;
 use markup::quote::leaves;
-pub use markup::quote::{Fold, Part, folds, parts};
+pub use markup::quote::{Fold, Part, doc_texts, ends_in_text, folds, part_texts, parts};
 use markup::{AlertKind, Alignment, Block, Document, Grid, Length, List, Picture, Span, Table};
 
 use rampant_ui::assets::{
@@ -683,43 +683,6 @@ pub fn render_part(
         .id(id)
         .child(div().w_full().pt(gap).child(body))
         .into_any_element()
-}
-
-/// The text of each selectable paragraph of part `part` of `block`, in the
-/// order and as joined as [`render_part`] numbers and draws them: headings,
-/// paragraphs and table cells as their spans read, code and HTML as their
-/// source.
-pub fn part_texts(block: &Block, part: Part) -> Vec<String> {
-    leaves(block, part)
-        .into_iter()
-        .map(|leaf| leaf.text)
-        .collect()
-}
-
-/// [`part_texts`] of every block of `doc`, as [`render`] numbers them.
-pub fn doc_texts(doc: &Document) -> Vec<String> {
-    (doc.blocks.iter())
-        .flat_map(|block| part_texts(block, Part::Block))
-        .collect()
-}
-
-/// Whether part `part` of `block` ends in text, which a trailing box can
-/// follow, rather than in a rule or nothing.
-pub fn ends_in_text(block: &Block, part: Part) -> bool {
-    fn last(blocks: &[Block]) -> bool {
-        blocks.last().is_some_and(|b| ends_in_text(b, Part::Block))
-    }
-    match (part, block) {
-        (Part::Item(ix), Block::List(list)) => list.items.get(ix).is_some_and(|i| last(&i.blocks)),
-        (_, Block::Paragraph(_) | Block::Heading { .. } | Block::Code { .. } | Block::Html(_)) => {
-            true
-        }
-        (_, Block::Quote { blocks, .. } | Block::Alert { blocks, .. }) => last(blocks),
-        (_, Block::List(list)) => list.items.last().is_some_and(|i| last(&i.blocks)),
-        (_, Block::Table(table)) => !table.header.is_empty(),
-        (_, Block::Aligned { block, .. }) => ends_in_text(block, Part::Block),
-        (_, Block::Rule | Block::Details { .. } | Block::Grid(_)) => false,
-    }
 }
 
 /// A body's id as [`table::Key`] holds it.
@@ -3057,33 +3020,6 @@ mod tests {
                 (" a@b.c", Run::Text),
             ]
         );
-    }
-
-    #[test]
-    fn lists_paragraph_texts_as_they_read() {
-        use super::{Part, doc_texts, ends_in_text, part_texts};
-        let doc = markup::github::parse(
-            "# Some **bold** title\n\n- one `code`\n- [two](https://x.y)\n\n  > quoted\n\n\
-             ```rust\nfn a() {}\n```\n\n| a | b |\n|---|---|\n| c | d |\n\n---\n",
-        );
-        assert_eq!(
-            doc_texts(&doc),
-            [
-                "Some bold title",
-                "one code",
-                "two",
-                "quoted",
-                "fn a() {}",
-                "a",
-                "b",
-                "c",
-                "d"
-            ]
-        );
-        assert_eq!(part_texts(&doc.blocks[1], Part::Item(1)), ["two", "quoted"]);
-        assert!(ends_in_text(&doc.blocks[1], Part::Item(0)));
-        assert!(ends_in_text(&doc.blocks[3], Part::Block));
-        assert!(!ends_in_text(doc.blocks.last().unwrap(), Part::Block));
     }
 
     #[test]

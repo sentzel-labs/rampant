@@ -18,14 +18,7 @@ use crate::icons::{Icon, icon};
 use crate::style;
 use crate::style::Typed as _;
 
-/// agy's tool that defines a subagent type.
-const DEFINE_SUBAGENT: &str = "define_subagent";
-
-/// Whether `body` is a call defining a subagent type, which shows as a
-/// line of its own rather than a card.
-pub(super) fn defines_subagent(body: &ItemBody) -> bool {
-    matches!(body, ItemBody::ToolCall { name, .. } if name == DEFINE_SUBAGENT)
-}
+pub(super) use rampant_view::chat::subagent_type::defines_subagent;
 
 /// What a defined subagent's line shows.
 #[derive(Debug, PartialEq)]
@@ -272,6 +265,7 @@ impl ChatView {
 mod tests {
     use rampant_model::{Item, ItemId, ItemStatus, ScopeId, ToolKind, ToolOutcome, ToolResult};
     use rampant_protocol::{ItemRev, TimelinePos};
+    use rampant_view::chat::subagent_type::DEFINE_SUBAGENT;
 
     use super::*;
 

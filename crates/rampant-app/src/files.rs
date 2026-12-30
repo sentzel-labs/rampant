@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{App, AppContext, Context, Entity, Global, Task};
 
-pub use rampant_core::files::{CAP, Changed, changed, list};
+pub use rampant_core::files::{CAP, Changed, Listing, changed, list};
 
 use crate::hosts::{HostId, HostRegistry};
 use crate::server_files::ServerFiles;
@@ -31,85 +31,6 @@ const SERVER_STALE: Duration = Duration::from_secs(20);
 const KEPT: usize = 8;
 /// What a worktree holds.
 pub type Paths = Arc<Listing>;
-
-#[derive(Debug, Default, PartialEq)]
-struct Packed {
-    /// Worktree-relative paths packed end to end, sorted for citation lookups.
-    names: String,
-    /// Each path starts at the previous path's end, or byte zero.
-    ends: Vec<usize>,
-}
-
-#[derive(Debug, Default, PartialEq)]
-pub struct Listing {
-    packed: Arc<Packed>,
-    /// Its files changed since the last commit, still there, the latest
-    /// changed first.
-    pub changed: Vec<Changed>,
-    /// Only listed paths with a change, by index in `ends`.
-    changes: HashMap<usize, usize>,
-}
-
-impl Listing {
-    pub fn new(mut paths: Vec<String>, changed: Vec<Changed>) -> Self {
-        paths.sort_unstable();
-        let mut names = String::with_capacity(paths.iter().map(String::len).sum());
-        let mut ends = Vec::with_capacity(paths.len());
-        for path in paths {
-            names.push_str(&path);
-            ends.push(names.len());
-        }
-        Self::with_changes(Arc::new(Packed { names, ends }), changed)
-    }
-
-    fn with_changes(packed: Arc<Packed>, changed: Vec<Changed>) -> Self {
-        let mut listing = Self {
-            packed,
-            changed,
-            changes: HashMap::new(),
-        };
-        for (i, change) in listing.changed.iter().enumerate() {
-            if let Some(index) = listing.index(&change.path) {
-                listing.changes.insert(index, i);
-            }
-        }
-        listing
-    }
-
-    fn path(&self, i: usize) -> &str {
-        let Packed { names, ends } = self.packed.as_ref();
-        let start = if i == 0 { 0 } else { ends[i - 1] };
-        &names[start..ends[i]]
-    }
-
-    fn index(&self, path: &str) -> Option<usize> {
-        let mut search = 0..self.packed.ends.len();
-        while !search.is_empty() {
-            let mid = search.start.midpoint(search.end);
-            match self.path(mid).cmp(path) {
-                std::cmp::Ordering::Less => search.start = mid + 1,
-                std::cmp::Ordering::Greater => search.end = mid,
-                std::cmp::Ordering::Equal => return Some(mid),
-            }
-        }
-        None
-    }
-
-    pub fn iter(&self) -> impl ExactSizeIterator<Item = &str> {
-        (0..self.packed.ends.len()).map(|i| self.path(i))
-    }
-
-    /// Whether `path`, relative to the worktree, is one of its paths.
-    pub fn contains(&self, path: &str) -> bool {
-        self.index(path).is_some()
-    }
-
-    /// How `path` changed, if it did.
-    pub fn change(&self, path: &str) -> Option<&Changed> {
-        let index = self.index(path)?;
-        self.changes.get(&index).map(|&i| &self.changed[i])
-    }
-}
 
 #[derive(Default)]
 pub struct FileIndex {
@@ -265,7 +186,7 @@ impl FileIndex {
             // Compared off the main thread too: only a changed list comes back.
             let task = cx.background_spawn(async move {
                 let listing = match &old {
-                    Some(old) if !stale => Listing::with_changes(old.packed.clone(), changed(&dir)),
+                    Some(old) if !stale => old.with_paths_of(changed(&dir)),
                     _ => Listing::new(
                         list(&dir),
                         if with_changes {
@@ -276,8 +197,7 @@ impl FileIndex {
                     ),
                 };
                 let same = old.is_some_and(|old| {
-                    old.packed == listing.packed
-                        && (!with_changes || old.changed == listing.changed)
+                    old.same_paths(&listing) && (!with_changes || old.changed == listing.changed)
                 });
                 (!same).then(|| Arc::new(listing))
             });
@@ -319,45 +239,6 @@ impl FileIndex {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn packed_paths_iterate_and_resolve_at_utf8_boundaries() {
-        let empty = Listing::default();
-        assert_eq!(empty.iter().len(), 0);
-        assert!(!empty.contains("a"));
-
-        let paths = ["a", "a/", "a/é", "a/猫", "z"];
-        let listing = Listing::new(paths.iter().rev().map(|p| p.to_string()).collect(), vec![]);
-        assert!(listing.iter().eq(paths));
-        for (i, path) in paths.iter().enumerate() {
-            assert_eq!(listing.index(path), Some(i));
-        }
-        for missing in ["", "a/aa", "a/猫.txt", "zz"] {
-            assert!(!listing.contains(missing));
-        }
-    }
-
-    #[test]
-    fn changes_only_resolve_for_listed_paths_and_keep_status_order() {
-        let changed = |path: &str, added| Changed {
-            path: path.into(),
-            added,
-            modified: None,
-        };
-        let listing = Listing::new(
-            vec!["src/猫".into(), "src/".into()],
-            vec![
-                changed("missing", true),
-                changed("src/猫", true),
-                changed("src/猫", false),
-            ],
-        );
-        assert_eq!(listing.changed[0].path, "missing");
-        assert_eq!(listing.change("src/猫"), Some(&listing.changed[2]));
-        assert_eq!(listing.change("missing"), None);
-        assert_eq!(listing.change("src/"), None);
-        assert!(!listing.contains("src"));
-    }
 
     fn git(dir: &Path, args: &[&str]) {
         let status = std::process::Command::new("git")
@@ -401,7 +282,7 @@ mod tests {
         });
         cx.run_until_parked();
         let complete = index.update(cx, |index, cx| index.paths(root, cx).unwrap());
-        assert!(Arc::ptr_eq(&citations.packed, &complete.packed));
+        assert!(citations.shares_paths(&complete));
         assert!(complete.change("second.txt").unwrap().added);
     }
 }

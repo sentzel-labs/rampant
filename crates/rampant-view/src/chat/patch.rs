@@ -4,9 +4,9 @@
 use rampant_model::{ItemBody, ToolKind};
 use serde_json::Value;
 
-use super::rows::ToolState;
+use super::rows::tool::ToolState;
 
-pub(super) struct Patch<'a> {
+pub struct Patch<'a> {
     files: Vec<(&'static str, &'a str)>,
     reason: Option<&'a str>,
 }

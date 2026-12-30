@@ -22,7 +22,10 @@ globset = { version = "0.4", default-features = false }
 grep-matcher = "0.1"
 grep-regex = "0.1"
 grep-searcher = "0.1"
+image = { workspace = true, features = ["png", "jpeg", "gif", "webp", "tiff", "bmp", "ico"] }
+markup = { package = "rampant-markup", path = "../rampant-markup" }
 memchr.workspace = true
+png = "0.18"
 rampant-client = { path = "../rampant-client" }
 rampant-config = { path = "../rampant-config" }
 rampant-core = { path = "../rampant-core" }

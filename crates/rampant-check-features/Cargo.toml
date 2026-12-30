@@ -28,9 +28,11 @@ chrono = { workspace = true, features = ["clock"] }
 crc32fast = "1"
 digest = { version = "0.11", features = ["mac"] }
 getrandom = { version = "0.4", features = ["std", "sys_rng"] }
+half = { version = "2.7", features = ["alloc", "std"] }
 hashbrown = { version = "0.17", features = ["allocator-api2", "default-hasher", "equivalent", "inline-more", "raw-entry"] }
 http = "1"
 httparse = "1"
+image = { workspace = true, features = ["bmp", "gif", "ico", "jpeg", "tiff", "webp"] }
 libc.workspace = true
 memchr.workspace = true
 mio = { version = "1", features = ["log", "net", "os-ext", "os-poll"] }
@@ -72,8 +74,8 @@ thiserror = "2"
 
 [package.metadata.cargo-machete]
 ignored = [
-    "aho-corasick", "cc", "rampant-build", "chrono", "crc32fast", "digest", "fastrand", "getrandom", "hashbrown", "http",
-    "httparse", "libc", "memchr", "mio", "num-traits", "once_cell", "percent-encoding",
+    "aho-corasick", "cc", "rampant-build", "chrono", "crc32fast", "digest", "fastrand", "getrandom", "half", "hashbrown", "http",
+    "httparse", "image", "libc", "memchr", "mio", "num-traits", "once_cell", "percent-encoding",
     "proc-macro2", "quote", "rand", "rusqlite", "rustix", "rustls", "serde", "serde_core",
     "serde_json", "simd-adler32", "smallvec", "syn", "thiserror", "ulid", "ureq",
 ]

@@ -11,7 +11,7 @@
 
 use rampant_model::{PromptSource, RampantSource, RequestId, SessionId};
 
-use super::subagent_cards::gist;
+use super::gist::gist;
 
 /// The most lines, and bytes, a report's body has and still shows whole.
 const SHORT_LINES: usize = 4;
@@ -19,7 +19,7 @@ const SHORT_BYTES: usize = 600;
 
 /// What happened to the agent a report is on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum What {
+pub enum What {
     Finished,
     Failed,
     Waiting,
@@ -28,7 +28,7 @@ pub(crate) enum What {
 
 /// A report rampant sent, read from its text.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct AgentReport<'a> {
+pub struct AgentReport<'a> {
     pub what: What,
     /// "worker-a finished its turn", "worker-a merged its worktree".
     pub head: String,
@@ -41,7 +41,7 @@ pub(crate) struct AgentReport<'a> {
 impl<'a> AgentReport<'a> {
     /// Prompt `text` from `source` as a report that folds: one rampant sent
     /// on another agent whose body is too long to read at a glance.
-    pub(crate) fn folding(text: &'a str, source: Option<&PromptSource>) -> Option<Self> {
+    pub fn folding(text: &'a str, source: Option<&PromptSource>) -> Option<Self> {
         let Some(PromptSource::Rampant {
             reason: RampantSource::Report { .. },
         }) = source
@@ -56,7 +56,7 @@ impl<'a> AgentReport<'a> {
 
     /// Report `text` by its header, `[Agent <name> <what>, sent through
     /// rampant.]`.
-    pub(crate) fn parse(text: &'a str) -> Option<Self> {
+    pub fn parse(text: &'a str) -> Option<Self> {
         let text = text.trim_start();
         let (line, body) = text.split_once('\n').unwrap_or((text, ""));
         let inner = (line.trim_end())
@@ -98,7 +98,7 @@ impl<'a> AgentReport<'a> {
 
 /// The session and the request a report on one that waits is about, if it
 /// says which.
-pub(super) fn on_request(source: Option<&PromptSource>) -> Option<(SessionId, &RequestId)> {
+pub fn on_request(source: Option<&PromptSource>) -> Option<(SessionId, &RequestId)> {
     match source? {
         PromptSource::Rampant {
             reason:

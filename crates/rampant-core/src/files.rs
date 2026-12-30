@@ -1,8 +1,9 @@
 //! The files of a worktree or folder, as the app completes `@` mentions
 //! from: listed by the app here, and by `rampant bridge --read` on a server.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::SystemTime;
 
 /// The most files a list holds, besides their directories.
@@ -15,6 +16,100 @@ pub struct Changed {
     /// New to git, rather than modified.
     pub added: bool,
     pub modified: Option<SystemTime>,
+}
+
+#[derive(Debug, Default, PartialEq)]
+struct Packed {
+    /// Worktree-relative paths packed end to end, sorted for citation lookups.
+    names: String,
+    /// Each path starts at the previous path's end, or byte zero.
+    ends: Vec<usize>,
+}
+
+#[derive(Debug, Default, PartialEq)]
+pub struct Listing {
+    packed: Arc<Packed>,
+    /// Its files changed since the last commit, still there, the latest
+    /// changed first.
+    pub changed: Vec<Changed>,
+    /// Only listed paths with a change, by index in `ends`.
+    changes: HashMap<usize, usize>,
+}
+
+impl Listing {
+    pub fn new(mut paths: Vec<String>, changed: Vec<Changed>) -> Self {
+        paths.sort_unstable();
+        let mut names = String::with_capacity(paths.iter().map(String::len).sum());
+        let mut ends = Vec::with_capacity(paths.len());
+        for path in paths {
+            names.push_str(&path);
+            ends.push(names.len());
+        }
+        Self::with_changes(Arc::new(Packed { names, ends }), changed)
+    }
+
+    /// The same paths as `self`, sharing them, with `changed` for changes.
+    pub fn with_paths_of(&self, changed: Vec<Changed>) -> Self {
+        Self::with_changes(self.packed.clone(), changed)
+    }
+
+    /// Whether `self` lists the same paths as `other`.
+    pub fn same_paths(&self, other: &Listing) -> bool {
+        self.packed == other.packed
+    }
+
+    /// Whether `self` shares `other`'s list of paths, rather than a copy.
+    pub fn shares_paths(&self, other: &Listing) -> bool {
+        Arc::ptr_eq(&self.packed, &other.packed)
+    }
+
+    fn with_changes(packed: Arc<Packed>, changed: Vec<Changed>) -> Self {
+        let mut listing = Self {
+            packed,
+            changed,
+            changes: HashMap::new(),
+        };
+        for (i, change) in listing.changed.iter().enumerate() {
+            if let Some(index) = listing.index(&change.path) {
+                listing.changes.insert(index, i);
+            }
+        }
+        listing
+    }
+
+    fn path(&self, i: usize) -> &str {
+        let Packed { names, ends } = self.packed.as_ref();
+        let start = if i == 0 { 0 } else { ends[i - 1] };
+        &names[start..ends[i]]
+    }
+
+    fn index(&self, path: &str) -> Option<usize> {
+        let mut search = 0..self.packed.ends.len();
+        while !search.is_empty() {
+            let mid = search.start.midpoint(search.end);
+            match self.path(mid).cmp(path) {
+                std::cmp::Ordering::Less => search.start = mid + 1,
+                std::cmp::Ordering::Greater => search.end = mid,
+                std::cmp::Ordering::Equal => return Some(mid),
+            }
+        }
+        None
+    }
+
+    pub fn iter(&self) -> impl ExactSizeIterator<Item = &str> {
+        (0..self.packed.ends.len()).map(|i| self.path(i))
+    }
+
+    /// Whether `path`, relative to the worktree, is one of its paths.
+    pub fn contains(&self, path: &str) -> bool {
+        self.index(path).is_some()
+    }
+
+    /// How `path` changed, if it did.
+    pub fn change(&self, path: &str) -> Option<&Changed> {
+        let index = self.index(path)?;
+        self.changes.get(&index).map(|&i| &self.changed[i])
+    }
 }
 
 /// The paths under `root`: git's tracked and not ignored files where it
@@ -178,6 +273,45 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+
+    #[test]
+    fn packed_paths_iterate_and_resolve_at_utf8_boundaries() {
+        let empty = Listing::default();
+        assert_eq!(empty.iter().len(), 0);
+        assert!(!empty.contains("a"));
+
+        let paths = ["a", "a/", "a/é", "a/猫", "z"];
+        let listing = Listing::new(paths.iter().rev().map(|p| p.to_string()).collect(), vec![]);
+        assert!(listing.iter().eq(paths));
+        for (i, path) in paths.iter().enumerate() {
+            assert_eq!(listing.index(path), Some(i));
+        }
+        for missing in ["", "a/aa", "a/猫.txt", "zz"] {
+            assert!(!listing.contains(missing));
+        }
+    }
+
+    #[test]
+    fn changes_only_resolve_for_listed_paths_and_keep_status_order() {
+        let changed = |path: &str, added| Changed {
+            path: path.into(),
+            added,
+            modified: None,
+        };
+        let listing = Listing::new(
+            vec!["src/猫".into(), "src/".into()],
+            vec![
+                changed("missing", true),
+                changed("src/猫", true),
+                changed("src/猫", false),
+            ],
+        );
+        assert_eq!(listing.changed[0].path, "missing");
+        assert_eq!(listing.change("src/猫"), Some(&listing.changed[2]));
+        assert_eq!(listing.change("missing"), None);
+        assert_eq!(listing.change("src/"), None);
+        assert!(!listing.contains("src"));
+    }
 
     fn git(dir: &Path, args: &[&str]) {
         let status = std::process::Command::new("git")

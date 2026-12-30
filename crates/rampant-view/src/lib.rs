@@ -4,6 +4,7 @@
 
 pub mod actions;
 pub mod changes;
+pub mod chat;
 pub mod display_blob;
 pub mod fmt;
 pub mod history;

@@ -27,7 +27,7 @@ const EDITS: usize = 256;
 const BLANK: f32 = 3.;
 
 /// The parts of a line that changed, as byte ranges in order.
-pub(super) type Marks = Vec<Range<usize>>;
+pub type Marks = Vec<Range<usize>>;
 
 /// A word, a run of blanks or a single other character.
 struct Token {
@@ -240,7 +240,7 @@ fn ranges(line: &Line, changed: &[bool]) -> Marks {
 }
 
 /// A removed line and the added one it goes with.
-pub(super) struct Match {
+pub struct Match {
     old: usize,
     new: usize,
     marks: [Marks; 2],
@@ -250,11 +250,11 @@ pub(super) struct Match {
 
 /// Lines beside each other, by their index among the removed and the added:
 /// either may be missing.
-pub(super) type Beside = (Option<usize>, Option<usize>);
+pub type Beside = (Option<usize>, Option<usize>);
 
 /// Lines `old` replaced by `new`: the changed words of each line, and the
 /// lines side by side.
-pub(super) fn changed(old: &[&str], new: &[&str]) -> ([Vec<Marks>; 2], Vec<Beside>) {
+pub fn changed(old: &[&str], new: &[&str]) -> ([Vec<Marks>; 2], Vec<Beside>) {
     let mut out = [vec![Marks::new(); old.len()], vec![Marks::new(); new.len()]];
     let matches = paired(old, new);
     let rows = beside(&matches, old.len(), new.len());

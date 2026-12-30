@@ -9,9 +9,9 @@
 //! a byte budget, the least recently drawn dropped first.
 
 pub(crate) mod images;
-mod import_image;
+use rampant_view::chat::attachments::import_image;
 pub(crate) mod importing;
-mod png_rows;
+use rampant_view::chat::attachments::png_rows;
 pub(super) mod tiles;
 pub(crate) mod video;
 

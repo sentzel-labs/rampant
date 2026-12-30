@@ -13,8 +13,8 @@
 //! and request controls, takes focus when asked and marks its session seen.
 //! Constructing a chat never moves focus.
 
-mod activation;
-mod agent_report;
+use rampant_view::chat::activation;
+use rampant_view::chat::agent_report;
 mod agent_setup;
 #[cfg(test)]
 mod anchoring;
@@ -29,7 +29,7 @@ mod blank;
 pub(crate) mod browser_note;
 mod commands;
 pub(crate) mod commit_links;
-pub(crate) mod completion;
+pub(crate) use rampant_view::chat::completion;
 pub mod composer;
 mod device_call;
 pub(crate) mod diff;
@@ -39,7 +39,7 @@ mod facts;
 pub(crate) mod file_links;
 pub mod file_mention;
 pub mod find;
-mod findings;
+use rampant_view::chat::findings;
 mod follow;
 mod follow_up;
 mod foot;
@@ -54,30 +54,32 @@ mod kept;
 mod last_command;
 mod latch;
 pub mod launch;
-mod markdown;
+use rampant_view::chat::markdown;
 pub(crate) mod markup;
 mod mcp;
-mod mentions;
+use rampant_view::chat::mentions;
 mod message_link;
 mod meta;
 pub(crate) use meta::{cost_amount, cost_in_words, ktok, usage_rows};
 pub mod minimap;
-pub mod model;
+pub use rampant_view::chat::model;
+#[cfg(test)]
+mod model_list_tests;
 pub mod new_chat;
 mod output;
-mod patch;
+use rampant_view::chat::patch;
 mod path_probe;
 mod queued_edit;
 pub(crate) mod quote;
-mod recall;
-mod references;
+use rampant_view::chat::recall;
+use rampant_view::chat::references;
 mod reveal;
 pub mod rewind;
 mod rewind_keys;
 mod rewinding;
 mod rows;
 mod secret;
-pub(crate) mod sender;
+pub(crate) use rampant_view::chat::sender;
 pub(crate) use rows::{context_row, context_text, tool_arg};
 pub mod output_view;
 mod pasted_view;
