@@ -252,3 +252,111 @@ fn esc_closes_and_an_ended_heartbeat_is_left_out() {
     let out = key(&w, &mut c, code(KeyCode::Esc));
     assert!(out.ui.iter().any(|u| matches!(u, Ui::Close)));
 }
+
+// ---- The transcript's own cards.
+
+/// The chat with `rows`, the cursor on its last item.
+fn at_last(live: LiveSnapshot, rows: Vec<rampant_protocol::TimelineRow>) -> World {
+    let mut w = World::new(live, rows);
+    w.screen(100, 24);
+    w.code(KeyCode::Tab);
+    for _ in 0..4 {
+        w.code(KeyCode::Up);
+        if let Some(rampant_view::chat::model::RowKey::Item(..)) = w.chat.timeline.cursor {
+            break;
+        }
+    }
+    w
+}
+
+#[test]
+fn x_on_a_status_item_card_removes_the_item() {
+    let check = crate::chat::tests::call(
+        1,
+        "rampant statusbar check disk.py",
+        "status bar item disk.py: drawn\n  disk 81%\n",
+    );
+    let mut w = at_last(running(live()), vec![check]);
+    let text = w.screen(100, 24);
+    assert!(
+        text.contains("disk.py · Added to your status bar"),
+        "{text}"
+    );
+    w.press(ch('x'));
+    assert_eq!(
+        w.acts(),
+        [Action::StatusItem {
+            file: "disk.py".into(),
+            act: rampant_protocol::StatusItemAct::Remove {},
+        }]
+    );
+}
+
+#[test]
+fn a_wake_up_the_agent_set_shows_when_it_comes_and_x_cancels_it() {
+    let add = crate::chat::tests::call(
+        1,
+        "rampant agent heartbeat add \"Check CI\" --in 20m",
+        "wake-up abc123: at 14:20\n",
+    );
+    let mut l = running(live());
+    let mut beat = heartbeat("abc123", "Check CI");
+    beat.cadence = HeartbeatCadence::At { at_ms: 1 };
+    l.heartbeats = vec![beat];
+    let mut w = at_last(l.clone(), vec![add]);
+    let text = w.screen(100, 24);
+    assert!(text.contains("Wakes the agent at"), "{text}");
+    assert!(text.contains("x cancel"), "{text}");
+    w.press(ch('x'));
+    assert_eq!(
+        w.acts(),
+        [Action::RemoveHeartbeat {
+            session: sid(1),
+            heartbeat: "abc123".into(),
+        }]
+    );
+    // Once cancelled, the row says so and offers nothing.
+    l.heartbeats[0].ended = Some((rampant_protocol::HeartbeatEnd::Removed {}, 2));
+    w.serve(l);
+    let text = w.screen(100, 24);
+    assert!(text.contains("Cancelled at"), "{text}");
+    w.press(ch('x'));
+    assert_eq!(w.acts(), []);
+}
+
+#[test]
+fn p_and_x_on_a_watch_card_pause_and_stop_it() {
+    let mut l = running(live());
+    l.watches = vec![watch("w1", WatchState::Active {})];
+    let mut w = World::new(l, vec![crate::chat::tests::call(1, "ls", "ok")]);
+    w.screen(100, 24);
+    w.code(KeyCode::Tab);
+    for _ in 0..6 {
+        if w.chat.timeline.cursor
+            == Some(rampant_view::chat::model::RowKey::Watch(WatchId(
+                "w1".into(),
+            )))
+        {
+            break;
+        }
+        w.code(KeyCode::Up);
+    }
+    let text = w.screen(100, 24);
+    assert!(text.contains("p pause"), "{text}");
+    w.press(ch('p'));
+    w.press(ch('x'));
+    let watch = WatchId("w1".into());
+    assert_eq!(
+        w.acts(),
+        [
+            Action::PauseWatch {
+                session: sid(1),
+                watch: watch.clone(),
+            },
+            Action::StopWatch {
+                session: sid(1),
+                watch,
+            },
+        ]
+    );
+}

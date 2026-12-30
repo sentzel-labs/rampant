@@ -259,6 +259,24 @@ impl Timeline {
         let tail = Tail { prompts, status };
         let main = data.main;
         let mut rows = self.model.project(main, &tail);
+        // A wake-up's row says where its heartbeat stands, which changes
+        // without its call.
+        if let (Some(view), Some(live)) = (main, live) {
+            for row in &mut rows {
+                let RowKey::Item(ScopeId::Main {}, id) = &row.key else {
+                    continue;
+                };
+                let Some(item) = view.get(id) else {
+                    continue;
+                };
+                let Some(beat) = rampant_view::chat::heartbeats::wake_up_set(&item.item.body)
+                else {
+                    continue;
+                };
+                let beat = live.heartbeats.iter().find(|h| h.id == beat);
+                row.ver = model::rehash(row.ver, format!("{beat:?}"));
+            }
+        }
         // CI notices and running watches go by time among the items.
         let footer_at = match status {
             Some(model::Status::Ended { .. }) => (live
@@ -749,6 +767,44 @@ impl Timeline {
         }
     }
 
+    /// What `x` (`stop`) or `p` does to the cursor's row: stops, pauses or
+    /// resumes a watch, cancels a wake-up the agent set, removes the
+    /// status bar item it made.
+    fn cursor_act(&self, data: &Data, stop: bool) -> Option<Action> {
+        use rampant_protocol::WatchState;
+        let session = self.session;
+        let live = data.live?;
+        if let RowKey::Watch(watch) = &self.rows[self.cursor_ix()?].key {
+            let w = live.watches.iter().find(|w| w.id == *watch)?;
+            let watch = watch.clone();
+            return match (&w.state, stop) {
+                (WatchState::Ended { .. }, _) => None,
+                (_, true) => Some(Action::StopWatch { session, watch }),
+                (WatchState::Paused { .. }, false) => Some(Action::ResumeWatch { session, watch }),
+                (_, false) => Some(Action::PauseWatch { session, watch }),
+            };
+        }
+        if !stop || self.scope != (ScopeId::Main {}) {
+            return None;
+        }
+        let (_, id) = self.cursor_item()?;
+        let body = &data.main?.get(&id)?.item.body;
+        if self.model.is_item_card(&id) {
+            let file = rampant_view::chat::status_items::item_checked(body)?;
+            return Some(Action::StatusItem {
+                file: file.to_owned(),
+                act: rampant_protocol::StatusItemAct::Remove {},
+            });
+        }
+        let beat = rampant_view::chat::heartbeats::wake_up_set(body)?;
+        (live.heartbeats.iter())
+            .any(|h| h.id == beat && h.ended.is_none())
+            .then(|| Action::RemoveHeartbeat {
+                session,
+                heartbeat: beat.to_owned(),
+            })
+    }
+
     pub fn toggle(&mut self) {
         let Some(ix) = self.cursor_ix() else {
             return;
@@ -836,6 +892,10 @@ impl Timeline {
                 Some((_, id)) => Taken::Output(id),
                 None => Taken::Done,
             });
+        } else if (k("x") || k("p"))
+            && let Some(action) = self.cursor_act(data, k("x"))
+        {
+            out.act(action);
         } else if k("/") {
             self.find = Some(Find::default());
         } else if k("f") {

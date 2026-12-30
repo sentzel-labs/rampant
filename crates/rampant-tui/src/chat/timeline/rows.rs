@@ -330,6 +330,10 @@ fn item(
                 pad,
             );
         }
+        ItemBody::ToolCall { .. } if scene.model.is_item_card(&item.item.id) => {
+            status_card(out, scene, item, pad);
+        }
+        ItemBody::ToolCall { .. } if wake_up(out, scene, &item.item.body, pad) => {}
         ItemBody::ToolCall { .. } | ItemBody::Subagent { .. } => {
             let mut head = pad.to_vec();
             head.extend(tool::header(item, scene.dirs, theme));
@@ -793,6 +797,10 @@ fn watch(out: &mut Lines, scene: &Scene, id: &rampant_protocol::WatchId) {
         }
         _ => String::new(),
     };
+    let paused_word = match w.state {
+        rampant_protocol::WatchState::Paused { .. } => " resume",
+        _ => " pause",
+    };
     let every = match w.repeat {
         rampant_protocol::Repeat::Every { every_ms } => {
             format!(
@@ -806,5 +814,75 @@ fn watch(out: &mut Lines, scene: &Scene, id: &rampant_protocol::WatchId) {
         Span::styled("◎ ", theme.accent()),
         Span::styled(format!("Watching: {}", w.title), theme.text()),
         Span::styled(format!("{every}{state}"), theme.muted()),
+        Span::styled("  p", theme.key()),
+        Span::styled(paused_word, theme.faint()),
+        Span::styled("  x", theme.key()),
+        Span::styled(" stop", theme.faint()),
     ]);
+}
+
+/// The card where the agent made one of the user's status bar items, and
+/// how to remove it.
+fn status_card(out: &mut Lines, scene: &Scene, item: &TimelineRow, pad: &[Span<'static>]) {
+    let theme = scene.theme;
+    let Some(file) = rampant_view::chat::status_items::item_checked(&item.item.body) else {
+        return;
+    };
+    let mut line = pad.to_vec();
+    line.extend([
+        Span::styled("▣ ", theme.accent()),
+        Span::styled(file.to_owned(), theme.strong()),
+        Span::styled(" · Added to your status bar", theme.muted()),
+        Span::styled("  x", theme.key()),
+        Span::styled(" remove", theme.faint()),
+    ]);
+    out.line(line);
+}
+
+/// The row where the agent set a wake-up: when it comes, and how to
+/// cancel it while it hasn't. False for a call that set none, or one the
+/// snapshot doesn't list.
+fn wake_up(out: &mut Lines, scene: &Scene, body: &ItemBody, pad: &[Span<'static>]) -> bool {
+    use rampant_protocol::{HeartbeatCadence, HeartbeatEnd};
+    use rampant_view::fmt::clock;
+    let theme = scene.theme;
+    let Some(id) = rampant_view::chat::heartbeats::wake_up_set(body) else {
+        return false;
+    };
+    let Some(beat) = (scene.live.into_iter().flat_map(|l| &l.heartbeats)).find(|b| b.id == id)
+    else {
+        return false;
+    };
+    let HeartbeatCadence::At { at_ms } = beat.cadence else {
+        return false;
+    };
+    let now = scene.now_ms;
+    let state = match beat.ended {
+        Some((HeartbeatEnd::Fired {}, at)) => format!("Woke the agent at {}", clock(at, now)),
+        Some((HeartbeatEnd::Removed {}, at)) => format!("Cancelled at {}", clock(at, now)),
+        Some((_, at)) => format!("Ended at {}", clock(at, now)),
+        None => match beat.pending_ms {
+            Some(due) => format!("Due at {} · waiting for the current turn", clock(due, now)),
+            None => format!(
+                "Wakes the agent at {}",
+                clock(beat.next_ms.unwrap_or(at_ms), now)
+            ),
+        },
+    };
+    let over = beat.ended.is_some();
+    let mut line = pad.to_vec();
+    line.push(Span::styled(
+        "⏰ ",
+        if over { theme.faint() } else { theme.accent() },
+    ));
+    line.push(Span::styled(
+        state,
+        if over { theme.muted() } else { theme.text() },
+    ));
+    if !over {
+        line.push(Span::styled("  x", theme.key()));
+        line.push(Span::styled(" cancel", theme.faint()));
+    }
+    out.line(line);
+    true
 }
