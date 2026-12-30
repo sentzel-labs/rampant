@@ -1,6 +1,8 @@
 //! `rampant open [PATH]`: opens a directory in the app as a project,
 //! starting the app if it isn't running and bringing it to the front if it
-//! is.
+//! is. `rampant open <link>` hands a `rampant://` link to the channel's
+//! running UI, the desktop app or the terminal UI, or else opens the
+//! terminal UI on it, on this terminal.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -22,11 +24,20 @@ const LAUNCH_LOG: &str = "app-launch.log";
 #[derive(clap::Args)]
 pub struct Args {
     /// The directory to open: a git repository, a worktree or subdirectory
-    /// of one, or any folder [default: the current directory]
+    /// of one, or any folder [default: the current directory]; or a
+    /// Rampant link, such as `rampant://session/<id>`
     path: Option<PathBuf>,
 }
 
 pub fn run(paths: &ChannelPaths, args: Args) -> Result<()> {
+    if let Some(link) = args
+        .path
+        .as_deref()
+        .and_then(|p| p.to_str())
+        .filter(|p| is_link(p))
+    {
+        return open_link(paths, link);
+    }
     let path = args.path.unwrap_or_else(|| PathBuf::from("."));
     let path = rampant_core::os::canonicalize(&path)
         .with_context(|| format!("can't open {}", path.display()))?;
@@ -45,6 +56,29 @@ pub fn run(paths: &ChannelPaths, args: Args) -> Result<()> {
     if !app_instance::show_running(paths)? {
         launch(paths)?;
     }
+    Ok(())
+}
+
+/// Whether `text` is a Rampant link, of any channel's scheme, rather
+/// than a path.
+fn is_link(text: &str) -> bool {
+    text.split_once("://").is_some_and(|(scheme, _)| {
+        let stable = rampant_model::link::STABLE_SCHEME;
+        (scheme.get(..stable.len())).is_some_and(|s| s.eq_ignore_ascii_case(stable))
+    })
+}
+
+/// Hands `link` to the running UI, else runs the terminal UI on it here.
+fn open_link(paths: &ChannelPaths, link: &str) -> Result<()> {
+    use std::io::IsTerminal as _;
+    let request = app_instance::Request::Open(vec![link.to_owned()]);
+    if app_instance::ask_running(paths, &request)? {
+        return Ok(());
+    }
+    if !(std::io::stdin().is_terminal() && std::io::stdout().is_terminal()) {
+        bail!("no Rampant UI is running: start `rampant tui` and paste the link into it");
+    }
+    crate::tui::run(vec![link.into()])?;
     Ok(())
 }
 
@@ -162,7 +196,15 @@ fn launch(paths: &ChannelPaths) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::holding;
+    use super::{holding, is_link};
+
+    #[test]
+    fn a_link_is_told_from_a_path() {
+        assert!(is_link("rampant://session/01ARZ3NDEKTSV4RRFFQ69G5FAV"));
+        assert!(is_link("rampant-dev://open?path=%2Ftmp"));
+        assert!(!is_link("./rampant"));
+        assert!(!is_link("https://example.com"));
+    }
     use std::path::Path;
 
     #[test]

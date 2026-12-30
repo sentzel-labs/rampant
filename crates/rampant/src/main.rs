@@ -44,7 +44,8 @@ struct Cli {
 #[derive(Subcommand)]
 enum Commands {
     /// Open a directory in the app as a project, starting the app if it
-    /// isn't running and bringing it to the front if it is
+    /// isn't running and bringing it to the front if it is; or open a
+    /// Rampant link in the running app or terminal UI
     Open(open::Args),
     /// Create a worktree with an agent in it, on a new branch, an existing
     /// one or a remote's (`origin/<branch>`): short for `worktree add`
