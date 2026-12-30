@@ -156,7 +156,7 @@ fn items(keymap: &Keymap, popups: &BTreeMap<String, Popup>, state: &State) -> Ve
             title: popup.title.clone().unwrap_or_else(|| name.clone()),
             group: Group::Popups,
             keywords: format!("popup {name}"),
-            dim: matches!(run, Run::Popup(_)).then(|| "Not in the TUI yet.".to_owned()),
+            dim: None,
             run,
             keys: keycaps(keymap, &keymap.bound_to_popup(name)),
         }
@@ -343,7 +343,7 @@ impl View for Palette {
                 let item = &self.items[at];
                 // One that can't run says why, the palette left open.
                 if let Some(why) = &item.dim {
-                    out.message(Tone::Plain, why.clone());
+                    out.message(crate::status::Tone::Plain, why.clone());
                     return true;
                 }
                 self.recent.remember(&item.name);

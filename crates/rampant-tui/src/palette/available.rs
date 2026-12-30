@@ -23,10 +23,6 @@ pub fn blocked(app: &App, cmd: Cmd) -> Option<String> {
     match cmd {
         Cmd::SwitchProfile | Cmd::LastProfile if !multi => why("There is only one profile."),
         Cmd::LastProfile if app.shell.last_profile.is_none() => why("No profile before this one."),
-        // The TUI doesn't have these yet.
-        Cmd::AttachFiles | Cmd::TerminalAddToChat => {
-            Some(format!("{} is not in the TUI yet", app.keymap.name_of(cmd)))
-        }
         Cmd::OpenFile if worktree.is_none() => why("No worktree is selected to open a file from."),
         Cmd::SearchFiles if worktree.is_none() => {
             why("No worktree is selected to search the files of.")
