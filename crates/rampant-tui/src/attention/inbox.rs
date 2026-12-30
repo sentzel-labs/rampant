@@ -10,7 +10,10 @@ use rampant_protocol::{
 };
 use ratatui::text::Span;
 
+use rampant_model::config::GithubAction;
+
 use super::sheet::{Act, Entry, Sheet, Source};
+use crate::shell::Pick;
 use crate::status::bar::checks_glyph;
 use crate::views::{Ctx, Out, View};
 
@@ -75,10 +78,35 @@ impl Inbox {
                 theme.fg(theme.scheme.wait),
             ));
         }
-        let mut menu = vec![Entry::text("Copy its link", theme.text()).act(Act::Copy {
+        let mut menu = vec![
+            Entry::text("Open on GitHub", theme.text())
+                .act(Act::Pick(Pick::OpenUrl(item.url.clone()))),
+        ];
+        if let Some((at, name)) = worktree_of(ctx, &self.project, item) {
+            menu.push(
+                Entry::text(format!("Go to {name}"), theme.text())
+                    .act(Act::Open(crate::sidebar::Item::Worktree(at))),
+            );
+        }
+        // Each starts an agent on it, in a new worktree unless the action
+        // says the main checkout; its prompt is filled in, not sent.
+        for action in actions(ctx, item.pr) {
+            let label = match action.send {
+                true => action.name.clone(),
+                false => format!("{}…", action.name),
+            };
+            let start = Pick::StartOnGithub {
+                project: self.project.clone(),
+                prompt: action.prompt_for(&item.url, item.number),
+                main: action.main,
+                seen: item.new.then(|| seen(item)),
+            };
+            menu.push(Entry::text(label, theme.accent()).act(Act::Pick(start)));
+        }
+        menu.push(Entry::text("Copy its link", theme.text()).act(Act::Copy {
             text: item.url.clone(),
             what: format!("the link to #{}", item.number),
-        })];
+        }));
         if item.new {
             menu.push(
                 Entry::text("Mark it seen", theme.text())
@@ -90,6 +118,51 @@ impl Inbox {
             menu,
         ))
     }
+}
+
+/// The configured actions for a pull request, or an issue; without any,
+/// Review or Look into, as the desktop app offers.
+fn actions(ctx: &Ctx, pr: bool) -> Vec<GithubAction> {
+    let config = ctx.sync.workspace().and_then(|w| w.config.as_ref());
+    let configured = config.map(|c| match pr {
+        true => c.github_pr_actions.clone(),
+        false => c.github_issue_actions.clone(),
+    });
+    configured.filter(|a| !a.is_empty()).unwrap_or_else(|| {
+        let (name, prompt) = match pr {
+            true => ("Review", "Review {url}"),
+            false => ("Look into", "Look into {url}"),
+        };
+        vec![GithubAction {
+            name: name.into(),
+            prompt: prompt.into(),
+            main: false,
+            send: false,
+            harness: None,
+            model: None,
+            effort: None,
+        }]
+    })
+}
+
+/// The worktree of `project` that `item` is in: the one that has the pull
+/// request checked out, or was made for the issue; and its name.
+fn worktree_of(
+    ctx: &Ctx,
+    project: &ProjectId,
+    item: &GithubItem,
+) -> Option<(rampant_protocol::WorktreeRef, String)> {
+    let group = ctx.sidebar.projects.iter().find(|p| p.id == *project)?;
+    let w = group.worktrees.iter().find(|w| match item.pr {
+        false => w.issue.as_ref().is_some_and(|i| i.number == item.number),
+        // By its URL: its base doesn't say the host.
+        true => (w.pr.as_ref()).is_some_and(|pr| pr.url.eq_ignore_ascii_case(&item.url)),
+    })?;
+    let at = rampant_protocol::WorktreeRef {
+        project: project.clone(),
+        path: w.path.clone(),
+    };
+    Some((at, w.label.clone()))
 }
 
 impl Source for Inbox {
@@ -227,5 +300,48 @@ mod tests {
                 }],
             }
         );
+    }
+
+    #[test]
+    fn an_item_starts_an_agent_on_it_in_a_new_worktree() {
+        let mut h = crate::worktree::tests::Harness::new(rampant_protocol::SessionStatus::Idle {});
+        let ctx = h.app.ctx(true, std::time::Instant::now());
+        let mut inbox = Inbox {
+            project: ProjectId("p1".into()),
+            asked: None,
+            came: Some(Ok(vec![item(3, true)])),
+        };
+        let entries = inbox.entries(&ctx);
+        let line = entries
+            .iter()
+            .find(|e| e.plain().starts_with("#3"))
+            .unwrap();
+        let Some(Act::Choose(_, menu)) = &line.act else {
+            panic!("a menu");
+        };
+        let labels: Vec<_> = menu.iter().map(Entry::plain).collect();
+        assert_eq!(
+            labels,
+            [
+                "Open on GitHub",
+                "Look into…",
+                "Copy its link",
+                "Mark it seen"
+            ]
+        );
+        let Some(Act::Pick(start)) = menu[1].act.clone() else {
+            panic!("starts");
+        };
+        let Pick::StartOnGithub { prompt, main, .. } = &start else {
+            panic!("{start:?}");
+        };
+        assert_eq!(prompt, "Look into https://github.com/o/r/issues/3");
+        assert!(!main);
+        inbox.came = None;
+        h.ui(crate::views::Ui::Shell(start));
+        // It is seen, and the launch sheet opens on a new worktree of the
+        // main checkout with the prompt.
+        h.sent(|a| matches!(a, Action::MarkGithubSeen { items, .. } if items[0].number == 3));
+        h.sent(|a| matches!(a, Action::Layout(_)));
     }
 }

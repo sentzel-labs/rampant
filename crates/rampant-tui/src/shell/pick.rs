@@ -88,6 +88,16 @@ pub enum Pick {
     /// Asks which of the project's GitHub items count as new.
     GithubLevels(ProjectId),
     GithubLevel(ProjectId, Option<rampant_model::config::GithubLevel>),
+    /// Opens the page in the system's browser.
+    OpenUrl(String),
+    /// Starts an agent on a GitHub item of `project`, its prompt filled
+    /// in: in a new worktree, or in the main checkout; the item seen.
+    StartOnGithub {
+        project: ProjectId,
+        prompt: String,
+        main: bool,
+        seen: Option<rampant_protocol::SeenItem>,
+    },
     /// Moves the tab in front of another, or to the end.
     MoveTab(WorktreeRef, WindowId, Option<WindowId>),
     /// The clean-up sheet on the worktrees chosen together.
@@ -107,6 +117,7 @@ impl Pick {
                 | Pick::Edit(_)
                 | Pick::Reveal(_)
                 | Pick::Copy(_)
+                | Pick::OpenUrl(_)
                 | Pick::Processes(_)
                 | Pick::PastSessions(_)
                 | Pick::ProfileMenu(..)
@@ -265,6 +276,34 @@ impl App {
                 "Couldn't change what counts as new on GitHub",
                 out,
             ),
+            Pick::OpenUrl(url) => out.effect(crate::app::Effect::OpenUrl(url)),
+            Pick::StartOnGithub {
+                project,
+                prompt,
+                main,
+                seen,
+            } => {
+                let worktree = (self.sidebar.model.projects.iter())
+                    .find(|p| p.id == project)
+                    .and_then(|p| p.worktrees.iter().find(|w| w.main))
+                    .map(|w| WorktreeRef {
+                        project: project.clone(),
+                        path: w.path.clone(),
+                    });
+                let Some(worktree) = worktree else {
+                    return out.message(
+                        Tone::Plain,
+                        "The project has no main checkout to start an agent in.",
+                    );
+                };
+                if let Some(item) = seen {
+                    out.act(Action::MarkGithubSeen {
+                        project,
+                        items: vec![item],
+                    });
+                }
+                crate::worktree::new_agent_with(self, worktree, !main, Some(prompt), out);
+            }
             Pick::MoveTab(worktree, window, before) => self.layout(LayoutAction::MoveTab {
                 target: workspace::target(&worktree),
                 window,
