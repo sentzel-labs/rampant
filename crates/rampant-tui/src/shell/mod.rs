@@ -17,6 +17,7 @@ pub mod banner;
 pub mod commands;
 pub mod confirm;
 pub mod crash;
+pub mod last_place;
 pub mod layout;
 pub mod menu;
 pub mod navigation;
@@ -96,6 +97,8 @@ pub struct Shell {
     pub place_profile: place_profile::Asking,
     /// What is typed for a chat or terminal on its way.
     pub type_ahead: Option<type_ahead::TypeAhead>,
+    /// What the main area showed outside the tabs, kept for the next TUI.
+    pub place: last_place::Keeper,
     /// Where the tab strip drew each tab and button, for the mouse.
     pub strip: std::cell::RefCell<Vec<(ratatui::layout::Rect, layout::StripHit)>>,
 }

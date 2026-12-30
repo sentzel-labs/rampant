@@ -1179,6 +1179,10 @@ fn step<T: Clone + PartialEq>(all: &[T], now: &T, by: i8) -> T {
 }
 
 impl View for HistoryView {
+    fn shown(&self) -> Option<crate::shell::last_place::Shown> {
+        Some(crate::shell::last_place::Shown::History)
+    }
+
     fn title(&self, _: &Ctx) -> String {
         "History".to_owned()
     }

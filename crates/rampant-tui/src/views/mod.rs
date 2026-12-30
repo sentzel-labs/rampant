@@ -246,6 +246,12 @@ pub trait View {
     }
 
     /// The terminal it shows, if it is a terminal pane.
+    /// What the last TUI's place keeps of this view when it is the loose
+    /// main view, if it can open again.
+    fn shown(&self) -> Option<crate::shell::last_place::Shown> {
+        None
+    }
+
     fn terminal(&self) -> Option<rampant_model::TerminalId> {
         None
     }

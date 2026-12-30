@@ -47,6 +47,7 @@ impl Driver {
         crate::kept::init(&paths.data_dir);
         driver.app.shell.crash = crate::shell::crash::Notice::scan(paths.crashes_dir());
         driver.serve(&paths.data_dir, Box::new(crate::remote::SshConnect));
+        driver.app.load_place(&paths.data_dir);
         driver
     }
 

@@ -422,6 +422,10 @@ fn config<'a>(ctx: &Ctx<'a>) -> Option<&'a AppConfig> {
 }
 
 impl View for Settings {
+    fn shown(&self) -> Option<crate::shell::last_place::Shown> {
+        Some(crate::shell::last_place::Shown::Settings)
+    }
+
     fn title(&self, _: &Ctx) -> String {
         format!("Settings · {}", self.section.title())
     }

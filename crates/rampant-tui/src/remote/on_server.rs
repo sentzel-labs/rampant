@@ -346,6 +346,14 @@ pub fn open_url(server: &ServerId, name: &str, url: String, out: &mut Out) {
 }
 
 impl View for OnServer {
+    fn shown(&self) -> Option<crate::shell::last_place::Shown> {
+        let item = crate::shell::last_place::ServerItem::of(self.item.as_ref()?)?;
+        Some(crate::shell::last_place::Shown::Server {
+            server: self.server.as_str().to_owned(),
+            item,
+        })
+    }
+
     fn title(&self, ctx: &Ctx) -> String {
         let Some(server) = ctx.hosts.get(&self.server) else {
             return "A server no longer registered".to_owned();
