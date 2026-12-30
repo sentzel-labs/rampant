@@ -1,6 +1,6 @@
 //! The banners over the main area, a row each: the connection lost or
 //! refused, a newer rampantd waiting for a restart, the config file's
-//! problems (until dismissed); and the toast that undoes the last snooze
+//! problems (until dismissed), crash reports unseen at startup; and the toast that undoes the last snooze
 //! or archive, at the bottom right.
 
 use rampant_client::ConnState;
@@ -27,6 +27,8 @@ pub fn banners(app: &App) -> Vec<Banner> {
     let state = app.sync.state();
     let mut out = Vec::new();
     let banner = |tone, text: String, key| Banner { tone, text, key };
+    // Apart from the connection's, which a crashing rampantd can hold.
+    out.extend(app.shell.crash.as_ref().map(super::crash::Notice::banner));
     match state.conn() {
         ConnState::Incompatible(reason) => {
             out.push(banner(Tone::Bad, refusal_text(reason), None));

@@ -16,6 +16,7 @@
 pub mod banner;
 pub mod commands;
 pub mod confirm;
+pub mod crash;
 pub mod layout;
 pub mod menu;
 pub mod navigation;
@@ -64,6 +65,8 @@ pub struct Shell {
     pub awaiting: Option<Selection>,
     told_showing: Option<Showing>,
     told_focus: Option<StatusFocus>,
+    /// The crash reports unseen at startup, until shown or dismissed.
+    pub crash: Option<crash::Notice>,
     /// The config problems whose banner was dismissed.
     pub config_dismissed: Option<Vec<Diagnostic>>,
     /// The profile active before this one, for `last-profile`.
