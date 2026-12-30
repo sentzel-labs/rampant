@@ -692,6 +692,7 @@ mod macos {
             "rampantd",
             "rampant-shim",
             "rampant",
+            "rampant-tui",
             "rampant-device-shim",
         ] {
             let printed = if wrong == Some(name) {
@@ -915,7 +916,7 @@ mod linux {
                 version
             }
         };
-        for name in ["rampant", "rampantd", "rampant-shim"] {
+        for name in ["rampant", "rampantd", "rampant-shim", "rampant-tui"] {
             stub(&tree, name, printed(name));
         }
         script(
@@ -1082,7 +1083,13 @@ mod linux {
         let marker = tempfile::tempdir().unwrap();
         let ran = marker.path().join("ran");
         let installer = format!("touch '{}'", ran.display());
-        for wrong in ["rampant", "rampantd", "rampant-shim", "rampant-app"] {
+        for wrong in [
+            "rampant",
+            "rampantd",
+            "rampant-shim",
+            "rampant-tui",
+            "rampant-app",
+        ] {
             let setup = setup(archive_with("0.3.0", Some(wrong), Some(&installer)));
             let error = install(&setup).unwrap_err();
             assert!(matches!(error, Error::Verification(_)), "{wrong}: {error}");

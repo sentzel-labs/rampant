@@ -37,11 +37,12 @@ const STAGING_PREFIX: &str = ".rampant-update-";
 /// Where the bundle an update replaced waits to be deleted.
 pub const PREVIOUS_DIR: &str = ".rampant-update-previous";
 /// The binaries in `Contents/MacOS` whose `--version` must match.
-const BINARIES: [&str; 5] = [
+const BINARIES: [&str; 6] = [
     "rampant-app",
     "rampantd",
     "rampant-shim",
     "rampant",
+    "rampant-tui",
     "rampant-device-shim",
 ];
 /// A staging directory this old that nobody holds was left by a process

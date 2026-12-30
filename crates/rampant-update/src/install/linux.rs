@@ -31,7 +31,13 @@ use crate::version::parse_version;
 /// The tree directory in a release archive.
 pub const ARCHIVE_ROOT: &str = "rampant-linux";
 /// The programs in a release tree whose `--version` must match.
-pub(crate) const BINARIES: [&str; 4] = ["rampant", "rampantd", "rampant-shim", "rampant-app"];
+pub(crate) const BINARIES: [&str; 5] = [
+    "rampant",
+    "rampantd",
+    "rampant-shim",
+    "rampant-tui",
+    "rampant-app",
+];
 /// The programs of a headless archive, which installs servers.
 pub(crate) const HEADLESS_BINARIES: [&str; 3] = ["rampant", "rampantd", "rampant-shim"];
 
