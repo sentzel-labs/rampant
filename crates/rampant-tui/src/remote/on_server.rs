@@ -11,8 +11,10 @@
 //! of the server's opens at the port forwarded here.
 //!
 //! Files on the server aren't here: the view inside has no channel
-//! folder of this machine's ([`Env::paths`](crate::views::Env)), so it
-//! stores no attachments here and opens no file of the server's here.
+//! folder of this machine's ([`Env::paths`](crate::views::Env)), but the
+//! server's files ([`Env::server`](crate::views::Env)), which take a
+//! prompt's attachments there and bring the server's files here to show
+//! ([`super::files`]).
 
 use rampant_protocol::{FetchBody, FetchError, FetchId, FetchReq, Topic};
 use ratatui::buffer::Buffer;
@@ -143,7 +145,7 @@ impl OnServer {
         f: impl FnOnce(&mut dyn View, &Ctx, &mut Out) -> R,
     ) -> Option<R> {
         let server = ctx.hosts.get(&self.server)?;
-        let env = env(ctx.env);
+        let env = env(ctx.env, server);
         let inner_ctx = on(ctx, server, &env);
         let mut inner = Out::default();
         let r = f(self.inner.as_mut(), &inner_ctx, &mut inner);
@@ -204,10 +206,11 @@ fn on<'a>(ctx: &Ctx<'a>, server: &'a Server, env: &'a Env) -> Ctx<'a> {
 }
 
 /// `env` without this machine's channel folder, which a server's files
-/// aren't in.
-fn env(env: &Env) -> Env {
+/// aren't in, and with the server's files.
+fn env(env: &Env, server: &Server) -> Env {
     Env {
         paths: None,
+        server: Some(server.files(env.paths.clone())),
         ..env.clone()
     }
 }
@@ -236,7 +239,7 @@ impl View for OnServer {
         let Some(server) = ctx.hosts.get(&self.server) else {
             return "A server no longer registered".to_owned();
         };
-        let env = env(ctx.env);
+        let env = env(ctx.env, server);
         let title = self.inner.title(&on(ctx, server, &env));
         format!("{title} · {}", server.name())
     }
@@ -272,13 +275,13 @@ impl View for OnServer {
                 .render(area, buf);
             return;
         };
-        let env = env(ctx.env);
+        let env = env(ctx.env, server);
         self.inner.render(&on(ctx, server, &env), area, buf);
     }
 
     fn cursor(&self, ctx: &Ctx, area: Rect) -> Option<(u16, u16)> {
         let server = ctx.hosts.get(&self.server)?;
-        let env = env(ctx.env);
+        let env = env(ctx.env, server);
         self.inner.cursor(&on(ctx, server, &env), area)
     }
 

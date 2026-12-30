@@ -727,6 +727,12 @@ impl App {
                         main.seek(&self.ctx(focused, now), found, out);
                         self.main = main;
                     }
+                    Ui::Paste(text) => {
+                        self.focus = Focus::Main;
+                        let mut main = std::mem::replace(&mut self.main, Box::new(Home));
+                        main.paste(&self.ctx(true, now), &text, out);
+                        self.main = main;
+                    }
                     Ui::Banners(on) => crate::attention::set_banners(self, on, now, out),
                     Ui::Remote(request) => crate::remote::request(self, request, now, out),
                     Ui::Theme(preview) => {
@@ -923,12 +929,12 @@ pub(crate) mod tests {
         let mut app = connected(rows());
         let now = Instant::now();
         let mut out = Out::default();
-        app.command(Cmd::AttachFiles, now, &mut out);
+        app.command(Cmd::TerminalAddToChat, now, &mut out);
         app.finish(out, now);
         let message = app.messages.current().map(|m| m.text.clone());
         assert_eq!(
             message.as_deref(),
-            Some("attach-files is not in the TUI yet")
+            Some("terminal-add-to-chat is not in the TUI yet")
         );
         app.update(Event::Tick, now + crate::status::MESSAGE_FOR);
         assert!(app.messages.current().is_none());

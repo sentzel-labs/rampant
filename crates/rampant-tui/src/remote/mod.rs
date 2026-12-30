@@ -43,9 +43,12 @@
 //!   chat, changes and terminal views, which read the server's and act on
 //!   it; and the pages its agents ask to show, at the ports forwarded
 //!   here.
+//! - [`files`]: files that go to a server (a prompt's attachments, files
+//!   pasted into its terminal) and copies here of its own.
 
 mod away;
 mod clients;
+pub mod files;
 mod hosts;
 pub mod launch;
 mod menu;
@@ -57,7 +60,7 @@ mod status;
 pub mod transfer;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -216,6 +219,9 @@ pub enum Request {
     Submit(Box<launch::Submit>),
     /// Opens the server's menu, as `m` on its header does.
     Menu(ServerId),
+    /// Opens the transfer sheet to start an agent on a server on this
+    /// machine's worktree's files.
+    UseFiles(Box<transfer::UseFiles>),
 }
 
 /// The registry as views read it: a snapshot of each server, in the
@@ -352,6 +358,7 @@ pub fn flush(app: &mut App, now: Instant, out: &mut Out) -> bool {
     for (server, opens) in &flushed.browsers {
         on_server::requested(app, server, opens, out);
     }
+    launch::attached(app, out);
     publish(app)
 }
 
@@ -374,7 +381,6 @@ fn publish(app: &mut App) -> bool {
 
 /// Does what a view asked of the registry.
 pub fn request(app: &mut App, request: Request, now: Instant, out: &mut Out) {
-    let _ = now;
     let effects = match request {
         Request::Add(record) => app.hosts.add(*record),
         Request::Disconnect(id) => app.hosts.disconnect(&id),
@@ -406,7 +412,14 @@ pub fn request(app: &mut App, request: Request, now: Instant, out: &mut Out) {
             out.ui(Ui::Overlay(Box::new(menu::Menu::for_row(app, &row))));
             Ok(Vec::new())
         }
-        Request::Submit(submit) => launch::submit_launch(app, *submit, out).map(|_| Vec::new()),
+        Request::Submit(submit) => launch::submit(app, *submit, out).map(|_| Vec::new()),
+        Request::UseFiles(with) => {
+            let sheet = transfer::Sheet::start_on_files(&app.ctx(false, now), *with);
+            sheet.map(|sheet| {
+                out.ui(Ui::Overlay(Box::new(sheet)));
+                Vec::new()
+            })
+        }
         Request::Open(server, item) => {
             on_server::show(app, server, &item, out);
             Ok(Vec::new())

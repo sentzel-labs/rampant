@@ -111,6 +111,9 @@ pub struct TerminalView {
     /// What went to the program, for tests, which have no shim.
     #[cfg(test)]
     sent: Vec<InputEvent>,
+    /// Files pasted here on their way to the server, whose paths there
+    /// are typed once they are.
+    sending: Option<crate::remote::files::ToTerminal>,
 }
 
 impl TerminalView {
@@ -138,6 +141,7 @@ impl TerminalView {
             selection: None,
             #[cfg(test)]
             sent: Vec::new(),
+            sending: None,
         }
     }
 
@@ -702,6 +706,9 @@ impl TerminalView {
         if self.gone {
             return Some(Line::from(hint(" This shell was closed.")));
         }
+        if let Some(sending) = &self.sending {
+            return Some(Line::from(hint(&format!(" {}", sending.shown()))));
+        }
         if let Some(notice) = &self.notice {
             return Some(Line::from(Span::styled(format!(" {notice}"), theme.text())));
         }
@@ -800,6 +807,13 @@ impl View for TerminalView {
     }
 
     fn woken(&mut self, ctx: &Ctx, out: &mut Out) {
+        if let Some(done) = self.sending.as_ref().and_then(|s| s.done()) {
+            self.sending = None;
+            match done {
+                Ok(typed) => self.send(InputEvent::Paste(typed)),
+                Err(why) => self.notice = Some(why),
+            }
+        }
         self.pump(out);
         self.give_to_chat(ctx, out);
         self.take_handed(ctx, out);
@@ -921,6 +935,11 @@ impl View for TerminalView {
             return true;
         }
         let p = key.pressed;
+        if let Some(sending) = self.sending.take_if(|_| is(p, "escape")) {
+            sending.cancel();
+            self.notice = Some("Stopped sending the files".into());
+            return true;
+        }
         if self.screen.is_some() && (is(p, "shift-pageup") || is(p, "shift-up")) {
             self.open_copy();
             if is(p, "shift-pageup") {
@@ -965,7 +984,7 @@ impl View for TerminalView {
         Some(self.id)
     }
 
-    fn paste(&mut self, _: &Ctx, text: &str, _: &mut Out) -> bool {
+    fn paste(&mut self, ctx: &Ctx, text: &str, _: &mut Out) -> bool {
         if self.find.is_some() {
             if let Some(find) = &mut self.find {
                 find.query.push_str(text.lines().next().unwrap_or_default());
@@ -979,6 +998,14 @@ impl View for TerminalView {
         if text.len() > MAX_INPUT_TEXT {
             self.notice = Some("Not sent: too much to paste at once".into());
             return true;
+        }
+        // A server's shell has none of this machine's files: they go
+        // there first.
+        if self.server.is_some() && self.sending.is_none() {
+            self.sending = crate::remote::files::ToTerminal::pasted(ctx, text);
+            if self.sending.is_some() {
+                return true;
+            }
         }
         self.send(InputEvent::Paste(text.to_owned()));
         true

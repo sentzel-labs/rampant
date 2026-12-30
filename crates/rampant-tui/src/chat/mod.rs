@@ -395,10 +395,13 @@ impl ChatView {
                 true
             }
             Some(Taken::Link(url)) => {
-                let picture = crate::external::picture::local(&url, ctx.env.paths.as_ref());
+                let store = composer::pasted::store(ctx);
+                let picture = crate::external::picture::local(&url, store);
                 drop(data);
                 match picture {
                     Some(path) => crate::external::picture::Viewer::open(ctx, &path, out),
+                    None if composer::pasted::open_link(ctx, &url, out) => {}
+                    None if crate::remote::files::open_link(ctx, &url, out) => {}
                     None => crate::history::archive::open_link(ctx, url, out),
                 }
                 true

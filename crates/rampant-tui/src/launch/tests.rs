@@ -362,3 +362,36 @@ fn rewind_previews_a_prompt_and_rewinds_to_it() {
     h.ack(id, rejected(Rejection::NotFound {}));
     assert!(h.screen().contains("Not rewound:"));
 }
+
+#[test]
+fn current_files_start_the_agent_on_a_server_through_the_transfer_sheet() {
+    use crate::remote::tests::{record, serve, server_rows};
+    let mut h = harness();
+    let mut out = crate::views::Out::default();
+    let add = crate::remote::Request::Add(Box::new(record("build")));
+    crate::remote::request(&mut h.app, add, std::time::Instant::now(), &mut out);
+    h.app.apply(out);
+    serve(&mut h.app, server_rows());
+    opened(&mut h, false);
+    h.key(KeyCode::Char('l'), KeyModifiers::ALT);
+    let screen = h.screen();
+    assert!(screen.contains("Use current files"), "{screen}");
+    // Here, a new worktree, from a branch, the other worktree, then it.
+    for _ in 0..4 {
+        h.key(KeyCode::Down, KeyModifiers::NONE);
+    }
+    h.enter();
+    let screen = h.screen();
+    assert!(
+        screen.contains("on this worktree's files: they go there first"),
+        "{screen}"
+    );
+    h.typed("port the parser");
+    h.enter();
+    let ctx = h.app.ctx(true, std::time::Instant::now());
+    let title = h.app.overlay.as_ref().map(|o| o.title(&ctx));
+    assert_eq!(
+        title.as_deref(),
+        Some("Start an agent on build with these files")
+    );
+}

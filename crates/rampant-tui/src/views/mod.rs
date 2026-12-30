@@ -60,6 +60,9 @@ pub struct Env {
     /// What views hand each other: terminal texts for chats, popup results
     /// ([`crate::terminal::handoff`]).
     pub handoffs: crate::terminal::handoff::Handoffs,
+    /// The files of the server whose agent, worktree or shell the view
+    /// shows ([`crate::remote::OnServer`]); `None` for this machine's.
+    pub server: Option<crate::remote::files::ServerFiles>,
 }
 
 /// What a view may read of the app while it draws or handles input.
@@ -109,6 +112,9 @@ pub enum Ui {
     /// Has the main pane go to the message a search of past sessions
     /// found ([`View::seek`]), as after selecting the session it runs.
     Seek(rampant_view::intent::FoundMessage),
+    /// Pastes the text into the main pane's view and gives it the
+    /// keyboard, as files picked to attach go to its composer.
+    Paste(String),
     /// Turns notification banners on or off ([`crate::notify`]).
     Banners(bool),
     /// Asks the registry of servers for a change ([`crate::remote`]).

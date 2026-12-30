@@ -350,6 +350,11 @@ pub enum Spot {
         /// One of its worktrees, else a new one.
         existing: Option<(String, String)>,
     },
+    /// A server, on this worktree's files, which go there first.
+    Files {
+        server: ServerId,
+        server_name: String,
+    },
 }
 
 impl Spot {
@@ -374,6 +379,7 @@ impl Spot {
                 Some((_, branch)) => format!("{branch} · {project_name} on {server_name}"),
                 None => format!("a new worktree of {project_name} on {server_name}"),
             },
+            Spot::Files { server_name, .. } => format!("these files on {server_name}"),
         }
     }
 
@@ -605,6 +611,18 @@ impl Launch {
                 continue;
             }
             let group = format!("On {}", server.name());
+            // This worktree's files, committed or not, go there first.
+            if git && facts.worktree.is_some() {
+                let spot = Spot::Files {
+                    server: server.id().clone(),
+                    server_name: server.name().to_owned(),
+                };
+                entries.push(
+                    Entry::new(Choice::Spot(spot), "Use current files")
+                        .detail("this worktree's files, sent there first")
+                        .group(group.clone()),
+                );
+            }
             for p in &server.projects {
                 let spot = |existing| Spot::Remote {
                     server: server.id().clone(),
@@ -685,7 +703,9 @@ impl Launch {
                 return Some("That isn't a branch name git takes for a base.".into());
             }
         }
-        if !matches!(self.spot, Spot::Remote { .. }) && !ctx.sync.state().connected() {
+        if !matches!(self.spot, Spot::Remote { .. } | Spot::Files { .. })
+            && !ctx.sync.state().connected()
+        {
             return Some("rampantd isn't connected.".into());
         }
         None
@@ -762,6 +782,23 @@ impl Launch {
                 self.going.push(Going::Session(id));
                 self.held = Some((prompt, attachments));
                 self.composer.set_text(ctx, "", out);
+            }
+            Spot::Files { server, .. } => {
+                let Some((worktree, _)) = facts.worktree.clone() else {
+                    return;
+                };
+                let with = crate::remote::transfer::UseFiles {
+                    server,
+                    worktree,
+                    prompt,
+                    attachments,
+                    agent: launch_agent(&facts),
+                    origin: Some(self.session),
+                    again: None,
+                };
+                self.composer.set_text(ctx, "", out);
+                out.ui(Ui::Close);
+                out.ui(Ui::Remote(crate::remote::Request::UseFiles(Box::new(with))));
             }
             Spot::Remote {
                 server,
@@ -872,6 +909,9 @@ impl Launch {
             Spot::Picked(_) => "The agent works in a new worktree of that branch.".into(),
             Spot::Worktree { label, .. } => format!("The agent works in {label}'s worktree."),
             Spot::Remote { server_name, .. } => format!("The agent works on {server_name}."),
+            Spot::Files { server_name, .. } => format!(
+                "The agent works on {server_name}, on this worktree's files: they go there first."
+            ),
         };
         lines.push((Kind::Muted, what));
         if let Some(note) = own_note(&facts) {

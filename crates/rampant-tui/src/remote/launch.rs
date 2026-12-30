@@ -19,6 +19,9 @@ use rampant_remote::hosts::{HostId, PendingLaunch, ServerRecord};
 use rampant_remote::launch::{LaunchChoice, LaunchPlace, RemoteLaunchPhase};
 use rampant_view::sidebar::model::SidebarModel;
 
+use std::sync::mpsc::{Receiver, TryRecvError};
+
+use super::files::Upload;
 use super::hosts::Why;
 use super::{Effect, Hosts, Server, ServerId};
 use crate::app::App;
@@ -47,7 +50,8 @@ pub fn projects(model: &SidebarModel) -> Vec<Project> {
 }
 
 /// Where `choice` starts its agent; an error for the place that needs the
-/// draft's files sent first ([`LaunchPlace::CurrentFiles`]).
+/// draft's files sent first ([`LaunchPlace::CurrentFiles`]), which
+/// [`start`] sends through the transfer sheet.
 pub fn target(choice: &LaunchChoice) -> Result<LaunchTarget, String> {
     match &choice.place {
         LaunchPlace::Existing { path, .. } => Ok(LaunchTarget::Existing { path: path.clone() }),
@@ -56,9 +60,7 @@ pub fn target(choice: &LaunchChoice) -> Result<LaunchTarget, String> {
             base: base.clone(),
             name: name.clone(),
         }),
-        LaunchPlace::CurrentFiles(_) => {
-            Err("Sending this worktree's files to a server comes to the TUI later".into())
-        }
+        LaunchPlace::CurrentFiles(_) => Err("This worktree's files go there first".into()),
     }
 }
 
@@ -101,9 +103,15 @@ pub struct Tracked {
     acts: Vec<ActionId>,
 }
 
+/// A launch's attachments as they got to the server, or why they didn't.
+type Sent = Receiver<Result<Vec<Attachment>, String>>;
+
 #[derive(Debug, Default)]
 pub struct Launches {
     tracked: Vec<Tracked>,
+    /// Launches whose attachments are on their way to the server, to send
+    /// once they are there ([`attached`]).
+    attaching: Vec<(Sent, Box<Submit>)>,
     /// Launches the servers accepted since asked, and the worktrees they
     /// started in, for a transfer's origin to be kept under
     /// ([`super::flush`]).
@@ -170,13 +178,18 @@ pub(super) fn restore(launches: &mut Launches, record: &ServerRecord) {
 }
 
 /// Starts `launch` on `server`: keeps it in the server's record, then sends
-/// it. Returns its request, which the sidebar tracks it under.
+/// it, once its attachments are there. Returns its request, which the
+/// sidebar tracks it under; `None` for one on this worktree's files, which
+/// the transfer sheet sends again.
 pub fn start(
     app: &mut App,
     server: &ServerId,
     launch: Launch,
     out: &mut Out,
-) -> Result<LaunchRequestId, String> {
+) -> Result<Option<LaunchRequestId>, String> {
+    if let LaunchPlace::CurrentFiles(files) = &launch.choice.place {
+        return again(app, server, &launch, files.clone(), out).map(|()| None);
+    }
     let target = target(&launch.choice)?;
     let s = app
         .hosts
@@ -198,7 +211,7 @@ pub fn start(
         snapshot: None,
         trust_setup: false,
     };
-    let submit = Submit {
+    let sent = Submit {
         server: server.clone(),
         launch: remote,
         origin: launch.origin,
@@ -206,7 +219,106 @@ pub fn start(
         choice: Some(launch.choice),
         transfer: None,
     };
-    submit_launch(app, submit, out)
+    submit(app, sent, out).map(Some)
+}
+
+/// Sends `submit`'s launch once its images and files are on the server, as
+/// the desktop app's go: the server refuses a prompt that names what it
+/// hasn't got. Returns its request, which the sidebar tracks it under.
+pub fn submit(app: &mut App, submit: Submit, out: &mut Out) -> Result<LaunchRequestId, String> {
+    if submit
+        .launch
+        .attachments
+        .iter()
+        .all(|a| a.origin().is_some())
+    {
+        return submit_launch(app, submit, out);
+    }
+    let s = (app.hosts.get(&submit.server)).ok_or("That server isn't registered")?;
+    if !s.can_act() {
+        return Err(format!("{} isn't connected", s.name()));
+    }
+    let files = s.files(app.env.paths.clone());
+    let attachments = submit.launch.attachments.clone();
+    let rx = super::files::spawn("rampant-tui-launch-files", &app.env.waker, move || {
+        (attachments.into_iter())
+            .map(|a| files.put(&Upload::new(a)))
+            .collect()
+    });
+    let request = submit.launch.request_id;
+    app.hosts.launches.track(Tracked {
+        server: submit.server.clone(),
+        request,
+        label: submit.label.clone(),
+        phase: RemoteLaunchPhase::Attaching,
+        acts: Vec::new(),
+    });
+    app.hosts.launches.attaching.push((rx, Box::new(submit)));
+    app.hosts.touch();
+    Ok(request)
+}
+
+/// Sends the launches whose attachments got to their server, and says why
+/// of those whose didn't.
+pub(super) fn attached(app: &mut App, out: &mut Out) {
+    let mut done = Vec::new();
+    app.hosts.launches.attaching.retain(|(rx, submit)| {
+        let sent = match rx.try_recv() {
+            Ok(sent) => sent,
+            Err(TryRecvError::Empty) => return true,
+            Err(TryRecvError::Disconnected) => Err("the attachments didn't go".into()),
+        };
+        done.push((sent, submit.clone()));
+        false
+    });
+    for (sent, mut submit) in done {
+        let request = submit.launch.request_id;
+        let sent = sent.and_then(|attachments| {
+            submit.launch.attachments = attachments;
+            submit_launch(app, *submit, out)
+        });
+        if let Err(reason) = sent {
+            if let Some(t) = app.hosts.launches.get_mut(request) {
+                t.phase = RemoteLaunchPhase::NeedsSetup {
+                    reason: reason.clone(),
+                };
+            }
+            app.hosts.touch();
+            out.message(
+                crate::status::Tone::Bad,
+                format!("Couldn't start it there: {reason}"),
+            );
+        }
+    }
+}
+
+/// Tries a launch on this worktree's files again: the transfer sheet
+/// checks the files are as they were and sends them by itself if so, as
+/// the desktop app's does.
+fn again(
+    app: &mut App,
+    server: &ServerId,
+    launch: &Launch,
+    files: rampant_remote::launch::CurrentFiles,
+    out: &mut Out,
+) -> Result<(), String> {
+    let worktree = (launch.origin.as_ref())
+        .and_then(|(_, session)| app.sidebar.model.agent(*session))
+        .and_then(|a| a.worktree.clone())
+        .ok_or("The worktree whose files went there isn't known here")?;
+    let use_files = super::transfer::UseFiles {
+        server: server.clone(),
+        worktree,
+        prompt: launch.prompt.clone(),
+        attachments: launch.attachments.clone(),
+        agent: launch.agent.clone(),
+        origin: launch.origin.as_ref().map(|(_, s)| *s),
+        again: Some((launch.choice.project.clone(), files)),
+    };
+    out.ui(crate::views::Ui::Remote(super::Request::UseFiles(
+        Box::new(use_files),
+    )));
+    Ok(())
 }
 
 /// Sends `submit`'s launch: keeps it in the server's record, then sends

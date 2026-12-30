@@ -11,10 +11,13 @@
 //!   desktop app keeps it: saved [`SAVE_DELAY`] after typing stops, sent
 //!   or stashed against the revision it replaces, put back if refused.
 //! - **Completions** ([`menu`]) after `/`, `@` and `#`.
-//! - **Pastes** ([`intake`]): pasted (or dragged) paths of images become
-//!   attachments, other paths mentions, and a long paste an attachment.
+//! - **Pastes** ([`intake`]): pasted (or dragged) paths of images and
+//!   videos become attachments, other paths mentions (in a chat on a
+//!   server, attachments too), and a long paste an attachment. ⌃V pastes
+//!   the clipboard's image and `attach-files` picks files ([`attach`]).
 //!   The attachments show as chips over the text; ⌫ at the text's start
-//!   picks the last, ←→ pick another, ⌫ or Delete removes it.
+//!   picks the last, ←→ pick another, ⌫ or Delete removes it, Enter opens
+//!   it ([`pasted`]).
 //! - **Recall**: ↑ on the first row walks back through earlier prompts,
 //!   ↓ forward, back to the draft.
 //! - **The tray** ([`tray`]): queued prompts, failed writes and stashed
@@ -29,10 +32,13 @@
 //! [`Composer::fetch_sent`], [`Composer::fetched`], [`Composer::woken`]
 //! and [`Composer::command`], and holds [`Composer::topics`].
 
+pub mod attach;
+pub mod clipboard;
 pub mod editor;
 pub mod foot;
 pub mod intake;
 pub mod menu;
+pub mod pasted;
 pub mod tray;
 
 #[cfg(test)]
@@ -163,6 +169,8 @@ pub struct Composer {
     held: Option<(String, Vec<Attachment>)>,
     /// The tray's rows as last drawn, which [`Composer::height`] counts.
     tray_height: std::cell::Cell<u16>,
+    /// Files on their way in ([`attach`]).
+    arriving: Vec<attach::Arriving>,
 }
 
 impl Composer {
@@ -194,6 +202,7 @@ impl Composer {
             holds: false,
             held: None,
             tray_height: std::cell::Cell::new(0),
+            arriving: Vec::new(),
         }
     }
 
@@ -428,6 +437,13 @@ impl Composer {
         if self.menu.showing() && self.menu_key(ctx, key, out) {
             return true;
         }
+        if attach::PASTE_IMAGE.iter().any(|k| is(p, k)) {
+            self.paste_image(ctx);
+            return true;
+        }
+        if is(p, "escape") && self.cancel_arriving() {
+            return true;
+        }
         // The composer's own keys: send, steer, stash and the rest.
         let bound = (ctx.keymap.composer().iter())
             .find(|(k, _)| is(p, k))
@@ -497,6 +513,10 @@ impl Composer {
             Cmd::ChooseEffort => Setting::Effort,
             Cmd::EditQueuedPrompt => {
                 self.edit_latest_queued(ctx, out);
+                return true;
+            }
+            Cmd::AttachFiles => {
+                self.pick_files(ctx, out);
                 return true;
             }
             Cmd::StopTurn => {
@@ -734,13 +754,24 @@ impl Composer {
         let (tx, rx) = std::sync::mpsc::channel();
         let waker = ctx.env.waker.clone();
         let dir = root.clone();
+        // A server's worktree is listed there and the list brought here.
+        let server = ctx.env.server.clone();
         let spawned = std::thread::Builder::new()
             .name("rampant-tui-mentions".into())
             .spawn(move || {
-                let listing = Listing::new(
-                    rampant_core::files::list(&dir),
-                    rampant_core::files::changed(&dir),
-                );
+                let listing = match server {
+                    Some(server) => {
+                        let stop = std::sync::atomic::AtomicBool::new(false);
+                        match server.list(&dir.to_string_lossy(), &stop) {
+                            Ok(listed) => Listing::new(listed.files, listed.changed),
+                            Err(_) => Listing::new(Vec::new(), Vec::new()),
+                        }
+                    }
+                    None => Listing::new(
+                        rampant_core::files::list(&dir),
+                        rampant_core::files::changed(&dir),
+                    ),
+                };
                 let _ = tx.send(listing);
                 waker.wake();
             });
@@ -798,6 +829,8 @@ impl Composer {
             self.poll_drafts(ctx, out);
         } else if is(p, "escape") {
             self.picked = None;
+        } else if is(p, "enter") || is(p, "space") {
+            self.open_attachment(ctx, at, out);
         } else {
             self.picked = None;
             return false;
@@ -805,43 +838,30 @@ impl Composer {
         true
     }
 
-    /// Text pasted while the composer has the keyboard.
+    /// Text pasted while the composer has the keyboard. An empty paste,
+    /// as some terminals send for a clipboard holding only a picture,
+    /// pastes the clipboard's image.
     pub fn paste(&mut self, ctx: &Ctx, text: &str, out: &mut Out) {
+        if text.is_empty() {
+            self.paste_image(ctx);
+            return;
+        }
         let home = rampant_core::os::home_dir();
-        match intake::pasted(text, home.as_deref()) {
+        let remote = ctx.env.server.is_some();
+        match intake::pasted(text, home.as_deref(), remote) {
             intake::Intake::Text(text) => {
                 self.editor.insert(&text);
                 self.edited(ctx, out, false);
             }
-            intake::Intake::Files { images, mentions } => {
+            intake::Intake::Files { attach, mentions } => {
                 if !mentions.is_empty() {
                     self.editor.insert(&mentions);
                     self.edited(ctx, out, false);
                 }
-                for image in images {
-                    let made = match &ctx.env.paths {
-                        Some(paths) => intake::image(paths, &image),
-                        None => Err("no channel to store the image in".to_owned()),
-                    };
-                    match made {
-                        Ok(a) => self.attach(a),
-                        Err(why) => self.notice = Some(format!("Not attached: {why}")),
-                    }
-                }
+                self.take_in(ctx, attach, out);
             }
             intake::Intake::Large(text) => {
-                let made = match &ctx.env.paths {
-                    Some(paths) => intake::text(paths, &text),
-                    None => Err("no channel to store the text in".to_owned()),
-                };
-                match made {
-                    Ok(a) => self.attach(a),
-                    // Better typed than lost.
-                    Err(_) => {
-                        self.editor.insert(&text);
-                        self.edited(ctx, out, false);
-                    }
-                }
+                self.take_in(ctx, vec![intake::Pending::Text(text)], out);
             }
         }
         self.poll_drafts(ctx, out);
@@ -942,6 +962,10 @@ impl Composer {
             return;
         }
         self.menu.close();
+        if self.attaching() {
+            self.notice = Some("Not sent: files are still on their way in".into());
+            return;
+        }
         if self.edit.is_some() {
             self.save_queued_edit(ctx, out);
             return;
@@ -1661,6 +1685,7 @@ impl Composer {
         if self.take_listing() && self.menu.kind() == Some(Kind::Mention) {
             self.complete(ctx, false);
         }
+        self.take_arrivals(ctx, out);
         self.poll_drafts(ctx, out);
     }
 
@@ -1766,6 +1791,9 @@ impl Composer {
                 false => format!("{why} · {fix}"),
             };
             tell(text, theme.strong());
+        }
+        if let Some(arriving) = self.arriving_shown() {
+            tell(arriving, theme.muted());
         }
         if let Some(notice) = &self.notice {
             tell(notice.clone(), theme.text());

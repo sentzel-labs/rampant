@@ -270,6 +270,13 @@ fn item(
                         let piece = Piece::link(label, theme.muted(), url);
                         out.wrap(&[piece], &[Span::raw("  ")], &[Span::raw("  ")]);
                     }
+                    // A link the chat's hints open in the pasted text's view.
+                    rampant_model::Attachment::Text { blob, .. } => {
+                        let label = format!("[{}]", a.label());
+                        let url = crate::chat::composer::pasted::link(blob.as_str());
+                        let piece = Piece::link(label, theme.muted(), url);
+                        out.wrap(&[piece], &[Span::raw("  ")], &[Span::raw("  ")]);
+                    }
                     _ => {
                         let label = format!("[{}]", a.label());
                         out.line(vec![Span::raw("  "), Span::styled(label, theme.muted())]);

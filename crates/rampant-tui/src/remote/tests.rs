@@ -11,7 +11,7 @@ use rampant_protocol::{
     Topic, WorktreeRef,
 };
 use rampant_remote::hosts::local_display_name;
-use rampant_remote::launch::{LaunchChoice, LaunchPlace};
+use rampant_remote::launch::{LaunchChoice, LaunchPlace, RemoteLaunchPhase};
 use rampant_remote::servers::{
     CheckResult, InstallReceipt, InstallationStatus, Preflight, ServerRunner, SetupError,
     SetupPhase, SetupTarget, VerifiedServer, Versions,
@@ -27,11 +27,11 @@ fn id() -> ServerId {
     ServerId::parse("server-1").unwrap()
 }
 
-fn record(name: &str) -> ServerRecord {
+pub(crate) fn record(name: &str) -> ServerRecord {
     ServerRecord::new(id(), name, "dev@build", "store-1", "stable")
 }
 
-fn server_rows() -> Vec<rampant_protocol::Row> {
+pub(crate) fn server_rows() -> Vec<rampant_protocol::Row> {
     vec![
         project("q1", "beta"),
         worktree("q1", "/b", Some("main"), true),
@@ -65,7 +65,7 @@ fn ask(app: &mut App, request: Request) -> Vec<Effect> {
 }
 
 /// Feeds the server's client's events: it connects and sends `rows`.
-fn serve(app: &mut App, rows: Vec<rampant_protocol::Row>) {
+pub(crate) fn serve(app: &mut App, rows: Vec<rampant_protocol::Row>) {
     let now = Instant::now();
     assert_eq!(
         app.hosts
@@ -311,7 +311,9 @@ fn a_launch_is_kept_before_it_is_sent_and_shown_until_its_agent_is_listed() {
         label: "fix it".into(),
         origin: None,
     };
-    let request = launch::start(&mut app, &id(), launch, &mut out).unwrap();
+    let request = launch::start(&mut app, &id(), launch, &mut out)
+        .unwrap()
+        .unwrap();
     let effects = remote(&out.effects);
     let Some(Effect::Save(saved)) = effects.first() else {
         panic!("{effects:?}");
@@ -927,6 +929,18 @@ fn copying_a_project_asks_the_server_where_projects_go() {
     let text = screen(&app);
     assert!(text.contains("alpha ("), "{text}");
     assert!(text.contains("Folder there: /srv/code/alpha"), "{text}");
+    // Another project, after all: back to the list.
+    let key = transfer::BACK_KEY;
+    assert!(
+        text.contains(&rampant_model::config::keys::display_key(key)),
+        "{text}"
+    );
+    press(&mut app, KeyCode::Char('b'), KeyModifiers::CONTROL);
+    let text = screen(&app);
+    assert!(
+        text.contains("Which project of this machine's goes to build?"),
+        "{text}"
+    );
 }
 
 #[test]
@@ -956,4 +970,83 @@ fn the_server_is_told_what_of_its_is_shown() {
         effects.contains(&Effect::Showing(id(), Default::default())),
         "{effects:?}"
     );
+}
+
+#[test]
+fn a_launch_s_attachments_go_to_the_server_before_it_does() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = with_server();
+    serve(&mut app, server_rows());
+    let paths = files::fake::channel(dir.path());
+    app.env.paths = Some(paths.clone());
+    let server = Arc::new(files::fake::FakeForwards::default());
+    app.hosts.set_forwards(&id(), Some(server.clone()));
+    let text = crate::chat::composer::intake::text(&paths, "the log").unwrap();
+    let launch = launch::Launch {
+        choice: LaunchChoice {
+            project: ProjectId("q1".into()),
+            project_name: "beta".into(),
+            place: LaunchPlace::NewWorktree {
+                start: None,
+                base: None,
+                name: None,
+            },
+        },
+        agent: LaunchAgent {
+            harness: rampant_model::Harness::Codex,
+            profile: None,
+            model: None,
+            effort: None,
+            mode: None,
+            approvals: None,
+            tier: None,
+            confirm_tier: false,
+        },
+        prompt: "read it".into(),
+        attachments: vec![text.clone()],
+        label: "read it".into(),
+        origin: None,
+    };
+    let mut out = Out::default();
+    let request = launch::start(&mut app, &id(), launch, &mut out)
+        .unwrap()
+        .unwrap();
+    // Nothing goes until the attachment is there.
+    assert!(remote(&out.effects).is_empty(), "{:?}", out.effects);
+    let phase = |app: &App| app.hosts.launches.get(request).map(|t| t.phase.clone());
+    assert_eq!(phase(&app), Some(RemoteLaunchPhase::Attaching));
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let sent = loop {
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(5));
+        let effects = remote(&app.flush(Instant::now()));
+        let launched = effects.into_iter().find_map(|e| match e {
+            Effect::Act {
+                action: Action::LaunchRemote { launch },
+                ..
+            } => Some(launch),
+            _ => None,
+        });
+        if let Some(launch) = launched {
+            break launch;
+        }
+    };
+    assert_eq!(sent.attachments, [text]);
+    assert_eq!(sent.agent.harness, rampant_model::Harness::Codex);
+    assert_eq!(*server.attachments.lock().unwrap(), [b"the log".to_vec()]);
+    assert_eq!(phase(&app), Some(RemoteLaunchPhase::Starting));
+}
+
+#[test]
+fn a_server_s_chat_lists_its_worktree_there_for_mentions() {
+    let mut app = server_chat();
+    let server = Arc::new(files::fake::FakeForwards::default());
+    (server.files.lock().unwrap()).insert("/b/src/main.rs".into(), Vec::new());
+    app.hosts.set_forwards(&id(), Some(server.clone()));
+    app.focus = crate::app::Focus::Main;
+    type_text(&mut app, "@mai");
+    settle(&mut app, |app| {
+        crate::screen(app, 120, 30).contains("src/main.rs")
+    });
+    assert_eq!(*server.listed.lock().unwrap(), ["/b"]);
 }

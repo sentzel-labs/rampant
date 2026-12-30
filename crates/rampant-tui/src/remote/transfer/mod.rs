@@ -47,6 +47,26 @@ use crate::sidebar::Item;
 use crate::status::Tone;
 use crate::views::{Ctx, Key, Out, Ui, View};
 
+/// An agent to start on a server on this machine's worktree's files: what
+/// the new agent sheet hands the transfer sheet.
+#[derive(Clone, Debug, PartialEq)]
+pub struct UseFiles {
+    pub server: ServerId,
+    pub worktree: WorktreeRef,
+    pub prompt: String,
+    /// The draft's attachments, as this machine has them.
+    pub attachments: Vec<rampant_model::Attachment>,
+    pub agent: rampant_protocol::LaunchAgent,
+    /// The chat whose draft it is.
+    pub origin: Option<rampant_model::SessionId>,
+    /// The server's project and what was sent there by the launch this
+    /// one tries again.
+    pub again: Option<(ProjectId, rampant_remote::launch::CurrentFiles)>,
+}
+
+/// The key that goes back from a copy's confirmation to the projects.
+pub const BACK_KEY: &str = "ctrl-b";
+
 /// Which of the three it is.
 enum Flow {
     Seed(Box<SeedMachine>),
@@ -147,8 +167,44 @@ impl Sheet {
     }
 
     /// Starting an agent on `server` on the files of this machine's
-    /// `worktree`.
+    /// `worktree`, with no prompt yet.
     pub fn use_files(ctx: &Ctx, server: &ServerId, worktree: &WorktreeRef) -> Result<Self, String> {
+        Self::start_on_files(
+            ctx,
+            UseFiles {
+                server: server.clone(),
+                worktree: worktree.clone(),
+                prompt: String::new(),
+                attachments: Vec::new(),
+                agent: rampant_protocol::LaunchAgent {
+                    harness: rampant_model::Harness::Claude,
+                    profile: None,
+                    model: None,
+                    effort: None,
+                    mode: None,
+                    approvals: None,
+                    tier: None,
+                    confirm_tier: false,
+                },
+                origin: None,
+                again: None,
+            },
+        )
+    }
+
+    /// Starting an agent as `with` says on the files of this machine's
+    /// worktree, as the new agent sheet does with its prompt and agent.
+    pub fn start_on_files(ctx: &Ctx, with: UseFiles) -> Result<Self, String> {
+        let UseFiles {
+            server,
+            worktree,
+            prompt,
+            attachments,
+            agent,
+            origin,
+            again,
+        } = with;
+        let (server, worktree) = (&server, &worktree);
         let info = (ctx.env.hosts.get(server)).ok_or("That server isn't registered")?;
         let (project, w) =
             (ctx.sidebar.worktree(worktree)).ok_or("That worktree isn't listed here")?;
@@ -167,20 +223,11 @@ impl Sheet {
             local_branch: (!w.detached).then(|| w.label.clone()),
             base: w.base.clone(),
             origin_url: read_local_origin_url(std::path::Path::new(&worktree.path)),
-            origin_session: None,
-            prompt: String::new(),
-            attachments: Vec::new(),
-            agent: rampant_protocol::LaunchAgent {
-                harness: rampant_model::Harness::Claude,
-                profile: None,
-                model: None,
-                effort: None,
-                mode: None,
-                approvals: None,
-                tier: None,
-                confirm_tier: false,
-            },
-            again: None,
+            origin_session: origin,
+            prompt,
+            attachments,
+            agent,
+            again,
         };
         let (machine, first) = UseCurrentFilesMachine::new(context);
         let runner = Runner::new(server.clone(), names(ctx, server)?);
@@ -415,7 +462,20 @@ impl Sheet {
                     transfer: Some(origin),
                 },
             )))),
-            Effect::SeedFinishedForLaunch { context, .. } => {
+            Effect::SeedFinishedForLaunch { worktree, context } => {
+                // The copy is listed in the server's sidebar and shown, as
+                // the desktop app opens it in the server's window.
+                out.effect(crate::app::Effect::Remote(super::Effect::Act {
+                    server: context.server_id.clone(),
+                    id: rampant_client::new_action_id(),
+                    action: rampant_protocol::Action::ListSidebarProject {
+                        project: worktree.project.clone(),
+                    },
+                }));
+                out.ui(Ui::Remote(Request::Open(
+                    context.server_id.clone(),
+                    Item::Worktree(worktree),
+                )));
                 let (machine, first) = UseCurrentFilesMachine::new(*context);
                 self.flow = Flow::Use(Box::new(machine));
                 self.run(first, ctx, out);
@@ -577,7 +637,11 @@ impl Sheet {
                     if let Some(note) = dest_note {
                         say(Tone::Plain, note.clone());
                     }
-                    say(Tone::Plain, "Enter copies it; Esc cancels.".into());
+                    let back = rampant_model::config::keys::display_key(BACK_KEY);
+                    say(
+                        Tone::Plain,
+                        format!("Enter copies it; {back} picks another project; Esc cancels."),
+                    );
                 }
                 SeedState::Running { phase, .. } => {
                     say(Tone::Busy, phase.stage().label(host));
@@ -864,6 +928,9 @@ impl View for Sheet {
         let toggle = |name| is(pressed, name);
         let effects = match (&mut self.flow, self.shown) {
             (Flow::Seed(m), "seed-failed") if is(pressed, "r") => m.apply(SeedEvent::Retry),
+            (Flow::Seed(m), "seed-confirm") if is(pressed, BACK_KEY) => {
+                m.apply(SeedEvent::BackToPicker)
+            }
             (Flow::Use(m), "use-preview") if toggle("ctrl-o") => {
                 let on = matches!(
                     &m.state,

@@ -275,6 +275,7 @@ impl Clients {
                     })
                     .expect("spawn a server's event thread");
                 app.hosts.set_shims(&id, started.shims);
+                app.hosts.set_forwards(&id, started.forwards.clone());
                 let remote = Remote {
                     client: started.client,
                     forwards: started.forwards,

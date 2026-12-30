@@ -536,12 +536,12 @@ mod tests {
         fn one_the_tui_lacks_says_so() {
             let mut app = crate::app::tests::connected(crate::app::tests::rows());
             open_palette(&mut app);
-            type_text(&mut app, "attach-files");
+            type_text(&mut app, "terminal-add-to-chat");
             press(&mut app, KeyCode::Enter, KeyModifiers::NONE);
             let message = app.messages.current().map(|m| m.text.clone());
             assert_eq!(
                 message.as_deref(),
-                Some("attach-files is not in the TUI yet")
+                Some("terminal-add-to-chat is not in the TUI yet")
             );
         }
 

@@ -64,9 +64,30 @@ pub struct Server {
     pub pages: HashMap<rampant_model::SessionId, String>,
     /// The channel on this machine whose shells stand for its, in tests.
     pub shims: Option<rampant_core::channel::ChannelPaths>,
+    /// What takes files to it and brings its own here, once its client
+    /// was made ([`super::files`]).
+    forwards: Option<Arc<dyn rampant_remote::ports::Forwards>>,
+    /// The copies here of its files.
+    copies: Arc<std::sync::Mutex<rampant_remote::files::Copies>>,
 }
 
 impl Server {
+    /// Its files, as views of its reach them; `local` is this machine's
+    /// channel, whose store a prompt's files go there from.
+    pub fn files(
+        &self,
+        local: Option<rampant_core::channel::ChannelPaths>,
+    ) -> super::files::ServerFiles {
+        let forwards = (self.forwards.clone()).filter(|_| !self.record.explicitly_disconnected);
+        super::files::ServerFiles::new(
+            self.record.id.clone(),
+            self.name(),
+            forwards,
+            self.copies.clone(),
+            local,
+        )
+    }
+
     fn new(record: ServerRecord) -> (Self, Vec<Effect>) {
         let mut sync = Sync::default();
         let id = record.id.clone();
@@ -94,6 +115,8 @@ impl Server {
             ready_on: None,
             pages: HashMap::new(),
             shims: None,
+            forwards: None,
+            copies: Arc::default(),
         };
         (server, effects)
     }
@@ -479,6 +502,18 @@ impl Hosts {
         if let Some(server) = self.get_mut(id) {
             server.failed = Some(why);
             self.dirty = true;
+        }
+    }
+
+    /// Takes files to the server and brings its own here through
+    /// `forwards`, its client's.
+    pub fn set_forwards(
+        &mut self,
+        id: &ServerId,
+        forwards: Option<Arc<dyn rampant_remote::ports::Forwards>>,
+    ) {
+        if let Some(server) = self.get_mut(id) {
+            server.forwards = forwards;
         }
     }
 

@@ -40,6 +40,8 @@ pub fn run(app: &mut App, cmd: Cmd, out: &mut Out) -> bool {
         return true;
     }
     match cmd {
+        // A chat shown takes it ([`crate::chat::composer::attach`]).
+        Cmd::AttachFiles => out.message(Tone::Plain, "Open a chat to attach files to it"),
         Cmd::ShowKeys => {
             let keys = crate::palette::keys::Keys::new(&app.keymap, &app.popups());
             out.ui(Ui::Overlay(Box::new(keys)));
@@ -367,9 +369,9 @@ mod tests {
     ];
 
     /// The commands the TUI doesn't have, which the parity checklist
-    /// (dev/tui-parity.md) lists as gaps: picking files in a dialog (paths
-    /// are pasted instead) and adding a terminal's text to a chat.
-    const LACKING: &[&str] = &["terminal-add-to-chat", "attach-files"];
+    /// (dev/tui-parity.md) lists as gaps: adding a terminal's text to a
+    /// chat.
+    const LACKING: &[&str] = &["terminal-add-to-chat"];
 
     /// The commands that say they aren't in the TUI yet, with the sidebar
     /// on a chat that is shown or not.
