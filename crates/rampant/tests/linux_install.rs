@@ -45,6 +45,14 @@ fn installed_daemon_finds_new_companions_after_exchange() {
         let (_, path) = fixture.vars.iter().find(|(k, _)| *k == key).unwrap();
         fs::copy(path, source.join(name)).unwrap();
     }
+    // The TUI only has to report the same build as the others here.
+    let tui = source.join("rampant-tui");
+    fs::write(
+        &tui,
+        "#!/bin/sh\necho \"rampant-tui $(\"$(dirname \"$0\")/rampant\" --version | cut -d' ' -f2-)\"\n",
+    )
+    .unwrap();
+    fs::set_permissions(&tui, fs::Permissions::from_mode(0o755)).unwrap();
     let helper = source.join("rampant-webkit");
     fs::write(
         &helper,
