@@ -184,8 +184,7 @@ fn fixture() {
                     body: TopicSnapshot::Workspace {
                         config: Some(Box::new(
                             serde_json::from_value(serde_json::json!({
-                                "path": "/private-daemon/config.yaml", "text_size": 14,
-                                "terminal_font": rampant_config::TerminalFont::default(),
+                                "path": "/private-daemon/config.yaml",
                                 "interaction": rampant_protocol::Interaction::default(),
                                 "notification_sounds": rampant_config::NotificationSounds::default()
                             }))

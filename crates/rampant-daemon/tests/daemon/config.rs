@@ -54,7 +54,7 @@ fn saves_are_published_and_a_broken_one_keeps_the_last_good_config() {
     let live = Live::with_config(
         &[],
         &[],
-        "editor: zed\nui: { text_size: 16, project_icons: false, project_icon_size: 22 }\nterminal: { cursor_blink: true }\n\
+        "editor: zed\nui: { project_icons: false, project_icon_size: 22 }\nterminal: { cursor_blink: true }\n\
          sidebar: { outside_processes: all, hide_project_chevrons: true }\n\
          notifications: { sound: { needs_you: glass.wav, finished: ping.wav, shell: pop.wav } }\n",
     );
@@ -65,7 +65,6 @@ fn saves_are_published_and_a_broken_one_keeps_the_last_good_config() {
     });
     assert!(first.diagnostics.is_empty(), "{first:?}");
     assert_eq!(first.path, live.env.config_path().display().to_string());
-    assert_eq!(first.text_size, 16);
     assert!(first.cursor_blink);
     assert!(!first.hide_older_codex_models);
     assert!(!first.hide_older_claude_models);
@@ -125,35 +124,8 @@ fn saves_are_published_and_a_broken_one_keeps_the_last_good_config() {
     let removed = wait_for(&mut app, handle, "the removed file", |c| {
         c.diagnostics.is_empty()
     });
-    assert_eq!(removed.text_size, rampant_config::Ui::DEFAULT_TEXT_SIZE);
-}
-
-// Other platforms take every family as installed.
-#[cfg(target_os = "macos")]
-#[test]
-fn the_terminal_font_is_published_with_its_missing_families() {
-    let live = Live::with_config(&[], &[], "editor: zed\n");
-    let mut app = App::new(&live);
-    let handle = app.subscribe(Topic::Workspace {});
-    wait_for(&mut app, handle, "the config", |c| {
-        c.editor.command.as_deref() == Some("zed")
-    });
-    live.env.write_config(
-        "terminal:\n  font_family: [No Such Rampant Font, menlo]\n  font_size: 15\n  line_height: 1.25\n",
-    );
-    let font = wait_for(&mut app, handle, "the terminal font", |c| {
-        c.terminal_font.size == 15.
-    });
-    assert_eq!(font.terminal_font.family, ["Menlo"]);
-    assert_eq!(font.terminal_font.line_height, 1.25);
-    assert_eq!(font.diagnostics.len(), 1, "{font:?}");
-    let warning = &font.diagnostics[0];
-    assert_eq!(warning.severity, Severity::Warning);
-    assert_eq!(warning.line, Some(2));
-    assert_eq!(
-        warning.message,
-        "font family \"No Such Rampant Font\" is not installed; using \"Menlo\""
-    );
+    assert!(removed.project_icons);
+    assert_eq!(removed.editor.command, None);
 }
 
 #[test]
@@ -324,13 +296,13 @@ fn a_default_mode_is_written_through_a_dangling_symlink() {
 fn a_setting_is_written_published_and_reset() {
     use rampant_config::Source;
     use rampant_protocol::{ActResult, Action, Rejection};
-    let live = Live::with_config(&[], &[], "# mine\nui:\n  text_size: 14 # size\n");
+    let live = Live::with_config(&[], &[], "# mine\nui:\n  project_icons: true # icons\n");
     let mut app = App::new(&live);
     let handle = app.subscribe(Topic::Workspace {});
     let first = wait_for(&mut app, handle, "the settings", |c| !c.settings.is_empty());
     let row = |c: &AppConfig, key: &str| c.settings.iter().find(|s| s.key == key).cloned();
-    let size = row(&first, "ui.text_size").unwrap();
-    assert_eq!((size.source, size.line), (Source::File, Some(3)));
+    let icons = row(&first, "ui.project_icons").unwrap();
+    assert_eq!((icons.source, icons.line), (Source::File, Some(3)));
     let set = |key: &str, value: Option<&str>| Action::SetConfig {
         key: key.to_owned(),
         value: value.map(str::to_owned),
@@ -338,11 +310,11 @@ fn a_setting_is_written_published_and_reset() {
     let read = || fs::read_to_string(live.env.config_path()).unwrap();
 
     assert!(matches!(
-        app.act(set("ui.text_size", Some("16"))),
+        app.act(set("ui.project_icons", Some("false"))),
         ActResult::Done { .. }
     ));
-    assert_eq!(read(), "# mine\nui:\n  text_size: 16 # size\n");
-    wait_for(&mut app, handle, "the size", |c| c.text_size == 16);
+    assert_eq!(read(), "# mine\nui:\n  project_icons: false # icons\n");
+    wait_for(&mut app, handle, "no icons", |c| !c.project_icons);
 
     assert!(matches!(
         app.act(set("agents.idle_stop", Some("off"))),
@@ -358,12 +330,15 @@ fn a_setting_is_written_published_and_reset() {
     );
 
     assert!(matches!(
-        app.act(set("ui.text_size", None)),
+        app.act(set("ui.project_icons", None)),
         ActResult::Done { .. }
     ));
     assert_eq!(read(), "# mine\nagents:\n  idle_stop: off\n");
-    let reset = wait_for(&mut app, handle, "the default size", |c| c.text_size == 14);
-    assert_eq!(row(&reset, "ui.text_size").unwrap().source, Source::Default);
+    let reset = wait_for(&mut app, handle, "the default icons", |c| c.project_icons);
+    assert_eq!(
+        row(&reset, "ui.project_icons").unwrap().source,
+        Source::Default
+    );
 
     let refused = |result| {
         matches!(
@@ -373,13 +348,13 @@ fn a_setting_is_written_published_and_reset() {
             }
         )
     };
-    assert!(refused(app.act(set("ui.text_size", Some("99")))));
+    assert!(refused(app.act(set("ui.project_icons", Some("99")))));
     assert!(refused(app.act(set("keys.prefix_key", Some("ctrl-a")))));
     live.env.write_config("ui: [\n");
     wait_for(&mut app, handle, "the broken file", |c| {
         !c.diagnostics.is_empty()
     });
-    assert!(refused(app.act(set("ui.text_size", Some("15")))));
+    assert!(refused(app.act(set("ui.project_icons", Some("false")))));
     assert_eq!(read(), "ui: [\n");
 }
 

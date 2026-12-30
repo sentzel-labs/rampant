@@ -36,7 +36,6 @@
 
 mod edit;
 mod editor;
-mod fonts;
 pub mod ghostty;
 mod hidden;
 pub use rampant_model::config::keys;
@@ -62,7 +61,6 @@ use rampant_model::{AgentMode, Harness};
 
 pub use crate::edit::{with_project_root, with_setting, with_status_bar};
 pub use crate::editor::{Editor, Fill, Place, Template};
-pub use crate::fonts::{Fonts, SystemFonts};
 pub use crate::hidden::{HarnessOf, HiddenSource};
 pub use crate::keys::{
     COMMAND_NAMES, COMPOSER_COMMAND_NAMES, DEFAULT_COMPOSER, DEFAULT_DIRECT, DEFAULT_PREFIX,
@@ -79,9 +77,9 @@ use crate::yaml::{Entry, Kind, Node};
 pub use rampant_model::config::{
     BannerScope, BarEntry, BarLayout, BarMove, BarPart, BarSide, CustomColors, CustomTerminal,
     CustomTheme, Diagnostic, GhosttyTerminal, GithubAction, GithubLevel, Lock, NotificationSound,
-    NotificationSounds, OutsideProcesses, PaddingColor, PopupScope, Rgb, SYNTAX_ROLES, Script,
-    Setting, Severity, SidebarSort, SoundPlatform, Source, SpinnerColor, SpinnerStyle,
-    TerminalColors, TerminalFont, TerminalThemeSetting, ThemeId, ThemeSetting, UsageMeters,
+    NotificationSounds, OutsideProcesses, PopupScope, Rgb, SYNTAX_ROLES, Script, Setting, Severity,
+    SidebarSort, SoundPlatform, Source, TerminalColors, TerminalThemeSetting, ThemeId,
+    ThemeSetting, UsageMeters,
 };
 
 /// Names the config file instead of the default location.
@@ -145,8 +143,8 @@ pub struct Retention {
     pub prune_every: Duration,
 }
 
-/// `terminal`: terminals started from then on, how every terminal
-/// draws its cursor, and the font of every terminal.
+/// `terminal`: terminals started from then on, and how every terminal
+/// draws its cursor.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Terminal {
     /// `terminal.shell`: the shell terminals run, an absolute path to an
@@ -164,30 +162,17 @@ pub struct Terminal {
     /// A program can still ask for a blinking cursor when it is off, as
     /// shells and editors do through DECSCUSR. Default false.
     pub cursor_blink: bool,
-    /// `terminal.option_as_meta`: whether Option chords reach a terminal's
-    /// program as Meta (Esc-prefixed) instead of composing characters.
-    /// Enabled by default on Linux, disabled on macOS.
-    pub option_as_meta: bool,
-    /// `terminal.padding_color`: what colours the space round a
-    /// terminal's grid. Default `extend`.
-    pub padding_color: PaddingColor,
     /// `terminal.theme`: where terminals take their colours from, `app`
     /// (the app theme's) or `ghostty`. With `ghostty`, a file load reads
     /// the user's Ghostty config ([`ghostty`]) into [`Terminal::ghostty`]
-    /// and gives each of these keys Ghostty's value, its default where
-    /// Ghostty's config sets none, unless rampant's file sets the key:
-    /// `terminal.font_family` (`font-family`, every installed one),
-    /// `terminal.font_size` (`font-size`), `terminal.line_height` (1, the
-    /// font's own, as Ghostty draws it), `terminal.cursor_blink`
-    /// (`cursor-style-blink`, on unless `false`) and
-    /// `ui.inactive_pane_opacity` (`unfocused-split-opacity`). Without a
+    /// and gives `terminal.cursor_blink` Ghostty's `cursor-style-blink`
+    /// (on unless `false`) unless rampant's file sets it. Without a
     /// Ghostty config terminals keep the app theme's colours, with a
     /// warning. Default `app`.
     pub theme: TerminalThemeSetting,
     /// The colours and sources `terminal.theme: ghostty` found; `None`
     /// otherwise, or without a Ghostty config.
     pub ghostty: Option<Box<GhosttyTerminal>>,
-    pub font: TerminalFont,
     /// `terminal.remain_on_exit`: a terminal whose process exits by itself
     /// keeps its pane, showing how it ended, with ↵ to open a new shell
     /// there. Default `false`: its pane closes, and its tab with its last
@@ -267,13 +252,6 @@ pub struct Ui {
     /// `ui.dark_theme`: the built-in theme used when `ui.theme` is `system`
     /// and the OS appearance is dark. Default `default`.
     pub dark_theme: ThemeId,
-    /// `ui.text_size`: the size in pixels of the app's body text, from
-    /// [`Ui::MIN_TEXT_SIZE`] to [`Ui::MAX_TEXT_SIZE`]; the rest of its
-    /// text, and the rows and icons around it, scale with it; terminals
-    /// have their own size, `terminal.font_size`. ⌘= and ⌘- change the
-    /// size from this unless a terminal has focus, and ⌘0 goes back to
-    /// it. Default 14.
-    pub text_size: u8,
     /// `ui.project_icons`: whether projects have icons beside their names in
     /// the sidebar. Without them each folds by its chevron, whatever
     /// `sidebar.hide_project_chevrons` says. Default `true`.
@@ -283,15 +261,6 @@ pub struct Ui {
     /// [`Ui::MAX_PROJECT_ICON_SIZE`]; it scales with the interface.
     /// Undocumented. Default 18.
     pub project_icon_size: u8,
-    /// `ui.spinner`: how working agents and spinners animate. Default `spinner`.
-    pub spinner: SpinnerStyle,
-    /// `ui.spinner_color`: the working-agent indicator's colour, either a
-    /// theme-aware named colour or a `#rrggbb` hex value. Default `green`.
-    pub spinner_color: SpinnerColor,
-    /// `ui.inactive_pane_opacity`: how opaque the panes other than the
-    /// selected one are drawn while a tab is split, from 0 to 1; 1 leaves
-    /// them undimmed. Default [`Ui::DEFAULT_INACTIVE_PANE_OPACITY`].
-    pub inactive_pane_opacity: f32,
     /// `ui.window_decorations`: who draws the window's title bar, border
     /// and resize edges on Linux, and its title bar on Windows. Read when
     /// the app starts. Default `client`.
@@ -733,16 +702,11 @@ impl History {
 impl Ui {
     pub const DEFAULT_LIGHT_THEME: ThemeId = rampant_model::config::DEFAULT_LIGHT_THEME;
     pub const DEFAULT_DARK_THEME: ThemeId = rampant_model::config::DEFAULT_DARK_THEME;
-    pub const DEFAULT_TEXT_SIZE: u8 = 14;
-    pub const MIN_TEXT_SIZE: u8 = 11;
-    pub const MAX_TEXT_SIZE: u8 = 22;
     pub const DEFAULT_PROJECT_ICON_SIZE: u8 = rampant_model::config::DEFAULT_PROJECT_ICON_SIZE;
     /// The side of the slot the sidebar's other leading glyphs have.
     pub const MIN_PROJECT_ICON_SIZE: u8 = 14;
     /// What a project's 32 px heading holds with a little room around it.
     pub const MAX_PROJECT_ICON_SIZE: u8 = 28;
-    pub const DEFAULT_INACTIVE_PANE_OPACITY: f32 =
-        rampant_model::config::DEFAULT_INACTIVE_PANE_OPACITY;
 }
 
 impl Default for Config {
@@ -759,11 +723,8 @@ impl Default for Config {
                 shell_integration: true,
                 scrollback: None,
                 cursor_blink: false,
-                option_as_meta: cfg!(target_os = "linux"),
-                padding_color: PaddingColor::default(),
                 theme: TerminalThemeSetting::default(),
                 ghostty: None,
-                font: TerminalFont::default(),
                 remain_on_exit: false,
                 copy_on_select: true,
                 popup_size: SizeSpec::Preset(POPUP_SHELL_PRESET.to_owned()),
@@ -784,12 +745,8 @@ impl Default for Config {
                 theme: ThemeSetting::default(),
                 light_theme: Ui::DEFAULT_LIGHT_THEME,
                 dark_theme: Ui::DEFAULT_DARK_THEME,
-                text_size: Ui::DEFAULT_TEXT_SIZE,
                 project_icons: true,
                 project_icon_size: Ui::DEFAULT_PROJECT_ICON_SIZE,
-                spinner: SpinnerStyle::default(),
-                spinner_color: SpinnerColor::default(),
-                inactive_pane_opacity: Ui::DEFAULT_INACTIVE_PANE_OPACITY,
                 window_decorations: WindowDecorations::default(),
             },
             sidebar: Sidebar::default(),
@@ -907,8 +864,8 @@ pub fn path_from_process() -> Option<PathBuf> {
     Some(path(|name| std::env::var_os(name), Path::new(&home)))
 }
 
-/// Reads the file for `channel`, resolving the terminal family from the
-/// user's terminal configs even when there is no rampant file.
+/// Reads the file for `channel`, following the user's Ghostty config when
+/// it says so.
 pub fn load(path: &Path, channel: &str, home: &Path) -> Parsed {
     reload(path, channel, home, &[])
 }
@@ -919,15 +876,14 @@ pub fn reload(path: &Path, channel: &str, home: &Path, themes: &[ThemeId]) -> Pa
     let xdg = config_home(std::env::var_os("XDG_CONFIG_HOME"), home);
     let env = ghostty::Env::from_process(home, &xdg);
     let themes = themes::read(path, themes);
-    load_with_fonts(path, channel, home, &env, &SystemFonts, themes)
+    load_with_env(path, channel, home, &env, themes)
 }
 
-fn load_with_fonts(
+fn load_with_env(
     path: &Path,
     channel: &str,
     home: &Path,
     env: &ghostty::Env,
-    fonts: &dyn Fonts,
     themes: Themes,
 ) -> Parsed {
     let text = match fs::read_to_string(path) {
@@ -937,32 +893,24 @@ fn load_with_fonts(
             return Parsed::broken(Diagnostic::error(None, None, format!("cannot read: {e}")));
         }
     };
-    parse_inner(&text, channel, home, fonts, Some(env), themes)
+    parse_inner(&text, channel, home, Some(env), themes)
 }
 
-/// Reads `text` for `channel`; `home` is what `~` stands for. The fonts
-/// it names are looked for among those installed.
+/// Reads `text` for `channel`; `home` is what `~` stands for.
 pub fn parse(text: &str, channel: &str, home: &Path) -> Parsed {
-    parse_with_fonts(text, channel, home, &SystemFonts)
+    parse_inner(text, channel, home, None, Themes::default())
 }
 
 /// [`parse`] with the user's theme files as read, whose problems join the
 /// text's.
 pub fn parse_with_themes(text: &str, channel: &str, home: &Path, themes: Themes) -> Parsed {
-    parse_inner(text, channel, home, &SystemFonts, None, themes)
-}
-
-/// [`parse`], checking the fonts it names against `fonts`, which is asked
-/// only if the file names one.
-pub fn parse_with_fonts(text: &str, channel: &str, home: &Path, fonts: &dyn Fonts) -> Parsed {
-    parse_inner(text, channel, home, fonts, None, Themes::default())
+    parse_inner(text, channel, home, None, themes)
 }
 
 fn parse_inner(
     text: &str,
     channel: &str,
     home: &Path,
-    fonts: &dyn Fonts,
     env: Option<&ghostty::Env>,
     themes: Themes,
 ) -> Parsed {
@@ -993,11 +941,9 @@ fn parse_inner(
         channel_sections: BTreeMap::new(),
         diagnostics: Vec::new(),
         binding_lines: BTreeMap::new(),
-        font_lines: None,
         bar_lines: Default::default(),
         github_actions: Default::default(),
         profile_lines: Default::default(),
-        fonts,
         home,
     };
     merge.config.ui.custom_themes = themes.themes;
@@ -1023,7 +969,6 @@ fn parse_inner(
         Some(env) if follow => merge.follow_ghostty(env, ghostty.as_ref()),
         _ => Vec::new(),
     };
-    merge.check_fonts(env, ghostty.as_ref(), follow);
     merge.check_profiles();
     watch.extend(themes.watch);
     // Errors first, then by line, as the banner lists them; a theme's file
@@ -1282,34 +1227,6 @@ const KEYS: &[Key] = &[
         default: "",
     },
     Key {
-        path: "terminal.option_as_meta",
-        set: |c, n, _| {
-            c.terminal.option_as_meta = boolean(n)?;
-            Ok(())
-        },
-        get: |c| Some(c.terminal.option_as_meta.to_string()),
-        default: "",
-    },
-    Key {
-        path: "terminal.padding_color",
-        set: |c, n, _| {
-            let text = scalar(n, "background, extend or extend-always")?;
-            c.terminal.padding_color = match text.trim() {
-                "background" => PaddingColor::Background,
-                "extend" => PaddingColor::Extend,
-                "extend-always" => PaddingColor::ExtendAlways,
-                _ => {
-                    return Err(format!(
-                        "expected background, extend or extend-always, not {text:?}"
-                    ));
-                }
-            };
-            Ok(())
-        },
-        get: |c| Some(c.terminal.padding_color.as_str().to_owned()),
-        default: "",
-    },
-    Key {
         path: "terminal.theme",
         set: |c, n, _| {
             let text = scalar(n, "app or ghostty")?;
@@ -1321,50 +1238,6 @@ const KEYS: &[Key] = &[
             Ok(())
         },
         get: |c| Some(c.terminal.theme.as_str().to_owned()),
-        default: "",
-    },
-    Key {
-        path: TerminalFont::FAMILY_KEY,
-        set: |c, n, _| {
-            c.terminal.font.family = fonts::families(n)?;
-            Ok(())
-        },
-        get: |c| {
-            let family = &c.terminal.font.family;
-            match family.as_slice() {
-                [] => None,
-                [one] => Some(one.clone()),
-                _ => Some(format!("[{}]", family.join(", "))),
-            }
-        },
-        default: "the first installed of JetBrains Mono, SF Mono and Menlo",
-    },
-    Key {
-        path: "terminal.font_size",
-        set: |c, n, _| {
-            c.terminal.font.size = number(
-                n,
-                "a size in points",
-                TerminalFont::MIN_SIZE,
-                TerminalFont::MAX_SIZE,
-            )?;
-            Ok(())
-        },
-        get: |c| Some(c.terminal.font.size.to_string()),
-        default: "",
-    },
-    Key {
-        path: "terminal.line_height",
-        set: |c, n, _| {
-            c.terminal.font.line_height = number(
-                n,
-                "a multiple of the font size",
-                TerminalFont::MIN_LINE_HEIGHT,
-                TerminalFont::MAX_LINE_HEIGHT,
-            )?;
-            Ok(())
-        },
-        get: |c| Some(c.terminal.font.line_height.to_string()),
         default: "",
     },
     Key {
@@ -1472,16 +1345,6 @@ const KEYS: &[Key] = &[
         default: "",
     },
     Key {
-        path: "ui.text_size",
-        set: |c, n, _| {
-            let (min, max) = (Ui::MIN_TEXT_SIZE, Ui::MAX_TEXT_SIZE);
-            c.ui.text_size = whole(n, "a text size", min, max)?;
-            Ok(())
-        },
-        get: |c| Some(c.ui.text_size.to_string()),
-        default: "",
-    },
-    Key {
         path: "ui.project_icons",
         set: |c, n, _| {
             c.ui.project_icons = boolean(n)?;
@@ -1498,33 +1361,6 @@ const KEYS: &[Key] = &[
             Ok(())
         },
         get: |c| Some(c.ui.project_icon_size.to_string()),
-        default: "",
-    },
-    Key {
-        path: "ui.spinner",
-        set: |c, n, _| {
-            c.ui.spinner = spinner_style(n)?;
-            Ok(())
-        },
-        get: |c| Some(c.ui.spinner.as_str().to_owned()),
-        default: "",
-    },
-    Key {
-        path: "ui.spinner_color",
-        set: |c, n, _| {
-            c.ui.spinner_color = spinner_color(n)?;
-            Ok(())
-        },
-        get: |c| Some(c.ui.spinner_color.to_string()),
-        default: "",
-    },
-    Key {
-        path: "ui.inactive_pane_opacity",
-        set: |c, n, _| {
-            c.ui.inactive_pane_opacity = number(n, "an opacity", 0., 1.)?;
-            Ok(())
-        },
-        get: |c| Some(c.ui.inactive_pane_opacity.to_string()),
         default: "",
     },
     Key {
@@ -1996,8 +1832,6 @@ struct Merge<'a> {
     diagnostics: Vec<Diagnostic>,
     /// Where each key binding was written, by table and canonical key.
     binding_lines: BTreeMap<(Table, String), Written>,
-    /// The label and item lines of the `terminal.font_family` in force.
-    font_lines: Option<(String, Vec<u32>)>,
     /// The label of each of [`STATUS_BAR`] in force and what it names, each
     /// with its line.
     bar_lines: [Option<(String, BarNames)>; 2],
@@ -2005,7 +1839,6 @@ struct Merge<'a> {
     /// label and layer, read once every layer's `agents.presets` is in.
     github_actions: [Option<(Node, String, Source)>; 2],
     profile_lines: profiles::ProfileLines,
-    fonts: &'a dyn Fonts,
     home: &'a Path,
 }
 
@@ -2061,9 +1894,6 @@ impl Merge<'_> {
                     Ok(()) => {
                         self.sources.insert(key.path, source);
                         self.lines.insert(key.path, entry.line);
-                        if key.path == TerminalFont::FAMILY_KEY {
-                            self.note_font_family(&entry.value, &shown);
-                        }
                         if let Some(side) = STATUS_BAR.iter().position(|k| *k == key.path) {
                             self.note_status_bar(side, &entry.value, &shown);
                         }
@@ -2281,16 +2111,6 @@ fn lines(node: &Node) -> Result<usize, String> {
         .map_err(|_| format!("expected a number of lines, not {text:?}"))
 }
 
-/// A number from `min` to `max`, as `expected` describes it.
-fn number(node: &Node, expected: &str, min: f32, max: f32) -> Result<f32, String> {
-    let text = scalar(node, expected)?;
-    text.trim()
-        .parse::<f32>()
-        .ok()
-        .filter(|n| (min..=max).contains(n))
-        .ok_or_else(|| format!("expected {expected} from {min} to {max}, not {text:?}"))
-}
-
 fn join_or(names: &[&str]) -> String {
     match names.split_last() {
         Some((last, rest)) if !rest.is_empty() => format!("{} or {last}", rest.join(", ")),
@@ -2333,34 +2153,6 @@ fn unknown_theme(expected: &str, text: &str, custom: &[ThemeId]) -> String {
         false => format!("did you mean {}?", join_or(&near)),
     };
     format!("expected {expected}, not {text:?}; {hint}")
-}
-
-fn spinner_style(node: &Node) -> Result<SpinnerStyle, String> {
-    let expected = || {
-        let names: Vec<_> = SpinnerStyle::ALL.iter().map(|s| s.as_str()).collect();
-        join_or(&names)
-    };
-    let text = match &node.kind {
-        Kind::Scalar { text, .. } => text.as_str(),
-        _ => return Err(format!("expected {}, not {}", expected(), node.kind_name())),
-    };
-    SpinnerStyle::parse(text.trim()).ok_or_else(|| format!("expected {}, not {text:?}", expected()))
-}
-
-fn spinner_color(node: &Node) -> Result<SpinnerColor, String> {
-    let expected = || {
-        let mut names: Vec<_> = SpinnerColor::NAMED
-            .iter()
-            .filter_map(|c| c.named_str())
-            .collect();
-        names.push("a #rrggbb colour");
-        join_or(&names)
-    };
-    let text = match &node.kind {
-        Kind::Scalar { text, .. } => text.as_str(),
-        _ => return Err(format!("expected {}, not {}", expected(), node.kind_name())),
-    };
-    SpinnerColor::parse(text.trim()).ok_or_else(|| format!("expected {}, not {text:?}", expected()))
 }
 
 /// A whole number from `min` to `max`.

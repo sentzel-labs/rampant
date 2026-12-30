@@ -1,6 +1,5 @@
 //! The user's Ghostty config, read as Ghostty reads it, for
-//! `terminal.theme: ghostty` and for the terminal font family rampant
-//! inherits when its own file names none.
+//! `terminal.theme: ghostty`.
 //!
 //! - **Files**: `ghostty/config` then `ghostty/config.ghostty` under the
 //!   XDG config directory, then, on macOS, the same two names under
@@ -9,8 +8,7 @@
 //! - **Includes**: `config-file` paths, relative to the file that names
 //!   them, `~/` expanded, `?` marking one that may be missing. They load
 //!   after every default file, in the order named, each file once.
-//! - **Repeatable keys**: `palette` sets one entry at a time; `font-family`
-//!   appends, and an empty value clears the list so far.
+//! - **Repeatable keys**: `palette` sets one entry at a time.
 //! - **Theme**: `theme = name` is looked for in the user's
 //!   `ghostty/themes` directory, then in Ghostty's resources; an absolute
 //!   path, or one starting with `~/`, names the file itself. `light:X,dark:Y`
@@ -26,9 +24,7 @@ use std::io::Read;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
-use rampant_model::config::{
-    Diagnostic, GhosttyTerminal, Severity, Source, TerminalColors, TerminalFont,
-};
+use rampant_model::config::{Diagnostic, GhosttyTerminal, Severity, Source, TerminalColors};
 
 /// Ghostty's own colours, where neither the theme nor the config sets one.
 const DEFAULT_BACKGROUND: [u8; 3] = [0x28, 0x2c, 0x34];
@@ -51,12 +47,6 @@ const DEFAULT_PALETTE: [[u8; 3]; 16] = [
     [0x70, 0xc0, 0xb1],
     [0xea, 0xea, 0xea],
 ];
-/// Ghostty's `font-size` where the config sets none.
-pub const DEFAULT_FONT_SIZE: f32 = if cfg!(target_os = "macos") { 13. } else { 12. };
-/// Ghostty's `unfocused-split-opacity` where the config sets none, and its
-/// least.
-pub const DEFAULT_SPLIT_OPACITY: f32 = 0.7;
-const MIN_SPLIT_OPACITY: f32 = 0.15;
 /// How much of the foreground an unset `selection-background` mixes into
 /// the background. Ghostty swaps the two instead, which rampant can't: it
 /// keeps the text's own colour under a selection.
@@ -228,12 +218,8 @@ pub struct Config {
     /// Every file whose change could change what is read: the default
     /// files and includes, read or not.
     pub watched: Vec<PathBuf>,
-    /// `font-family` after the last empty one.
-    pub font_family: Vec<String>,
-    pub font_size: Option<f32>,
     /// `cursor-style-blink`; `None` when unset or blank.
     pub cursor_blink: Option<bool>,
-    pub split_opacity: Option<f32>,
     /// `theme` as written.
     pub theme: Option<String>,
     colors: Colors,
@@ -317,16 +303,7 @@ impl Config {
                     Some(include) => includes.push(include),
                     None => includes.clear(),
                 },
-                "font-family" if value.is_empty() => self.font_family.clear(),
-                "font-family" => self.font_family.push(value.to_owned()),
-                "font-size" => self.font_size = number(value).filter(|n| *n > 0.),
                 "cursor-style-blink" => self.cursor_blink = boolean(value),
-                "unfocused-split-opacity" => {
-                    self.split_opacity = match value.trim() {
-                        "" => None,
-                        v => number(v).map(|n| n.clamp(MIN_SPLIT_OPACITY, 1.)),
-                    }
-                }
                 "theme" => self.theme = Some(value.to_owned()).filter(|v| !v.trim().is_empty()),
                 _ => {}
             }
@@ -483,10 +460,6 @@ fn palette_entry(value: &str) -> Option<(u8, [u8; 3])> {
     Some((index, hex(color)?))
 }
 
-fn number(value: &str) -> Option<f32> {
-    value.trim().parse::<f32>().ok().filter(|n| n.is_finite())
-}
-
 /// Ghostty's booleans: `true`, `t`, `T`, `1` and their opposites.
 fn boolean(value: &str) -> Option<bool> {
     match value.trim() {
@@ -562,18 +535,8 @@ impl crate::Merge<'_> {
                 self.sources.insert(key, Source::Ghostty);
             }
         };
-        inherit("terminal.font_size", &mut |c| {
-            let size = config.font_size.unwrap_or(DEFAULT_FONT_SIZE);
-            c.terminal.font.size = size.clamp(TerminalFont::MIN_SIZE, TerminalFont::MAX_SIZE);
-        });
-        inherit("terminal.line_height", &mut |c| {
-            c.terminal.font.line_height = TerminalFont::MIN_LINE_HEIGHT;
-        });
         inherit("terminal.cursor_blink", &mut |c| {
             c.terminal.cursor_blink = config.cursor_blink != Some(false);
-        });
-        inherit("ui.inactive_pane_opacity", &mut |c| {
-            c.ui.inactive_pane_opacity = config.split_opacity.unwrap_or(DEFAULT_SPLIT_OPACITY);
         });
         watched
     }

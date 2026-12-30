@@ -1068,7 +1068,7 @@ pub enum Action {
         mode: rampant_model::AgentMode,
     },
     /// Writes the fixed key `key` of the config file, a dotted path such
-    /// as `ui.text_size`, as `value`, or takes its line out of the file
+    /// as `ui.project_icons`, as `value`, or takes its line out of the file
     /// with `None`, which leaves it to its default; the rest of the file
     /// is kept as it is. Rejected as `CannotWriteConfig` for a key rampant
     /// doesn't write, a value the key doesn't take, or a file that can't

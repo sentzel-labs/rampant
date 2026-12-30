@@ -143,18 +143,10 @@ fn screen(app: &App) -> String {
 }
 
 #[test]
-fn rows_only_a_window_draws_are_left_out() {
+fn the_sections_have_their_rows() {
     let keys: Vec<&str> = rows(Section::Appearance).map(|r| r.key).collect();
     assert_eq!(keys, ["ui.theme", "ui.light_theme", "ui.dark_theme"]);
     let terminal: Vec<&str> = rows(Section::Terminal).map(|r| r.key).collect();
-    for gone in [
-        "terminal.font_family",
-        "terminal.font_size",
-        "terminal.line_height",
-        "terminal.padding_color",
-    ] {
-        assert!(!terminal.contains(&gone), "{gone}");
-    }
     assert!(terminal.contains(&"terminal.copy_on_select"));
     assert!(sections().contains(&Section::Servers));
     assert!(sections().contains(&Section::All));

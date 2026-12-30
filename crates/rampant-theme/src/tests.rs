@@ -3,19 +3,6 @@ use rampant_config::{CustomColors, CustomTheme, ThemeId};
 use super::contrast::{self, SRGB_LUT};
 use super::{DEFAULT, Rgba, get, mix, rgb, rgb_bytes, rgba_to_bytes};
 
-fn golden_rgba(hex: u32) -> Rgba {
-    Rgba {
-        r: ((hex >> 24) & 0xff) as f32 / 255.,
-        g: ((hex >> 16) & 0xff) as f32 / 255.,
-        b: ((hex >> 8) & 0xff) as f32 / 255.,
-        a: (hex & 0xff) as f32 / 255.,
-    }
-}
-
-fn golden_rgb(hex: u32) -> Rgba {
-    golden_rgba((hex << 8) | 0xff)
-}
-
 fn srgb_channel(c: f32) -> f64 {
     let c = f64::from(c.clamp(0., 1.));
     if c <= 0.04045 {
@@ -760,36 +747,5 @@ fn all_schemes_keep_ansi_and_selection_distinct_from_terminal_background() {
                 assert_ne!(ansi[i], ansi[j], "{id}: ansi[{i}] collides with ansi[{j}]");
             }
         }
-    }
-}
-
-#[test]
-fn spinner_colors_adapt_to_every_built_in_theme_with_contrast() {
-    use rampant_config::SpinnerColor;
-
-    for id in all_themes() {
-        let s = get(id);
-        assert_eq!(s.spinner_color(SpinnerColor::Green), s.run, "{id:?}");
-        assert_eq!(s.spinner_color(SpinnerColor::Accent), s.accent, "{id:?}");
-        assert_eq!(s.spinner_color(SpinnerColor::Amber), s.wait, "{id:?}");
-        assert_eq!(s.spinner_color(SpinnerColor::Purple), s.merged, "{id:?}");
-        assert_eq!(s.spinner_color(SpinnerColor::Coral), s.hot, "{id:?}");
-        assert_eq!(s.spinner_color(SpinnerColor::Neutral), s.text2, "{id:?}");
-
-        let cyan = s.spinner_color(SpinnerColor::Cyan);
-        for (name, bg) in [("bg", s.bg), ("panel", s.panel), ("sel", s.sel)] {
-            let ratio = contrast::contrast(cyan, bg);
-            assert!(
-                ratio >= 4.5,
-                "{id:?} cyan contrast on {name} is {ratio:.2} (< 4.5)"
-            );
-        }
-
-        let hex = s.spinner_color(SpinnerColor::Hex {
-            r: 0x7a,
-            g: 0xa2,
-            b: 0xf7,
-        });
-        assert_eq!(hex, golden_rgb(0x7aa2f7), "{id:?}");
     }
 }

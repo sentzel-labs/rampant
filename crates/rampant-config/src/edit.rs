@@ -1024,15 +1024,15 @@ mod tests {
     #[test]
     fn missing_keys_go_at_the_end_of_their_section() {
         // Indented as the section already is, before what follows it.
-        let text = "agents:\n    idle_stop: 1h\n\n    # done\nui:\n  text_size: 14\n";
+        let text = "agents:\n    idle_stop: 1h\n\n    # done\nui:\n  project_icons: true\n";
         assert_eq!(
             set(text).unwrap(),
-            "agents:\n    idle_stop: 1h\n    default_mode:\n      claude: bypassPermissions\n\n    # done\nui:\n  text_size: 14\n"
+            "agents:\n    idle_stop: 1h\n    default_mode:\n      claude: bypassPermissions\n\n    # done\nui:\n  project_icons: true\n"
         );
         // No section: at the end, after a last line without its newline.
         assert_eq!(
-            set("# only a comment\nui:\n  text_size: 14").unwrap(),
-            "# only a comment\nui:\n  text_size: 14\nagents:\n  default_mode:\n    claude: bypassPermissions\n"
+            set("# only a comment\nui:\n  project_icons: true").unwrap(),
+            "# only a comment\nui:\n  project_icons: true\nagents:\n  default_mode:\n    claude: bypassPermissions\n"
         );
         assert_eq!(
             set("").unwrap(),
@@ -1048,8 +1048,8 @@ mod tests {
     #[test]
     fn document_markers_and_commented_nulls_are_kept() {
         assert_eq!(
-            set("---\nui:\n  text_size: 14\n...\n").unwrap(),
-            "---\nui:\n  text_size: 14\nagents:\n  default_mode:\n    claude: bypassPermissions\n...\n"
+            set("---\nui:\n  project_icons: true\n...\n").unwrap(),
+            "---\nui:\n  project_icons: true\nagents:\n  default_mode:\n    claude: bypassPermissions\n...\n"
         );
         assert_eq!(
             set("agents:\n  default_mode: Null  # none yet\n").unwrap(),
@@ -1088,10 +1088,10 @@ mod tests {
     fn a_value_is_taken_out_with_the_sections_it_leaves_empty() {
         let unset = |text: &str| unset_scalar(text, &["agents", "default_mode", "claude"]);
         let text =
-            "# mine\nagents:\n  default_mode:\n    claude: plan  # why\nui:\n  text_size: 14";
+            "# mine\nagents:\n  default_mode:\n    claude: plan  # why\nui:\n  project_icons: true";
         assert_eq!(
             unset(text).unwrap(),
-            Some("# mine\nui:\n  text_size: 14\n".to_owned())
+            Some("# mine\nui:\n  project_icons: true\n".to_owned())
         );
         // A section with another key stays.
         let text = "agents:\n  idle_stop: 1h\n  default_mode:\n    claude: plan\n    agy: plan\n";
@@ -1100,7 +1100,7 @@ mod tests {
             "agents:\n  idle_stop: 1h\n  default_mode:\n    agy: plan\n"
         );
         // A key the file doesn't set leaves it as it is.
-        assert_eq!(unset("ui:\n  text_size: 14").unwrap(), None);
+        assert_eq!(unset("ui:\n  project_icons: true").unwrap(), None);
         assert!(unset("agents: {default_mode: {claude: plan}}\n").is_err());
         assert!(unset("agents:\n  default_mode:\n    claude: \"plan\"\n").is_err());
     }
@@ -1130,7 +1130,7 @@ mod tests {
         assert!(with("agents:\n  order:\n    - claude\n", Some("[pi]")).is_err());
         assert!(with("agents:\n  order: [claude,\n    pi]\n", Some("[pi]")).is_err());
         // A list isn't a scalar setting's value.
-        assert!(with_setting("", "stable", home, &[], "ui.text_size", Some("[14]")).is_err());
+        assert!(with_setting("", "stable", home, &[], "ui.project_icons", Some("[14]")).is_err());
     }
 
     #[test]
@@ -1157,32 +1157,32 @@ mod tests {
         let home = Path::new("/home/u");
         let with =
             |text: &str, key: &str, value| with_setting(text, "stable", home, &[], key, value);
-        let text = "ui:\n  text_size: 14 # big\n";
+        let text = "ui:\n  project_icons: true # big\n";
         assert_eq!(
-            with(text, "ui.text_size", Some("16")).unwrap(),
-            "ui:\n  text_size: 16 # big\n"
+            with(text, "ui.project_icons", Some("false")).unwrap(),
+            "ui:\n  project_icons: false # big\n"
         );
         assert_eq!(
             with(text, "agents.idle_stop", Some("off")).unwrap(),
-            "ui:\n  text_size: 14 # big\nagents:\n  idle_stop: off\n"
+            "ui:\n  project_icons: true # big\nagents:\n  idle_stop: off\n"
         );
-        assert_eq!(with(text, "ui.text_size", None).unwrap(), "");
-        assert_eq!(with(text, "ui.inactive_pane_opacity", None).unwrap(), text);
+        assert_eq!(with(text, "ui.project_icons", None).unwrap(), "");
+        assert_eq!(with(text, "ui.theme", None).unwrap(), text);
         // A wrong value in the file can be replaced or taken out.
-        let wrong = "ui:\n  text_size: huge\n  inactive_pane_opacity: 0.8\n";
+        let wrong = "ui:\n  project_icons: huge\n  theme: system\n";
         assert_eq!(
-            with(wrong, "ui.text_size", Some("12")).unwrap(),
-            "ui:\n  text_size: 12\n  inactive_pane_opacity: 0.8\n"
+            with(wrong, "ui.project_icons", Some("false")).unwrap(),
+            "ui:\n  project_icons: false\n  theme: system\n"
         );
         assert_eq!(
-            with(wrong, "ui.text_size", None).unwrap(),
-            "ui:\n  inactive_pane_opacity: 0.8\n"
+            with(wrong, "ui.project_icons", None).unwrap(),
+            "ui:\n  theme: system\n"
         );
         // A value the key doesn't take, one that isn't a plain scalar and
         // a key that isn't one of the fixed ones are refused.
         assert_eq!(
-            with(text, "ui.text_size", Some("99")).unwrap_err(),
-            "ui.text_size: expected a text size from 11 to 22, not \"99\""
+            with(text, "ui.project_icons", Some("99")).unwrap_err(),
+            "ui.project_icons: expected true or false, not \"99\""
         );
         assert!(with(text, "titles.model", Some("a # b")).is_err());
         assert!(with(text, "titles.model", Some("[a]")).is_err());
@@ -1191,24 +1191,23 @@ mod tests {
             "keys.prefix_key isn't a setting rampant writes"
         );
         // The running channel's entry wins over the top level.
-        let overridden =
-            "ui:\n  text_size: 14\nchannels:\n  stable:\n    ui:\n      text_size: 12\n";
-        assert!(with(overridden, "ui.text_size", None).is_err());
+        let overridden = "ui:\n  project_icons: true\nchannels:\n  stable:\n    ui:\n      project_icons: false\n";
+        assert!(with(overridden, "ui.project_icons", None).is_err());
     }
 
     #[test]
     fn settings_say_where_each_is_set_and_whether_it_can_be_written() {
-        let text = "ui: { text_size: 16 }\nagents:\n  idle_stop: \"2h\"\n  auto_continue: false\nscripts:\n  hi:\n    command: echo\nchannels:\n  stable:\n    titles:\n      model: sonnet\n";
+        let text = "ui: { project_icons: false }\nagents:\n  idle_stop: \"2h\"\n  auto_continue: false\nscripts:\n  hi:\n    command: echo\nchannels:\n  stable:\n    titles:\n      model: sonnet\n";
         let parsed = crate::parse(text, "stable", Path::new("/home/u"));
         let rows = crate::settings(parsed.config.as_ref().unwrap(), &parsed);
         let row = |key: &str| rows.iter().find(|r| r.key == key).unwrap();
         use crate::{Lock, Source};
-        let size = row("ui.text_size");
+        let size = row("ui.project_icons");
         assert_eq!(
             (size.value.as_str(), size.source, size.line, size.lock),
-            ("16", Source::File, Some(1), Some(Lock::Form))
+            ("false", Source::File, Some(1), Some(Lock::Form))
         );
-        assert_eq!(row("ui.inactive_pane_opacity").lock, Some(Lock::Form));
+        assert_eq!(row("ui.theme").lock, Some(Lock::Form));
         assert_eq!(row("agents.idle_stop").lock, Some(Lock::Form));
         let auto = row("agents.auto_continue");
         assert_eq!(
@@ -1278,80 +1277,82 @@ mod tests {
         let home = Path::new("/home/u");
         let with =
             |text: &str, key: &str, value| with_setting(text, "stable", home, &[], key, value);
-        let size = |text: &str, value| with(text, "ui.text_size", value);
-        let form = "ui.text_size is written in a form rampant doesn't edit";
+        let size = |text: &str, value| with(text, "ui.project_icons", value);
+        let form = "ui.project_icons is written in a form rampant doesn't edit";
         // Another channel's block scalar, which the settings in force
         // don't show, and a key the line editor would add inside it.
         let other = "agents:\n  idle_stop: 1h\nchannels:\n  dev:\n    editor: |+\n      zed\n\n";
         assert_eq!(
-            size(other, Some("16")).unwrap(),
-            format!("{other}ui:\n  text_size: 16\n")
+            size(other, Some("false")).unwrap(),
+            format!("{other}ui:\n  project_icons: false\n")
         );
-        let inside = "ui:\n  inactive_pane_opacity: 0.8\n  note: |-\n    zed\n    # literal\n";
-        assert_eq!(size(inside, Some("16")).unwrap_err(), form);
+        let inside = "ui:\n  theme: system\n  note: |-\n    zed\n    # literal\n";
+        assert_eq!(size(inside, Some("false")).unwrap_err(), form);
         // A key spelled a way the line editor doesn't find would be
         // added a second time, and a reset would do nothing.
         for text in [
-            "\"ui\":\n  text_size: 14\n",
-            "ui :\n  text_size: 14\n",
-            "\u{feff}ui:\n  text_size: 14\n",
+            "\"ui\":\n  project_icons: true\n",
+            "ui :\n  project_icons: true\n",
+            "\u{feff}ui:\n  project_icons: true\n",
         ] {
-            assert_eq!(size(text, Some("16")).unwrap_err(), form, "{text:?}");
+            assert_eq!(size(text, Some("false")).unwrap_err(), form, "{text:?}");
             assert_eq!(size(text, None).unwrap_err(), form, "{text:?}");
         }
         // A key written twice, a later document, and a list at the key's
         // own indent.
-        let twice = "ui:\n  text_size: 14\nui:\n  text_size: 16\n";
-        assert_eq!(size(twice, Some("16")).unwrap_err(), form);
+        let twice = "ui:\n  project_icons: true\nui:\n  project_icons: false\n";
+        assert_eq!(size(twice, Some("false")).unwrap_err(), form);
         assert_eq!(size(twice, None).unwrap_err(), form);
-        let documents = "ui:\n  text_size: 14\n---\nagents:\n  direnv: true\n";
+        let documents = "ui:\n  project_icons: true\n---\nagents:\n  direnv: true\n";
         assert!(with(documents, "agents.direnv", None).is_err());
-        assert!(size(documents, Some("16")).is_err());
+        assert!(size(documents, Some("false")).is_err());
         assert!(with("project_roots:\n- ~/code\n", "editor", Some("zed")).is_ok());
         // Each is locked on the settings page too.
-        for text in [inside, "\"ui\":\n  text_size: 14\n", twice, documents] {
+        for text in [inside, "\"ui\":\n  project_icons: true\n", twice, documents] {
             let parsed = crate::parse(text, "stable", home);
-            assert!(parsed.unwritable.contains("ui.text_size"), "{text:?}");
+            assert!(parsed.unwritable.contains("ui.project_icons"), "{text:?}");
         }
     }
 
     #[test]
     fn a_reset_keeps_a_section_s_comments() {
-        let unset = |text: &str| unset_scalar(text, &["ui", "text_size"]).unwrap().unwrap();
+        let unset = |text: &str| {
+            unset_scalar(text, &["ui", "project_icons"])
+                .unwrap()
+                .unwrap()
+        };
         assert_eq!(
-            unset(
-                "ui:\n  text_size: 14\n  # inactive_pane_opacity: 0.8\nagents:\n  idle_stop: 1h\n"
-            ),
-            "ui:\n  # inactive_pane_opacity: 0.8\nagents:\n  idle_stop: 1h\n"
+            unset("ui:\n  project_icons: true\n  # theme: system\nagents:\n  idle_stop: 1h\n"),
+            "ui:\n  # theme: system\nagents:\n  idle_stop: 1h\n"
         );
         assert_eq!(
-            unset("ui: # appearance\n  text_size: 14\n"),
+            unset("ui: # appearance\n  project_icons: true\n"),
             "ui: # appearance\n"
         );
         // A key with no value is a line to take out like any other.
-        assert_eq!(unset("ui:\n  text_size:\n"), "");
+        assert_eq!(unset("ui:\n  project_icons:\n"), "");
         let home = Path::new("/home/u");
-        let text = "ui: # appearance\n  text_size: 14\n";
+        let text = "ui: # appearance\n  project_icons: true\n";
         assert_eq!(
-            with_setting(text, "stable", home, &[], "ui.text_size", None).unwrap(),
+            with_setting(text, "stable", home, &[], "ui.project_icons", None).unwrap(),
             "ui: # appearance\n"
         );
     }
 
     #[test]
     fn line_endings_and_comment_columns_are_kept() {
-        let size = |text: &str| set_scalar(text, &["ui", "text_size"], "16").unwrap();
+        let size = |text: &str| set_scalar(text, &["ui", "project_icons"], "false").unwrap();
         assert_eq!(
-            size("ui:\r\n  text_size: 14      # big\r\n"),
-            "ui:\r\n  text_size: 16      # big\r\n"
+            size("ui:\r\n  project_icons: true      # big\r\n"),
+            "ui:\r\n  project_icons: false      # big\r\n"
         );
         assert_eq!(
             size("agents:\r\n  idle_stop: 1h"),
-            "agents:\r\n  idle_stop: 1h\r\nui:\r\n  text_size: 16\r\n"
+            "agents:\r\n  idle_stop: 1h\r\nui:\r\n  project_icons: false\r\n"
         );
         assert_eq!(
-            size("ui:\n  text_size: # none\n"),
-            "ui:\n  text_size: 16 # none\n"
+            size("ui:\n  project_icons: # none\n"),
+            "ui:\n  project_icons: false # none\n"
         );
     }
 
@@ -1369,20 +1370,20 @@ mod tests {
     fn a_root_starts_a_block_list_at_the_end_of_the_file() {
         assert_eq!(add("", "~/work").unwrap(), "project_roots:\n  - ~/work\n");
         assert_eq!(
-            add("# mine\nui:\n  text_size: 14", "~/work").unwrap(),
-            "# mine\nui:\n  text_size: 14\nproject_roots:\n  - ~/work\n"
+            add("# mine\nui:\n  project_icons: true", "~/work").unwrap(),
+            "# mine\nui:\n  project_icons: true\nproject_roots:\n  - ~/work\n"
         );
         assert_eq!(
-            add("---\nui:\n  text_size: 14\n...\n", "~/work").unwrap(),
-            "---\nui:\n  text_size: 14\nproject_roots:\n  - ~/work\n...\n"
+            add("---\nui:\n  project_icons: true\n...\n", "~/work").unwrap(),
+            "---\nui:\n  project_icons: true\nproject_roots:\n  - ~/work\n...\n"
         );
         // A key with no value is filled, keeping its comment.
         for (text, written) in [
             ("project_roots:\n", "project_roots:\n  - ~/work\n"),
             ("project_roots: ~\n", "project_roots:\n  - ~/work\n"),
             (
-                "project_roots: null  # later\nui:\n  text_size: 14\n",
-                "project_roots: # later\n  - ~/work\nui:\n  text_size: 14\n",
+                "project_roots: null  # later\nui:\n  project_icons: true\n",
+                "project_roots: # later\n  - ~/work\nui:\n  project_icons: true\n",
             ),
         ] {
             assert_eq!(add(text, "~/work").unwrap(), written, "{text:?}");
@@ -1396,10 +1397,10 @@ mod tests {
 
     #[test]
     fn a_root_goes_after_the_last_item_of_a_block_list() {
-        let text = "project_roots:\n  - ~/code\n  # - ~/old\n\nui:\n  text_size: 14\n";
+        let text = "project_roots:\n  - ~/code\n  # - ~/old\n\nui:\n  project_icons: true\n";
         assert_eq!(
             add(text, "~/srv/work").unwrap(),
-            "project_roots:\n  - ~/code\n  - ~/srv/work\n  # - ~/old\n\nui:\n  text_size: 14\n"
+            "project_roots:\n  - ~/code\n  - ~/srv/work\n  # - ~/old\n\nui:\n  project_icons: true\n"
         );
         // Items at the key's own indent, and a list that ends the file.
         assert_eq!(
@@ -1439,7 +1440,7 @@ mod tests {
         // As is one not there taken out.
         for text in [
             "",
-            "ui:\n  text_size: 14\n",
+            "ui:\n  project_icons: true\n",
             "project_roots: []\n",
             "project_roots:\n",
         ] {
@@ -1506,14 +1507,14 @@ mod tests {
     #[test]
     fn a_root_is_taken_out_of_its_list() {
         let text =
-            "project_roots:\n  - ~/a\n  - ~/work # main\n  - \"~/b\"\nui:\n  text_size: 14\n";
+            "project_roots:\n  - ~/a\n  - ~/work # main\n  - \"~/b\"\nui:\n  project_icons: true\n";
         assert_eq!(
             remove(text, "~/work").unwrap(),
-            "project_roots:\n  - ~/a\n  - \"~/b\"\nui:\n  text_size: 14\n"
+            "project_roots:\n  - ~/a\n  - \"~/b\"\nui:\n  project_icons: true\n"
         );
         assert_eq!(
             remove(text, "~/b").unwrap(),
-            "project_roots:\n  - ~/a\n  - ~/work # main\nui:\n  text_size: 14\n"
+            "project_roots:\n  - ~/a\n  - ~/work # main\nui:\n  project_icons: true\n"
         );
         let flow = "project_roots: [~/a, ~/work, '~/b']  # mine\n";
         assert_eq!(
@@ -1534,16 +1535,20 @@ mod tests {
     fn taking_out_the_last_root_takes_out_the_key() {
         assert_eq!(remove("project_roots: [~/work]\n", "~/work").unwrap(), "");
         assert_eq!(
-            remove("ui:\n  text_size: 14\nproject_roots: [~/a] # one\n", "~/a").unwrap(),
-            "ui:\n  text_size: 14\n"
-        );
-        assert_eq!(
             remove(
-                "project_roots: # mine\n  # the one\n  - ~/a\n\n# after\nui:\n  text_size: 14\n",
+                "ui:\n  project_icons: true\nproject_roots: [~/a] # one\n",
                 "~/a"
             )
             .unwrap(),
-            "\n# after\nui:\n  text_size: 14\n"
+            "ui:\n  project_icons: true\n"
+        );
+        assert_eq!(
+            remove(
+                "project_roots: # mine\n  # the one\n  - ~/a\n\n# after\nui:\n  project_icons: true\n",
+                "~/a"
+            )
+            .unwrap(),
+            "\n# after\nui:\n  project_icons: true\n"
         );
         assert_eq!(remove("project_roots:\n- ~/a\n", "~/a").unwrap(), "");
         // Which reads as no roots.
@@ -1554,16 +1559,16 @@ mod tests {
     #[test]
     fn roots_keep_crlf_line_endings() {
         assert_eq!(
-            add("ui:\r\n  text_size: 14", "~/a").unwrap(),
-            "ui:\r\n  text_size: 14\r\nproject_roots:\r\n  - ~/a\r\n"
+            add("ui:\r\n  project_icons: true", "~/a").unwrap(),
+            "ui:\r\n  project_icons: true\r\nproject_roots:\r\n  - ~/a\r\n"
         );
         assert_eq!(
             add(
-                "project_roots:\r\n  - ~/a\r\nui:\r\n  text_size: 14\r\n",
+                "project_roots:\r\n  - ~/a\r\nui:\r\n  project_icons: true\r\n",
                 "~/b"
             )
             .unwrap(),
-            "project_roots:\r\n  - ~/a\r\n  - ~/b\r\nui:\r\n  text_size: 14\r\n"
+            "project_roots:\r\n  - ~/a\r\n  - ~/b\r\nui:\r\n  project_icons: true\r\n"
         );
         assert_eq!(
             add("project_roots: [~/a] # x\r\n", "~/b").unwrap(),
@@ -1616,7 +1621,7 @@ mod tests {
             "project_roots: [~/a]\nproject_roots: [~/b]\n",
             "\"project_roots\": [~/a]\n",
             "project_roots : [~/a]\n",
-            "project_roots: [~/a]\n---\nui:\n  text_size: 14\n",
+            "project_roots: [~/a]\n---\nui:\n  project_icons: true\n",
             // A mapping where the list goes.
             "project_roots:\n  a: ~/a\n",
         ] {
@@ -1664,18 +1669,6 @@ mod tests {
         assert_eq!(
             lock("channels:\n  stable:\n    project_roots: [~/b]\n").0,
             Some(Lock::Channel)
-        );
-    }
-
-    #[test]
-    fn a_font_the_machine_lacks_can_be_written_and_reset() {
-        let home = Path::new(crate::tests::HOME);
-        let key = "terminal.font_family";
-        let set = with_setting("", "stable", home, &[], key, Some("Nope Mono")).unwrap();
-        assert_eq!(set, "terminal:\n  font_family: Nope Mono\n");
-        assert_eq!(
-            with_setting(&set, "stable", home, &[], key, None).unwrap(),
-            ""
         );
     }
 }

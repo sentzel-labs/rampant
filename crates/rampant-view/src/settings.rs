@@ -21,10 +21,6 @@ pub enum Control {
     Theme,
     /// `ui.light_theme` / `ui.dark_theme`: any theme.
     ThemeId(Target),
-    /// `ui.spinner`: working indicator animation style, with live previews.
-    Spinner,
-    /// `ui.spinner_color`: theme-aware colour presets (or a custom `#rrggbb`).
-    SpinnerColor,
     /// A number changed a step at a time.
     Step { step: f32, min: f32, max: f32 },
     /// Shown as it is in force, and edited in the file.
@@ -194,38 +190,6 @@ pub const APPEARANCE: &[Group] = &[Group {
             "Used while the system is in dark mode.",
             Control::ThemeId(Target::Dark),
         ),
-        row(
-            "ui.text_size",
-            "Text size",
-            "The size of the app's body text in pixels. The rest of the interface scales with it; terminals have their own size.",
-            Control::Step {
-                step: 1.,
-                min: rampant_config::Ui::MIN_TEXT_SIZE as f32,
-                max: rampant_config::Ui::MAX_TEXT_SIZE as f32,
-            },
-        ),
-        row(
-            "ui.spinner",
-            "Working indicator",
-            "How working agents and spinners animate.",
-            Control::Spinner,
-        ),
-        row(
-            "ui.spinner_color",
-            "Working indicator colour",
-            "Colour of the working indicator: spinners and running status icons. Named colours adapt to the active theme; config.yaml also accepts #rrggbb.",
-            Control::SpinnerColor,
-        ),
-        row(
-            "ui.inactive_pane_opacity",
-            "Unselected pane opacity",
-            "How opaque a split's panes other than the selected one are drawn, from 0 to 1. At 1 they aren't faded.",
-            Control::Step {
-                step: 0.1,
-                min: 0.,
-                max: 1.,
-            },
-        ),
     ],
 }];
 
@@ -288,51 +252,13 @@ pub const SIDEBAR: &[Group] = &[Group {
 
 pub const TERMINAL: &[Group] = &[
     Group {
-        title: Some("Text and colours"),
-        rows: &[
-            row(
-                "terminal.theme",
-                "Colours",
-                "The app theme's terminal colours, or Ghostty's config with its theme, font size and cursor, kept in step as it changes. Keys set here win over Ghostty's.",
-                Control::Segments(&[("app", "App theme"), ("ghostty", "Ghostty")]),
-            ),
-            row(
-                "terminal.font_family",
-                "Font",
-                "A monospaced family, or a list tried in order. Also the font of code, diffs and tool output.",
-                Control::Fixed,
-            ),
-            row(
-                "terminal.font_size",
-                "Font size",
-                "In points.",
-                Control::Step {
-                    step: 1.,
-                    min: rampant_config::TerminalFont::MIN_SIZE,
-                    max: rampant_config::TerminalFont::MAX_SIZE,
-                },
-            ),
-            row(
-                "terminal.line_height",
-                "Line height",
-                "As a multiple of the font size.",
-                Control::Step {
-                    step: 0.1,
-                    min: rampant_config::TerminalFont::MIN_LINE_HEIGHT,
-                    max: rampant_config::TerminalFont::MAX_LINE_HEIGHT,
-                },
-            ),
-            row(
-                "terminal.padding_color",
-                "Padding colour",
-                "What colours the space round a terminal's grid.",
-                Control::Select(&[
-                    ("background", "Background"),
-                    ("extend", "Extend"),
-                    ("extend-always", "Extend always"),
-                ]),
-            ),
-        ],
+        title: Some("Colours"),
+        rows: &[row(
+            "terminal.theme",
+            "Colours",
+            "The app theme's terminal colours, or Ghostty's config with its theme and cursor, kept in step as it changes. Keys set here win over Ghostty's.",
+            Control::Segments(&[("app", "App theme"), ("ghostty", "Ghostty")]),
+        )],
     },
     Group {
         title: Some("Behaviour"),
@@ -341,12 +267,6 @@ pub const TERMINAL: &[Group] = &[
                 "terminal.copy_on_select",
                 "Copy on select",
                 "Selecting text with the mouse copies it.",
-                SWITCH,
-            ),
-            row(
-                "terminal.option_as_meta",
-                "Option as Meta",
-                "Option chords reach the terminal's program as Meta instead of typing characters.",
                 SWITCH,
             ),
             row(

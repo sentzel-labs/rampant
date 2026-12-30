@@ -17,7 +17,7 @@ pub mod presets;
 #[cfg(test)]
 mod tests;
 
-use rampant_config::{SpinnerColor, ThemeId};
+use rampant_config::ThemeId;
 
 pub use catppuccin::{FRAPPE, LATTE, MACCHIATO, MOCHA};
 pub use contrast::contrast;
@@ -221,46 +221,6 @@ impl ChartScheme {
             true => Self::DARK,
             false => Self::LIGHT,
         }
-    }
-}
-
-impl ColorScheme {
-    /// Resolves a configured `ui.spinner_color` against this scheme, adjusting
-    /// every named colour to the active light or dark theme.
-    pub fn spinner_color(&self, color: SpinnerColor) -> Rgba {
-        match color {
-            SpinnerColor::Green => self.run,
-            SpinnerColor::Accent => self.accent,
-            SpinnerColor::Cyan => self.cyan(),
-            SpinnerColor::Amber => self.wait,
-            SpinnerColor::Purple => self.merged,
-            SpinnerColor::Coral => self.hot,
-            SpinnerColor::Neutral => self.text2,
-            SpinnerColor::Hex { r, g, b } => Rgba {
-                r: r as f32 / 255.,
-                g: g as f32 / 255.,
-                b: b as f32 / 255.,
-                a: 1.,
-            },
-        }
-    }
-
-    fn cyan(&self) -> Rgba {
-        if matches!(self.id, ThemeId::Default) {
-            return self.syntax.ty;
-        }
-        let [r, g, b] = if self.is_dark {
-            self.terminal.ansi[14]
-        } else {
-            self.terminal.ansi[6]
-        };
-        let raw = Rgba {
-            r: r as f32 / 255.,
-            g: g as f32 / 255.,
-            b: b as f32 / 255.,
-            a: 1.,
-        };
-        contrast::ensure_readable(raw, &[self.bg, self.panel, self.sel], self.is_dark, 4.5)
     }
 }
 

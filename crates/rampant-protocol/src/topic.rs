@@ -154,7 +154,7 @@ impl Default for Interaction {
 
 /// What the app uses of rampantd's config file (`rampant_config`), as rampantd
 /// last read it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AppConfig {
     /// The file rampantd reads.
     pub path: String,
@@ -184,27 +184,14 @@ pub struct AppConfig {
         skip_serializing_if = "is_default_dark_theme"
     )]
     pub dark_theme: rampant_model::config::ThemeId,
-    /// `ui.text_size`, the app's text size before ⌘= and ⌘- change it.
-    pub text_size: u8,
     /// `terminal.cursor_blink`, whether a focused terminal's cursor blinks
     /// when its program hasn't asked for a blinking one.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cursor_blink: bool,
-    /// `terminal.option_as_meta`, whether Option chords reach a terminal's
-    /// program as Meta (Esc-prefixed).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub option_as_meta: bool,
     /// `terminal.copy_on_select`, whether a finished mouse selection in a
     /// terminal is copied to the clipboard.
     #[serde(default = "yes", skip_serializing_if = "is_yes")]
     pub copy_on_select: bool,
-    /// `terminal.padding_color`, what colours the space round a
-    /// terminal's grid.
-    #[serde(
-        default,
-        skip_serializing_if = "rampant_model::config::PaddingColor::is_default"
-    )]
-    pub padding_color: rampant_model::config::PaddingColor,
     /// `status_bar.left` and `status_bar.right`, what stands in the status
     /// bar.
     #[serde(
@@ -227,32 +214,10 @@ pub struct AppConfig {
         skip_serializing_if = "is_project_icon_size"
     )]
     pub project_icon_size: u8,
-    /// `ui.spinner`, how working agents and spinners animate.
-    #[serde(
-        default,
-        skip_serializing_if = "rampant_model::config::SpinnerStyle::is_default"
-    )]
-    pub spinner: rampant_model::config::SpinnerStyle,
-    /// `ui.spinner_color`, the working-agent indicator's colour.
-    #[serde(
-        default,
-        skip_serializing_if = "rampant_model::config::SpinnerColor::is_default"
-    )]
-    pub spinner_color: rampant_model::config::SpinnerColor,
-    /// `ui.inactive_pane_opacity`, how opaque a split's unselected panes
-    /// are drawn.
-    #[serde(
-        default = "inactive_pane_opacity",
-        skip_serializing_if = "is_inactive_pane_opacity"
-    )]
-    pub inactive_pane_opacity: f32,
     /// The terminal colours `terminal.theme: ghostty` read from Ghostty's
     /// config; `None` while terminals take the app theme's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ghostty: Option<Box<rampant_model::config::GhosttyTerminal>>,
-    /// `terminal.font_family`, `font_size` and `line_height`, the families
-    /// those installed.
-    pub terminal_font: rampant_model::config::TerminalFont,
     /// `keys`, `popups`, `popup_sizes`, `terminal.popup_size` and
     /// `terminal.popup_scope`.
     pub interaction: Box<Interaction>,
@@ -451,9 +416,6 @@ pub struct PageCursor {
     pub before: TimelinePos,
 }
 
-// Its opacity is a number rampantd checked, and JSON has no NaN.
-impl Eq for AppConfig {}
-
 fn default_light_theme() -> rampant_model::config::ThemeId {
     rampant_model::config::DEFAULT_LIGHT_THEME
 }
@@ -468,14 +430,6 @@ fn default_dark_theme() -> rampant_model::config::ThemeId {
 
 fn is_default_dark_theme(theme: &rampant_model::config::ThemeId) -> bool {
     *theme == default_dark_theme()
-}
-
-fn inactive_pane_opacity() -> f32 {
-    rampant_model::config::DEFAULT_INACTIVE_PANE_OPACITY
-}
-
-fn is_inactive_pane_opacity(o: &f32) -> bool {
-    *o == inactive_pane_opacity()
 }
 
 fn project_icon_size() -> u8 {
@@ -513,20 +467,13 @@ mod tests {
             theme: ThemeSetting::default(),
             light_theme: rampant_model::config::DEFAULT_LIGHT_THEME,
             dark_theme: rampant_model::config::DEFAULT_DARK_THEME,
-            text_size: 14,
             cursor_blink: false,
-            option_as_meta: false,
             copy_on_select: true,
-            padding_color: Default::default(),
             status_bar: Default::default(),
             usage_meters: Default::default(),
             project_icons: true,
             project_icon_size: project_icon_size(),
-            spinner: Default::default(),
-            spinner_color: Default::default(),
-            inactive_pane_opacity: rampant_model::config::DEFAULT_INACTIVE_PANE_OPACITY,
             ghostty: None,
-            terminal_font: Default::default(),
             interaction: Default::default(),
             idle_stop_secs: None,
             outside_processes: Default::default(),
@@ -613,36 +560,5 @@ mod tests {
         let encoded = serde_json::to_string(&fixed).unwrap();
         let decoded: AppConfig = serde_json::from_str(&encoded).unwrap();
         assert_eq!(decoded, fixed);
-    }
-
-    #[test]
-    fn app_config_spinner_fields_omit_defaults_and_round_trip() {
-        use rampant_model::config::{SpinnerColor, SpinnerStyle};
-
-        let default = sample_app_config();
-        let value = serde_json::to_value(&default).unwrap();
-        let obj = value.as_object().unwrap();
-        assert!(!obj.contains_key("spinner"), "{value}");
-        assert!(!obj.contains_key("spinner_color"), "{value}");
-
-        let decoded: AppConfig = serde_json::from_value(value).unwrap();
-        assert_eq!(decoded.spinner, SpinnerStyle::Spinner);
-        assert_eq!(decoded.spinner_color, SpinnerColor::Green);
-
-        let custom = AppConfig {
-            spinner: SpinnerStyle::PulseBars,
-            spinner_color: SpinnerColor::Hex {
-                r: 0x7a,
-                g: 0xa2,
-                b: 0xf7,
-            },
-            ..sample_app_config()
-        };
-        let encoded = serde_json::to_value(&custom).unwrap();
-        let obj = encoded.as_object().unwrap();
-        assert!(obj.contains_key("spinner"), "{encoded}");
-        assert!(obj.contains_key("spinner_color"), "{encoded}");
-        let decoded: AppConfig = serde_json::from_value(encoded).unwrap();
-        assert_eq!(decoded, custom);
     }
 }

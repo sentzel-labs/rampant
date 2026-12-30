@@ -73,7 +73,7 @@ fn no_text_is_every_default() {
     let null = parse("~\n");
     assert_eq!(null.config, Parsed::defaults().config);
     assert!(null.sources.is_empty() && null.diagnostics.is_empty());
-    assert!(null.unwritable.contains("ui.text_size"));
+    assert!(null.unwritable.contains("ui.project_icons"));
 }
 
 #[test]
@@ -184,9 +184,9 @@ fn every_key_is_read() {
         "editor: zed --new-window\n\
          project_roots: [~/a]\n\
          retention:\n  keep: 1h 30m\n  prune_every: 45s\n\
-         terminal:\n  shell: {}\n  shell_integration: false\n  scrollback: 500\n  cursor_blink: true\n  option_as_meta: true\n  padding_color: extend-always\n  remain_on_exit: true\n  copy_on_select: false\n\
+         terminal:\n  shell: {}\n  shell_integration: false\n  scrollback: 500\n  cursor_blink: true\n  remain_on_exit: true\n  copy_on_select: false\n\
          worktree:\n  hook_timeout: 2m\n  cleanup:\n    idle_after: 3d\n    disposable: [target, .cache]\n\
-         ui:\n  text_size: 17\n  inactive_pane_opacity: 0.8\n  window_decorations: server\n\
+         ui:\n  project_icons: false\n  window_decorations: server\n\
          status_bar:\n  usage: {{ style: stacked }}\n",
         serde_json::to_string(&shell).unwrap()
     ));
@@ -199,13 +199,6 @@ fn every_key_is_read() {
     assert!(config("").terminal.shell_integration);
     assert_eq!(c.terminal.scrollback, Some(500));
     assert!(c.terminal.cursor_blink);
-    assert!(c.terminal.option_as_meta);
-    assert_eq!(
-        config("").terminal.option_as_meta,
-        cfg!(target_os = "linux")
-    );
-    assert_eq!(c.terminal.padding_color, PaddingColor::ExtendAlways);
-    assert_eq!(config("").terminal.padding_color, PaddingColor::Extend);
     assert!(c.terminal.remain_on_exit);
     assert!(!c.terminal.copy_on_select);
     assert!(config("").terminal.copy_on_select);
@@ -215,19 +208,11 @@ fn every_key_is_read() {
         Duration::from_secs(3 * 86_400)
     );
     assert_eq!(c.worktree.cleanup_disposable, ["target", ".cache"]);
-    assert_eq!(c.ui.text_size, 17);
+    assert!(!c.ui.project_icons);
     assert_eq!(c.status_bar.usage_style, UsageMeters::Stacked);
     assert_eq!(config("").status_bar.usage_style, UsageMeters::Columns);
-    assert_eq!(c.ui.inactive_pane_opacity, 0.8);
     assert_eq!(c.ui.window_decorations, WindowDecorations::Server);
     assert_eq!(config("").ui.window_decorations, WindowDecorations::Client);
-    assert_eq!(config("").ui.inactive_pane_opacity, 0.62);
-    assert_eq!(
-        config("ui: { inactive_pane_opacity: 1 }")
-            .ui
-            .inactive_pane_opacity,
-        1.
-    );
 }
 
 #[test]
@@ -271,14 +256,6 @@ fn wrong_values_of_each_kind_are_errors() {
             "terminal.cursor_blink: expected true or false, not \"yes\"",
         ),
         (
-            "terminal: { option_as_meta: yes }",
-            "terminal.option_as_meta: expected true or false, not \"yes\"",
-        ),
-        (
-            "terminal: { padding_color: theme }",
-            "terminal.padding_color: expected background, extend or extend-always, not \"theme\"",
-        ),
-        (
             "terminal: { remain_on_exit: yes }",
             "terminal.remain_on_exit: expected true or false, not \"yes\"",
         ),
@@ -309,16 +286,12 @@ fn wrong_values_of_each_kind_are_errors() {
             "terminal.shell: /etc is not an executable file",
         ),
         (
-            "ui: { text_size: 10 }",
-            "ui.text_size: expected a text size from 11 to 22, not \"10\"",
+            "ui: { project_icon_size: 13 }",
+            "ui.project_icon_size: expected an icon size from 14 to 28, not \"13\"",
         ),
         (
-            "ui: { text_size: 23 }",
-            "ui.text_size: expected a text size from 11 to 22, not \"23\"",
-        ),
-        (
-            "ui: { text_size: 14.5 }",
-            "ui.text_size: expected a text size from 11 to 22, not \"14.5\"",
+            "ui: { project_icon_size: [14] }",
+            "ui.project_icon_size: expected an icon size from 14 to 28, not a list",
         ),
         (
             "status_bar: { usage: { style: rings } }",
@@ -327,26 +300,6 @@ fn wrong_values_of_each_kind_are_errors() {
         (
             "ui: { window_decorations: none }",
             "ui.window_decorations: expected client or server, not \"none\"",
-        ),
-        (
-            "ui: { inactive_pane_opacity: 1.5 }",
-            "ui.inactive_pane_opacity: expected an opacity from 0 to 1, not \"1.5\"",
-        ),
-        (
-            "ui: { inactive_pane_opacity: -0.1 }",
-            "ui.inactive_pane_opacity: expected an opacity from 0 to 1, not \"-0.1\"",
-        ),
-        (
-            "ui: { inactive_pane_opacity: nan }",
-            "ui.inactive_pane_opacity: expected an opacity from 0 to 1, not \"nan\"",
-        ),
-        (
-            "ui: { inactive_pane_opacity: dim }",
-            "ui.inactive_pane_opacity: expected an opacity from 0 to 1, not \"dim\"",
-        ),
-        (
-            "ui: { text_size: [14] }",
-            "ui.text_size: expected a text size from 11 to 22, not a list",
         ),
     ] {
         let parsed = parse(text);
@@ -546,12 +499,11 @@ fn the_path_follows_rampant_config_then_xdg_then_home() {
 fn a_missing_file_is_every_default() {
     let dir = tempfile::tempdir().unwrap();
     assert_eq!(
-        load_with_fonts(
+        load_with_env(
             &dir.path().join("config.yaml"),
             "x",
             dir.path(),
             &env(dir.path(), dir.path()),
-            &NoFonts,
             Themes::default()
         ),
         Parsed::defaults()
@@ -803,8 +755,8 @@ fn show_lists_every_key_with_its_source() {
     assert_eq!(line("retention.keep").value, "1h");
     assert_eq!(line("retention.keep").source, Source::File);
     assert_eq!(line("retention.prune_every").value, "10m");
-    assert_eq!(line("ui.text_size").value, "14");
-    assert_eq!(line("ui.text_size").source, Source::Default);
+    assert_eq!(line("ui.project_icons").value, "true");
+    assert_eq!(line("ui.project_icons").source, Source::Default);
     assert_eq!(
         line("terminal.shell").value,
         "(the login shell, else /bin/zsh)"
@@ -1169,50 +1121,6 @@ fn problems_list_errors_first_then_by_line() {
     );
 }
 
-/// Installed font families, `None` for none listed; those named in
-/// `proportional` aren't monospaced.
-struct TestFonts {
-    installed: Option<Vec<String>>,
-    proportional: Vec<String>,
-}
-
-impl Fonts for TestFonts {
-    fn installed(&self) -> Option<Vec<String>> {
-        self.installed.clone()
-    }
-
-    fn monospaced(&self, family: &str) -> bool {
-        !self.proportional.iter().any(|f| f == family)
-    }
-}
-
-/// No fonts may be asked about.
-struct NoFonts;
-
-impl Fonts for NoFonts {
-    fn installed(&self) -> Option<Vec<String>> {
-        panic!("listed the installed fonts")
-    }
-
-    fn monospaced(&self, _: &str) -> bool {
-        panic!("asked about a font")
-    }
-}
-
-fn names(names: &[&str]) -> Vec<String> {
-    names.iter().map(|s| s.to_string()).collect()
-}
-
-/// `text` read with `installed` as the installed font families, all
-/// monospaced.
-fn parse_fonts(text: &str, installed: &[&str]) -> Parsed {
-    let fonts = TestFonts {
-        installed: Some(names(installed)),
-        proportional: Vec::new(),
-    };
-    super::parse_with_fonts(text, "dev-x", Path::new(HOME), &fonts)
-}
-
 /// Ghostty's files under `home` and `xdg` only, without bundled themes.
 fn env(home: &Path, xdg: &Path) -> ghostty::Env {
     ghostty::Env {
@@ -1223,313 +1131,13 @@ fn env(home: &Path, xdg: &Path) -> ghostty::Env {
 }
 
 fn from_home(home: &Path) -> Parsed {
-    load_with_fonts(
+    load_with_env(
         &home.join("config.yaml"),
         "dev-x",
         home,
         &env(home, &home.join("xdg")),
-        &TestFonts {
-            installed: Some(names(&["Menlo", "Iosevka", "Courier New", "Helvetica"])),
-            proportional: names(&["Helvetica"]),
-        },
         Themes::default(),
     )
-}
-
-#[test]
-fn terminal_defaults_follow_ghostty_in_file_order_then_alacritty() {
-    let dir = tempfile::tempdir().unwrap();
-    let home = dir.path();
-    let ghostty = home.join("xdg").join("ghostty");
-    fs::create_dir_all(&ghostty).unwrap();
-    fs::write(
-        home.join("xdg/alacritty.toml"),
-        "[font]\nnormal = { family = 'Courier New' }\nsize = 19",
-    )
-    .unwrap();
-    fs::write(ghostty.join("config"), "# font-family = Menlo\nfont-family = Missing\nfont-family = Helvetica\nfont-family = \"iosevka\"\n").unwrap();
-    let config = ghostty.join("config.ghostty");
-    fs::write(&config, "font-family=Menlo").unwrap();
-    let parsed = from_home(home);
-    assert_eq!(parsed.diagnostics, []);
-    assert_eq!(parsed.source("terminal.font_family"), Source::Ghostty);
-    assert_eq!(parsed.config.unwrap().terminal.font.family, ["Iosevka"]);
-    fs::write(&config, "font-family =\nfont-family=Menlo").unwrap();
-    assert_eq!(
-        from_home(home).config.unwrap().terminal.font.family,
-        ["Menlo"]
-    );
-    fs::write(
-        &config,
-        "font-family = \"\"\nfont-family-bold=Menlo\nfont-family=Helvetica",
-    )
-    .unwrap();
-    let parsed = from_home(home);
-    assert_eq!(parsed.diagnostics, []);
-    assert_eq!(parsed.source("terminal.font_family"), Source::Alacritty);
-    let mut expected = Config::default();
-    expected.terminal.font.family = names(&["Courier New"]);
-    assert_eq!(parsed.config.unwrap(), expected);
-
-    let unlisted = TestFonts {
-        installed: None,
-        proportional: vec![],
-    };
-    assert_eq!(
-        load_with_fonts(
-            &home.join("config.yaml"),
-            "dev-x",
-            home,
-            &env(home, &home.join("xdg")),
-            &unlisted,
-            Themes::default()
-        ),
-        Parsed::defaults()
-    );
-}
-
-#[cfg(target_os = "macos")]
-#[test]
-fn ghostty_app_support_can_reset_the_xdg_list() {
-    let dir = tempfile::tempdir().unwrap();
-    let home = dir.path();
-    let support = home.join("Library/Application Support/com.mitchellh.ghostty");
-    fs::create_dir_all(&support).unwrap();
-    fs::create_dir_all(home.join("xdg").join("ghostty")).unwrap();
-    fs::write(home.join("xdg/ghostty/config"), "font-family=Menlo").unwrap();
-    fs::write(
-        support.join("config.ghostty"),
-        "font-family=\nfont-family=Iosevka",
-    )
-    .unwrap();
-    assert_eq!(
-        from_home(home).config.unwrap().terminal.font.family,
-        ["Iosevka"]
-    );
-}
-
-#[test]
-fn explicit_families_win_and_diagnostics_name_the_effective_fallback() {
-    let dir = tempfile::tempdir().unwrap();
-    let home = dir.path();
-    fs::write(
-        home.join(".alacritty.toml"),
-        "font.normal.family = 'Iosevka'",
-    )
-    .unwrap();
-    let rampant = home.join("config.yaml");
-    fs::write(&rampant, "terminal: {font_size: 15, line_height: 1.2}").unwrap();
-    let font = from_home(home).config.unwrap().terminal.font;
-    assert_eq!(font.family, ["Iosevka"]);
-    assert_eq!(font.size, 15.);
-    assert_eq!(font.line_height, 1.2);
-    fs::write(&rampant, "terminal: {font_family: Menlo}").unwrap();
-    let parsed = from_home(home);
-    assert_eq!(parsed.source("terminal.font_family"), Source::File);
-    assert_eq!(parsed.config.unwrap().terminal.font.family, ["Menlo"]);
-    fs::write(&rampant, "terminal: {font_family: Menlo}\nchannels:\n  dev-x:\n    terminal: {font_family: [Courier New, Menlo]}").unwrap();
-    let parsed = from_home(home);
-    assert_eq!(parsed.source("terminal.font_family"), Source::Channel);
-    assert_eq!(
-        parsed.config.unwrap().terminal.font.family,
-        ["Courier New", "Menlo"]
-    );
-    fs::write(&rampant, "terminal: {font_family: Missing}").unwrap();
-    let parsed = from_home(home);
-    assert_eq!(
-        rendered(&parsed),
-        [
-            "config.yaml:1: warning: terminal.font_family: font family \"Missing\" is not installed; using \"Iosevka\""
-        ]
-    );
-    assert_eq!(parsed.source("terminal.font_family"), Source::Alacritty);
-    fs::write(&rampant, "terminal: {font_family: []}").unwrap();
-    let parsed = from_home(home);
-    assert!(parsed.has_errors());
-    assert_eq!(parsed.config.unwrap().terminal.font.family, ["Iosevka"]);
-}
-
-#[test]
-fn unsuitable_external_files_silently_leave_the_stack_in_force() {
-    let dir = tempfile::tempdir().unwrap();
-    let home = dir.path();
-    let ghostty = home.join("xdg/ghostty/config");
-    fs::create_dir_all(&ghostty).unwrap();
-    fs::write(home.join(".alacritty.toml"), "font.normal.family = 'Menlo'").unwrap();
-    let alacritty = home.join("xdg/alacritty.toml");
-    for text in [
-        "[font.normal",
-        "font.normal.family = 3",
-        "font.normal.family = 'Missing'",
-        "font.normal.family = 'Helvetica'",
-        "[font.bold]\nfamily='Menlo'",
-    ] {
-        fs::write(&alacritty, text).unwrap();
-        assert_eq!(from_home(home), Parsed::defaults());
-    }
-    fs::remove_dir(&ghostty).unwrap();
-    fs::write(&ghostty, b"font-family=Menlo\n\xff").unwrap();
-    assert_eq!(from_home(home), Parsed::defaults());
-    fs::write(
-        &ghostty,
-        format!("font-family=Menlo\n#{}", "x".repeat(300_000)),
-    )
-    .unwrap();
-    assert_eq!(from_home(home), Parsed::defaults());
-    fs::remove_file(&ghostty).unwrap();
-    #[cfg(unix)]
-    std::os::unix::fs::symlink("/dev/zero", &ghostty).unwrap();
-    assert_eq!(from_home(home), Parsed::defaults());
-}
-
-#[test]
-fn fonts_are_looked_up_only_when_a_family_is_set() {
-    let parsed = super::parse_with_fonts(
-        "terminal: { font_size: 14 }\n",
-        "dev-x",
-        Path::new(HOME),
-        &NoFonts,
-    );
-    let font = parsed.config.unwrap().terminal.font;
-    assert_eq!(font.family, Vec::<String>::new());
-    assert_eq!(font.size, 14.);
-    assert_eq!(font.line_height, TerminalFont::DEFAULT_LINE_HEIGHT);
-}
-
-#[test]
-fn a_font_family_not_installed_warns_and_the_next_is_used() {
-    let parsed = parse_fonts(
-        "terminal:\n  font_family:\n    - Nope Mono\n    - menlo\n    - Gone\n    - Menlo\n",
-        &["Menlo", "Monaco"],
-    );
-    assert!(!parsed.has_errors());
-    assert_eq!(
-        rendered(&parsed),
-        [
-            "config.yaml:3: warning: terminal.font_family: font family \"Nope Mono\" is not installed; using \"Menlo\"",
-            "config.yaml:5: warning: terminal.font_family: font family \"Gone\" is not installed; using \"Menlo\"",
-        ]
-    );
-    let c = parsed.config.as_ref().unwrap();
-    assert_eq!(c.terminal.font.family, ["Menlo"]);
-    assert_eq!(parsed.source("terminal.font_family"), Source::File);
-}
-
-#[test]
-fn no_installed_font_family_is_the_default() {
-    let parsed = parse_fonts("terminal: { font_family: Nope Mono }\n", &["Menlo"]);
-    assert_eq!(
-        rendered(&parsed),
-        [
-            "config.yaml:1: warning: terminal.font_family: font family \"Nope Mono\" is not installed; using the built-in font"
-        ]
-    );
-    let c = parsed.config.as_ref().unwrap();
-    assert_eq!(c.terminal.font.family, Vec::<String>::new());
-    assert_eq!(parsed.source("terminal.font_family"), Source::Default);
-    let shown = show(c, &parsed);
-    let family = shown.iter().find(|s| s.key == "terminal.font_family");
-    assert!(family.unwrap().value.starts_with("(the first installed of"));
-}
-
-#[test]
-fn only_the_font_family_in_force_is_checked() {
-    let parsed = parse_fonts(
-        "terminal: { font_family: Nope }\nchannels:\n  dev-x:\n    terminal: { font_family: [Menlo, Monaco] }\n",
-        &["Menlo", "Monaco"],
-    );
-    assert_eq!(parsed.diagnostics, []);
-    let c = parsed.config.as_ref().unwrap();
-    assert_eq!(c.terminal.font.family, ["Menlo", "Monaco"]);
-    assert_eq!(parsed.source("terminal.font_family"), Source::Channel);
-    let shown = show(c, &parsed);
-    let family = shown.iter().find(|s| s.key == "terminal.font_family");
-    assert_eq!(family.unwrap().value, "[Menlo, Monaco]");
-}
-
-#[test]
-fn unlisted_fonts_are_kept_as_written() {
-    let parsed = super::parse_with_fonts(
-        "terminal: { font_family: [A, B] }\n",
-        "dev-x",
-        Path::new(HOME),
-        &TestFonts {
-            installed: None,
-            proportional: names(&["A"]),
-        },
-    );
-    assert_eq!(parsed.diagnostics, []);
-    assert_eq!(parsed.config.unwrap().terminal.font.family, ["A", "B"]);
-}
-
-#[test]
-fn a_font_family_in_use_that_is_not_monospaced_warns() {
-    let fonts = TestFonts {
-        installed: Some(names(&["Helvetica", "Menlo", "Symbols"])),
-        proportional: names(&["Helvetica", "Symbols"]),
-    };
-    let parsed = super::parse_with_fonts(
-        "terminal:\n  font_family:\n    - Gone\n    - helvetica\n    - Symbols\n",
-        "dev-x",
-        Path::new(HOME),
-        &fonts,
-    );
-    assert!(!parsed.has_errors());
-    assert_eq!(
-        rendered(&parsed),
-        [
-            "config.yaml:3: warning: terminal.font_family: font family \"Gone\" is not installed; using \"Helvetica\"",
-            "config.yaml:4: warning: terminal.font_family: font family \"Helvetica\" is not monospaced, so terminal columns won't line up",
-        ]
-    );
-    let c = parsed.config.unwrap();
-    assert_eq!(c.terminal.font.family, ["Helvetica", "Symbols"]);
-}
-
-#[test]
-fn bad_terminal_font_values_are_errors_that_keep_the_default() {
-    for (text, message) in [
-        (
-            "terminal: { font_family: [] }",
-            "terminal.font_family: expected a font family or a list of them, not an empty list",
-        ),
-        (
-            "terminal: { font_family: [Menlo, ''] }",
-            "terminal.font_family: expected a font family or a list of them, not an empty string",
-        ),
-        (
-            "terminal: { font_family: { a: b } }",
-            "terminal.font_family: expected a font family or a list of them, not a mapping",
-        ),
-        (
-            "terminal: { font_size: 5 }",
-            "terminal.font_size: expected a size in points from 6 to 72, not \"5\"",
-        ),
-        (
-            "terminal: { font_size: big }",
-            "terminal.font_size: expected a size in points from 6 to 72, not \"big\"",
-        ),
-        (
-            "terminal: { font_size: .nan }",
-            "terminal.font_size: expected a size in points from 6 to 72, not \".nan\"",
-        ),
-        (
-            "terminal: { line_height: 0.5 }",
-            "terminal.line_height: expected a multiple of the font size from 1 to 3, not \"0.5\"",
-        ),
-    ] {
-        let parsed = parse_fonts(text, &["Menlo"]);
-        assert_eq!(
-            parsed.config.as_ref().unwrap().terminal.font,
-            TerminalFont::default(),
-            "{text}"
-        );
-        assert_eq!(
-            rendered(&parsed),
-            [format!("config.yaml:1: {message}")],
-            "{text}"
-        );
-    }
 }
 
 #[test]
@@ -2302,13 +1910,13 @@ fn theme_keys_parse_override_and_diagnose() {
 
     // Reject "system" for light_theme/dark_theme and unknown names, keeping other valid keys
     let parsed = parse(
-        "ui:\n  theme: system\n  light_theme: system\n  dark_theme: unknown\n  text_size: 16\n",
+        "ui:\n  theme: system\n  light_theme: system\n  dark_theme: unknown\n  project_icons: false\n",
     );
     let cfg = parsed.config.as_ref().unwrap();
     assert_eq!(cfg.ui.theme, ThemeSetting::System);
     assert_eq!(cfg.ui.light_theme, ThemeId::CatppuccinLatte);
     assert_eq!(cfg.ui.dark_theme, ThemeId::Default);
-    assert_eq!(cfg.ui.text_size, 16);
+    assert!(!cfg.ui.project_icons);
     assert_eq!(parsed.source("ui.theme"), Source::File);
     assert_eq!(parsed.source("ui.light_theme"), Source::Default);
     assert_eq!(parsed.source("ui.dark_theme"), Source::Default);
@@ -2419,7 +2027,7 @@ fn theme_keys_show_settings_and_with_setting_round_trip() {
     }
 
     // with_setting edits and resets for all three keys
-    let mut text = "# top\nui:\n  text_size: 14 # keep\n".to_owned();
+    let mut text = "# top\nui:\n  project_icons: false # keep\n".to_owned();
     text = with_setting(&text, "stable", home, &[], "ui.theme", Some("system")).unwrap();
     text = with_setting(
         &text,
@@ -2441,7 +2049,7 @@ fn theme_keys_show_settings_and_with_setting_round_trip() {
     .unwrap();
     assert_eq!(
         text,
-        "# top\nui:\n  text_size: 14 # keep\n  theme: system\n  light_theme: catppuccin-latte\n  dark_theme: catppuccin-mocha\n"
+        "# top\nui:\n  project_icons: false # keep\n  theme: system\n  light_theme: catppuccin-latte\n  dark_theme: catppuccin-mocha\n"
     );
 
     let parsed = super::parse(&text, "stable", home);
@@ -2491,7 +2099,7 @@ fn theme_keys_show_settings_and_with_setting_round_trip() {
     text = with_setting(&text, "stable", home, &[], "ui.theme", None).unwrap();
     text = with_setting(&text, "stable", home, &[], "ui.light_theme", None).unwrap();
     text = with_setting(&text, "stable", home, &[], "ui.dark_theme", None).unwrap();
-    assert_eq!(text, "# top\nui:\n  text_size: 14 # keep\n");
+    assert_eq!(text, "# top\nui:\n  project_icons: false # keep\n");
 }
 
 /// A Ghostty config under `home/xdg/ghostty` with a theme of its own.
@@ -2500,14 +2108,13 @@ fn ghostty_fixture(home: &Path) -> PathBuf {
     fs::create_dir_all(dir.join("themes")).unwrap();
     fs::write(
         dir.join("themes/Fixture"),
-        "background = #202020\nforeground = c0c0c0\npalette = 1=#00ff00\npalette = 2=#0000ff\ncursor-color = #ff00ff\nfont-size = 30\n",
+        "background = #202020\nforeground = c0c0c0\npalette = 1=#00ff00\npalette = 2=#0000ff\ncursor-color = #ff00ff\n",
     )
     .unwrap();
     fs::write(
         dir.join("config"),
-        "font-family = Iosevka\nfont-family = Missing\nfont-family = Menlo\nfont-size = 15\n\
-         theme = Fixture\npalette = 1=#ff0000\nbackground = \"#101010\"\n\
-         unfocused-split-opacity = 0.05\nconfig-file = ?extra\nconfig-file = ?absent\n",
+        "theme = Fixture\npalette = 1=#ff0000\nbackground = \"#101010\"\n\
+         config-file = ?extra\nconfig-file = ?absent\n",
     )
     .unwrap();
     fs::write(
@@ -2524,7 +2131,7 @@ fn terminals_follow_ghostty_under_explicit_keys() {
     let home = dir.path();
     let ghostty = ghostty_fixture(home);
     let rampant = home.join("config.yaml");
-    fs::write(&rampant, "terminal: {theme: ghostty, font_size: 11}\n").unwrap();
+    fs::write(&rampant, "terminal: {theme: ghostty}\n").unwrap();
     let parsed = from_home(home);
     assert_eq!(parsed.diagnostics, []);
     let config = parsed.config.clone().unwrap();
@@ -2544,24 +2151,8 @@ fn terminals_follow_ghostty_under_explicit_keys() {
     assert_eq!(colors.cursor, [0xff, 0, 0xff]);
     assert_eq!(colors.cursor_text, [0x10; 3]);
     assert_eq!(colors.bold, colors.foreground);
-    let font = &config.terminal.font;
-    assert_eq!(font.family, ["Iosevka", "Menlo"]);
-    assert_eq!(font.size, 11.);
-    assert_eq!(font.line_height, TerminalFont::MIN_LINE_HEIGHT);
     assert!(!config.terminal.cursor_blink);
-    assert_eq!(
-        config.ui.inactive_pane_opacity, 0.15,
-        "clamped as Ghostty does"
-    );
-    assert_eq!(parsed.source("terminal.font_size"), Source::File);
-    for key in [
-        "terminal.font_family",
-        "terminal.line_height",
-        "terminal.cursor_blink",
-        "ui.inactive_pane_opacity",
-    ] {
-        assert_eq!(parsed.source(key), Source::Ghostty, "{key}");
-    }
+    assert_eq!(parsed.source("terminal.cursor_blink"), Source::Ghostty);
     for watched in [
         "config",
         "config.ghostty",
@@ -2572,11 +2163,17 @@ fn terminals_follow_ghostty_under_explicit_keys() {
         assert!(parsed.watch.contains(&ghostty.join(watched)), "{watched}");
     }
 
+    // An explicit key wins over Ghostty's.
+    fs::write(&rampant, "terminal: {theme: ghostty, cursor_blink: true}\n").unwrap();
+    let parsed = from_home(home);
+    assert_eq!(parsed.source("terminal.cursor_blink"), Source::File);
+    assert!(parsed.config.unwrap().terminal.cursor_blink);
+    fs::write(&rampant, "terminal: {theme: ghostty}\n").unwrap();
+
     // Unset in Ghostty's config: Ghostty's defaults.
     fs::write(ghostty.join("config"), "theme = Fixture\n").unwrap();
     let config = from_home(home).config.unwrap();
     assert!(config.terminal.cursor_blink);
-    assert_eq!(config.ui.inactive_pane_opacity, 0.7);
     assert_eq!(config.terminal.ghostty.unwrap().dark.background, [0x20; 3]);
 
     // `app` leaves every key and colour to rampant.
@@ -2602,15 +2199,11 @@ fn a_ghostty_theme_pair_gives_each_appearance_its_colours() {
     fs::write(home.join("config.yaml"), "terminal:\n  theme: ghostty\n").unwrap();
     let mut env = env(home, &home.join("xdg"));
     env.theme_dirs = vec![bundled.clone()];
-    let parsed = load_with_fonts(
+    let parsed = load_with_env(
         &home.join("config.yaml"),
         "dev-x",
         home,
         &env,
-        &TestFonts {
-            installed: Some(names(&["Menlo"])),
-            proportional: Vec::new(),
-        },
         Themes::default(),
     );
     assert_eq!(parsed.diagnostics, []);
@@ -2638,7 +2231,7 @@ fn ghostty_problems_are_warnings_on_terminal_theme() {
     assert!(shown[0].ends_with("; terminals use the app theme's colours"));
     let config = parsed.config.unwrap();
     assert_eq!(config.terminal.ghostty, None);
-    assert_eq!(config.terminal.font.size, TerminalFont::DEFAULT_SIZE);
+    assert!(!config.terminal.cursor_blink);
     assert!(parsed.watch.contains(&home.join("xdg/ghostty/config")));
 
     let ghostty = home.join("xdg").join("ghostty");
@@ -2753,112 +2346,23 @@ fn project_input_is_bounded_and_globs_are_checked_before_planning() {
 }
 
 #[test]
-fn ui_spinner_and_color_parse_override_and_edit() {
-    let defaults = config("");
-    assert_eq!(defaults.ui.spinner, SpinnerStyle::Spinner);
-    assert_eq!(defaults.ui.spinner_color, SpinnerColor::Green);
-
-    // Every built-in spinner style parses and round-trips.
-    for &style in SpinnerStyle::ALL {
-        let yaml = format!("ui:\n  spinner: {}\n", style.as_str());
-        let parsed = parse(&yaml);
-        assert_eq!(parsed.diagnostics, [], "{yaml}");
-        assert_eq!(parsed.config.unwrap().ui.spinner, style);
-    }
-
-    // Every named colour and #rrggbb hex parses and normalizes.
-    for &color in SpinnerColor::NAMED {
-        let yaml = format!("ui:\n  spinner_color: {color}\n");
-        let parsed = parse(&yaml);
-        assert_eq!(parsed.diagnostics, [], "{yaml}");
-        assert_eq!(parsed.config.unwrap().ui.spinner_color, color);
-    }
-    let hex = parse("ui:\n  spinner_color: \"#7AA2F7\"\n");
-    assert_eq!(hex.diagnostics, []);
-    let cfg = hex.config.as_ref().unwrap();
-    assert_eq!(
-        cfg.ui.spinner_color,
-        SpinnerColor::Hex {
-            r: 0x7a,
-            g: 0xa2,
-            b: 0xf7,
-        }
+fn settings_of_the_desktop_app_are_unknown_keys() {
+    let parsed = parse(
+        "ui:\n  text_size: 16\n  inactive_pane_opacity: 0.8\n  spinner: pulse-bars\n  \
+         spinner_color: cyan\n  project_icons: false\n\
+         terminal:\n  font_family: Menlo\n  font_size: 13\n  line_height: 1.2\n  \
+         padding_color: extend\n  option_as_meta: true\n  cursor_blink: true\n",
     );
-    assert_eq!(cfg.ui.spinner_color.to_string(), "#7aa2f7");
-
-    // Invalid values keep defaults and report diagnostics without breaking siblings.
-    let bad = parse("ui:\n  spinner: vortex\n  spinner_color: neon\n  text_size: 16\n");
-    assert_eq!(bad.diagnostics.len(), 2, "{:?}", bad.diagnostics);
-    let bad_cfg = bad.config.as_ref().unwrap();
-    assert_eq!(bad_cfg.ui.spinner, SpinnerStyle::Spinner);
-    assert_eq!(bad_cfg.ui.spinner_color, SpinnerColor::Green);
-    assert_eq!(bad_cfg.ui.text_size, 16);
-
-    // Channel override takes precedence.
-    let overridden = super::parse(
-        "ui:\n  spinner: pulse-bars\n  spinner_color: cyan\n\
-         channels:\n  dev-x:\n    ui:\n      spinner: log-tail\n      spinner_color: \"#ff8a5c\"\n",
-        "dev-x",
-        Path::new("/home/test"),
-    );
-    assert_eq!(overridden.diagnostics, []);
-    let cfg = overridden.config.as_ref().unwrap();
-    assert_eq!(cfg.ui.spinner, SpinnerStyle::LogTail);
-    assert_eq!(
-        cfg.ui.spinner_color,
-        SpinnerColor::Hex {
-            r: 0xff,
-            g: 0x8a,
-            b: 0x5c,
-        }
-    );
-    assert_eq!(overridden.source("ui.spinner"), Source::Channel);
-    assert_eq!(overridden.source("ui.spinner_color"), Source::Channel);
-
-    // Editing through with_setting quotes #rrggbb so YAML does not treat it as a comment.
-    let home = Path::new("/home/test");
-    let mut text = String::new();
-    text = with_setting(
-        &text,
-        "stable",
-        home,
-        &[],
-        "ui.spinner",
-        Some("neural-matrix"),
-    )
-    .unwrap();
-    text = with_setting(
-        &text,
-        "stable",
-        home,
-        &[],
-        "ui.spinner_color",
-        Some("#7aa2f7"),
-    )
-    .unwrap();
-    let reparsed = parse(&text);
-    assert_eq!(reparsed.diagnostics, [], "{text}");
-    let cfg = reparsed.config.unwrap();
-    assert_eq!(cfg.ui.spinner, SpinnerStyle::NeuralMatrix);
-    assert_eq!(
-        cfg.ui.spinner_color,
-        SpinnerColor::Hex {
-            r: 0x7a,
-            g: 0xa2,
-            b: 0xf7,
-        }
-    );
-    assert!(with_setting(&text, "stable", home, &[], "ui.spinner", Some("bogus")).is_err());
+    let config = parsed.config.as_ref().unwrap();
+    assert!(!config.ui.project_icons);
+    assert!(config.terminal.cursor_blink);
+    assert!(!parsed.has_errors());
+    assert_eq!(parsed.diagnostics.len(), 9, "{:?}", rendered(&parsed));
     assert!(
-        with_setting(
-            &text,
-            "stable",
-            home,
-            &[],
-            "ui.spinner_color",
-            Some("#12345")
-        )
-        .is_err()
+        (parsed.diagnostics.iter())
+            .all(|d| d.severity == Severity::Warning && d.message.starts_with("unknown key")),
+        "{:?}",
+        rendered(&parsed)
     );
 }
 

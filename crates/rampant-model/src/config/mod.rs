@@ -18,9 +18,6 @@ pub use popups::{Dim, Dims, Dir, POPUP_SHELL_PRESET, Paste, Popup, SizeSpec};
 pub use status_bar::{BarEntry, BarLayout, BarMove, BarPart, BarSide};
 pub use theme_id::ThemeId;
 
-/// Default value of `ui.inactive_pane_opacity`.
-pub const DEFAULT_INACTIVE_PANE_OPACITY: f32 = 0.62;
-
 /// Default value of `ui.project_icon_size`.
 pub const DEFAULT_PROJECT_ICON_SIZE: u8 = 18;
 
@@ -199,92 +196,6 @@ pub struct GhosttyTerminal {
     pub light: TerminalColors,
 }
 
-/// The values of `terminal.padding_color`, Ghostty's
-/// `window-padding-color`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum PaddingColor {
-    /// `background`: the terminal's background, the program's own if it
-    /// set one (OSC 11).
-    Background,
-    /// `extend`: each edge's padding takes the background of the cells
-    /// beside it, so a full-screen program's colours reach the pane's
-    /// edges. The space above the first row or below the last takes
-    /// that row's background only when the whole row has one background
-    /// that isn't the terminal's and no powerline glyph, so prompts and
-    /// status lines don't spread into it; otherwise it takes the
-    /// terminal's background.
-    #[default]
-    Extend,
-    /// `extend-always`: like `extend`, without the exceptions.
-    ExtendAlways,
-}
-
-impl PaddingColor {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Background => "background",
-            Self::Extend => "extend",
-            Self::ExtendAlways => "extend-always",
-        }
-    }
-
-    pub fn is_default(&self) -> bool {
-        *self == Self::default()
-    }
-}
-
-/// The font terminals are drawn in, which open terminals take up at once.
-/// Its family is also that of code blocks, inline code, diffs and tool
-/// output in chats; the app's own monospaced text, such as paths, branch
-/// names and key hints, keeps the built-in family. Its size and line
-/// height are the terminals' only.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct TerminalFont {
-    /// `terminal.font_family`: a monospaced font family, or a list of them
-    /// tried in order, e.g. `[Iosevka, Menlo]`. The first installed one is
-    /// used and the others draw what it lacks. One that isn't installed is
-    /// left out with a warning, and the one used is a warning if it isn't
-    /// monospaced. With no installed choice, `load` tries Ghostty
-    /// then Alacritty for an installed monospaced family. Empty selects
-    /// the first installed of [`TerminalFont::DEFAULT_STACK`].
-    pub family: Vec<String>,
-    /// `terminal.font_size`: the size in points, from
-    /// [`TerminalFont::MIN_SIZE`] to [`TerminalFont::MAX_SIZE`]. Terminals
-    /// don't follow `ui.text_size`: ⌘= and ⌘- with a terminal focused
-    /// change their size from this, and ⌘0 goes back to it. Default 12.
-    pub size: f32,
-    /// `terminal.line_height`: the height of a line as a multiple of the
-    /// size, from [`TerminalFont::MIN_LINE_HEIGHT`] to
-    /// [`TerminalFont::MAX_LINE_HEIGHT`]; never less than the font's own.
-    /// Default 1.5.
-    pub line_height: f32,
-}
-
-// The sizes are checked to be finite numbers.
-impl Eq for TerminalFont {}
-
-impl TerminalFont {
-    /// The families tried, in order, without a configured or inherited family.
-    pub const DEFAULT_STACK: &[&str] = &["JetBrains Mono", "SF Mono", "Menlo"];
-    pub const DEFAULT_SIZE: f32 = 12.;
-    pub const MIN_SIZE: f32 = 6.;
-    pub const MAX_SIZE: f32 = 72.;
-    pub const DEFAULT_LINE_HEIGHT: f32 = 1.5;
-    pub const MIN_LINE_HEIGHT: f32 = 1.;
-    pub const MAX_LINE_HEIGHT: f32 = 3.;
-    pub const FAMILY_KEY: &str = "terminal.font_family";
-}
-
-impl Default for TerminalFont {
-    fn default() -> Self {
-        Self {
-            family: Vec::new(),
-            size: Self::DEFAULT_SIZE,
-            line_height: Self::DEFAULT_LINE_HEIGHT,
-        }
-    }
-}
-
 /// The values of `status_bar.usage.style`. Either way a provider has one bar
 /// for each window it reports, the five-hour one before the weekly one.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -309,176 +220,6 @@ impl UsageMeters {
 
     pub fn is_default(&self) -> bool {
         *self == Self::default()
-    }
-}
-
-/// The values of `ui.spinner`: how running agents and spinners animate.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum SpinnerStyle {
-    /// `spinner`: the classic rotating arc (`status-running.svg`).
-    #[default]
-    Spinner,
-    /// `pulse-bars`: three vertical bars undulating in a smooth wave.
-    PulseBars,
-    /// `neural-matrix`: a 3×3 dot grid with a diagonal brightness sweep.
-    NeuralMatrix,
-    /// `quad-stepper`: four rounded squares stepping clockwise with a trail.
-    QuadStepper,
-    /// `braille-trace`: a 6-dot braille perimeter trail.
-    BrailleTrace,
-    /// `breathing-core`: the status ring with a softly breathing inner core.
-    BreathingCore,
-    /// `log-tail`: ragged-left lines typing in and scrolling upward.
-    LogTail,
-}
-
-impl SpinnerStyle {
-    pub const ALL: &[Self] = &[
-        Self::Spinner,
-        Self::PulseBars,
-        Self::NeuralMatrix,
-        Self::QuadStepper,
-        Self::BrailleTrace,
-        Self::BreathingCore,
-        Self::LogTail,
-    ];
-
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Spinner => "spinner",
-            Self::PulseBars => "pulse-bars",
-            Self::NeuralMatrix => "neural-matrix",
-            Self::QuadStepper => "quad-stepper",
-            Self::BrailleTrace => "braille-trace",
-            Self::BreathingCore => "breathing-core",
-            Self::LogTail => "log-tail",
-        }
-    }
-
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Spinner => "Spinner",
-            Self::PulseBars => "Pulse bars",
-            Self::NeuralMatrix => "Neural matrix",
-            Self::QuadStepper => "Quad stepper",
-            Self::BrailleTrace => "Braille trace",
-            Self::BreathingCore => "Breathing core",
-            Self::LogTail => "Log tail",
-        }
-    }
-
-    pub const fn is_default(&self) -> bool {
-        matches!(self, Self::Spinner)
-    }
-
-    pub fn parse(s: &str) -> Option<Self> {
-        Self::ALL.iter().copied().find(|v| v.as_str() == s)
-    }
-}
-
-impl std::fmt::Display for SpinnerStyle {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
-
-/// The values of `ui.spinner_color`: either a theme-aware named colour from
-/// the active colour scheme or an explicit `#rrggbb` hex colour.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum SpinnerColor {
-    /// `green`: the active scheme's running green (`run`).
-    #[default]
-    Green,
-    /// `accent`: the active scheme's primary accent colour.
-    Accent,
-    /// `cyan`: a contrast-calibrated cyan/teal from the active scheme.
-    Cyan,
-    /// `amber`: the active scheme's warm amber (`wait`).
-    Amber,
-    /// `purple`: the active scheme's purple (`merged`).
-    Purple,
-    /// `coral`: the active scheme's orange/coral (`hot`).
-    Coral,
-    /// `neutral`: the active scheme's secondary text colour (`text2`).
-    Neutral,
-    /// An explicit `#rrggbb` colour from `config.yaml`.
-    Hex { r: u8, g: u8, b: u8 },
-}
-
-impl SpinnerColor {
-    /// The built-in theme-aware named colours in display order.
-    pub const NAMED: &[Self] = &[
-        Self::Green,
-        Self::Accent,
-        Self::Cyan,
-        Self::Amber,
-        Self::Purple,
-        Self::Coral,
-        Self::Neutral,
-    ];
-
-    pub const fn named_str(self) -> Option<&'static str> {
-        match self {
-            Self::Green => Some("green"),
-            Self::Accent => Some("accent"),
-            Self::Cyan => Some("cyan"),
-            Self::Amber => Some("amber"),
-            Self::Purple => Some("purple"),
-            Self::Coral => Some("coral"),
-            Self::Neutral => Some("neutral"),
-            Self::Hex { .. } => None,
-        }
-    }
-
-    pub const fn named_label(self) -> Option<&'static str> {
-        match self {
-            Self::Green => Some("Green"),
-            Self::Accent => Some("Accent"),
-            Self::Cyan => Some("Cyan"),
-            Self::Amber => Some("Amber"),
-            Self::Purple => Some("Purple"),
-            Self::Coral => Some("Coral"),
-            Self::Neutral => Some("Neutral"),
-            Self::Hex { .. } => None,
-        }
-    }
-
-    pub fn label(self) -> String {
-        match self.named_label() {
-            Some(label) => label.to_owned(),
-            None => self.to_string(),
-        }
-    }
-
-    pub const fn is_default(&self) -> bool {
-        matches!(self, Self::Green)
-    }
-
-    pub fn parse(s: &str) -> Option<Self> {
-        if let Some(named) = Self::NAMED
-            .iter()
-            .copied()
-            .find(|v| v.named_str() == Some(s))
-        {
-            return Some(named);
-        }
-        let hex = s.strip_prefix('#')?;
-        if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return None;
-        }
-        let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
-        let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
-        let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
-        Some(Self::Hex { r, g, b })
-    }
-}
-
-impl std::fmt::Display for SpinnerColor {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match *self {
-            Self::Hex { r, g, b } => write!(f, "#{r:02x}{g:02x}{b:02x}"),
-            other => f.write_str(other.named_str().unwrap_or("green")),
-        }
     }
 }
 
@@ -942,7 +683,6 @@ impl Diagnostic {
 pub enum Source {
     Default,
     Ghostty,
-    Alacritty,
     /// The file's top level.
     File,
     /// The running channel's entry under `channels`.
@@ -954,7 +694,6 @@ impl std::fmt::Display for Source {
         f.write_str(match self {
             Source::Default => "default",
             Source::Ghostty => "ghostty",
-            Source::Alacritty => "alacritty",
             Source::File => "file",
             Source::Channel => "channel",
         })

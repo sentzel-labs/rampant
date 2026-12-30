@@ -286,9 +286,7 @@ fn build(page: &Settings, ctx: &Ctx, width: u16) -> Page {
     let at = page.at.min(stops.len().saturating_sub(1));
     let mut index = 0;
     for group in section.groups() {
-        let shown: Vec<&'static Row> = (group.rows.iter())
-            .filter(|r| !super::gui_only(r.key))
-            .collect();
+        let shown: Vec<&'static Row> = group.rows.iter().collect();
         if shown.is_empty() {
             continue;
         }
@@ -381,7 +379,7 @@ fn build(page: &Settings, ctx: &Ctx, width: u16) -> Page {
         index = servers(ctx, at, index, width, &mut out);
     }
     let listed: Vec<&Setting> = (config.settings.iter())
-        .filter(|s| section.lists(s) && !super::gui_only(&s.key))
+        .filter(|s| section.lists(s))
         .collect();
     if !listed.is_empty() {
         out.lines.push(Line::default());

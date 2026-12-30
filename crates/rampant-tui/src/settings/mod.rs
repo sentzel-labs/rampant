@@ -10,9 +10,7 @@
 //! entry sets it, the file spells it in a form rampantd doesn't edit, the
 //! file doesn't read, or rampantd is away.
 //!
-//! The rows are `rampant_view::settings`', but for those only a window
-//! draws ([`gui_only`]): text size, pane opacity, the spinner, terminal
-//! fonts and padding. Sections of lists and mappings (profiles, keys,
+//! The rows are `rampant_view::settings`'. Sections of lists and mappings (profiles, keys,
 //! scripts, every setting) are listed as they are in force, to be edited in
 //! the file (`e` opens it at the line).
 //!
@@ -43,24 +41,6 @@ use crate::pickers::input::Input;
 use crate::status::Tone;
 use crate::views::{Ctx, Key, Out, Ui, View};
 
-/// Whether `key` only means something in a window: the TUI draws text at
-/// the terminal's size, in its font, without fading or animating.
-pub fn gui_only(key: &str) -> bool {
-    matches!(
-        key,
-        "ui.text_size"
-            | "ui.inactive_pane_opacity"
-            | "ui.spinner"
-            | "ui.spinner_color"
-            | "terminal.font_family"
-            | "terminal.font_size"
-            | "terminal.line_height"
-            | "terminal.padding_color"
-            // The terminal the TUI runs in decides what Option types.
-            | "terminal.option_as_meta"
-    )
-}
-
 /// The sections the TUI offers, in order: the desktop app's, but for
 /// Devices off macOS.
 pub fn sections() -> Vec<Section> {
@@ -72,7 +52,7 @@ pub fn sections() -> Vec<Section> {
 
 /// The rows of `section` the TUI shows.
 pub fn rows(section: Section) -> impl Iterator<Item = &'static Row> {
-    section.rows().filter(|row| !gui_only(row.key))
+    section.rows()
 }
 
 /// A line of the page that the cursor stops on.
@@ -195,7 +175,7 @@ impl Settings {
         if let Some(config) = config {
             stops.extend(
                 (config.settings.iter())
-                    .filter(|s| self.section.lists(s) && !gui_only(&s.key))
+                    .filter(|s| self.section.lists(s))
                     .map(|s| Stop::Listed(s.key.clone())),
             );
         }
@@ -304,7 +284,7 @@ impl Settings {
                 let next = ((now + by) / step).round() * step;
                 Some(format_number(next.clamp(min, max), step))
             }
-            Control::Theme | Control::ThemeId(_) | Control::Spinner | Control::SpinnerColor => {
+            Control::Theme | Control::ThemeId(_) => {
                 return self.enter(ctx, config, row, out);
             }
             Control::Fixed => None,
@@ -343,7 +323,7 @@ impl Settings {
                 Some(config),
                 light(ctx),
             )))),
-            Control::Step { .. } | Control::Fixed | Control::Spinner | Control::SpinnerColor => {
+            Control::Step { .. } | Control::Fixed => {
                 let shown = setting(config, row.key)
                     .filter(|s| !s.unset)
                     .map_or(String::new(), |_| value);

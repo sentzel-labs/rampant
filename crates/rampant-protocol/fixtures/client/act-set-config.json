@@ -3,8 +3,8 @@
     "action_id": "01JEB6Q9X1Y2Z3A4B5C6D7E8FE",
     "action": {
       "SetConfig": {
-        "key": "ui.text_size",
-        "value": "15"
+        "key": "ui.project_icons",
+        "value": "false"
       }
     }
   }

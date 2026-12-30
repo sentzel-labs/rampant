@@ -209,22 +209,9 @@ fn checks_on() -> bool {
     };
     let channel = rampant_core::channel::Channel::current()
         .map_or_else(|_| "stable".to_owned(), |c| c.as_str().to_owned());
-    rampant_config::parse_with_fonts(&text, &channel, &home, &NoFonts)
+    rampant_config::parse(&text, &channel, &home)
         .config
         .is_none_or(|c| c.updates.check)
-}
-
-/// Fonts nobody asks about: only `updates.check` is read.
-struct NoFonts;
-
-impl rampant_config::Fonts for NoFonts {
-    fn installed(&self) -> Option<Vec<String>> {
-        None
-    }
-
-    fn monospaced(&self, _: &str) -> bool {
-        false
-    }
 }
 
 /// The footer's update item.

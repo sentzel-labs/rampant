@@ -11,7 +11,6 @@
             "file": "nvim +{line} {path}",
             "place": "split-right"
           },
-          "text_size": 14,
           "status_bar": {
             "left": ["agents", "./clock"],
             "right": ["disk.sh", "usage"]
@@ -35,11 +34,6 @@
               "effort": "high"
             }
           ],
-          "terminal_font": {
-            "family": ["Iosevka", "Menlo"],
-            "size": 13.5,
-            "line_height": 1.25
-          },
           "interaction": {
             "scripts": { "dev": { "command": "rampant-dev", "title": "Dev server" } },
             "keys": {
@@ -106,8 +100,8 @@
           ],
           "settings": [
             {
-              "key": "ui.text_size",
-              "value": "15",
+              "key": "ui.project_icons",
+              "value": "false",
               "source": "File",
               "line": 2
             },
@@ -125,14 +119,9 @@
               "lock": "Channel"
             },
             {
-              "key": "terminal.font_family",
-              "value": "Iosevka",
+              "key": "terminal.cursor_blink",
+              "value": "true",
               "source": "Ghostty"
-            },
-            {
-              "key": "terminal.font_size",
-              "value": "13",
-              "source": "Alacritty"
             },
             {
               "key": "agents.idle_stop",
