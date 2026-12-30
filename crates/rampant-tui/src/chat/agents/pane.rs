@@ -279,7 +279,8 @@ impl View for AgentPane {
                 out.ui(Ui::Overlay(Box::new(image)));
                 true
             }
-            Some(Taken::Done) => true,
+            // Only the lead's transcript offers to send again.
+            Some(Taken::Done | Taken::Retry(..)) => true,
             None => false,
         }
     }

@@ -295,6 +295,17 @@ impl Composer {
         self.poll_drafts(ctx, out);
     }
 
+    /// Sends `text` with `attachments` again, as the prompt a failed turn
+    /// was given: through the draft, queued, as the desktop's Try again.
+    pub fn retry(&mut self, ctx: &Ctx, text: &str, attachments: Vec<Attachment>, out: &mut Out) {
+        self.editor.load(text);
+        let now = Instant::now();
+        self.machine_mut().edited(text, now);
+        self.machine_mut().set_attachments(attachments, now);
+        self.refresh(ctx, false);
+        self.send(ctx, SendMode::Queue, out);
+    }
+
     /// Whether `key` would send the draft now: a send or steer key, with
     /// no list, tray or picker of the composer's taking it.
     pub fn sends(&self, ctx: &Ctx, key: &Key) -> bool {

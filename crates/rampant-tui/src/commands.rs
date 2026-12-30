@@ -134,10 +134,7 @@ pub fn run(app: &mut App, cmd: Cmd, out: &mut Out) -> bool {
         | Cmd::InspectDevice => return crate::external::command(app, cmd, out),
         // What a chat or a terminal does, asked where neither has the
         // keyboard.
-        Cmd::ApproveRequest | Cmd::DenyRequest => out.message(
-            Tone::Plain,
-            "No agent in view waits for an answer: open its chat first",
-        ),
+        Cmd::ApproveRequest | Cmd::DenyRequest => crate::chat::reply_keys::run(app, cmd, out),
         Cmd::CopyLastCommand
         | Cmd::StepMessage { .. }
         | Cmd::ReopenSideChat

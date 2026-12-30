@@ -14,7 +14,7 @@ use gpui::{
 };
 use rampant_client::View;
 use rampant_model::ItemId;
-use rampant_protocol::{ActResult, Action, StatusItemAct, StatusItemRow, StatusItemState, Topic};
+use rampant_protocol::{ActResult, Action, StatusItemAct, Topic};
 
 use super::ChatView;
 use crate::dev_control::maybe_target;
@@ -26,56 +26,8 @@ use crate::sync::SyncHub;
 
 pub(super) use rampant_view::chat::status_items::item_checked;
 
-/// How removing an item from its card went.
-#[derive(Clone, Debug, PartialEq)]
-pub(super) enum Removal {
-    Asked,
-    /// rampantd did it just now; the items may still list it for a moment.
-    Done,
-    /// Done a while ago: an item of that name is another.
-    Over,
-    Refused(String),
-}
-
-/// What is known of a card's item.
-#[derive(Clone, Debug, Default, PartialEq)]
-enum Listed {
-    /// Nothing: the app doesn't follow the items, or rampantd hasn't said.
-    #[default]
-    Unknown,
-    On,
-    /// The bar doesn't have it.
-    Off,
-    Failed(String),
-    Gone,
-}
-
-impl Listed {
-    fn of(row: Option<&StatusItemRow>) -> Self {
-        match row.map(|row| &row.state) {
-            None => Self::Gone,
-            Some(StatusItemState::Off {}) => Self::Off,
-            Some(StatusItemState::Failed { error, .. }) => Self::Failed(error.clone()),
-            Some(StatusItemState::Running { .. } | StatusItemState::Waiting { .. }) => Self::On,
-        }
-    }
-
-    /// What the card says of the item, and whether it offers Remove.
-    fn words(&self, removal: Option<&Removal>) -> (String, bool) {
-        match (self, removal) {
-            (Self::Unknown | Self::Gone, Some(Removal::Done | Removal::Over)) => {
-                ("Removed. The program is in the Trash.".to_owned(), false)
-            }
-            (Self::Gone, _) => ("No longer in your status bar".to_owned(), false),
-            (_, Some(Removal::Asked | Removal::Done)) => ("Removing…".to_owned(), false),
-            (Self::Unknown, _) => ("Added to your status bar".to_owned(), false),
-            (_, Some(Removal::Refused(why))) => (format!("Not removed: {why}"), true),
-            (Self::On, _) => ("In your status bar".to_owned(), true),
-            (Self::Off, _) => ("Not in your status bar".to_owned(), true),
-            (Self::Failed(error), _) => (format!("Failed: {error}"), true),
-        }
-    }
-}
+use rampant_view::chat::status_items::Listed;
+pub(super) use rampant_view::chat::status_items::Removal;
 
 /// An item as its card last saw it, kept only while the card is drawn.
 struct Seen {
@@ -161,8 +113,7 @@ impl RenderOnce for Card {
             false => (&seen.listed, seen.picture.clone()),
         };
         let (says, removes) = listed.words(removal.as_ref());
-        let bad = matches!(removal, Some(Removal::Refused(_))) && removes
-            || matches!(listed, Listed::Failed(_));
+        let bad = listed.bad(removal.as_ref(), removes);
         let name = rampant_protocol::item_name(&file).to_owned();
         let remove = (removes && self.can_act).then(|| {
             let (chat, file) = (self.chat.clone(), file.clone());
@@ -283,7 +234,8 @@ mod tests {
     use rampant_model::status_bar::read;
     use rampant_model::{ItemBody, ToolKind, ToolOutcome, ToolResult, TurnId};
     use rampant_protocol::{
-        Rejection, Row as WireRow, ServerMsg, SubId, TimelineRow, TopicSnapshot,
+        Rejection, Row as WireRow, ServerMsg, StatusItemRow, StatusItemState, SubId, TimelineRow,
+        TopicSnapshot,
     };
 
     use super::super::find::tests::frames;

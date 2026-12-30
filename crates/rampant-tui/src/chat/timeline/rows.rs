@@ -44,6 +44,13 @@ pub struct Scene<'a> {
     pub now_ms: i64,
     /// Links the files and commits replies name.
     pub linker: &'a super::cites::Linker,
+    /// Whether notices offer what they do ([`super::acts`]).
+    pub offers: bool,
+    /// The user's status bar items, once rampantd listed them.
+    pub status_bar: Option<&'a std::collections::BTreeMap<String, rampant_protocol::StatusItemRow>>,
+    /// The status items removed from their cards.
+    pub removals: &'a super::acts::Removals,
+    pub now: std::time::Instant,
 }
 
 impl Scene<'_> {
@@ -419,8 +426,31 @@ fn item(
             req, resolution, ..
         } => request(out, scene, req, resolution.as_ref(), pad),
         ItemBody::Notice { notice } => {
-            let (text, tone) = notice::text(notice, item.item.status);
+            let (text, tone) = match notice {
+                // An error of a known shape by its short label, as the
+                // desktop's; `y` copies the whole message.
+                rampant_model::Notice::Error { message } => {
+                    match rampant_view::notify::error_label::error_label(message) {
+                        Some(label) => (format!("Error · {label}"), Tone::Fail),
+                        None => notice::text(notice, item.item.status),
+                    }
+                }
+                _ => notice::text(notice, item.item.status),
+            };
             divider(out, &text, tone, theme);
+            let sending = !scene.pending.is_empty();
+            let offer = (scene.main.filter(|_| scene.offers))
+                .and_then(|view| super::acts::offer(view, scene.live, sending, &item.item.id));
+            if let Some(offer) = offer {
+                let (key, what) = offer.key();
+                let w = key.len() + what.len() + 1;
+                let side = out.width.saturating_sub(w) / 2;
+                out.line(vec![
+                    Span::raw(" ".repeat(side)),
+                    Span::styled(key, theme.key()),
+                    Span::styled(format!(" {what}"), theme.faint()),
+                ]);
+            }
             if open
                 && let rampant_model::Notice::Note {
                     detail: Some(detail),
@@ -825,21 +855,49 @@ fn watch(out: &mut Lines, scene: &Scene, id: &rampant_protocol::WatchId) {
     ]);
 }
 
-/// The card where the agent made one of the user's status bar items, and
-/// how to remove it.
+/// The card where the agent made one of the user's status bar items: the
+/// item as it looks now in the bar, where it stands, and how to remove it.
 fn status_card(out: &mut Lines, scene: &Scene, item: &TimelineRow, pad: &[Span<'static>]) {
     let theme = scene.theme;
     let Some(file) = rampant_view::chat::status_items::item_checked(&item.item.body) else {
         return;
     };
+    let removal = scene.removals.of(file, scene.now);
+    let (says, removes, bad) = super::acts::status_card(file, scene.status_bar, removal.as_ref());
+    let row = scene.status_bar.and_then(|items| items.get(file));
+    // What was seen before a removal says nothing of the item after it.
+    let removed = matches!(
+        removal,
+        Some(
+            rampant_view::chat::status_items::Removal::Done
+                | rampant_view::chat::status_items::Removal::Over
+        )
+    );
+    let picture = row
+        .filter(|row| {
+            !removed && !matches!(row.state, rampant_protocol::StatusItemState::Failed { .. })
+        })
+        .map(|row| crate::status::items::bar(row, theme))
+        .filter(|spans| !spans.is_empty());
     let mut line = pad.to_vec();
-    line.extend([
-        Span::styled("▣ ", theme.accent()),
-        Span::styled(file.to_owned(), theme.strong()),
-        Span::styled(" · Added to your status bar", theme.muted()),
-        Span::styled("  x", theme.key()),
-        Span::styled(" remove", theme.faint()),
-    ]);
+    line.push(Span::styled("▣ ", theme.accent()));
+    line.push(Span::styled(
+        rampant_protocol::item_name(file).to_owned(),
+        theme.strong(),
+    ));
+    if let Some(picture) = picture {
+        line.push(Span::raw("  "));
+        line.extend(picture);
+    }
+    let style = match bad {
+        true => theme.fg(theme.scheme.fail),
+        false => theme.muted(),
+    };
+    line.push(Span::styled(format!(" · {says}"), style));
+    if removes && scene.offers {
+        line.push(Span::styled("  x", theme.key()));
+        line.push(Span::styled(" remove", theme.faint()));
+    }
     out.line(line);
 }
 

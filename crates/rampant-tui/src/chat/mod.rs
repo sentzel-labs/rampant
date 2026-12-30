@@ -26,6 +26,7 @@ mod found;
 pub mod links;
 pub mod prompts;
 mod reading;
+pub mod reply_keys;
 pub mod timeline;
 pub mod tool_image;
 
@@ -83,6 +84,8 @@ pub struct Data<'a> {
     pub can_act: bool,
     pub now: Instant,
     pub now_ms: i64,
+    /// The user's status bar items, once rampantd listed them.
+    pub status_bar: Option<&'a std::collections::BTreeMap<String, rampant_protocol::StatusItemRow>>,
 }
 
 impl<'a> Data<'a> {
@@ -127,6 +130,10 @@ impl<'a> Data<'a> {
             can_act: ctx.sync.state().can_act(),
             now: ctx.now,
             now_ms: rampant_view::sidebar::now_ms(),
+            status_bar: match ctx.sync.view(&Topic::StatusBar {}) {
+                Some((SyncView::StatusBar(items), _)) => Some(items),
+                _ => None,
+            },
         }
     }
 }
@@ -565,6 +572,11 @@ impl ChatView {
                 out.ui(Ui::Overlay(Box::new(image)));
                 true
             }
+            Taken::Retry(text, attachments) => {
+                drop(data);
+                self.composer.retry(ctx, &text, attachments, out);
+                true
+            }
             Taken::Agent(task) => {
                 drop(data);
                 self.open_agent(task, out);
@@ -883,6 +895,10 @@ impl View for ChatView {
         took
     }
 
+    fn approval_waits(&self, ctx: &Ctx) -> bool {
+        self.dock.approval_waits(&self.data(ctx))
+    }
+
     fn changed(&mut self, ctx: &Ctx, topics: &[Topic], out: &mut Out) {
         self.reconcile(ctx);
         if self.data(ctx).live.is_some()
@@ -930,6 +946,10 @@ impl View for ChatView {
         self.composer.acked(ctx, id, result, out);
         self.dock.acked(id, result, out);
         self.agents.acked(id, result, out);
+        if self.timeline.removals.acked(id, result, ctx.now) {
+            let data = Data::of(ctx, self.session, &self.asked, &self.prompts);
+            self.timeline.project(&data, out);
+        }
         if !matches!(result, ActResult::Done { .. }) {
             self.prompts.remove(self.session, id);
         }

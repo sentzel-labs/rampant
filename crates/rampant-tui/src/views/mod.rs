@@ -269,6 +269,13 @@ pub trait View {
         false
     }
 
+    /// Whether an approval waits on the user here, which the approve and
+    /// deny commands answer from anywhere ([`crate::chat::reply_keys`]).
+    fn approval_waits(&self, ctx: &Ctx) -> bool {
+        let _ = ctx;
+        false
+    }
+
     /// `topics`, among those it holds or the app's, changed.
     fn changed(&mut self, ctx: &Ctx, topics: &[Topic], out: &mut Out) {
         let _ = (ctx, topics, out);

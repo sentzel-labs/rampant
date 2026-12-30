@@ -9,6 +9,63 @@ use std::collections::{HashMap, HashSet};
 
 use rampant_client::TimelineView;
 use rampant_model::{ItemBody, ItemId, ToolKind, ToolOutcome, TurnId};
+use rampant_protocol::{StatusItemRow, StatusItemState};
+
+/// How removing an item from its card went.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Removal {
+    Asked,
+    /// rampantd did it just now; the items may still list it for a moment.
+    Done,
+    /// Done a while ago: an item of that name is another.
+    Over,
+    Refused(String),
+}
+
+/// What is known of a card's item.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Listed {
+    /// Nothing: the app doesn't follow the items, or rampantd hasn't said.
+    #[default]
+    Unknown,
+    On,
+    /// The bar doesn't have it.
+    Off,
+    Failed(String),
+    Gone,
+}
+
+impl Listed {
+    pub fn of(row: Option<&StatusItemRow>) -> Self {
+        match row.map(|row| &row.state) {
+            None => Self::Gone,
+            Some(StatusItemState::Off {}) => Self::Off,
+            Some(StatusItemState::Failed { error, .. }) => Self::Failed(error.clone()),
+            Some(StatusItemState::Running { .. } | StatusItemState::Waiting { .. }) => Self::On,
+        }
+    }
+
+    /// What the card says of the item, and whether it offers Remove.
+    pub fn words(&self, removal: Option<&Removal>) -> (String, bool) {
+        match (self, removal) {
+            (Self::Unknown | Self::Gone, Some(Removal::Done | Removal::Over)) => {
+                ("Removed. The program is in the Trash.".to_owned(), false)
+            }
+            (Self::Gone, _) => ("No longer in your status bar".to_owned(), false),
+            (_, Some(Removal::Asked | Removal::Done)) => ("Removing…".to_owned(), false),
+            (Self::Unknown, _) => ("Added to your status bar".to_owned(), false),
+            (_, Some(Removal::Refused(why))) => (format!("Not removed: {why}"), true),
+            (Self::On, _) => ("In your status bar".to_owned(), true),
+            (Self::Off, _) => ("Not in your status bar".to_owned(), true),
+            (Self::Failed(error), _) => (format!("Failed: {error}"), true),
+        }
+    }
+
+    /// Whether the card tells of something wrong.
+    pub fn bad(&self, removal: Option<&Removal>, removes: bool) -> bool {
+        matches!(removal, Some(Removal::Refused(_))) && removes || matches!(self, Self::Failed(_))
+    }
+}
 
 /// The file of the status bar item a finished call checked and found
 /// drawn, as its output says, when that is the last the call did and

@@ -34,9 +34,11 @@ pub struct ArchiveView {
 
 impl ArchiveView {
     pub fn new(session: SessionId) -> Self {
+        let mut timeline = Timeline::new(session);
+        timeline.offers = false;
         Self {
             session,
-            timeline: Timeline::new(session),
+            timeline,
             asked: HashMap::new(),
             prompts: Prompts::default(),
             restoring: None,
@@ -174,6 +176,8 @@ impl View for ArchiveView {
                 let image = crate::chat::tool_image::ToolImage::new(self.session, item, 0);
                 out.ui(Ui::Overlay(Box::new(image)));
             }
+            // A past session's notices offer nothing.
+            Some(Taken::Retry(..)) => {}
             Some(Taken::Agent(task)) => {
                 let pane = crate::chat::agents::pane::AgentPane::new(self.session, task);
                 out.ui(Ui::Overlay(Box::new(pane)));

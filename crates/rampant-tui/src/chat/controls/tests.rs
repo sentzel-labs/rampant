@@ -269,27 +269,73 @@ fn at_last(live: LiveSnapshot, rows: Vec<rampant_protocol::TimelineRow>) -> Worl
     w
 }
 
+fn disk(state: rampant_protocol::StatusItemState) -> rampant_protocol::StatusItemRow {
+    rampant_protocol::StatusItemRow {
+        file: "disk.py".into(),
+        path: "/statusbar/disk.py".into(),
+        state,
+        picture: Some(Box::new(
+            rampant_model::status_bar::read(r#"{"bar": ["disk 81%"]}"#, &|_| Err(String::new()))
+                .unwrap()
+                .picture,
+        )),
+        printed_ms: None,
+        warnings: Vec::new(),
+    }
+}
+
 #[test]
-fn x_on_a_status_item_card_removes_the_item() {
+fn a_status_item_card_follows_the_item_and_x_removes_it() {
+    use rampant_protocol::StatusItemState;
     let check = crate::chat::tests::call(
         1,
         "rampant statusbar check disk.py",
         "status bar item disk.py: drawn\n  disk 81%\n",
     );
     let mut w = at_last(running(live()), vec![check]);
+    // Until rampantd lists the items, the card can't tell.
     let text = w.screen(100, 24);
-    assert!(
-        text.contains("disk.py · Added to your status bar"),
-        "{text}"
-    );
+    assert!(text.contains("disk · Added to your status bar"), "{text}");
+    assert!(!text.contains("x remove"), "{text}");
+    // In the bar: as it looks there, and Remove.
+    w.serve_status_bar(vec![disk(StatusItemState::Running { since_ms: 0 })]);
+    let text = w.screen(100, 24);
+    assert!(text.contains("disk 81% · In your status bar"), "{text}");
+    assert!(text.contains("x remove"), "{text}");
+    // Failed, it says why.
+    w.serve_status_bar(vec![disk(StatusItemState::Failed {
+        error: "exit 1".into(),
+        stderr: None,
+        again_ms: None,
+    })]);
+    assert!(w.screen(100, 24).contains("Failed: exit 1"));
     w.press(ch('x'));
+    let acts = w.acts_with_ids();
+    let [(id, action)] = acts.as_slice() else {
+        panic!("{acts:?}");
+    };
     assert_eq!(
-        w.acts(),
-        [Action::StatusItem {
+        *action,
+        Action::StatusItem {
             file: "disk.py".into(),
             act: rampant_protocol::StatusItemAct::Remove {},
-        }]
+        }
     );
+    assert!(w.screen(100, 24).contains("Removing…"));
+    w.ack(
+        *id,
+        rampant_protocol::ActResult::Done {
+            created: None,
+            draft_rev: None,
+        },
+    );
+    w.serve_status_bar(Vec::new());
+    let text = w.screen(100, 24);
+    assert!(
+        text.contains("Removed. The program is in the Trash."),
+        "{text}"
+    );
+    assert!(!text.contains("x remove"), "{text}");
 }
 
 #[test]

@@ -215,7 +215,7 @@ pub fn call(pos: u64, command: &str, output: &str) -> TimelineRow {
 pub struct World {
     pub parts: Parts,
     pub chat: ChatView,
-    seq: (u64, u64),
+    seq: (u64, u64, u64),
     pub out: Out,
     pub now: Instant,
 }
@@ -249,7 +249,7 @@ impl World {
         let mut world = Self {
             parts,
             chat: ChatView::new(sid(SESSION)),
-            seq: (0, 0),
+            seq: (0, 0, 0),
             out: Out::default(),
             now: Instant::now(),
         };
@@ -311,6 +311,58 @@ impl World {
         });
         self.seq.1 += 1;
         self.take();
+    }
+
+    /// rampantd lists the user's status bar items as `rows`.
+    pub fn serve_status_bar(&mut self, rows: Vec<rampant_protocol::StatusItemRow>) {
+        const BAR: TopicHandle = TopicHandle(9);
+        if self.parts.sync.view(&Topic::StatusBar {}).is_none() {
+            self.parts.sync.hold(Topic::StatusBar {});
+            self.parts.sync.subscribed(Topic::StatusBar {}, BAR);
+            self.parts.sync.apply(Event::Resubscribed {
+                handle: BAR,
+                sub: SubId(9),
+            });
+        }
+        let rows = (rows.into_iter())
+            .map(|r| rampant_protocol::Row::StatusItem(Box::new(r)))
+            .collect();
+        self.parts.sync.apply(Event::Topic {
+            handle: BAR,
+            msg: ServerMsg::Snapshot {
+                sub: SubId(9),
+                seq: self.seq.2,
+                body: TopicSnapshot::StatusBar { rows },
+            },
+        });
+        self.seq.2 += 1;
+        self.take();
+    }
+
+    /// rampantd answers action `id` with `result`.
+    pub fn ack(&mut self, id: rampant_model::ActionId, result: rampant_protocol::ActResult) {
+        let mut out = Out::default();
+        let ctx = Ctx {
+            now: self.now,
+            ..self.parts.ctx()
+        };
+        self.chat.acked(&ctx, id, &result, &mut out);
+        self.absorb(out);
+    }
+
+    /// The actions sent since the last call, with their IDs.
+    pub fn acts_with_ids(&mut self) -> Vec<(rampant_model::ActionId, Action)> {
+        let effects = std::mem::take(&mut self.out.effects);
+        let (acts, rest): (Vec<_>, Vec<_>) =
+            (effects.into_iter()).partition(|e| matches!(e, Effect::Act { .. }));
+        self.out.effects = rest;
+        (acts.into_iter())
+            .filter_map(|e| match e {
+                Effect::Act { id, action } => Some((id, action)),
+                _ => None,
+            })
+            .filter(|(_, a)| !matches!(a, Action::MarkSeen { .. }))
+            .collect()
     }
 
     /// Switches to another chat and back: the chat is made anew from
@@ -1362,4 +1414,109 @@ fn a_plans_card_copies_the_plan() {
     w.code(KeyCode::Esc);
     w.press(Press::char('c'));
     assert_eq!(copied(&w), ["## Steps\n\n1. Fix it"]);
+}
+
+// ---- What notices offer.
+
+/// The cursor on the transcript's last item.
+fn to_last_item(w: &mut World) {
+    w.screen(100, 24);
+    w.code(KeyCode::Tab);
+    for _ in 0..4 {
+        w.code(KeyCode::Up);
+        if let Some(rampant_view::chat::model::RowKey::Item(..)) = w.chat.timeline.cursor {
+            break;
+        }
+    }
+}
+
+const OVERLOADED: &str =
+    r#"API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}"#;
+
+fn failed(message: &str) -> (LiveSnapshot, Vec<TimelineRow>) {
+    let mut l = live();
+    l.state.last_turn = Some(turn());
+    l.state.last_turn_end = Some(rampant_model::TurnEnd {
+        turn: turn(),
+        outcome: rampant_model::TurnOutcome::Error {
+            message: message.into(),
+        },
+        since_ms: 0,
+        at_ms: 2,
+    });
+    let error = row(
+        2,
+        "e2",
+        ItemBody::Notice {
+            notice: rampant_model::Notice::Error {
+                message: message.into(),
+            },
+        },
+    );
+    (l, vec![prompt(1, "fix the build"), error])
+}
+
+#[test]
+fn a_harness_error_shows_its_short_label_and_y_copies_all_of_it() {
+    let (l, rows) = failed(OVERLOADED);
+    let mut w = World::new(l, rows);
+    let text = w.screen(100, 24);
+    assert!(text.contains("Error · API overloaded (529)"), "{text}");
+    assert!(!text.contains("overloaded_error"), "{text}");
+    to_last_item(&mut w);
+    w.press(Press::char('y'));
+    assert_eq!(copied(&w), [OVERLOADED]);
+}
+
+#[test]
+fn the_error_that_ended_the_turn_offers_to_try_again() {
+    let (l, rows) = failed("boom");
+    let mut w = World::new(l.clone(), rows.clone());
+    let text = w.screen(100, 24);
+    assert!(text.contains("r try again"), "{text}");
+    to_last_item(&mut w);
+    w.press(Press::char('r'));
+    assert_eq!(sent(&w.acts()), ["fix the build"]);
+    // A draft being written, or a prompt after the error, offers nothing.
+    let mut drafted = l.clone();
+    drafted.draft.text = "something else".into();
+    let w = World::new(drafted, rows.clone());
+    assert!(!w.screen(100, 24).contains("r try again"));
+    let mut more = rows;
+    more.push(prompt(3, "next"));
+    let w = World::new(l, more);
+    assert!(!w.screen(100, 24).contains("r try again"));
+}
+
+#[test]
+fn the_latest_rewind_s_notice_offers_its_undo() {
+    let rewind: rampant_model::ActionId = "01JEB6Q8Z3M4N5P6Q7R8S9T501".parse().unwrap();
+    let notice = row(
+        2,
+        "rw",
+        ItemBody::Notice {
+            notice: rampant_model::Notice::Rewound {
+                rewind,
+                prompt: "first".into(),
+                files: rampant_model::RewoundFiles::Kept {},
+                context: false,
+            },
+        },
+    );
+    let mut w = World::new(live(), vec![reply(1, "hi"), notice.clone()]);
+    let text = w.screen(100, 24);
+    assert!(text.contains("Rewound to before “first”"), "{text}");
+    assert!(text.contains("u undo"), "{text}");
+    to_last_item(&mut w);
+    w.press(Press::char('u'));
+    assert_eq!(
+        w.acts(),
+        [Action::UndoRewind {
+            session: sid(SESSION),
+            rewind,
+        }]
+    );
+    // Once a prompt follows, it can't be undone here.
+    let w = World::new(live(), vec![notice, prompt(3, "again")]);
+    assert!(!w.screen(100, 24).contains("u undo"));
 }

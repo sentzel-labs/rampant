@@ -21,6 +21,7 @@
 //!   new ([`follow`]). Replies link the files and commits they name
 //!   ([`cites`]).
 
+pub mod acts;
 pub mod cites;
 pub mod find;
 pub mod follow;
@@ -39,9 +40,9 @@ use std::rc::Rc;
 
 use rampant_model::{CommandKind, ItemBody, ItemId, ItemStatus, ScopeId, SessionId, TurnState};
 use rampant_protocol::{Action, Topic};
-use rampant_view::chat::findings;
 use rampant_view::chat::markdown::{MarkdownCache, Parsed};
 use rampant_view::chat::model::{self, ChatModel, Row, RowKey, Tail, diff};
+use rampant_view::chat::{findings, status_items};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
@@ -123,6 +124,11 @@ pub struct Timeline {
     /// Text the mouse selected.
     pub selection: Option<select::Selection>,
     pub linker: cites::Linker,
+    /// Whether notices offer what they do ([`acts`]): not in a past
+    /// session's transcript, which can't act.
+    pub offers: bool,
+    /// The status items removed from their cards.
+    pub removals: acts::Removals,
 }
 
 impl Timeline {
@@ -154,6 +160,8 @@ impl Timeline {
             gesture: select::Gesture::None,
             selection: None,
             linker: cites::Linker::default(),
+            offers: true,
+            removals: acts::Removals::default(),
         }
     }
 
@@ -317,6 +325,29 @@ impl Timeline {
                 row.ver = model::rehash(row.ver, format!("{beat:?}"));
             }
         }
+        // What a notice offers changes without it ([`acts`]).
+        if let Some(view) = main {
+            let sending = !data.pending.is_empty();
+            for row in &mut rows {
+                if let RowKey::Item(ScopeId::Main {}, id) = &row.key
+                    && self.offers
+                    && let Some(offer) = acts::offer(view, live, sending, id)
+                {
+                    row.ver = model::rehash(row.ver, format!("{offer:?}"));
+                }
+                // A status item's card follows the item.
+                if let RowKey::Item(ScopeId::Main {}, id) = &row.key
+                    && self.model.is_item_card(id)
+                    && let Some(file) =
+                        (view.get(id)).and_then(|r| status_items::item_checked(&r.item.body))
+                {
+                    let removal = self.removals.of(file, data.now);
+                    let item = data.status_bar.and_then(|items| items.get(file));
+                    let state = item.map(|i| (&i.state, &i.picture));
+                    row.ver = model::rehash(row.ver, format!("{removal:?}{state:?}"));
+                }
+            }
+        }
         // CI notices and running watches go by time among the items.
         let footer_at = match status {
             Some(model::Status::Ended { .. }) => (live
@@ -396,6 +427,10 @@ impl Timeline {
             pending: &data.pending,
             now_ms: data.now_ms,
             linker: &self.linker,
+            offers: self.offers,
+            status_bar: data.status_bar,
+            removals: &self.removals,
+            now: data.now,
         }
     }
 
@@ -768,6 +803,9 @@ impl Timeline {
         match item.map(|i| &i.item.body) {
             Some(ItemBody::AssistantText { text, .. }) => return text.clone(),
             Some(ItemBody::UserMessage { text, .. }) => return text.clone(),
+            Some(ItemBody::Notice {
+                notice: rampant_model::Notice::Error { message },
+            }) => return message.clone(),
             _ => {}
         }
         let scene = self.scene(data, theme);
@@ -855,6 +893,11 @@ impl Timeline {
         let body = &data.main?.get(&id)?.item.body;
         if self.model.is_item_card(&id) {
             let file = rampant_view::chat::status_items::item_checked(body)?;
+            let removal = self.removals.of(file, data.now);
+            let (_, removes, _) = acts::status_card(file, data.status_bar, removal.as_ref());
+            if !removes || !self.offers {
+                return None;
+            }
             return Some(Action::StatusItem {
                 file: file.to_owned(),
                 act: rampant_protocol::StatusItemAct::Remove {},
@@ -867,6 +910,15 @@ impl Timeline {
                 session,
                 heartbeat: beat.to_owned(),
             })
+    }
+
+    /// What the cursor's notice offers ([`acts`]).
+    fn cursor_offer(&self, data: &Data) -> Option<acts::Offer> {
+        if self.scope != (ScopeId::Main {}) || !self.offers {
+            return None;
+        }
+        let (_, id) = self.cursor_item()?;
+        acts::offer(data.main?, data.live, !data.pending.is_empty(), &id)
     }
 
     pub fn toggle(&mut self) {
@@ -972,7 +1024,28 @@ impl Timeline {
         } else if (k("x") || k("p"))
             && let Some(action) = self.cursor_act(data, k("x"))
         {
-            out.act(action);
+            let removes = match &action {
+                Action::StatusItem { file, .. } => Some(file.clone()),
+                _ => None,
+            };
+            let id = out.act(action);
+            if let Some(file) = removes {
+                self.removals.asked(id, file);
+                self.forget_all();
+            }
+        } else if (k("r") || k("u"))
+            && let Some(offer) = self.cursor_offer(data)
+            && offer.key().0 == p.typed.as_deref().unwrap_or_default()
+        {
+            match offer {
+                acts::Offer::Retry(text, attachments) => {
+                    return Some(Taken::Retry(text, attachments));
+                }
+                acts::Offer::Undo(rewind) => {
+                    let session = self.session;
+                    out.act(Action::UndoRewind { session, rewind });
+                }
+            }
         } else if k("i") {
             let row = self.cursor_ix().map(|ix| &self.rows[ix]);
             match row.and_then(|r| r.images.first()) {
@@ -1232,4 +1305,6 @@ pub enum Taken {
     Image(ItemId),
     /// Lists every prompt to go to one.
     Prompts,
+    /// Sends this prompt again, as a failed turn's error offers.
+    Retry(String, Vec<rampant_model::Attachment>),
 }
