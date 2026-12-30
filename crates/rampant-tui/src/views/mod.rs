@@ -57,6 +57,9 @@ pub struct Env {
     pub light: bool,
     /// How the terminal draws pictures ([`crate::external::picture`]).
     pub pictures: crate::external::picture::Pictures,
+    /// Terminal texts on their way to chats' drafts
+    /// ([`crate::terminal::to_chat`]).
+    pub to_chat: crate::terminal::to_chat::Waiting,
 }
 
 /// What a view may read of the app while it draws or handles input.

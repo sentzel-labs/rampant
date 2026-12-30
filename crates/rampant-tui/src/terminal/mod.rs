@@ -30,6 +30,7 @@ pub mod marks;
 pub mod mouse;
 mod new;
 pub mod render;
+pub mod to_chat;
 
 use std::cell::Cell;
 
@@ -86,6 +87,9 @@ pub struct TerminalView {
     copy: Option<Copy>,
     /// A copy waiting for scrollback rows.
     copying: Option<CopyText>,
+    /// Where the copy goes instead of the clipboard, and once read, its
+    /// text ([`to_chat`]).
+    to_chat: Option<(to_chat::AddTo, Option<String>)>,
     notice: Option<String>,
     /// A reopen or start sent, and not answered yet.
     asked: Option<ActionId>,
@@ -118,6 +122,7 @@ impl TerminalView {
             find: None,
             copy: None,
             copying: None,
+            to_chat: None,
             notice: None,
             asked: None,
             server: None,
@@ -221,6 +226,7 @@ impl TerminalView {
         self.scroll = Scrollback::default();
         self.copy = None;
         self.copying = None;
+        self.to_chat = None;
         self.selection = None;
         self.notice = None;
         self.sent_size.set(None);
@@ -440,6 +446,16 @@ impl TerminalView {
         let copying = self.copying.take().expect("checked");
         let whole = copying.whole();
         let text = copying.into_text();
+        if let Some((_, read)) = &mut self.to_chat {
+            if !whole {
+                out.message(
+                    Tone::Plain,
+                    "Older lines left the scrollback: only the last ones were added",
+                );
+            }
+            *read = Some(text);
+            return;
+        }
         let lines = text.lines().count();
         out.effect(Effect::Copy(text));
         let what = if lines == 1 { "line" } else { "lines" };
@@ -450,6 +466,22 @@ impl TerminalView {
             ", all the shell still has"
         };
         out.message(tone, format!("Copied {lines} {what}{part}"));
+    }
+
+    /// Gives the selection read for a chat to it.
+    fn give_to_chat(&mut self, ctx: &Ctx, out: &mut Out) {
+        if !matches!(self.to_chat, Some((_, Some(_)))) {
+            return;
+        }
+        let Some((to, Some(text))) = self.to_chat.take() else {
+            return;
+        };
+        self.selection = None;
+        // The popup gives way to the chat.
+        if self.popup {
+            out.ui(Ui::Close);
+        }
+        to_chat::add(ctx, self.id, &text, to, out);
     }
 
     /// Everything: the scrollback the shim has and the screen.
@@ -721,8 +753,9 @@ impl View for TerminalView {
         }
     }
 
-    fn woken(&mut self, _: &Ctx, out: &mut Out) {
+    fn woken(&mut self, ctx: &Ctx, out: &mut Out) {
         self.pump(out);
+        self.give_to_chat(ctx, out);
     }
 
     fn acked(&mut self, _: &Ctx, id: ActionId, result: &ActResult, out: &mut Out) {
@@ -931,6 +964,19 @@ impl View for TerminalView {
                     && let Err(e) = viewer.clear()
                 {
                     self.notice = Some(format!("Not cleared: {e}"));
+                }
+            }
+            Cmd::TerminalAddToChat if ctx.focused => {
+                let selection =
+                    (self.selection().or_else(|| self.selection.clone())).filter(|s| !s.is_empty());
+                match selection {
+                    Some(selection) => {
+                        self.copy = None;
+                        self.to_chat = Some((to_chat::chat_beside(ctx, self.id), None));
+                        self.copy_text(selection, out);
+                        self.give_to_chat(ctx, out);
+                    }
+                    None => out.message(Tone::Plain, "No text is selected in the terminal."),
                 }
             }
             Cmd::TerminalSelectAll if ctx.focused => {

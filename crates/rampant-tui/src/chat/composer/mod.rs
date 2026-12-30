@@ -238,6 +238,24 @@ impl Composer {
         self.held.take()
     }
 
+    /// Attaches the terminal texts that wait for this chat
+    /// ([`crate::terminal::to_chat`]), once rampantd's draft is known, so
+    /// as not to compete with it. Returns whether it took any.
+    pub fn take_terminal_texts(&mut self, ctx: &Ctx, out: &mut Out) -> bool {
+        if self.machine().base().is_none() {
+            return false;
+        }
+        let texts = crate::terminal::to_chat::take(ctx, self.session);
+        if texts.is_empty() {
+            return false;
+        }
+        for text in texts {
+            self.attach(text);
+        }
+        self.poll_drafts(ctx, out);
+        true
+    }
+
     /// The attachments the draft has.
     pub fn attachments(&self) -> &[Attachment] {
         self.machine().attachments()

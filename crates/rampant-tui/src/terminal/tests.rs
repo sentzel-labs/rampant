@@ -538,3 +538,47 @@ fn a_click_on_a_terminal_pane_gives_it_the_keyboard_and_a_wheel_elsewhere_is_arr
     app.update(at(K::Up(MouseButton::Left), 60), now);
     assert_eq!(app.focus, Focus::Main);
 }
+
+#[test]
+fn the_selection_goes_to_the_chat_beside_the_terminal() {
+    use crossterm::event::{MouseButton, MouseEventKind as K};
+    let mut app = crate::app::tests::connected(rows());
+    let dir = tempfile::tempdir().unwrap();
+    let channel = rampant_core::channel::Channel::parse("dev").unwrap();
+    let mut paths = rampant_core::channel::ChannelPaths::new(channel, dir.path(), 1);
+    paths.data_dir = dir.path().join("data");
+    app.env.paths = Some(paths);
+    let mut view = TerminalView::new(tid(9));
+    view.screen = Some(screen(20, vec![row("cargo test"), row("ok")]));
+    draw(&view, &app, 20, 2);
+    // Nothing selected, nothing added.
+    let mut out = Out::default();
+    assert!(view.command(&ctx(&app), Cmd::TerminalAddToChat, &mut out));
+    assert!(app.env.to_chat.is_empty());
+    let none = KeyModifiers::NONE;
+    mouse(&mut view, &app, K::Down(MouseButton::Left), (0, 1), none);
+    mouse(&mut view, &app, K::Drag(MouseButton::Left), (1, 1), none);
+    mouse(&mut view, &app, K::Up(MouseButton::Left), (1, 1), none);
+    let mut out = Out::default();
+    view.command(&ctx(&app), Cmd::TerminalAddToChat, &mut out);
+    assert!(!app.env.to_chat.is_empty());
+    // Its worktree's chat is shown, and takes the text.
+    let shown = (out.ui.iter()).find_map(|ui| match ui {
+        Ui::Select(Item::Session(s)) => Some(*s),
+        _ => None,
+    });
+    let session = shown.expect("a chat");
+    let texts = super::to_chat::take(&ctx(&app), session);
+    let [
+        rampant_model::Attachment::Text {
+            lines, terminal, ..
+        },
+    ] = texts.as_slice()
+    else {
+        panic!("{texts:?}");
+    };
+    assert_eq!(*lines, 1);
+    assert_eq!(terminal.as_ref().map(|t| t.name.as_str()), Some("zsh"));
+    assert!(app.env.to_chat.is_empty());
+    assert!(view.selection.is_none());
+}

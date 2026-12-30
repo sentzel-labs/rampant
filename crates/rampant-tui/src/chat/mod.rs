@@ -455,6 +455,10 @@ impl ChatView {
 
     /// After anything the composer may have sent from.
     fn after(&mut self, ctx: &Ctx, out: &mut Out) {
+        // A terminal's text came for the draft: the composer has the keys.
+        if self.composer.take_terminal_texts(ctx, out) {
+            self.part = Part::Composer;
+        }
         if self.take_sent() {
             // The prompt shows at once, at the end.
             let data = Data::of(ctx, self.session, &self.asked, &self.prompts);

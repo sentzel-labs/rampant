@@ -670,3 +670,30 @@ fn editing_a_queued_prompt_says_when_there_is_none() {
     let text = w.screen(60);
     assert!(text.contains("No queued prompt of yours to edit"), "{text}");
 }
+
+#[test]
+fn a_terminal_s_text_joins_the_draft_once_rampantd_s_is_known() {
+    let mut world = World::new(live("look at this"));
+    let text = rampant_model::Attachment::Text {
+        blob: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+            .parse()
+            .unwrap(),
+        bytes: 2,
+        lines: 1,
+        terminal: Some(rampant_model::TerminalSource::new("zsh", "/p")),
+    };
+    world.parts.env.to_chat.wait_for(sid(SESSION), text.clone());
+    let mut took = false;
+    let out = world.out(|c, ctx, out| took = c.take_terminal_texts(ctx, out));
+    assert!(took);
+    assert_eq!(world.composer.attachments(), [text.clone()]);
+    assert!(world.parts.env.to_chat.is_empty());
+    assert!(
+        actions(&out).iter().any(|a| matches!(
+            a,
+            Action::SetDraft { attachments, text: t, .. } if *attachments == [text.clone()] && t == "look at this"
+        )),
+        "{:?}",
+        actions(&out)
+    );
+}
