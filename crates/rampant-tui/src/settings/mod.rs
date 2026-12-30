@@ -604,6 +604,8 @@ impl View for Settings {
                 if let Some(p) = self.pending.get_mut(&key) {
                     p.acked = true;
                 }
+                // rampantd may have published the file before it answered.
+                self.reconcile(config(ctx));
             }
         }
     }

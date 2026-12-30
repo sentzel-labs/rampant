@@ -68,10 +68,12 @@ pub(crate) fn connected(config: AppConfig) -> App {
 
 /// rampantd publishes `config`, as after reading the file again.
 pub(crate) fn publish(app: &mut App, config: AppConfig) -> Vec<Effect> {
+    // Each publication is a newer snapshot than the last.
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let now = Instant::now();
     let msg = ServerMsg::Snapshot {
         sub: SubId(2),
-        seq: 1,
+        seq: SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         body: TopicSnapshot::Workspace {
             ui_state: None,
             display: None,
@@ -202,10 +204,26 @@ fn a_switch_writes_its_key_and_shows_it_once_rampantd_reads_it_back() {
     publish(&mut app, config(settings));
     let text = screen(&app);
     assert!(!text.contains("saving…"), "{text}");
-    assert!(text.contains("set in the file at line 3"), "{text}");
-    // Right flips it back.
+    // Read back before rampantd answers, it shows once it does.
     let written = writes(&key(&mut app, KeyCode::Right));
-    assert_eq!(written[0].1.as_deref(), Some("false"));
+    let mut settings = defaults();
+    settings[1] = set("agents.auto_continue", "false", Source::File);
+    publish(&mut app, config(settings));
+    assert!(screen(&app).contains("saving…"));
+    ack(
+        &mut app,
+        written[0].2,
+        ActResult::Done {
+            created: None,
+            draft_rev: None,
+        },
+    );
+    let text = screen(&app);
+    assert!(!text.contains("saving…"), "{text}");
+    assert!(text.contains("set in the file at line 3"), "{text}");
+    // Right flips it.
+    let written = writes(&key(&mut app, KeyCode::Right));
+    assert_eq!(written[0].1.as_deref(), Some("true"));
 }
 
 #[test]
