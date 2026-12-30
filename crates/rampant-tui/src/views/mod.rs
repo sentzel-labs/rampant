@@ -55,6 +55,8 @@ pub struct Env {
     pub updates: crate::updates::Updates,
     /// Whether the terminal's background is light, for `ui.theme: system`.
     pub light: bool,
+    /// How the terminal draws pictures ([`crate::external::picture`]).
+    pub pictures: crate::external::picture::Pictures,
 }
 
 /// What a view may read of the app while it draws or handles input.

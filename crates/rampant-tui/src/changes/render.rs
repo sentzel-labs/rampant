@@ -714,10 +714,14 @@ fn whole(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
     let Some(viewing) = &view.viewing else {
         return;
     };
-    let head = Line::from(vec![
+    let mut head = vec![
         Span::styled(format!(" {}", viewing.path), theme.strong()),
         Span::styled("  whole · o or Esc goes back to the diff", theme.faint()),
-    ]);
+    ];
+    if viewing.picture {
+        head.push(Span::styled(" · Enter opens it outside", theme.faint()));
+    }
+    let head = Line::from(head);
     Paragraph::new(head).render(Rect { height: 1, ..area }, buf);
     let body = Rect {
         y: area.y + 1,
@@ -726,11 +730,8 @@ fn whole(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
     };
     let lines = match &viewing.text {
         _ if viewing.picture => {
-            let text = format!(
-                " {} is a picture, which the TUI doesn't draw yet.",
-                viewing.path
-            );
-            Paragraph::new(Span::styled(text, theme.muted())).render(body, buf);
+            let picture = (viewing.image).get_or_init(|| ctx.env.pictures.load(&viewing.full));
+            picture.render(body, buf, theme.muted());
             return;
         }
         crate::pickers::viewer::Text::Lines(lines) => lines,

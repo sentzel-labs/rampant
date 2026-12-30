@@ -119,6 +119,17 @@ pub fn run(app: &mut App, cmd: Cmd, out: &mut Out) -> bool {
             let picker = crate::pickers::history::History::new(profile, out);
             out.ui(Ui::Overlay(Box::new(picker)));
         }
+        // Pages and devices, which open in other programs.
+        Cmd::ToggleBrowser
+        | Cmd::MaximiseBrowser
+        | Cmd::ClearBrowserData
+        | Cmd::AnnotatePage
+        | Cmd::ToggleBrowserNotes
+        | Cmd::ToggleDevice
+        | Cmd::ChooseDevice
+        | Cmd::CloseDevice
+        | Cmd::LookBackDevice
+        | Cmd::InspectDevice => return crate::external::command(app, cmd, out),
         _ => return crate::attention::command(cmd, out),
     }
     true

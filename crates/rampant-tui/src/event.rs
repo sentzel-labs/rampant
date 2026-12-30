@@ -28,6 +28,8 @@ pub enum Event {
     /// What a registered server's rampantd, or the work on it, said
     /// ([`crate::remote`]).
     Remote(crate::remote::Event),
+    /// Links handed over by `rampant open` ([`crate::external::links`]).
+    Links(Vec<String>),
     /// Time passed with nothing else: messages expire.
     Tick,
     /// A view's own thread has something for it: a [`Waker`] was woken.

@@ -1,10 +1,11 @@
 //! File mode: a changed file whole and read-only in place of the diff, at
 //! the line the diff was on, the lines the scope added marked and those
 //! after lines it removed; a conflict's two sides told apart by their
-//! markers ([`conflict::part`]); an image as a line saying so. `o` or Esc
-//! goes back to the diff where it was.
+//! markers ([`conflict::part`]); a picture drawn with the terminal's
+//! graphics ([`crate::external::picture`]), Enter opening it in the
+//! system's viewer. `o` or Esc goes back to the diff where it was.
 
-use std::cell::Cell;
+use std::cell::{Cell, OnceCell};
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -24,12 +25,6 @@ pub enum Mark {
     After,
 }
 
-/// Extensions of the pictures the GUI shows as pictures, which the TUI
-/// names instead.
-const PICTURES: &[&str] = &[
-    "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "tif", "tiff", "heic", "avif", "svg",
-];
-
 pub(super) struct Viewing {
     /// Relative to the worktree.
     pub path: String,
@@ -40,15 +35,17 @@ pub(super) struct Viewing {
     /// The line the keys are on, from 0, and the first in view.
     pub at: usize,
     pub top: Cell<usize>,
-    /// It is a picture, which shows as a line.
+    /// It is a picture, which shows as one.
     pub picture: bool,
+    /// The file's path here, which a picture is read from.
+    pub full: std::path::PathBuf,
+    /// The picture, decoded when it is first drawn.
+    pub image: OnceCell<crate::external::picture::Picture>,
 }
 
 impl Viewing {
     pub fn open(root: &Path, path: &str, rows: Option<&Rows>, line: Option<u32>) -> Self {
-        let extension =
-            (path.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase())).unwrap_or_default();
-        let picture = PICTURES.contains(&extension.as_str());
+        let picture = crate::external::picture::is_picture(path);
         let text = match picture {
             true => Text::Lines(Vec::new()),
             false => viewer::read(&root.join(path)),
@@ -87,6 +84,8 @@ impl Viewing {
             at,
             top: Cell::new(at.saturating_sub(5)),
             picture,
+            full: root.join(path),
+            image: OnceCell::new(),
         }
     }
 

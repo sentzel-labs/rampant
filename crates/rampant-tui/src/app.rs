@@ -83,6 +83,11 @@ pub enum Effect {
     LoadOlder(Topic),
     /// Opens a web page in the system's browser, on a real terminal.
     OpenUrl(String),
+    /// Answers an agent's request to show a page ([`crate::external::browser`]).
+    BrowserReply {
+        call: u64,
+        result: Result<rampant_protocol::BrowserReply, String>,
+    },
 }
 
 /// Why the app ended.
@@ -147,6 +152,8 @@ pub struct App {
     /// A theme shown over the configured one: the picker's, or one being
     /// written.
     pub themes: crate::themes::Held,
+    /// What is handed to other programs: pages, links ([`crate::external`]).
+    pub external: crate::external::State,
     setup: Setup,
     /// The config the keymap and theme were made from.
     config: Option<AppConfig>,
@@ -180,6 +187,7 @@ impl App {
             notifier: Default::default(),
             status: Default::default(),
             themes: Default::default(),
+            external: Default::default(),
             setup,
             config: None,
             exit: None,
@@ -291,6 +299,7 @@ impl App {
             }
             Event::SyncClosed => {}
             Event::Remote(event) => crate::remote::on_event(self, event, now, &mut out),
+            Event::Links(links) => crate::external::links::handed(self, links),
             Event::Tick => {
                 crate::updates::poll(self, now, &mut out);
                 self.dirty |= self.messages.expire(now);
@@ -356,6 +365,8 @@ impl App {
             });
         }
         self.dirty |= crate::remote::flush(self, now, &mut out);
+        crate::external::browser::requested(self, &changes.browsers, &mut out);
+        crate::external::links::flush(self, &mut out);
         if let ConnState::Incompatible(reason @ Incompatible::Refused(Refusal::UiLocked {})) =
             self.sync.state().conn()
         {
@@ -513,6 +524,9 @@ impl App {
                 if sidebar && crate::shell::commands::sidebar_key(self, &pressed, now, out) {
                     return;
                 }
+                if sidebar && crate::external::sidebar_key(&pressed, out) {
+                    return;
+                }
                 if let Some(local) = keys::local(&pressed) {
                     self.local(local, out);
                 }
@@ -521,11 +535,20 @@ impl App {
     }
 
     fn on_paste(&mut self, text: &str, now: Instant, out: &mut Out) {
-        if let Some(mut overlay) = self.overlay.take() {
+        let took = if let Some(mut overlay) = self.overlay.take() {
             overlay.paste(&self.ctx(true, now), text, out);
             self.overlay = Some(overlay);
+            // An overlay is modal: a paste it leaves goes nowhere else.
+            true
         } else if self.focus == Focus::Main {
-            self.with_focused(now, |view, ctx| view.paste(ctx, text, out));
+            self.with_focused(now, |view, ctx| view.paste(ctx, text, out))
+        } else {
+            false
+        };
+        // A Rampant link pasted where nothing takes text goes where it
+        // points.
+        if !took {
+            crate::external::links::pasted(self, text, out);
         }
         self.dirty = true;
     }

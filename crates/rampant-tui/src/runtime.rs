@@ -90,7 +90,7 @@ impl Driver {
                     self.app.fetch_sent(id, &req);
                 }
                 Effect::Retry => self.client.retry(),
-                Effect::Copy(text) if self.on_terminal => crate::term::copy(&text),
+                Effect::Copy(text) if self.on_terminal => crate::external::clipboard::copy(&text),
                 Effect::Bell if self.on_terminal => crate::term::bell(),
                 Effect::Copy(_) | Effect::Bell => {}
                 Effect::Showing(showing) => self.client.showing(showing),
@@ -106,6 +106,14 @@ impl Driver {
                 Effect::Remote(effect) => queue.extend(self.remotes.apply(effect, &mut self.app)),
                 Effect::Pause => self.client.pause(),
                 Effect::Resume => self.client.resume(),
+                // One that doesn't take the terminal starts now, beside it.
+                Effect::Run(program) if self.on_terminal && !program.wait => {
+                    if let Err(e) = program.run() {
+                        let mut out = crate::views::Out::default();
+                        out.message(crate::status::Tone::Bad, format!("{e:#}"));
+                        queue.extend(self.app.apply(out));
+                    }
+                }
                 Effect::Run(program) if self.on_terminal => self.external.push(program),
                 Effect::Run(program) => {
                     let text = format!("{} needs the terminal", program.program);
@@ -125,6 +133,7 @@ impl Driver {
                 }
                 Effect::OpenUrl(url) if self.on_terminal => crate::term::open_url(&url),
                 Effect::OpenUrl(_) => {}
+                Effect::BrowserReply { call, result } => self.client.browser_reply(call, result),
             }
         }
     }
@@ -189,6 +198,18 @@ pub fn run(paths: ChannelPaths) -> Result<Exit> {
     run_tty(paths, IDLE, |_, _, _| Ok(()))
 }
 
+/// [`run`], opening `links` once the TUI is up, as `rampant-tui <link>`
+/// does when no Rampant UI was running to hand them to.
+pub fn run_opening(paths: ChannelPaths, links: Vec<String>) -> Result<Exit> {
+    let mut links = Some(links).filter(|l| !l.is_empty());
+    run_tty(paths, IDLE, move |driver, _, _| {
+        if let Some(links) = links.take() {
+            driver.update(Event::Links(links));
+        }
+        Ok(())
+    })
+}
+
 /// [`run`], with `hook` called after each turn of the loop ([`drive`]).
 pub(crate) fn run_tty(
     paths: ChannelPaths,
@@ -206,7 +227,12 @@ pub(crate) fn run_tty(
         light,
     };
     let data_dir = paths.data_dir.clone();
-    let mut driver = Driver::connect(paths, true, setup);
+    // Asked before the input thread too.
+    let pictures = crate::external::picture::Pictures::query();
+    let mut driver = Driver::connect(paths.clone(), true, setup);
+    driver.app.env.pictures = pictures;
+    // Held while the TUI runs: `rampant open` hands it links.
+    let _instance = crate::external::links::listen(&paths, driver.events.sender());
     driver.on_terminal = true;
     driver.app.notifier.osc = crate::notify::Osc::detect(var);
     let waker = driver.events.waker();

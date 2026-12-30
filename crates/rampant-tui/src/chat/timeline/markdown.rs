@@ -219,7 +219,13 @@ impl<'a> Md<'a> {
                     } else {
                         span.text.clone()
                     };
-                    return Piece::new(format!("[image {alt}]"), theme.faint());
+                    // A link, which the chat's hints open in the picture
+                    // viewer, or the browser ([`crate::external::picture`]).
+                    return Piece::link(
+                        format!("[image {alt}]"),
+                        theme.faint().add_modifier(Modifier::UNDERLINED),
+                        image.clone(),
+                    );
                 }
                 match &span.link {
                     Some(url) => Piece::link(

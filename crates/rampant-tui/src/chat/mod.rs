@@ -392,7 +392,10 @@ impl ChatView {
                 true
             }
             Some(Taken::Link(url)) => {
-                if url.starts_with("http://") || url.starts_with("https://") {
+                let picture = crate::external::picture::local(&url, ctx.env.paths.as_ref());
+                if let Some(path) = picture {
+                    crate::external::picture::Viewer::open(ctx, &path, out);
+                } else if url.starts_with("http://") || url.starts_with("https://") {
                     out.effect(Effect::OpenUrl(url));
                 } else {
                     out.effect(Effect::Copy(url));

@@ -13,6 +13,8 @@ crossterm.workspace = true
 grep-matcher = "0.1"
 grep-regex = "0.1"
 grep-searcher = "0.1"
+# Decoding pictures for the changes panel and the picture viewer.
+image = { workspace = true, features = ["png", "jpeg", "gif", "webp", "bmp", "ico", "tiff"] }
 # The chat's Markdown blocks and code highlighting.
 markup = { package = "rampant-markup", path = "../rampant-markup" }
 ratatui = { workspace = true, features = ["crossterm", "layout-cache", "underline-color"] }
@@ -35,6 +37,9 @@ rampant-theme = { path = "../rampant-theme" }
 # Checking for, downloading and installing releases.
 rampant-update = { path = "../rampant-update" }
 rampant-view = { path = "../rampant-view" }
+# Pictures drawn with the terminal's graphics (kitty, iTerm2, sixel), else
+# half blocks.
+ratatui-image = { version = "12", default-features = false, features = ["crossterm"] }
 semver.workspace = true
 # The control socket's JSON requests and replies.
 serde = { workspace = true, features = ["derive"] }

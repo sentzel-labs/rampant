@@ -36,6 +36,9 @@
 //! - [`notify`]: banners through the terminal (OSC 9 and 777) and its
 //!   bell; [`attention`]: the peek, pull request, processes and GitHub
 //!   cards the sidebar's keys open.
+//! - [`external`]: what the terminal can't show, handed to other
+//!   programs: pages to the browser, devices to Simulator.app, `rampant://`
+//!   links, pictures in the terminal's graphics, and the clipboard.
 //! - [`control`]: the dev control socket (`--control`), by which agents
 //!   and tests drive the TUI, headless or not.
 
@@ -49,6 +52,7 @@ pub mod commands;
 pub mod control;
 pub mod diagnostics;
 pub mod event;
+pub mod external;
 pub mod keys;
 pub mod notify;
 pub mod palette;
@@ -72,7 +76,7 @@ pub mod views;
 mod testing;
 
 pub use app::{App, Exit, Setup};
-pub use runtime::{Driver, run};
+pub use runtime::{Driver, run, run_opening};
 
 /// Draws `app` on a `width` by `height` screen and returns its text, a
 /// line per row, for tests to read.

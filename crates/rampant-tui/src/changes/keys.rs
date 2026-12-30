@@ -67,6 +67,14 @@ pub(super) fn key(view: &mut ChangesView, ctx: &Ctx, pressed: &Pressed, out: &mu
         view.keys_open = false;
         return true;
     }
+    if let Some(viewing) = &view.viewing
+        && viewing.picture
+        && is(pressed, "enter")
+    {
+        let path = viewing.full.to_string_lossy().into_owned();
+        out.effect(Effect::OpenUrl(path));
+        return true;
+    }
     if view.viewing.is_some() {
         return whole_key(view, pressed);
     }

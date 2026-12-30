@@ -257,13 +257,24 @@ fn item(
                 _ => out.wrap(&[Piece::new(body.trim_end(), style)], &first, &rest),
             }
             for a in attachments {
-                let label = match a {
-                    rampant_model::Attachment::Image { width, height, .. } => {
-                        format!("[image {width}×{height}] {}", a.label())
+                match a {
+                    // A link the chat's hints open in the picture viewer.
+                    rampant_model::Attachment::Image {
+                        width,
+                        height,
+                        blob,
+                        ..
+                    } => {
+                        let label = format!("[image {width}×{height}] {}", a.label());
+                        let url = crate::external::picture::attachment_link(&blob.to_string());
+                        let piece = Piece::link(label, theme.muted(), url);
+                        out.wrap(&[piece], &[Span::raw("  ")], &[Span::raw("  ")]);
                     }
-                    _ => format!("[{}]", a.label()),
-                };
-                out.line(vec![Span::raw("  "), Span::styled(label, theme.muted())]);
+                    _ => {
+                        let label = format!("[{}]", a.label());
+                        out.line(vec![Span::raw("  "), Span::styled(label, theme.muted())]);
+                    }
+                }
             }
         }
         ItemBody::AssistantText { .. } => reply_part(out, scene, item, 0, pad),

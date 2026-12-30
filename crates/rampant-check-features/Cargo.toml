@@ -24,10 +24,13 @@ doctest = false
 
 [dependencies]
 aho-corasick = "1"
+bytemuck = { version = "1", features = ["avx512_simd", "derive", "extern_crate_alloc", "min_const_generics"] }
 chrono = { workspace = true, features = ["clock"] }
 crc32fast = "1"
 digest = { version = "0.11", features = ["mac"] }
 getrandom = { version = "0.4", features = ["std", "sys_rng"] }
+# rand 0.8's, under ratatui-image.
+getrandom-02 = { package = "getrandom", version = "0.2", features = ["std"] }
 half = { version = "2.7", features = ["alloc", "std"] }
 hashbrown = { version = "0.17", features = ["allocator-api2", "default-hasher", "equivalent", "inline-more", "raw-entry"] }
 http = "1"
@@ -36,7 +39,7 @@ image = { workspace = true, features = ["bmp", "gif", "ico", "jpeg", "tiff", "we
 libc.workspace = true
 memchr.workspace = true
 mio = { version = "1", features = ["log", "net", "os-ext", "os-poll"] }
-num-traits = { version = "0.2", default-features = false, features = ["std"] }
+num-traits = { version = "0.2", default-features = false, features = ["libm", "std"] }
 once_cell = "1"
 percent-encoding = "2"
 rand = "0.10"
@@ -70,12 +73,13 @@ serde = { workspace = true, features = ["derive", "alloc"] }
 serde_core = { version = "1", features = ["alloc", "result"] }
 serde_json = { workspace = true, features = ["float_roundtrip", "raw_value"] }
 syn = { version = "3", features = ["extra-traits", "fold", "full", "visit"] }
+syn-2 = { package = "syn", version = "2", features = ["extra-traits"] }
 thiserror = "2"
 
 [package.metadata.cargo-machete]
 ignored = [
-    "aho-corasick", "cc", "rampant-build", "chrono", "crc32fast", "digest", "fastrand", "getrandom", "half", "hashbrown", "http",
+    "aho-corasick", "bytemuck", "cc", "rampant-build", "chrono", "crc32fast", "digest", "fastrand", "getrandom", "getrandom-02", "half", "hashbrown", "http",
     "httparse", "image", "libc", "memchr", "mio", "num-traits", "once_cell", "percent-encoding",
     "proc-macro2", "quote", "rand", "rusqlite", "rustix", "rustls", "serde", "serde_core",
-    "serde_json", "simd-adler32", "smallvec", "syn", "thiserror", "ulid", "ureq",
+    "serde_json", "simd-adler32", "smallvec", "syn", "syn-2", "thiserror", "ulid", "ureq",
 ]
