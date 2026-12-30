@@ -1290,3 +1290,55 @@ fn a_follow_up_begun_before_the_request_settled_goes_as_a_prompt() {
     let acts = w.acts();
     assert_eq!(sent(&acts), ["x"], "{acts:?}");
 }
+
+// ---- The composer's footer and rule.
+
+#[test]
+fn a_usage_limit_is_said_above_the_composer() {
+    let mut l = live();
+    l.state.run = rampant_model::RunState::Running { run: RunSeq(1) };
+    l.state.rate_limit_rejection = Some(rampant_model::RateLimitEpisode {
+        run: RunSeq(1),
+        offset: 0,
+        since_ms: 0,
+        resets_at_ms: None,
+    });
+    let w = World::new(l, Vec::new());
+    let text = w.screen(80, 20);
+    assert!(text.contains("Usage limit"), "{text}");
+}
+
+#[test]
+fn the_footer_says_how_full_the_context_is() {
+    let mut l = live();
+    l.state.context = Some(rampant_model::ContextUsage {
+        tokens: Some(150_000),
+        window: Some(200_000),
+        system: None,
+        compacts_at: None,
+    });
+    let w = World::new(l, Vec::new());
+    let text = w.screen(100, 20);
+    assert!(text.contains("75% context"), "{text}");
+}
+
+#[test]
+fn the_output_pager_numbers_its_lines() {
+    use crate::chat::timeline::pager::Pager;
+    let w = World::new(live(), Vec::new());
+    let mut pager = Pager::new(sid(SESSION), ItemId::user("t1"), "Output".into());
+    let mut out = Out::default();
+    let text: String = (1..=12).map(|n| format!("line {n}\n")).collect();
+    pager.fetch_sent(rampant_protocol::FetchId(1), &pager.req(0));
+    let body = Ok(rampant_protocol::FetchBody::ItemContent {
+        total: text.len() as u64,
+        text,
+        offset: 0,
+    });
+    pager.fetched(&w.ctx(), rampant_protocol::FetchId(1), &body, &mut out);
+    let area = Rect::new(0, 0, 40, 8);
+    let mut buf = Buffer::empty(area);
+    pager.render(&w.ctx(), area, &mut buf);
+    let first: String = (0..40).map(|x| buf[(x, 0)].symbol().to_owned()).collect();
+    assert!(first.starts_with(" 1 line 1"), "{first}");
+}

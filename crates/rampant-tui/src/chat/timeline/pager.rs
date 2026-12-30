@@ -1,5 +1,5 @@
-//! A tool call's whole output over everything, read from rampantd a
-//! chunk at a time as the desktop's output view does: ↑↓ (j k) and the
+//! A tool call's whole output over everything, its lines numbered, read
+//! from rampantd a chunk at a time as the desktop's output view does: ↑↓ (j k) and the
 //! page keys scroll, `g` `G` go to its start and end, `y` copies it, Esc
 //! or `q` closes it.
 
@@ -87,14 +87,17 @@ impl View for Pager {
         let theme = ctx.theme;
         let height = area.height.saturating_sub(1) as usize;
         self.height.set(height.max(1));
+        // Numbered, as the desktop's output view: the numbers as wide as
+        // the last one.
+        let digits = self.lines.len().max(1).to_string().len();
         for (n, line) in self.lines.iter().skip(self.top).take(height).enumerate() {
             let y = area.y + n as u16;
-            buf.set_line(
-                area.x,
-                y,
-                &Line::from(Span::styled(line.clone(), theme.text())),
-                area.width,
-            );
+            let number = format!("{:>digits$} ", self.top + n + 1);
+            let line = Line::from(vec![
+                Span::styled(number, theme.faint()),
+                Span::styled(line.clone(), theme.text()),
+            ]);
+            buf.set_line(area.x, y, &line, area.width);
         }
         let state = if let Some(why) = &self.failed {
             format!("Couldn't read the output: {why}")

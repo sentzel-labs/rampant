@@ -1815,6 +1815,14 @@ impl Composer {
         if let Some(arriving) = self.arriving_shown() {
             tell(arriving, theme.muted());
         }
+        if let Some(limit) = usage_limit(self.live(ctx), facts.as_ref()) {
+            let now = rampant_view::sidebar::now_ms();
+            let style = match limit.needs_you {
+                true => theme.fg(theme.scheme.wait),
+                false => theme.fg(theme.scheme.soft),
+            };
+            tell(limit.sentence(now), style);
+        }
         if let Some(notice) = &self.notice {
             tell(notice.clone(), theme.text());
         }
@@ -1975,6 +1983,26 @@ impl Composer {
 
 /// Whether a token is drawn as a chip, one unit to the caret: a file,
 /// session, worktree, git or GitHub mention.
+/// The usage limit the session ran into, as the desktop says it above
+/// the composer: the one the `Index` row tells, else one its running run
+/// was refused for.
+pub fn usage_limit(
+    live: Option<&LiveSnapshot>,
+    facts: Option<&Facts>,
+) -> Option<rampant_view::sidebar::limit::Limit> {
+    let state = &live?.state;
+    let episode = state.rate_limit_rejection.as_ref()?;
+    let now = rampant_view::sidebar::now_ms();
+    facts.and_then(|f| f.limit).or_else(|| {
+        let runs = matches!(state.run, rampant_model::RunState::Running { .. });
+        (runs && episode.active_at(now)).then_some(rampant_view::sidebar::limit::Limit {
+            resets_at_ms: episode.resets_at_ms,
+            continues: false,
+            needs_you: episode.resets_at_ms.is_none(),
+        })
+    })
+}
+
 fn is_chip(token: &Token) -> bool {
     matches!(
         token,

@@ -28,6 +28,11 @@ pub struct Settings {
     pub models: Vec<ModelOption>,
     pub modes: Vec<AgentMode>,
     pub efforts: Vec<String>,
+    /// The speed chosen, other than standard.
+    pub speed: Option<String>,
+    /// How full the context is, in percent, once both its size and the
+    /// model's window are known.
+    pub context: Option<u8>,
 }
 
 impl Settings {
@@ -64,6 +69,14 @@ impl Settings {
         };
         let auto_off = live.is_some_and(|l| l.state.auto_unavailable.is_some());
         let modes = mode_cycle(facts.harness, auto_off);
+        let speed = (live.and_then(|l| l.speed.tier.as_deref()))
+            .filter(|t| *t != rampant_model::STANDARD)
+            .map(|tier| {
+                (listed.into_iter().flat_map(|m| &m.speeds))
+                    .find(|s| s.id == tier)
+                    .map_or_else(|| tier.to_owned(), |s| s.name.clone())
+            });
+        let context = live.and_then(|l| context_percent(&l.state));
         Self {
             harness: Some(facts.harness),
             model,
@@ -72,6 +85,8 @@ impl Settings {
             models,
             modes,
             efforts,
+            speed,
+            context,
         }
     }
 
@@ -113,6 +128,9 @@ impl Settings {
         if let Some(e) = &self.effort {
             pills.push(format!("{e} effort"));
         }
+        if let Some(speed) = &self.speed {
+            pills.push(speed.clone());
+        }
         pills
     }
 
@@ -126,6 +144,18 @@ impl Settings {
             }
             spans.push(Span::styled(pill, theme.muted()));
         }
+        if let Some(pct) = self.context {
+            // As the desktop's ring: muted, then waiting past 70 %,
+            // failing past 90 %.
+            let s = theme.scheme;
+            let tone = match pct {
+                91.. => s.fail,
+                71..=90 => s.wait,
+                _ => s.muted,
+            };
+            spans.push(Span::styled(" · ", theme.faint()));
+            spans.push(Span::styled(format!("◔ {pct}% context"), theme.fg(tone)));
+        }
         let left: usize = spans.iter().map(Span::width).sum();
         let room = usize::from(area.width).saturating_sub(left + 2);
         if !hint.is_empty() && room >= hint.chars().count() {
@@ -135,6 +165,14 @@ impl Settings {
         }
         Paragraph::new(Line::from(spans)).render(area, buf);
     }
+}
+
+/// How full the context of `state` is, in percent.
+pub fn context_percent(state: &rampant_model::LiveState) -> Option<u8> {
+    let context = state.context.as_ref()?;
+    let (tokens, window) = (context.tokens?, context.window.filter(|w| *w > 0)?);
+    let pct = (tokens as f64 / window as f64).min(1.);
+    Some((pct * 100.).round() as u8)
 }
 
 /// The modes ⇧Tab steps through for `harness`: Auto not while it is
