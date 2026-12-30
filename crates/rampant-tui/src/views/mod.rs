@@ -208,6 +208,20 @@ pub trait View {
         false
     }
 
+    /// A mouse event anywhere in the window; one over the view, or that
+    /// goes on a gesture it began, is its to take. Returns whether it took
+    /// it; a wheel no view takes is ↑ and ↓, as the terminal's alternate
+    /// scroll sent before the TUI asked for the mouse.
+    fn mouse(&mut self, ctx: &Ctx, event: &crossterm::event::MouseEvent, out: &mut Out) -> bool {
+        let _ = (ctx, event, out);
+        false
+    }
+
+    /// The terminal it shows, if it is a terminal pane.
+    fn terminal(&self) -> Option<rampant_model::TerminalId> {
+        None
+    }
+
     /// Text pasted while it has the keyboard. Returns whether it took it.
     fn paste(&mut self, ctx: &Ctx, text: &str, out: &mut Out) -> bool {
         let _ = (ctx, text, out);

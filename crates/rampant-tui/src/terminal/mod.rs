@@ -25,6 +25,8 @@
 pub mod colors;
 pub mod find;
 pub mod keys;
+pub mod links;
+pub mod mouse;
 mod new;
 pub mod render;
 
@@ -89,6 +91,13 @@ pub struct TerminalView {
     /// The server whose shell it is, attached to over SSH; `None` for
     /// this machine's.
     server: Option<crate::remote::ServerId>,
+    /// The mouse's gesture and where the grid is ([`mouse`]).
+    pointer: mouse::Pointer,
+    /// What the mouse selected.
+    selection: Option<Selection>,
+    /// What went to the program, for tests, which have no shim.
+    #[cfg(test)]
+    sent: Vec<InputEvent>,
 }
 
 impl TerminalView {
@@ -111,6 +120,10 @@ impl TerminalView {
             notice: None,
             asked: None,
             server: None,
+            pointer: mouse::Pointer::default(),
+            selection: None,
+            #[cfg(test)]
+            sent: Vec::new(),
         }
     }
 
@@ -207,6 +220,7 @@ impl TerminalView {
         self.scroll = Scrollback::default();
         self.copy = None;
         self.copying = None;
+        self.selection = None;
         self.notice = None;
         self.sent_size.set(None);
         self.sent_focus.set(None);
@@ -271,6 +285,8 @@ impl TerminalView {
 
     /// Sends `event` to the program, back on the live screen.
     fn send(&mut self, event: InputEvent) {
+        #[cfg(test)]
+        self.sent.push(event.clone());
         let Some(viewer) = &self.viewer else {
             return;
         };
@@ -464,9 +480,19 @@ impl TerminalView {
         ))
     }
 
+    /// The link under copy mode's mark, and where it goes.
+    fn link_at_mark(
+        &self,
+        ctx: &Ctx,
+    ) -> Option<(rampant_terminal_model::links::Link, links::Route)> {
+        let (screen, copy) = (self.screen.as_ref()?, self.copy.as_ref()?);
+        let place = links::Place::of(ctx.sidebar, self.id, self.server.is_some());
+        links::at(screen, &self.scroll, copy.mark.line, copy.mark.col, &place)
+    }
+
     /// A key in copy mode. Returns whether copy mode took it; one it
     /// doesn't closes it and goes to the program.
-    fn copy_key(&mut self, key: &Key, out: &mut Out) -> bool {
+    fn copy_key(&mut self, ctx: &Ctx, key: &Key, out: &mut Out) -> bool {
         let p = key.pressed;
         let page = self.screen.as_ref().map_or(1, |s| s.rows.len() as i64);
         let k = |name: &str| is(p, name);
@@ -503,6 +529,11 @@ impl TerminalView {
                     Some(_) => None,
                     None => Some(copy.mark),
                 };
+            }
+        } else if k("o") {
+            match self.link_at_mark(ctx) {
+                Some((_, route)) => route.open(out),
+                None => out.message(Tone::Plain, "No link under the mark"),
             }
         } else if k("y") || k("enter") {
             let selection = self.selection().or_else(|| {
@@ -577,10 +608,17 @@ impl TerminalView {
             } else {
                 "copy mode"
             };
-            return Some(Line::from(vec![
-                Span::styled(format!(" {what} "), theme.key()),
-                hint("  arrows move  v selects  y copies  PgUp/PgDn scroll  Esc back"),
-            ]));
+            let mut spans = vec![Span::styled(format!(" {what} "), theme.key())];
+            if let Some((_, route)) = self.link_at_mark(ctx) {
+                spans.push(Span::styled(
+                    format!("  o {}", route.hint()),
+                    theme.accent(),
+                ));
+            }
+            spans.push(hint(
+                "  arrows move  v selects  y copies  PgUp/PgDn scroll  Esc back",
+            ));
+            return Some(Line::from(spans));
         }
         if self.gone {
             return Some(Line::from(hint(" This shell was closed.")));
@@ -697,6 +735,7 @@ impl View for TerminalView {
     }
 
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
+        self.pointer.area.set(Some(area).filter(|a| !a.is_empty()));
         if area.is_empty() {
             return;
         }
@@ -755,7 +794,7 @@ impl View for TerminalView {
                 fg: Some(rgb(t.cursor_text)),
             });
         }
-        let selection = self.selection();
+        let selection = self.selection().or_else(|| self.selection.clone());
         Paint {
             screen,
             scroll: &self.scroll,
@@ -797,7 +836,7 @@ impl View for TerminalView {
         if self.find.is_some() {
             return self.find_key(key);
         }
-        if self.copy.is_some() && self.copy_key(key, out) {
+        if self.copy.is_some() && self.copy_key(ctx, key, out) {
             return true;
         }
         let p = key.pressed;
@@ -829,11 +868,20 @@ impl View for TerminalView {
         }
         match keys::encode(key.event) {
             Some(event) => {
+                self.selection = None;
                 self.send(event);
                 true
             }
             None => false,
         }
+    }
+
+    fn mouse(&mut self, ctx: &Ctx, event: &crossterm::event::MouseEvent, out: &mut Out) -> bool {
+        self.on_mouse(ctx, event, out)
+    }
+
+    fn terminal(&self) -> Option<TerminalId> {
+        Some(self.id)
     }
 
     fn paste(&mut self, _: &Ctx, text: &str, _: &mut Out) -> bool {

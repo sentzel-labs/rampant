@@ -339,3 +339,202 @@ fn a_waker_s_wake_reaches_the_views() {
     app.flush(now);
     assert_eq!(count.get(), 1);
 }
+
+fn mouse(
+    view: &mut TerminalView,
+    app: &App,
+    kind: crossterm::event::MouseEventKind,
+    (column, row): (u16, u16),
+    modifiers: KeyModifiers,
+) -> (bool, Out) {
+    let event = crossterm::event::MouseEvent {
+        kind,
+        column,
+        row,
+        modifiers,
+    };
+    let mut out = Out::default();
+    let took = view.mouse(&ctx(app), &event, &mut out);
+    (took, out)
+}
+
+fn click(view: &mut TerminalView, app: &App, at: (u16, u16), m: KeyModifiers) -> Vec<String> {
+    use crossterm::event::{MouseButton, MouseEventKind as K};
+    mouse(view, app, K::Down(MouseButton::Left), at, m);
+    copied(&mouse(view, app, K::Up(MouseButton::Left), at, m).1)
+}
+
+#[test]
+fn the_mouse_selects_and_copies_a_drag_a_word_and_a_line() {
+    use crossterm::event::{MouseButton, MouseEventKind as K};
+    let app = crate::app::tests::connected(rows());
+    let mut view = TerminalView::new(tid(9));
+    view.screen = Some(screen(12, vec![row("one two"), row("three four"), row("")]));
+    draw(&view, &app, 12, 3);
+    let none = KeyModifiers::NONE;
+    // Outside the grid, nothing is taken.
+    let (took, _) = mouse(&mut view, &app, K::Down(MouseButton::Left), (20, 0), none);
+    assert!(!took);
+    // A click copies nothing.
+    assert!(click(&mut view, &app, (1, 0), none).is_empty());
+    assert!(view.selection.is_none());
+    // A drag takes the cells it covers, on either side of where it began.
+    mouse(&mut view, &app, K::Down(MouseButton::Left), (4, 0), none);
+    mouse(&mut view, &app, K::Drag(MouseButton::Left), (2, 1), none);
+    let (_, out) = mouse(&mut view, &app, K::Up(MouseButton::Left), (2, 1), none);
+    assert_eq!(copied(&out), ["two\nthr"]);
+    // It stays selected, painted.
+    assert!(view.selection.is_some());
+    // Two clicks take a word, three its line.
+    click(&mut view, &app, (7, 1), none);
+    assert_eq!(click(&mut view, &app, (7, 1), none), ["four"]);
+    assert_eq!(click(&mut view, &app, (7, 1), none), ["three four"]);
+}
+
+#[test]
+fn a_program_that_asks_for_the_mouse_gets_it_unless_shift_is_held() {
+    use crossterm::event::{MouseButton, MouseEventKind as K};
+    use rampant_shim_protocol::{Button, Modes, MouseKind};
+    let app = crate::app::tests::connected(rows());
+    let mut view = TerminalView::new(tid(9));
+    let mut s = screen(10, vec![row("top"), row(""), row("")]);
+    s.modes = Some(Modes(Modes::MOUSE_CLICK | Modes::MOUSE_DRAG));
+    view.screen = Some(s);
+    draw(&view, &app, 10, 3);
+    let none = KeyModifiers::NONE;
+    mouse(&mut view, &app, K::Down(MouseButton::Left), (3, 1), none);
+    mouse(&mut view, &app, K::Drag(MouseButton::Left), (4, 1), none);
+    mouse(&mut view, &app, K::Up(MouseButton::Left), (4, 1), none);
+    mouse(&mut view, &app, K::ScrollDown, (0, 0), none);
+    let sent: Vec<_> = (view.sent.iter())
+        .map(|e| match e {
+            InputEvent::Mouse {
+                col,
+                row,
+                button,
+                kind,
+                ..
+            } => (*col, *row, *button, *kind),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        sent,
+        [
+            (3, 1, Button::Left, MouseKind::Press),
+            (4, 1, Button::Left, MouseKind::Motion),
+            (4, 1, Button::Left, MouseKind::Release),
+            (0, 0, Button::WheelDown, MouseKind::Press),
+        ]
+    );
+    // Shift keeps the gesture for selecting.
+    view.sent.clear();
+    mouse(
+        &mut view,
+        &app,
+        K::Down(MouseButton::Left),
+        (0, 0),
+        KeyModifiers::SHIFT,
+    );
+    mouse(
+        &mut view,
+        &app,
+        K::Drag(MouseButton::Left),
+        (2, 0),
+        KeyModifiers::SHIFT,
+    );
+    let (_, out) = mouse(
+        &mut view,
+        &app,
+        K::Up(MouseButton::Left),
+        (2, 0),
+        KeyModifiers::SHIFT,
+    );
+    assert!(view.sent.is_empty());
+    assert_eq!(copied(&out), ["top"]);
+}
+
+#[test]
+fn the_wheel_scrolls_back_through_history_where_no_program_takes_it() {
+    use crossterm::event::MouseEventKind as K;
+    let app = crate::app::tests::connected(rows());
+    let mut view = TerminalView::new(tid(9));
+    let mut s = screen(10, vec![row("a"), row("b")]);
+    s.history_len = 10;
+    view.screen = Some(s);
+    draw(&view, &app, 10, 2);
+    let (took, _) = mouse(&mut view, &app, K::ScrollUp, (0, 0), KeyModifiers::NONE);
+    assert!(took);
+    assert!(view.sent.is_empty());
+    assert!(matches!(view.scroll.position, Position::At(_)));
+    mouse(&mut view, &app, K::ScrollDown, (0, 0), KeyModifiers::NONE);
+    mouse(&mut view, &app, K::ScrollDown, (0, 0), KeyModifiers::NONE);
+    assert_eq!(view.scroll.position, Position::Live);
+}
+
+#[test]
+fn ctrl_click_opens_a_link_and_copy_mode_names_and_opens_it() {
+    use crossterm::event::{MouseButton, MouseEventKind as K};
+    let app = crate::app::tests::connected(rows());
+    let mut view = TerminalView::new(tid(9));
+    view.screen = Some(screen(
+        80,
+        vec![row("see https://example.com/x now"), row("")],
+    ));
+    draw(&view, &app, 80, 2);
+    let ctrl = KeyModifiers::CONTROL;
+    mouse(&mut view, &app, K::Down(MouseButton::Left), (10, 0), ctrl);
+    let (_, out) = mouse(&mut view, &app, K::Up(MouseButton::Left), (10, 0), ctrl);
+    assert!(
+        out.effects
+            .contains(&Effect::OpenUrl("https://example.com/x".into())),
+        "{:?}",
+        out.effects
+    );
+    // Ctrl off a link selects as a click does.
+    let (_, out) = mouse(&mut view, &app, K::Down(MouseButton::Left), (1, 0), ctrl);
+    assert!(out.effects.is_empty());
+    mouse(&mut view, &app, K::Up(MouseButton::Left), (1, 0), ctrl);
+    // In copy mode, the bar says where the link under the mark goes.
+    press(&mut view, &app, KeyCode::Up, KeyModifiers::SHIFT);
+    for _ in 0..6 {
+        press(&mut view, &app, KeyCode::Char('l'), KeyModifiers::NONE);
+    }
+    let bar = draw(&view, &app, 80, 2)[1].clone();
+    assert!(bar.contains("o opens in the browser"), "{bar}");
+    let (_, out) = press(&mut view, &app, KeyCode::Char('o'), KeyModifiers::NONE);
+    assert!(
+        out.effects
+            .contains(&Effect::OpenUrl("https://example.com/x".into()))
+    );
+}
+
+#[test]
+fn a_click_on_a_terminal_pane_gives_it_the_keyboard_and_a_wheel_elsewhere_is_arrows() {
+    use crossterm::event::{MouseButton, MouseEvent, MouseEventKind as K};
+    let mut app = crate::app::tests::connected(rows());
+    let now = Instant::now();
+    app.select_and_open(Item::Shell(tid(9)), &mut Out::default());
+    app.focus = Focus::Sidebar;
+    let mut view = TerminalView::new(tid(9));
+    view.screen = Some(screen(40, vec![row("hello"), row("")]));
+    app.main = Box::new(view);
+    crate::screen(&app, 90, 8);
+    let at = |kind, column| {
+        Event::Mouse(MouseEvent {
+            kind,
+            column,
+            row: 2,
+            modifiers: KeyModifiers::NONE,
+        })
+    };
+    // Over the sidebar, the wheel moves its selection as ↓ would.
+    let before = app.sidebar.selected();
+    app.update(at(K::ScrollDown, 2), now);
+    assert_ne!(app.sidebar.selected(), before);
+    assert_eq!(app.focus, Focus::Sidebar);
+    // A press on the pane gives it the keyboard.
+    app.update(at(K::Down(MouseButton::Left), 60), now);
+    app.update(at(K::Up(MouseButton::Left), 60), now);
+    assert_eq!(app.focus, Focus::Main);
+}

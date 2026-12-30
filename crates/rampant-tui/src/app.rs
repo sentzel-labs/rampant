@@ -283,6 +283,13 @@ impl App {
         match event {
             Event::Key(key) => self.on_key(&key, now, &mut out),
             Event::Paste(text) => self.on_paste(&text, now, &mut out),
+            Event::Mouse(mouse) => {
+                if crate::terminal::mouse::route(self, &mouse, now, &mut out) {
+                    self.dirty = true;
+                } else if let Some(key) = crate::terminal::mouse::wheel_key(&mouse) {
+                    self.on_key(&key, now, &mut out);
+                }
+            }
             Event::Resize(..) => self.dirty = true,
             Event::Focus(gained) => {
                 self.dirty = true;

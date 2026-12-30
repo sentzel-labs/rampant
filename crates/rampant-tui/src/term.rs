@@ -1,5 +1,5 @@
 //! The terminal while the TUI runs: raw mode, the alternate screen,
-//! bracketed paste, focus reports and, where the terminal takes them,
+//! bracketed paste, focus reports, the mouse and, where the terminal takes them,
 //! unambiguous key codes (so ⌃I isn't Tab). All of it is undone when the
 //! [`Guard`] drops, and by a panic hook before a panic's message prints.
 
@@ -7,8 +7,9 @@ use std::io::{self, Stdout, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crossterm::event::{
-    DisableBracketedPaste, DisableFocusChange, EnableBracketedPaste, EnableFocusChange,
-    KeyboardEnhancementFlags, PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
+    DisableBracketedPaste, DisableFocusChange, DisableMouseCapture, EnableBracketedPaste,
+    EnableFocusChange, EnableMouseCapture, KeyboardEnhancementFlags, PopKeyboardEnhancementFlags,
+    PushKeyboardEnhancementFlags,
 };
 use crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
@@ -58,7 +59,8 @@ fn set_up() -> io::Result<()> {
         stdout,
         EnterAlternateScreen,
         EnableBracketedPaste,
-        EnableFocusChange
+        EnableFocusChange,
+        EnableMouseCapture
     );
     if let Err(e) = entered {
         restore();
@@ -111,6 +113,7 @@ pub fn restore() {
     }
     let _ = execute!(
         stdout,
+        DisableMouseCapture,
         DisableFocusChange,
         DisableBracketedPaste,
         LeaveAlternateScreen,

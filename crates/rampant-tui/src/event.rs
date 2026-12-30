@@ -8,7 +8,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
 use std::thread;
 use std::time::Duration;
 
-use crossterm::event::KeyEvent;
+use crossterm::event::{KeyEvent, MouseEvent};
 
 /// Events in flight to the loop; a source waits while it is full, and so
 /// in turn does rampantd's socket.
@@ -18,6 +18,9 @@ const CAPACITY: usize = 256;
 pub enum Event {
     Key(KeyEvent),
     Paste(String),
+    /// A mouse button, motion or the wheel, which a terminal pane takes
+    /// ([`crate::terminal::mouse`]).
+    Mouse(MouseEvent),
     /// The terminal is this many columns and rows now.
     Resize(u16, u16),
     /// The terminal window gained or lost focus.
@@ -38,8 +41,7 @@ pub enum Event {
 }
 
 impl Event {
-    /// The terminal's event as the app's; `None` for what it ignores
-    /// (the mouse, for now).
+    /// The terminal's event as the app's.
     pub fn from_terminal(event: crossterm::event::Event) -> Option<Self> {
         use crossterm::event::Event as T;
         Some(match event {
@@ -48,7 +50,7 @@ impl Event {
             T::Resize(w, h) => Self::Resize(w, h),
             T::FocusGained => Self::Focus(true),
             T::FocusLost => Self::Focus(false),
-            T::Mouse(_) => return None,
+            T::Mouse(mouse) => Self::Mouse(mouse),
         })
     }
 }
