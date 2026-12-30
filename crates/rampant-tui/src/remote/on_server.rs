@@ -29,6 +29,7 @@ use crate::app::Effect as AppEffect;
 use crate::sidebar::Item;
 use crate::status::Tone;
 use crate::views::{Ctx, Env, Key, Out, Ui, View};
+use rampant_view::workspace::{self, Selection};
 
 /// Something of a server's for the views shown of it.
 #[derive(Debug)]
@@ -56,6 +57,10 @@ pub struct OnServer {
     /// What of the server's it shows, which the server is told while it
     /// is open.
     item: Option<Item>,
+    /// The scripts run on its pane: their names, by the request on its
+    /// way, then by the ID it went as.
+    scripts: Vec<(FetchReq, String)>,
+    scripts_sent: Vec<(FetchId, String)>,
 }
 
 impl OnServer {
@@ -65,6 +70,8 @@ impl OnServer {
             inner,
             held: Vec::new(),
             item: None,
+            scripts: Vec::new(),
+            scripts_sent: Vec::new(),
         }
     }
 
@@ -159,6 +166,79 @@ impl OnServer {
             self.server.clone(),
             Box::new(picker),
         ))));
+        true
+    }
+
+    /// Runs script `index` of this machine's config against the server's
+    /// pane it shows, as the desktop app does: the server's rampantd runs
+    /// it, and only a failure says anything.
+    fn run_script(&mut self, ctx: &Ctx, index: usize, out: &mut Out) {
+        let Some((name, expected)) = ctx.keymap.scripts.get(index).cloned() else {
+            return out.message(Tone::Plain, "Script is no longer configured.");
+        };
+        let Some(server) = ctx.hosts.get(&self.server) else {
+            return out.message(Tone::Bad, "That server isn't registered");
+        };
+        let shows = match &self.item {
+            Some(Item::Session(id)) => Some(Selection::Agent(*id)),
+            Some(Item::Shell(id)) => Some(Selection::Terminal(*id)),
+            _ => None,
+        };
+        let workspace = server.sync.workspace();
+        let place = (workspace.zip(shows)).and_then(|(view, shows)| workspace::find(view, shows));
+        let Some(place) = place else {
+            return out.message(
+                Tone::Plain,
+                format!("Script {name}: select a chat or terminal pane"),
+            );
+        };
+        let profile = (workspace.and_then(|w| w.profile.clone()))
+            .unwrap_or_else(|| rampant_config::IMPLICIT_PROFILE.into());
+        let call = rampant_protocol::pane::Launch {
+            name: name.clone(),
+            expected,
+            worktree: place.worktree,
+            window: place.window,
+            pane: place.pane,
+            binding: place.shows.binding(),
+            profile,
+        };
+        let req = FetchReq::RunScript {
+            call: Box::new(call),
+        };
+        self.scripts.push((req.clone(), name));
+        out.effect(AppEffect::Remote(Effect::Fetch {
+            server: self.server.clone(),
+            req,
+            why: Why::View,
+        }));
+    }
+
+    /// Notes the ID a script's request went as; whether it was one's.
+    fn script_sent(&mut self, id: FetchId, req: &FetchReq) -> bool {
+        let Some(at) = self.scripts.iter().position(|(r, _)| r == req) else {
+            return false;
+        };
+        let (_, name) = self.scripts.remove(at);
+        self.scripts_sent.push((id, name));
+        true
+    }
+
+    /// Says why a script failed, if `id` is one's answer; whether it was.
+    fn script_answered(
+        &mut self,
+        id: FetchId,
+        body: &Result<FetchBody, FetchError>,
+        out: &mut Out,
+    ) -> bool {
+        let Some(at) = self.scripts_sent.iter().position(|(sent, _)| *sent == id) else {
+            return false;
+        };
+        let (_, name) = self.scripts_sent.remove(at);
+        if let Err(e) = body {
+            let why = crate::worktree::fetch_error(e);
+            out.message(Tone::Bad, format!("Script {name}: {why}"));
+        }
         true
     }
 
@@ -330,6 +410,10 @@ impl View for OnServer {
         if cmd == rampant_keymap::Cmd::OpenFile {
             return self.open_file(ctx, out);
         }
+        if let rampant_keymap::Cmd::Script(index) = cmd {
+            self.run_script(ctx, index, out);
+            return true;
+        }
         false
     }
 
@@ -352,6 +436,11 @@ impl View for OnServer {
     fn server_news(&mut self, ctx: &Ctx, news: &News, out: &mut Out) {
         if news.server != self.server {
             return;
+        }
+        match &news.what {
+            What::Sent(id, req) if self.script_sent(*id, req) => return,
+            What::Fetched(id, body) if self.script_answered(*id, body, out) => return,
+            _ => {}
         }
         self.with(ctx, out, |v, ctx, out| match &news.what {
             What::Changed(topics) => v.changed(ctx, topics, out),

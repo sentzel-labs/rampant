@@ -5,21 +5,25 @@
 //! no layout (`RunPopup`), with `RAMPANT_POPUP_OUTPUT` (a file for its
 //! result), `RAMPANT_POPUP_TARGET`, `RAMPANT_POPUP_FG`,
 //! `RAMPANT_POPUP_HARNESS` and `RAMPANT_PANE_DIR`. [`CommandPopup`] shows
-//! that terminal over everything. If the command exits 0 and wrote
+//! that terminal over everything, at its configured `size` (a preset of
+//! `popup_sizes` or the built-in ones, or cells and percents). If the command exits 0 and wrote
 //! something, the text goes, unchanged, to where the popup was opened
 //! from, fixed as it opened: a composer's caret, a terminal's paste or
 //! typed input, or the clipboard when there is none. Cancelled (status 130
 //! or SIGINT), the popup closes; failed, it stays, saying how, until a
-//! key. Its terminal is closed with it.
+//! key. Its terminal is closed with it, or once rampantd names it if the
+//! popup closed before then.
 //!
 //! A script (`scripts:`) runs in rampantd against the pane that has the
-//! keyboard (`RunScript`); only a failure says anything.
+//! keyboard (`RunScript`); only a failure says anything. On a server's
+//! pane the server's rampantd runs it ([`crate::remote::OnServer`]).
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use rampant_client::terminal::Status;
 use rampant_keymap::Cmd;
-use rampant_model::config::{Dir, Paste};
+use rampant_model::config::{Dims, Dir, Paste, SizeSpec};
 use rampant_model::{ActionId, SessionId, TerminalId};
 use rampant_protocol::{
     ActResult, Action, Created, FetchBody, FetchError, FetchId, FetchReq, TerminalLifecycle, Topic,
@@ -173,26 +177,32 @@ pub fn run_popup(app: &mut App, name: &str, args: &str, out: &mut Out) {
         env.push(("RAMPANT_POPUP_HARNESS".to_owned(), harness));
     }
     let title = def.title.clone().unwrap_or_else(|| name.to_owned());
+    let presets = app.popup_sizes();
+    let (w, h) = crossterm::terminal::size().unwrap_or((100, 30));
+    let cells = inner_size(&def.size, &presets, (w, h.saturating_sub(1)));
     let popup = CommandPopup {
         run: Some(Action::RunPopup {
             worktree,
             command,
             cwd,
             env,
-            size: Some(size()),
+            size: Some(cells),
         }),
+        size: def.size.clone(),
+        presets,
         ..CommandPopup::new(&title, target, def.paste)
     };
     out.ui(Ui::Overlay(Box::new(popup)));
 }
 
-/// The cells an overlay's terminal has: what the window draws over
-/// everything, inside its border.
-fn size() -> (u16, u16) {
-    let (w, h) = crossterm::terminal::size().unwrap_or((100, 30));
+/// The cells a popup's terminal has in a window of `window` cells: its
+/// configured `size`, `presets` being the config's `popup_sizes`, as much
+/// of it as fits inside its border.
+fn inner_size(size: &SizeSpec, presets: &BTreeMap<String, Dims>, window: (u16, u16)) -> (u16, u16) {
+    let (w, h) = size.resolve(presets, window);
     (
-        (w * 70 / 100).saturating_sub(2).max(10),
-        (h.saturating_sub(1) * 60 / 100).saturating_sub(2).max(4),
+        w.min(window.0.saturating_sub(2)).max(1),
+        h.min(window.1.saturating_sub(2)).max(1),
     )
 }
 
@@ -211,6 +221,9 @@ pub struct CommandPopup {
     read_id: Option<FetchId>,
     /// How the command ended, if it failed: the popup stays until a key.
     failed: Option<String>,
+    /// Its configured `size`, and the config's `popup_sizes` it may name.
+    size: SizeSpec,
+    presets: BTreeMap<String, Dims>,
 }
 
 impl CommandPopup {
@@ -226,6 +239,8 @@ impl CommandPopup {
             reading: None,
             read_id: None,
             failed: None,
+            size: SizeSpec::default(),
+            presets: BTreeMap::new(),
         }
     }
 
@@ -297,6 +312,10 @@ impl View for CommandPopup {
         true
     }
 
+    fn overlay_size(&self, window: (u16, u16)) -> Option<(u16, u16)> {
+        Some(inner_size(&self.size, &self.presets, window))
+    }
+
     fn opened(&mut self, _: &Ctx, out: &mut Out) {
         if let Some(run) = self.run.take() {
             self.asked = Some(out.act(run));
@@ -307,9 +326,12 @@ impl View for CommandPopup {
         if let Some(view) = &mut self.view {
             view.closed(ctx, out);
         }
-        // Its result file goes with its terminal.
+        // Its result file goes with its terminal; one rampantd hasn't
+        // named yet is closed as it does.
         if let Some(terminal) = self.terminal.take() {
             out.act(Action::CloseTerminal { terminal });
+        } else if let Some(asked) = self.asked.take() {
+            ctx.env.handoffs.popup_left(asked);
         }
     }
 
@@ -526,6 +548,24 @@ pub fn fetched(
     true
 }
 
+/// Closes the terminal rampantd made for a popup closed before it named
+/// it. Returns whether `id` was such a popup's.
+pub fn acked(app: &App, id: ActionId, result: &ActResult, out: &mut Out) -> bool {
+    if !app.env.handoffs.popup_named(id) {
+        return false;
+    }
+    if let ActResult::Done {
+        created: Some(Created::Terminal { terminal }),
+        ..
+    } = result
+    {
+        out.act(Action::CloseTerminal {
+            terminal: *terminal,
+        });
+    }
+    true
+}
+
 /// Runs a popup's or a script's command. Returns whether `cmd` was one.
 pub fn command(app: &mut App, cmd: Cmd, out: &mut Out) -> bool {
     match cmd {
@@ -634,6 +674,71 @@ mod tests {
         let mut out = Out::default();
         run_popup(&mut app, "nope", "", &mut out);
         assert!(matches!(&out.ui[..], [Ui::Message(_, m)] if m.contains("No popup")));
+    }
+
+    #[test]
+    fn a_popup_is_as_big_as_its_size_says_and_the_window_allows() {
+        use rampant_model::config::Dim;
+        let mut popup = CommandPopup::new("fzf", Target::None, Paste::Paste);
+        popup.size = SizeSpec::Dims(Dims {
+            width: Dim::Cells(50),
+            height: Dim::Percent(50),
+        });
+        assert_eq!(popup.overlay_size((200, 60)), Some((50, 30)));
+        // Its border still fits in a small window.
+        assert_eq!(popup.overlay_size((40, 10)), Some((38, 5)));
+        // A preset of the config's `popup_sizes` is a share of the window.
+        popup.size = SizeSpec::Preset("tall".into());
+        popup.presets = BTreeMap::from([(
+            "tall".to_owned(),
+            Dims {
+                width: Dim::Percent(50),
+                height: Dim::Percent(90),
+            },
+        )]);
+        assert_eq!(popup.overlay_size((200, 60)), Some((100, 54)));
+    }
+
+    #[test]
+    fn a_popup_closed_before_its_terminal_is_named_closes_it_once_it_is() {
+        let mut app = app_with_popup();
+        let now = Instant::now();
+        app.select_and_open(Item::Shell(tid(9)), &mut Out::default());
+        app.focus = Focus::Main;
+        let mut out = Out::default();
+        app.pick(
+            crate::shell::Pick::Popup("pick".into(), String::new()),
+            now,
+            &mut out,
+        );
+        let effects = app.apply(out);
+        let id = effects
+            .iter()
+            .find_map(|e| match e {
+                Effect::Act { id, action } if matches!(action, Action::RunPopup { .. }) => {
+                    Some(*id)
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("{effects:?}"));
+        let mut popup = app.overlay.take().unwrap();
+        popup.closed(&ctx(&app), &mut Out::default());
+        let done = ActResult::Done {
+            created: Some(Created::Terminal { terminal: tid(7) }),
+            draft_rev: None,
+        };
+        let mut out = Out::default();
+        assert!(acked(&app, id, &done, &mut out));
+        let closes = |out: &Out| {
+            (out.effects.iter()).any(|e| {
+                matches!(e, Effect::Act { action: Action::CloseTerminal { terminal }, .. } if *terminal == tid(7))
+            })
+        };
+        assert!(closes(&out), "{:?}", out.effects);
+        // Only that once.
+        let mut out = Out::default();
+        assert!(!acked(&app, id, &done, &mut out));
+        assert!(!closes(&out));
     }
 
     #[test]

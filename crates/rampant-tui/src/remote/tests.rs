@@ -66,6 +66,15 @@ fn ask(app: &mut App, request: Request) -> Vec<Effect> {
 
 /// Feeds the server's client's events: it connects and sends `rows`.
 pub(crate) fn serve(app: &mut App, rows: Vec<rampant_protocol::Row>) {
+    serve_with(app, rows, vec![]);
+}
+
+/// [`serve`], the server's workspace having `workspace` rows: its layouts.
+pub(crate) fn serve_with(
+    app: &mut App,
+    rows: Vec<rampant_protocol::Row>,
+    workspace: Vec<rampant_protocol::Row>,
+) {
     let now = Instant::now();
     assert_eq!(
         app.hosts
@@ -87,7 +96,7 @@ pub(crate) fn serve(app: &mut App, rows: Vec<rampant_protocol::Row>) {
         rows,
         &["q1"],
         None,
-        vec![],
+        workspace,
     ) {
         app.update(AppEvent::Remote(Event::Sync(id(), event)), now);
     }
@@ -1049,4 +1058,52 @@ fn a_server_s_chat_lists_its_worktree_there_for_mentions() {
         crate::screen(app, 120, 30).contains("src/main.rs")
     });
     assert_eq!(*server.listed.lock().unwrap(), ["/b"]);
+}
+
+#[test]
+fn a_script_runs_on_the_server_s_pane_shown() {
+    use rampant_protocol::{FetchError, FetchId, FetchReq};
+    let mut app = with_server();
+    serve_with(
+        &mut app,
+        server_rows(),
+        crate::testing::layout_rows("q1", "/b", 1, Some(7)),
+    );
+    let mut out = Out::default();
+    let item = crate::sidebar::Item::Session(sid(7));
+    super::request(
+        &mut app,
+        Request::Open(id(), item),
+        Instant::now(),
+        &mut out,
+    );
+    app.apply(out);
+    app.focus = crate::app::Focus::Main;
+    let script = rampant_model::config::Script {
+        title: "Format".into(),
+        command: "cargo fmt".into(),
+    };
+    app.keymap.scripts = vec![("fmt".into(), script)];
+    let mut out = Out::default();
+    app.command(rampant_keymap::Cmd::Script(0), Instant::now(), &mut out);
+    let effects = remote(&app.apply(out));
+    let req = (effects.iter())
+        .find_map(|e| match e {
+            Effect::Fetch { server, req, .. } if *server == id() => Some(req.clone()),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("{effects:?}"));
+    let FetchReq::RunScript { call } = &req else {
+        panic!("{req:?}");
+    };
+    assert_eq!(call.name, "fmt");
+    assert_eq!(call.worktree.path, "/b");
+    // Only its failure says anything.
+    on_server::tell(&mut app, id(), on_server::What::Sent(FetchId(3), req));
+    let failed = Err(FetchError::Internal {
+        message: "no such pane".into(),
+    });
+    on_server::tell(&mut app, id(), on_server::What::Fetched(FetchId(3), failed));
+    let text = screen(&app);
+    assert!(text.contains("Script fmt"), "{text}");
 }

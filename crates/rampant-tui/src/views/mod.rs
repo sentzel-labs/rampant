@@ -202,6 +202,14 @@ pub trait View {
         None
     }
 
+    /// Shown over everything, its size inside its border, `(columns,
+    /// rows)`, in a window of `window` cells, if it has one of its own, as
+    /// a configured popup does; the overlay's usual size otherwise.
+    fn overlay_size(&self, window: (u16, u16)) -> Option<(u16, u16)> {
+        let _ = window;
+        None
+    }
+
     /// What rampantd should sample often while it is open, as a list of
     /// processes wants ([`Effect::WatchJobs`]).
     fn jobs_watch(&self) -> Option<rampant_client::JobsWatch> {

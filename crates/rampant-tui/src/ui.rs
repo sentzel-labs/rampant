@@ -98,7 +98,10 @@ pub fn draw(app: &App, area: Rect, buf: &mut Buffer) -> Option<(u16, u16)> {
             focused: true,
             ..ctx
         };
-        let rect = centered(body, 70, 60);
+        let rect = match overlay.overlay_size((body.width, body.height)) {
+            Some(inner) => sized(body, inner),
+            None => centered(body, 70, 60),
+        };
         Clear.render(rect, buf);
         let block = Block::new()
             .borders(Borders::ALL)
@@ -118,6 +121,19 @@ pub fn draw(app: &App, area: Rect, buf: &mut Buffer) -> Option<(u16, u16)> {
         cursor = None;
     }
     cursor
+}
+
+/// A rectangle in the middle of `area` that holds `inner` cells inside its
+/// border, as much of it as `area` has room for.
+fn sized(area: Rect, inner: (u16, u16)) -> Rect {
+    let width = inner.0.saturating_add(2).min(area.width);
+    let height = inner.1.saturating_add(2).min(area.height);
+    Rect {
+        x: area.x + (area.width - width) / 2,
+        y: area.y + (area.height - height) / 2,
+        width,
+        height,
+    }
 }
 
 /// A rectangle `w`% wide and `h`% tall in the middle of `area`.

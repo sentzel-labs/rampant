@@ -384,7 +384,9 @@ impl App {
             crate::worktree::merge_waiting(self, waiting, &mut out);
         }
         for (id, result) in &changes.acks {
-            if self.shell_acked(*id, result, now, &mut out) {
+            if self.shell_acked(*id, result, now, &mut out)
+                || crate::terminal::command::acked(self, *id, result, &mut out)
+            {
                 continue;
             }
             if self.themes.acked(*id, result) {
@@ -526,6 +528,13 @@ impl App {
     pub fn popups(&self) -> std::collections::BTreeMap<String, rampant_model::config::Popup> {
         (self.config.as_ref())
             .map(|c| c.interaction.popups.clone())
+            .unwrap_or_default()
+    }
+
+    /// The config's `popup_sizes`, which popups' sizes may name.
+    pub fn popup_sizes(&self) -> std::collections::BTreeMap<String, rampant_model::config::Dims> {
+        (self.config.as_ref())
+            .map(|c| c.interaction.popup_sizes.clone())
             .unwrap_or_default()
     }
 

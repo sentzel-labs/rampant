@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use rampant_model::config::Paste;
-use rampant_model::{Attachment, SessionId, TerminalId};
+use rampant_model::{ActionId, Attachment, SessionId, TerminalId};
 use rampant_protocol::{FetchId, FetchReq, WorktreeRef};
 
 use crate::views::Ctx;
@@ -43,6 +43,9 @@ struct Inner {
     /// answered.
     scripts: Vec<(FetchReq, String)>,
     scripts_sent: HashMap<FetchId, String>,
+    /// The `RunPopup`s of popups closed before rampantd named their
+    /// terminals, which close once it does.
+    popups_left: Vec<ActionId>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -110,6 +113,20 @@ impl Handoffs {
             let (_, name) = inner.scripts.remove(at);
             inner.scripts_sent.insert(id, name);
         }
+    }
+
+    /// Notes that the popup whose `RunPopup` went as `id` closed before
+    /// its terminal was named.
+    pub fn popup_left(&self, id: ActionId) {
+        self.0.borrow_mut().popups_left.push(id);
+    }
+
+    /// Whether `id` is the `RunPopup` of a popup closed before it was
+    /// answered; it isn't asked again.
+    pub fn popup_named(&self, id: ActionId) -> bool {
+        let mut inner = self.0.borrow_mut();
+        let at = inner.popups_left.iter().position(|left| *left == id);
+        at.map(|at| inner.popups_left.remove(at)).is_some()
     }
 
     /// The script whose answer `id` is, if it is one's.
