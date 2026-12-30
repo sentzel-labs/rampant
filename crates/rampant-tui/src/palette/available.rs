@@ -14,6 +14,11 @@ pub const RAMPANTD_AWAY: &str = "rampantd isn't connected; it can't do that now.
 
 /// Why `cmd` can't run now, if it can't.
 pub fn blocked(app: &App, cmd: Cmd) -> Option<String> {
+    // The main view's say first: a server's knows its worktree.
+    let ctx = app.ctx(false, std::time::Instant::now());
+    if let Some(can) = app.main.can_run(&ctx, cmd) {
+        return can.err();
+    }
     let why = |text: &str| Some(text.to_owned());
     let can_act = app.sync.state().can_act();
     let sessions = app.session_targets();

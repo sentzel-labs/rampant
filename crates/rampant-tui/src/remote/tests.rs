@@ -1107,3 +1107,23 @@ fn a_script_runs_on_the_server_s_pane_shown() {
     let text = screen(&app);
     assert!(text.contains("Script fmt"), "{text}");
 }
+
+#[test]
+fn the_palette_offers_open_file_in_a_server_s_worktree() {
+    use crate::palette::available::blocked;
+    use rampant_keymap::Cmd;
+    // This machine lists no worktree to open a file from.
+    let mut app = with_server_on(vec![]);
+    serve(&mut app, server_rows());
+    assert!(blocked(&app, Cmd::OpenFile).is_some());
+    let mut out = Out::default();
+    let item = crate::sidebar::Item::Session(sid(7));
+    super::request(
+        &mut app,
+        Request::Open(id(), item),
+        Instant::now(),
+        &mut out,
+    );
+    app.apply(out);
+    assert_eq!(blocked(&app, Cmd::OpenFile), None);
+}

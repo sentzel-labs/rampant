@@ -210,6 +210,14 @@ pub trait View {
         None
     }
 
+    /// Whether `cmd` can run on what it shows, or why not, where it has a
+    /// say of its own: a server's view says so of the server's worktree,
+    /// which this machine's model doesn't list. `None` leaves it to the app.
+    fn can_run(&self, ctx: &Ctx, cmd: Cmd) -> Option<Result<(), String>> {
+        let _ = (ctx, cmd);
+        None
+    }
+
     /// What rampantd should sample often while it is open, as a list of
     /// processes wants ([`Effect::WatchJobs`]).
     fn jobs_watch(&self) -> Option<rampant_client::JobsWatch> {

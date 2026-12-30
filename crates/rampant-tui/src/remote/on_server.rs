@@ -16,7 +16,7 @@
 //! prompt's attachments there and bring the server's files here to show
 //! ([`super::files`]).
 
-use rampant_protocol::{FetchBody, FetchError, FetchId, FetchReq, Topic};
+use rampant_protocol::{FetchBody, FetchError, FetchId, FetchReq, Topic, WorktreeRef};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::text::Line;
@@ -143,6 +143,17 @@ impl OnServer {
         &self.server
     }
 
+    /// The server's worktree of what it shows, if it is in one.
+    fn worktree(&self, server: &Server) -> Option<WorktreeRef> {
+        let model = &server.model;
+        match self.item.as_ref() {
+            Some(Item::Session(id)) => model.agent(*id).and_then(|a| a.worktree.clone()),
+            Some(Item::Shell(id)) => model.any_shell(*id).map(|s| s.worktree.clone()),
+            Some(Item::Worktree(at)) => Some(at.clone()),
+            _ => None,
+        }
+    }
+
     /// The file picker over the files of the server's worktree it shows,
     /// listed there ([`crate::pickers::files::FilePicker::on_server`]).
     /// Whether it shows one.
@@ -151,13 +162,7 @@ impl OnServer {
             return false;
         };
         let model = &server.model;
-        let at = match self.item.as_ref() {
-            Some(Item::Session(id)) => model.agent(*id).and_then(|a| a.worktree.clone()),
-            Some(Item::Shell(id)) => model.any_shell(*id).map(|s| s.worktree.clone()),
-            Some(Item::Worktree(at)) => Some(at.clone()),
-            _ => None,
-        };
-        let Some(at) = at else {
+        let Some(at) = self.worktree(server) else {
             return false;
         };
         let label = (model.worktree(&at)).map_or_else(|| at.path.clone(), |(_, w)| w.label.clone());
@@ -401,6 +406,17 @@ impl View for OnServer {
 
     fn paste(&mut self, ctx: &Ctx, text: &str, out: &mut Out) -> bool {
         (self.with(ctx, out, |v, ctx, out| v.paste(ctx, text, out))).unwrap_or(false)
+    }
+
+    fn can_run(&self, ctx: &Ctx, cmd: rampant_keymap::Cmd) -> Option<Result<(), String>> {
+        if cmd != rampant_keymap::Cmd::OpenFile || self.item.is_none() {
+            return None;
+        }
+        let server = ctx.hosts.get(&self.server);
+        Some(match server.and_then(|s| self.worktree(s)) {
+            Some(_) => Ok(()),
+            None => Err("No worktree is selected to open a file from.".into()),
+        })
     }
 
     fn command(&mut self, ctx: &Ctx, cmd: rampant_keymap::Cmd, out: &mut Out) -> bool {
