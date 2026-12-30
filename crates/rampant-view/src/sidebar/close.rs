@@ -161,6 +161,22 @@ impl Closing {
             (r, w) => Some(format!("{} working and {w} waiting on you", agents(r))),
         }
     }
+
+    /// What closing it ends that the user is asked about first, a sentence
+    /// each: agents at work or waiting, then shells running a command.
+    pub fn ends(&self) -> Vec<String> {
+        [
+            self.interrupts().map(|what| format!("{what}.")),
+            match self.running.as_slice() {
+                [] => None,
+                [one] => Some(format!("{one} is still running.")),
+                many => Some(format!("{} are still running.", many.join(", "))),
+            },
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
 }
 
 #[cfg(test)]

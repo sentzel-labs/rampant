@@ -43,6 +43,7 @@ rampant-run = { path = "../rampant-run" }
 rampant-terminal-view = { path = "../rampant-terminal-view" }
 rampant-ui = { path = "../rampant-ui" }
 rampant-update = { path = "../rampant-update" }
+rampant-view = { path = "../rampant-view" }
 rampant-worktree = { path = "../rampant-worktree" }
 markup = { package = "rampant-markup", path = "../rampant-markup" }
 emojis.workspace = true
@@ -112,6 +113,7 @@ rampant-shim-protocol = { path = "../rampant-shim-protocol" }
 flate2 = "1"
 rampant-terminal-view = { path = "../rampant-terminal-view", features = ["test-support"] }
 rampant-ui = { path = "../rampant-ui", features = ["test-support"] }
+rampant-view = { path = "../rampant-view", features = ["test-support"] }
 gpui = { workspace = true, features = ["test-support"] }
 
 # rampant-build embeds the Windows icon and gives the Linux page helper the

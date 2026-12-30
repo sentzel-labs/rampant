@@ -270,7 +270,11 @@ impl ChatView {
             })
             .or_else(|| {
                 let (limit, next) = usage_limit(state?, indexed, now)?;
-                Some((limit.sentence(now), next, limit.color()))
+                Some((
+                    limit.sentence(now),
+                    next,
+                    crate::sidebar::limit::color(&limit),
+                ))
             })
         else {
             self.provider_wait_timer = None;

@@ -1,0 +1,25 @@
+[package]
+name = "rampant-view"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# What the app's views show, without a UI toolkit: the sidebar's model and
+# its folds, the workspace's tabs and the layout actions on their way, the
+# drafts and prompts sent, and the ui_state blobs the app keeps. The desktop
+# app and a terminal UI both draw from it.
+[features]
+# The sidebar model's row builders, for other crates' tests.
+test-support = []
+
+[dependencies]
+chrono = { workspace = true, features = ["clock"] }
+rampant-client = { path = "../rampant-client" }
+rampant-config = { path = "../rampant-config" }
+rampant-core = { path = "../rampant-core" }
+rampant-model = { path = "../rampant-model" }
+rampant-protocol = { path = "../rampant-protocol" }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+url.workspace = true

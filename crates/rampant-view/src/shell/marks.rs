@@ -9,7 +9,7 @@ use crate::sidebar::model::ShellRow;
 
 /// A terminal's counters as last seen, and the mark they earned.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Seen {
+pub struct Seen {
     run: RunSeq,
     bell_seq: u64,
     command_seq: u64,

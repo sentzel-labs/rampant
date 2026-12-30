@@ -10,10 +10,8 @@
 //! for a session's draft to be saved, and their undo.
 
 mod commit;
-pub mod draft;
 mod editing;
-pub mod focus;
-pub mod prompts;
+pub use rampant_view::actions::{draft, focus, prompts};
 pub mod worktree;
 
 use std::collections::{HashMap, HashSet};

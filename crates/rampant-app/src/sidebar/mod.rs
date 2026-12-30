@@ -3,26 +3,21 @@
 //! folded projects in one line, and snoozed sessions apart.
 
 pub mod archived;
+pub use rampant_view::sidebar::{close, focus, folds, model, snooze_time, traversal};
 mod armed;
 pub mod clock;
-pub mod close;
 mod emoji;
-pub mod focus;
-pub mod folds;
 mod headings;
 pub mod hosts;
 pub(crate) mod limit;
 mod lines;
 pub mod menu;
 pub mod merge;
-pub mod model;
 pub mod peek;
 pub mod pr_card;
 pub mod project_icon;
 pub(crate) mod sample;
-pub mod snooze_time;
 pub(crate) mod stats;
-pub mod traversal;
 pub(crate) mod upstream;
 mod workers;
 pub mod worktree_hover;
@@ -49,6 +44,10 @@ use rampant_protocol::{
 };
 use rampant_ui::fade::Hover;
 use rampant_ui::tip::Beside as _;
+pub use rampant_view::sidebar::{
+    Edge, Item, ItemKey, Mark, Part, RevealTarget, StatusGlyph, abnormal_exit, agent_status, ago,
+    has_process, item_showing, items, items_after_heading, local_now, now_ms, wakes_in,
+};
 use workers::*;
 
 use crate::actions::focus::FocusOp;
@@ -326,17 +325,6 @@ impl WorktreeOpState {
     }
 }
 
-/// What a shell did while it wasn't in view, the strongest last.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Mark {
-    #[default]
-    None,
-    /// A command finished (OSC 133).
-    Command,
-    /// It rang its bell.
-    Bell,
-}
-
 /// What the sidebar shows besides the model.
 pub struct Props<'a> {
     pub host: crate::hosts::HostId,
@@ -593,15 +581,6 @@ impl Rest {
     }
 }
 
-/// What a [`Reveal`] brings into view.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum RevealTarget {
-    Selection(Selection),
-    Project(ProjectId),
-    /// A worktree's card, by its header.
-    Worktree(WorktreeRef),
-}
-
 /// A line or project heading to bring into view: what shows `target` marks
 /// where it is drawn in `placed`, in window coordinates.
 #[derive(Clone, Debug)]
@@ -664,42 +643,6 @@ pub fn reveal_distance(line: gpui::Bounds<Pixels>, view: gpui::Bounds<Pixels>) -
         (line.bottom() - view.bottom()).min(line.top() - view.top())
     } else {
         px(0.)
-    }
-}
-
-/// The list row of `items` that holds the line or heading showing `target`.
-pub fn item_showing(focus: &FocusModel, items: &[Item], target: &RevealTarget) -> Option<usize> {
-    match target {
-        RevealTarget::Project(id) => items.iter().position(|item| match *item {
-            Item::Heading(p) => focus.projects[p].group.id == *id,
-            _ => false,
-        }),
-        RevealTarget::Worktree(worktree) => items.iter().position(|item| match *item {
-            Item::Body {
-                project,
-                part: Part::Card(k),
-                ..
-            } => focus.projects[project].cards[k].worktree == *worktree,
-            _ => false,
-        }),
-        RevealTarget::Selection(selected) => {
-            let selected = *selected;
-            let any = |lines: &[Line]| lines.iter().any(|l| l.shows(selected));
-            items.iter().position(|item| match *item {
-                Item::Body { project, part, .. } => {
-                    let project = &focus.projects[project];
-                    match part {
-                        Part::Card(k) => project.cards[k].shown_lines().any(|l| l.shows(selected)),
-                        Part::Elsewhere => any(&project.elsewhere),
-                        Part::Former(k) => any(&project.former[k].lines),
-                        Part::Quiet => false,
-                    }
-                }
-                Item::Other => any(&focus.other),
-                Item::Snoozed { n, .. } => selected == Selection::Agent(focus.snoozed[n].id),
-                Item::Heading(_) | Item::OtherHeading | Item::SnoozedHeading | Item::Empty => false,
-            })
-        }
     }
 }
 
@@ -1068,142 +1011,6 @@ impl Ctx<'_> {
             .checked_add(self.props.shortcut_offset)
             .filter(|&n| n <= focus::SHORTCUTS)
     }
-}
-
-/// A row of the sidebar's scrolling list, which draws only the rows in
-/// view: a heading, or a part of what is under one, by its place in the
-/// [`FocusModel`].
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Item {
-    Heading(usize),
-    /// A part of project `project`'s body, along its rail.
-    Body {
-        project: usize,
-        part: Part,
-        edge: Edge,
-    },
-    OtherHeading,
-    /// The lines outside every project.
-    Other,
-    SnoozedHeading,
-    /// The `n`th snoozed session, while it shows: see
-    /// [`FocusModel::shown_snoozed`].
-    Snoozed {
-        n: usize,
-        edge: Edge,
-    },
-    /// What the list says while no project has live work: that nothing
-    /// is open, and a way to open a project.
-    Empty,
-}
-
-/// What of a project's body an [`Item::Body`] holds.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Part {
-    Card(usize),
-    Quiet,
-    /// An unlisted checkout with lines or outside processes.
-    Former(usize),
-    Elsewhere,
-}
-
-/// Where a part sits in its body, which spaces the first and last apart
-/// from what is around it.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Edge {
-    pub first: bool,
-    pub last: bool,
-}
-
-/// What a list row stands for, which stays while what is around it
-/// changes: the list keeps the rows it has measured by it.
-#[derive(Clone, Debug, PartialEq)]
-pub enum ItemKey {
-    Heading(ProjectId),
-    Card(WorktreeRef),
-    Quiet(ProjectId),
-    Former(WorktreeRef),
-    Elsewhere(ProjectId),
-    OtherHeading,
-    Other,
-    SnoozedHeading,
-    Snoozed(SessionId),
-    Empty,
-}
-
-/// The list's rows, in order, and what each stands for.
-pub fn items(focus: &FocusModel) -> Vec<(ItemKey, Item)> {
-    let mut items = Vec::new();
-    let edges = |n: usize| {
-        (0..n).map(move |k| Edge {
-            first: k == 0,
-            last: k + 1 == n,
-        })
-    };
-    for (p, project) in focus.projects.iter().enumerate() {
-        let id = &project.group.id;
-        items.push((ItemKey::Heading(id.clone()), Item::Heading(p)));
-        if project.folded {
-            continue;
-        }
-        let mut parts: Vec<_> = project
-            .cards
-            .iter()
-            .enumerate()
-            .map(|(k, c)| (ItemKey::Card(c.worktree.clone()), Part::Card(k)))
-            .collect();
-        let quiet = project.cards.partition_point(|c| !c.quiet());
-        let elsewhere = (!project.elsewhere.is_empty())
-            .then(|| (ItemKey::Elsewhere(id.clone()), Part::Elsewhere));
-        // Over the quiet worktrees it shows, after all else.
-        let fold = (project.quiet > 0).then(|| (ItemKey::Quiet(id.clone()), Part::Quiet));
-        parts.splice(
-            quiet..quiet,
-            (project.former.iter().enumerate())
-                .map(|(k, c)| (ItemKey::Former(c.worktree.clone()), Part::Former(k)))
-                .chain(elsewhere)
-                .chain(fold),
-        );
-        let n = parts.len();
-        for ((key, part), edge) in parts.into_iter().zip(edges(n)) {
-            items.push((
-                key,
-                Item::Body {
-                    project: p,
-                    part,
-                    edge,
-                },
-            ));
-        }
-    }
-    if !focus.other.is_empty() {
-        items.push((ItemKey::OtherHeading, Item::OtherHeading));
-        items.push((ItemKey::Other, Item::Other));
-    }
-    // Snoozed sessions alone leave it empty: they are set aside.
-    if items.is_empty() {
-        items.push((ItemKey::Empty, Item::Empty));
-    }
-    if !focus.snoozed.is_empty() {
-        items.push((ItemKey::SnoozedHeading, Item::SnoozedHeading));
-        let shown: Vec<_> = focus.shown_snoozed().collect();
-        for ((k, row), edge) in shown.iter().zip(edges(shown.len())) {
-            items.push((ItemKey::Snoozed(row.id), Item::Snoozed { n: *k, edge }));
-        }
-    }
-    items
-}
-
-/// Whether rows of project `p` show under its heading.
-fn items_after_heading(focus: &FocusModel, p: usize) -> Option<bool> {
-    let project = focus.projects.get(p)?;
-    Some(
-        !project.folded
-            && (!project.cards.is_empty()
-                || project.quiet > 0
-                || !project.former.is_empty()
-                || !project.elsewhere.is_empty()),
-    )
 }
 
 /// Same chrome as [`render`], accepting pre-aggregated attention and
@@ -2004,43 +1811,6 @@ fn on_right_click(row: Stateful<Div>, id: SessionId, cx: &Ctx) -> Stateful<Div> 
     )
 }
 
-/// Now, by Rampant's clock, which a demo can hold still.
-pub fn now_ms() -> i64 {
-    rampant_core::clock::now_ms()
-}
-
-/// [`now_ms`] in the local time zone.
-pub fn local_now() -> chrono::DateTime<chrono::Local> {
-    chrono::DateTime::from_timestamp_millis(now_ms())
-        .map_or_else(chrono::Local::now, |t| t.with_timezone(&chrono::Local))
-}
-
-/// How long ago `ms` was, briefly: now, 5m, 3h, 2d.
-pub fn ago(ms: i64, now_ms: i64) -> String {
-    let minutes = (now_ms - ms).max(0) / 60_000;
-    match minutes {
-        0 => "now".to_owned(),
-        m if m < 60 => format!("{m}m"),
-        m if m < 1440 => format!("{}h", m / 60),
-        m => format!("{}d", m / 1440),
-    }
-}
-
-/// When a snooze of the coming week ends, briefly: wakes in 5m, wakes in
-/// 3h, wakes in 2d.
-pub fn wakes_in(at_ms: i64, now_ms: i64) -> String {
-    if at_ms <= now_ms {
-        return "waking".to_owned();
-    }
-    // Rounded up: "wakes in 1m" until it ends, never "now".
-    let minutes = (at_ms - now_ms + 59_999) / 60_000;
-    match minutes {
-        m if m < 60 => format!("wakes in {m}m"),
-        m if m < 1440 => format!("wakes in {}h", m / 60),
-        m => format!("wakes in {}d", m / 1440),
-    }
-}
-
 /// A part of a body under a heading, along its rail: the body is spaced
 /// from the heading over it and from what follows, and its parts from one
 /// another, with the rail running through.
@@ -2652,88 +2422,35 @@ fn loose_card(label: &str, lines: &[Line], before: Option<&[Line]>, cx: &Ctx) ->
         .children(card_rows(rows))
 }
 
-/// The glyph and semantic colour role of an agent's state: what it waits on,
-/// else what it or a subagent of its does. A subagent at work shows its
-/// session at work, or waiting for approval, even once its lead's turn has
-/// finished.
-pub(crate) fn agent_glyph_tone(row: Option<&AgentRow>) -> (Icon, style::GlyphTone) {
-    use style::GlyphTone;
+impl focus::LinePorts for crate::resources::Ports {
+    fn agent_has(&self, session: SessionId) -> bool {
+        !self.agent(session, &[]).is_empty()
+    }
 
-    let Some(row) = row else {
-        return (Icon::StatusIdle, GlyphTone::Faint);
-    };
-    let works = row.works_on_prompt();
-    let cause = (row.effective.as_ref()).filter(|_| row.needs_attention() && !works);
-    let finished = cause.is_some_and(|c| matches!(c.reason, AttentionReason::TurnCompleted {}));
-    // A finished turn gives way to what follows it: subagents at work, or
-    // a prompt rampantd holds.
-    let follows =
-        !row.subagents.is_empty() || (row.status == SessionStatus::Idle {} && row.queued > 0);
-    // Nothing runs in a session whose worktree is still being set up.
-    match row.setup {
-        Some(Setup::Running) => return (Icon::StatusRunning, GlyphTone::Run),
-        Some(Setup::Failed) => return (Icon::StatusFailed, GlyphTone::Fail),
-        Some(Setup::Interrupted) => return (Icon::StatusStopped, GlyphTone::Wait),
-        None => {}
+    fn shell_has(&self, terminal: TerminalId) -> bool {
+        !self.window(&[terminal]).is_empty()
     }
-    if let Some(cause) = cause.filter(|_| !(finished && follows)) {
-        return match cause.reason {
-            AttentionReason::Approval { .. } => (Icon::StatusApproval, GlyphTone::Wait),
-            AttentionReason::Secret {}
-            | AttentionReason::Question {}
-            | AttentionReason::UnsupportedRequest { .. } => (Icon::StatusAsk, GlyphTone::Ask),
-            AttentionReason::RateLimited { .. } => (Icon::StatusLimited, GlyphTone::Wait),
-            AttentionReason::TurnFailed { .. }
-            | AttentionReason::SignedOut {}
-            | AttentionReason::SpawnFailed { .. }
-            | AttentionReason::RunLost { .. }
-            | AttentionReason::SetupStopped { message: Some(_) } => {
-                (Icon::StatusFailed, GlyphTone::Fail)
-            }
-            AttentionReason::SetupStopped { message: None } => {
-                (Icon::StatusStopped, GlyphTone::Wait)
-            }
-            AttentionReason::TurnCompleted {} => (Icon::StatusDone, GlyphTone::Done),
-        };
-    }
-    if !works && row.waited_limit().is_some() {
-        return (Icon::StatusLimited, GlyphTone::Soft);
-    }
-    if !works && row.last_turn_failed {
-        return (Icon::StatusFailed, GlyphTone::Fail);
-    }
-    if row.subagents.iter().any(|s| s.needs_approval) {
-        return (Icon::StatusApproval, GlyphTone::Wait);
-    }
-    if works || !row.subagents.is_empty() {
-        return (Icon::StatusRunning, GlyphTone::Run);
-    }
-    match row.status {
-        SessionStatus::Working {} => (Icon::StatusRunning, GlyphTone::Run),
-        SessionStatus::Failed { .. } => (Icon::StatusFailed, GlyphTone::Fail),
-        // A prompt sent to it starts its process again.
-        SessionStatus::Ended { starting: true, .. } => (Icon::StatusRunning, GlyphTone::Run),
-        // A dashed ring has no process, and is red when it died badly; a
-        // solid one has.
-        SessionStatus::Ended {
-            ref outcome,
-            stopped,
-            ..
-        } => match abnormal_exit(outcome, stopped) {
-            Some(_) => (Icon::StatusStopped, GlyphTone::Fail),
-            None => (Icon::StatusStopped, GlyphTone::Faint),
-        },
-        SessionStatus::New {} => (Icon::StatusIdle, GlyphTone::Faint),
-        // rampantd holds the prompt, as while a merge rewrites its checkout;
-        // the chat shows it sent.
-        SessionStatus::Idle {} if row.queued > 0 => (Icon::StatusRunning, GlyphTone::Soft),
-        SessionStatus::Idle {} if row.background.is_some() => {
-            (Icon::StatusBackground, GlyphTone::Muted)
-        }
-        // The mark of a finished turn, without the colour that asks the
-        // user to look.
-        SessionStatus::Idle {} if row.finished_for_agents() => (Icon::StatusDone, GlyphTone::Muted),
-        SessionStatus::Idle {} | SessionStatus::Blocked {} => (Icon::StatusIdle, GlyphTone::Muted),
+}
+
+/// The glyph and semantic colour role of an agent's state
+/// ([`agent_status`]), as the app draws them.
+pub(crate) fn agent_glyph_tone(row: Option<&AgentRow>) -> (Icon, style::GlyphTone) {
+    let (glyph, tone) = agent_status(row);
+    (status_glyph_icon(glyph), tone.into())
+}
+
+/// The icon the app draws `glyph` with.
+pub(crate) fn status_glyph_icon(glyph: StatusGlyph) -> Icon {
+    match glyph {
+        StatusGlyph::Idle => Icon::StatusIdle,
+        StatusGlyph::Running => Icon::StatusRunning,
+        StatusGlyph::Background => Icon::StatusBackground,
+        StatusGlyph::Failed => Icon::StatusFailed,
+        StatusGlyph::Stopped => Icon::StatusStopped,
+        StatusGlyph::Approval => Icon::StatusApproval,
+        StatusGlyph::Ask => Icon::StatusAsk,
+        StatusGlyph::Limited => Icon::StatusLimited,
+        StatusGlyph::Done => Icon::StatusDone,
     }
 }
 
@@ -2764,38 +2481,6 @@ fn period(secs: u64) -> String {
         (1, "hour") => "an hour".to_owned(),
         (1, unit) => format!("a {unit}"),
         (n, unit) => format!("{n} {unit}s"),
-    }
-}
-
-/// How an agent's process died when that wasn't calm, as a few words: a
-/// non-zero status, a signal or a crashed shim. A process the user stopped,
-/// that Rampant stopped, or that a restart took, died calmly.
-fn abnormal_exit(outcome: &RunOutcome, stopped: bool) -> Option<String> {
-    if stopped {
-        return None;
-    }
-    match outcome {
-        RunOutcome::Exited {
-            signal: Some(signal),
-            ..
-        } => Some(format!("signal {signal}")),
-        RunOutcome::Exited {
-            status: Some(status),
-            ..
-        } if *status != 0 => Some(format!("code {status}")),
-        RunOutcome::Interrupted {
-            reason: InterruptReason::ShimCrash,
-        } => Some("crashed".to_owned()),
-        _ => None,
-    }
-}
-
-/// Whether `row`'s agent has a process, or is about to.
-pub fn has_process(row: &AgentRow) -> bool {
-    match row.status {
-        SessionStatus::Ended { starting, .. } => starting,
-        SessionStatus::New {} | SessionStatus::Failed { .. } => false,
-        _ => true,
     }
 }
 
@@ -3098,7 +2783,7 @@ pub fn status_label(
         return StatusLabel::plain(glyph, "Working".into(), style::working_text());
     }
     let fixed = |label: &str, color| (label.to_owned(), color);
-    let limited = |limit: limit::Limit| (limit.label(now_ms()), limit.color());
+    let limited = |limit: limit::Limit| (limit.label(now_ms()), limit::color(&limit));
     // One with an unread turn shows that by its glyph and waits all the same.
     let lifecycle = || row.waited_limit().map_or_else(lifecycle, limited);
     let (label, color) = match cause {

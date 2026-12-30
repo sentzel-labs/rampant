@@ -306,7 +306,7 @@ impl Folds {
         self.workers_folded.remove(&lead)
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn is_folded(&self, project: &ProjectId) -> bool {
         self.folded.contains(project)
     }

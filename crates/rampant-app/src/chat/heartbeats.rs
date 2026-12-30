@@ -58,15 +58,7 @@ pub(crate) fn wake_parts(text: &str) -> (&str, &str, Option<&str>) {
     }
 }
 
-/// `ms` as the local time of day, with the date when it isn't today.
-pub(crate) fn clock(ms: i64, now: i64) -> String {
-    let at = |ms| Local.timestamp_millis_opt(ms).single();
-    match (at(ms), at(now)) {
-        (Some(t), Some(n)) if t.date_naive() == n.date_naive() => t.format("%H:%M").to_string(),
-        (Some(t), _) => t.format("%b %-d %H:%M").to_string(),
-        _ => String::new(),
-    }
-}
+pub(crate) use rampant_view::fmt::clock;
 
 /// How far off `ms` is, as the sidebar says it: "in 20m", "in 11h 24m",
 /// "in 2d 3h".

@@ -5586,6 +5586,7 @@ dependencies = [
  "rampant-terminal-view",
  "rampant-ui",
  "rampant-update",
+ "rampant-view",
  "rampant-worktree",
  "raw-window-handle",
  "regex-syntax",
@@ -6231,6 +6232,21 @@ dependencies = [
  "sha2 0.11.3",
  "tempfile",
  "tokio",
+]
+
+[[package]]
+name = "rampant-view"
+version = "0.1.11"
+dependencies = [
+ "chrono",
+ "rampant-client",
+ "rampant-config",
+ "rampant-core",
+ "rampant-model",
+ "rampant-protocol",
+ "serde",
+ "serde_json",
+ "url",
 ]
 
 [[package]]

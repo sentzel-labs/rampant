@@ -2,10 +2,10 @@
 //! GPUI: projects, their worktrees, and one row per live agent and per
 //! shell in each.
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 use std::collections::HashSet;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 use std::path::Path;
 use std::rc::Rc;
 
@@ -23,7 +23,7 @@ use crate::workspace::Selection;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SidebarModel {
     pub projects: Vec<ProjectGroup>,
-    pub(crate) origins: BTreeMap<SessionId, WorktreeRef>,
+    pub origins: BTreeMap<SessionId, WorktreeRef>,
     pub merges: BTreeMap<ActionId, rampant_protocol::WorktreeMergeRow>,
     /// The setups of new worktrees that run or stopped short, oldest first.
     pub setups: Vec<WorktreeOpRow>,
@@ -121,7 +121,7 @@ impl Archived {
         self.0.rows.is_empty()
     }
 
-    pub(super) fn stop(&self) -> Option<&RunStop> {
+    pub fn stop(&self) -> Option<&RunStop> {
         self.0.rows[self.0.stop?].stop.as_ref()
     }
 
@@ -149,7 +149,7 @@ impl Archived {
                 && self.0.by_id.keys().all(|id| other.0.by_id.contains_key(id))
     }
 
-    pub(super) fn get(&self, id: SessionId) -> Option<&AgentRow> {
+    pub fn get(&self, id: SessionId) -> Option<&AgentRow> {
         self.0.by_id.get(&id).map(|&i| &self.0.rows[i])
     }
 }
@@ -518,7 +518,7 @@ pub struct AgentRow {
 }
 
 /// A session's status once its agent exited by itself, for tests.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub fn ended_status() -> SessionStatus {
     SessionStatus::Ended {
         outcome: rampant_model::RunOutcome::Exited {
@@ -539,7 +539,7 @@ pub fn is_live(s: &SessionSummary) -> bool {
     !matches!(s.disposition, Some(Disposition::Archived { .. }))
 }
 
-pub(super) fn agent_title(s: &SessionSummary) -> String {
+pub fn agent_title(s: &SessionSummary) -> String {
     // A side chat goes by what it is, whatever it asked.
     match s.side_chat_of {
         Some(_) => SIDE_CHAT.to_owned(),
@@ -548,7 +548,7 @@ pub(super) fn agent_title(s: &SessionSummary) -> String {
 }
 
 impl AgentRow {
-    pub(super) fn new(s: &SessionSummary) -> Self {
+    pub fn new(s: &SessionSummary) -> Self {
         Self {
             id: s.id,
             harness: s.harness,
@@ -627,7 +627,7 @@ impl AgentRow {
 
     /// The usage limit it waits out with nothing else going on in it; an
     /// unread turn aside, nothing it needs of the user either.
-    pub(crate) fn waited_limit(&self) -> Option<super::limit::Limit> {
+    pub fn waited_limit(&self) -> Option<super::limit::Limit> {
         let resting = self.disposition.is_none()
             && !self.needs_you
             && matches!(
@@ -719,7 +719,7 @@ impl SidebarModel {
     }
 
     /// Builds the model from `Index` rows.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn build<'a>(rows: impl IntoIterator<Item = &'a Row>) -> Self {
         Self::rebuild(rows, None)
     }
@@ -965,8 +965,8 @@ impl SidebarModel {
     /// [`Self::build`], after placing each session of a project without a
     /// worktree as rampantd does: in the deepest of the project's worktrees
     /// holding its cwd, a folder project's only if it is the folder.
-    #[cfg(test)]
-    pub(crate) fn build_placed<'a>(rows: impl IntoIterator<Item = &'a Row>) -> Self {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn build_placed<'a>(rows: impl IntoIterator<Item = &'a Row>) -> Self {
         let mut rows: Vec<Row> = rows.into_iter().cloned().collect();
         let folders: HashSet<ProjectId> = (rows.iter())
             .filter_map(|r| match r {
@@ -1007,7 +1007,7 @@ impl SidebarModel {
         self.profiles.len() > 1
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn scoped(&self, active: &str) -> Self {
         self.scoped_with(active, None)
     }
@@ -1365,18 +1365,21 @@ pub struct Target {
     pub cwd: String,
 }
 
-#[cfg(test)]
-pub(crate) mod tests {
+/// Rows to build models from in tests, here and in other crates.
+#[cfg(any(test, feature = "test-support"))]
+pub mod tests {
+    #![cfg_attr(not(test), allow(dead_code, unused_imports))]
+
     use Selection::{Agent, Terminal};
     use rampant_protocol::{DaemonRow, ProjectRow};
 
     use super::*;
 
-    pub(crate) fn id(n: u8) -> SessionId {
+    pub fn id(n: u8) -> SessionId {
         format!("01JEB6Q8Z3M4N5P6Q7R8S9T0{:02}", n).parse().unwrap()
     }
 
-    pub(crate) fn project(id: &str, name: &str, root: &str) -> Row {
+    pub fn project(id: &str, name: &str, root: &str) -> Row {
         Row::Project(ProjectRow {
             former: Vec::new(),
             worktrees_unread: false,
@@ -1397,7 +1400,7 @@ pub(crate) mod tests {
         })
     }
 
-    pub(crate) fn worktree(project: &str, path: &str, branch: Option<&str>, main: bool) -> Row {
+    pub fn worktree(project: &str, path: &str, branch: Option<&str>, main: bool) -> Row {
         Row::Worktree(WorktreeRow {
             project: ProjectId(project.into()),
             path: path.into(),
@@ -1418,7 +1421,7 @@ pub(crate) mod tests {
         })
     }
 
-    pub(crate) fn session(n: u8, cwd: &str, project: Option<&str>, status: SessionStatus) -> Row {
+    pub fn session(n: u8, cwd: &str, project: Option<&str>, status: SessionStatus) -> Row {
         Row::Session(SessionSummary {
             parent: None,
             side_chat_of: None,
@@ -1457,7 +1460,7 @@ pub(crate) mod tests {
         })
     }
 
-    pub(crate) fn of(profile: &str, row: Row) -> Row {
+    pub fn of(profile: &str, row: Row) -> Row {
         match row {
             Row::Project(p) => Row::Project(ProjectRow {
                 profile: Some(profile.into()),
@@ -1471,7 +1474,7 @@ pub(crate) mod tests {
         }
     }
 
-    pub(crate) fn profile_row(id: &str, label: &str) -> ProfileRow {
+    pub fn profile_row(id: &str, label: &str) -> ProfileRow {
         ProfileRow {
             id: id.into(),
             label: label.into(),
@@ -1484,7 +1487,7 @@ pub(crate) mod tests {
 
     /// The create `op` of the worktree at `path` in project `p`, at its
     /// hook.
-    pub(crate) fn setup_row(
+    pub fn setup_row(
         op: ActionId,
         path: &str,
         state: rampant_protocol::WorktreeOpState,
@@ -1660,7 +1663,7 @@ pub(crate) mod tests {
         format!("01JEB6Q8Z3M4N5P6Q7R8S9T1{:02}", n).parse().unwrap()
     }
 
-    pub(crate) fn terminal(n: u8, project: &str, path: &str, kind: TerminalKind) -> Row {
+    pub fn terminal(n: u8, project: &str, path: &str, kind: TerminalKind) -> Row {
         Row::Terminal(TerminalRow {
             id: tid(n),
             worktree: WorktreeRef {

@@ -71,10 +71,7 @@ use rampant_protocol::{
 use super::folds::Folds;
 use super::model::{AgentRow, ProjectGroup, ShellRow, SidebarModel, WorktreeGroup};
 use super::traversal::Key;
-use super::{Mark, WorktreeOp, agent_glyph_tone};
-use crate::icons::Icon;
-use crate::resources::Ports;
-use crate::style::GlyphTone;
+use super::{GlyphTone, Mark, StatusGlyph, agent_status};
 use crate::workspace::{self, Selection};
 
 /// The lines with a shortcut number, from 1.
@@ -312,8 +309,15 @@ fn waiting<'a>(agents: impl IntoIterator<Item = &'a AgentRow>) -> Vec<&'a AgentR
 /// Whether `row` is at work, by its glyph: in a turn, starting, or with
 /// subagents or a background command still running.
 fn works(row: &AgentRow) -> bool {
-    let (glyph, _) = agent_glyph_tone(Some(row));
-    matches!(glyph, Icon::StatusRunning | Icon::StatusBackground) || !row.subagents.is_empty()
+    let (glyph, _) = agent_status(Some(row));
+    matches!(glyph, StatusGlyph::Running | StatusGlyph::Background) || !row.subagents.is_empty()
+}
+
+/// Whether lines have ports to show, which keeps a project active: an
+/// agent's commands', or a shell's jobs'.
+pub trait LinePorts {
+    fn agent_has(&self, session: SessionId) -> bool;
+    fn shell_has(&self, terminal: TerminalId) -> bool;
 }
 
 #[derive(Debug)]
@@ -379,19 +383,18 @@ impl<'a> FocusProject<'a> {
     /// asks for the user. Its agents have all stopped calmly, its shells
     /// are at their prompts with nothing new to see, and no worktree of its
     /// merges or is being removed, or failed to.
-    pub fn inactive(
+    pub fn inactive<O>(
         &self,
-        ops: &HashMap<WorktreeRef, WorktreeOp>,
-        ports: &Ports,
+        ops: &HashMap<WorktreeRef, O>,
+        ports: &dyn LinePorts,
         mark: &dyn Fn(TerminalId) -> Mark,
     ) -> bool {
         let stopped = |a: &AgentLine| {
-            agent_glyph_tone(a.row) == (Icon::StatusStopped, GlyphTone::Faint)
-                && ports.agent(a.id, &[]).is_empty()
+            agent_status(a.row) == (StatusGlyph::Stopped, GlyphTone::Faint)
+                && !ports.agent_has(a.id)
         };
-        let at_rest = |s: &ShellRow| {
-            !s.busy() && mark(s.id) == Mark::None && ports.window(&[s.id]).is_empty()
-        };
+        let at_rest =
+            |s: &ShellRow| !s.busy() && mark(s.id) == Mark::None && !ports.shell_has(s.id);
         let strays =
             self.cards.iter().any(|c| c.strays) || self.former.iter().any(|c| c.removed.is_some());
         // Every shell, as one split beside an agent has no line.
@@ -486,7 +489,7 @@ impl<'a> Card<'a> {
     /// A linked worktree with nothing going on: no line, no tab but of
     /// agents set aside, no process Rampant didn't start, and no setup, merge
     /// or removal.
-    pub(super) fn quiet(&self) -> bool {
+    pub fn quiet(&self) -> bool {
         !(self.group.main || self.open || self.strays || self.busy) && self.lines.is_empty()
     }
 
@@ -1291,7 +1294,7 @@ impl<'a> FocusModel<'a> {
     }
 
     /// Every line, in order, folded workers' included.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn lines(&self) -> impl Iterator<Item = &Line<'a>> {
         self.projects
             .iter()
@@ -2398,9 +2401,27 @@ mod tests {
     struct Around {
         windows: Vec<Window>,
         strays: Vec<WorktreeRef>,
-        ops: HashMap<WorktreeRef, WorktreeOp>,
-        ports: Ports,
+        /// Worktrees with a merge, removal or setup running.
+        ops: HashMap<WorktreeRef, ()>,
+        ports: TestPorts,
         mark: Mark,
+    }
+
+    /// The lines with ports.
+    #[derive(Default)]
+    struct TestPorts {
+        agents: Vec<SessionId>,
+        shells: Vec<TerminalId>,
+    }
+
+    impl LinePorts for TestPorts {
+        fn agent_has(&self, session: SessionId) -> bool {
+            self.agents.contains(&session)
+        }
+
+        fn shell_has(&self, terminal: TerminalId) -> bool {
+            self.shells.contains(&terminal)
+        }
     }
 
     /// Whether the project, kept and of `rows`, is inactive, which folding
@@ -2551,24 +2572,22 @@ mod tests {
 
     #[test]
     fn processes_and_merges_keep_a_project_of_stopped_agents_active() {
-        use rampant_protocol::{JobOwner, JobRole, Port};
         let with = |around| {
             let rows = vec![Row::Session(stopped(1)), terminal(1, "/a")];
             inactive(rows, around)
         };
-        for owner in [
-            JobOwner::Agent { session: sid(1) },
-            JobOwner::Terminal { terminal: tid(1) },
+        for ports in [
+            TestPorts {
+                agents: vec![sid(1)],
+                ..Default::default()
+            },
+            TestPorts {
+                shells: vec![tid(1)],
+                ..Default::default()
+            },
         ] {
-            use crate::resources::tests::{job, snapshot};
-            let mut server = job(owner, JobRole::Command {}, 1, 0);
-            server.ports.push(Port {
-                port: 3000,
-                web: Some(true),
-                named_url: None,
-            });
             let around = Around {
-                ports: Ports::of(&snapshot(vec![server], None)),
+                ports,
                 ..Default::default()
             };
             assert!(!with(around));
@@ -2578,15 +2597,7 @@ mod tests {
             ..Default::default()
         }));
         let merging = |worktree| Around {
-            ops: HashMap::from([(
-                worktree,
-                WorktreeOp {
-                    state: crate::sidebar::WorktreeOpState::Merging,
-                    detail: String::new(),
-                    sheet: false,
-                    merge: None,
-                },
-            )]),
+            ops: HashMap::from([(worktree, ())]),
             ..Default::default()
         };
         assert!(!with(merging(wt("/b"))));

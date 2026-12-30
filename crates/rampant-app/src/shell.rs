@@ -57,10 +57,10 @@ mod last_command_tests;
 mod launch;
 mod launch_logo;
 mod leaving;
-pub(crate) mod link_policy;
+pub(crate) use rampant_view::shell::link_policy;
 #[cfg(test)]
 mod machines_tests;
-mod marks;
+use rampant_view::shell::marks;
 #[cfg(test)]
 mod menu_bar_tests;
 #[cfg(test)]

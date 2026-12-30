@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use gpui::{Context, Focusable as _, Task, Window};
 use rampant_model::{ItemId, ScopeId};
-use rampant_protocol::{FetchBody, FetchId, FetchReq, Harness, HistoryHit, TimelinePos};
+use rampant_protocol::{FetchBody, FetchId, FetchReq, TimelinePos};
 
 use super::model::RowKey;
 use super::{ChatView, Mode};
@@ -25,30 +25,7 @@ const ABOVE: u64 = 40;
 /// How long the transcript may stay undrawn while its message is sought.
 const HIDDEN: Duration = Duration::from_secs(2);
 
-/// A message a search found, in the past session a chat runs.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FoundMessage {
-    harness: Harness,
-    native_id: String,
-    message: i64,
-    /// What matched in it, as written there: the most telling first.
-    find: Vec<String>,
-}
-
-impl FoundMessage {
-    /// The message `hit` was found by; `None` for a session found by its
-    /// title, project or branch only.
-    pub fn of(hit: &HistoryHit) -> Option<Rc<Self>> {
-        let snippet = hit.snippet.as_ref()?;
-        let message = snippet.message.filter(|_| !snippet.find.is_empty())?;
-        Some(Rc::new(Self {
-            harness: hit.harness,
-            native_id: hit.native_id.clone(),
-            message,
-            find: snippet.find.clone(),
-        }))
-    }
-}
+pub use rampant_view::intent::FoundMessage;
 
 /// A message on its way into view.
 pub(super) struct Sought {
@@ -253,7 +230,7 @@ impl ChatView {
 mod tests {
     use gpui::{Entity, TestAppContext, VisualTestContext};
     use rampant_model::{ItemBody, ItemStatus, RunSeq, TurnId};
-    use rampant_protocol::{FetchError, TimelineRow};
+    use rampant_protocol::{FetchError, Harness, TimelineRow};
 
     use super::super::find::tests::{add_page_at, command, frames, in_view, prompt, serve, turns};
     use super::super::tests::{live, mount_split, reply, serve_live};

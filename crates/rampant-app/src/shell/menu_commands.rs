@@ -8,6 +8,7 @@ use rampant_protocol::layout::{Axis, Beside, PaneEdit, Ratio, Side};
 
 use super::*;
 use crate::prefix::Cmd;
+use rampant_view::shell::menu_commands::SplitAt;
 
 /// How long a menu's command waits for its session's chat to be ready
 /// before giving up with the reason it can't run.
@@ -27,18 +28,6 @@ impl PendingCmd {
     pub(super) fn session(&self) -> SessionId {
         self.session
     }
-}
-
-/// Where "Open in split right" puts a session.
-enum SplitAt {
-    /// A new pane right of `anchor`, as it isn't in one.
-    Place { window: WindowId, anchor: PaneId },
-    /// Its pane `pane`, moved right of `anchor`.
-    Move {
-        window: WindowId,
-        anchor: PaneId,
-        pane: PaneId,
-    },
 }
 
 /// The branches fetched for a worktree's Change base list.
@@ -190,23 +179,7 @@ impl Shell {
             return Err("no layout yet");
         };
         let layout = (self.ops).picked(view.layouts.get(&worktree).ok_or("no tab to split")?);
-        let window = (layout.active)
-            .and_then(|id| layout.window(id))
-            .ok_or("no tab to split")?;
-        let anchor = window.selected;
-        let at = match layout.find(&Binding::Agent { session }) {
-            None => SplitAt::Place {
-                window: window.id,
-                anchor,
-            },
-            Some((_, pane)) if pane == anchor => return Err("selected in its tab"),
-            Some((_, pane)) => SplitAt::Move {
-                window: window.id,
-                anchor,
-                pane,
-            },
-        };
-        Ok((worktree, at))
+        Ok((worktree, SplitAt::of(&layout, session)?))
     }
 
     /// Why `session` can't open in a split now, as its menu says.

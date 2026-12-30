@@ -1,25 +1,10 @@
 //! Opening and closing what the sidebar lists: a repository or worktree,
 //! a project, and a worktree's shell.
 
-use std::collections::BTreeSet;
-
 use super::*;
 use crate::actions::draft::Readiness;
 use rampant_protocol::ProjectClosePlan;
-
-fn close_drafts(plan: &ProjectClosePlan) -> BTreeSet<SessionId> {
-    plan.agents
-        .iter()
-        .chain(&plan.side_chats)
-        .copied()
-        .chain(plan.tabs.iter().flat_map(|tab| &tab.panes).filter_map(
-            |(_, binding)| match binding {
-                Binding::Agent { session } => Some(*session),
-                Binding::Terminal { .. } => None,
-            },
-        ))
-        .collect()
-}
+use rampant_view::shell::open_close::close_drafts;
 
 impl Shell {
     /// Opens a new shell in a new tab of `worktree`, and shows it.
@@ -100,17 +85,7 @@ impl Shell {
         if closing.summary().is_none() {
             return self.hint("The project has nothing to close.", cx);
         }
-        let ends: Vec<String> = [
-            closing.interrupts().map(|what| format!("{what}.")),
-            match closing.running.as_slice() {
-                [] => None,
-                [one] => Some(format!("{one} is still running.")),
-                many => Some(format!("{} are still running.", many.join(", "))),
-            },
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
+        let ends = closing.ends();
         if ends.is_empty() {
             return self.close(project, closing.plan, cx);
         }

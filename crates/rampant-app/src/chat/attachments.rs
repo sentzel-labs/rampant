@@ -432,12 +432,7 @@ pub enum Pending {
     Terminal(SelectedText),
 }
 
-/// Text selected in a terminal, on its way into a draft.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SelectedText {
-    pub text: String,
-    pub from: TerminalSource,
-}
+pub use rampant_view::intent::SelectedText;
 
 /// What dropped `paths` bring: their images and videos as attachments,
 /// and every other path as its mention ([`mention`]). In a chat on a server

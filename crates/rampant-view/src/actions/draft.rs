@@ -96,7 +96,7 @@ impl Body {
         joined
     }
 
-    pub(super) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.text.is_empty() && self.attachments.is_empty()
     }
 
@@ -211,7 +211,7 @@ impl DraftMachine {
     /// whose result then settles it. Without that the action's outcome is
     /// unknown: a save is made again against the same revision, so a draft
     /// changed since is a conflict, and a send puts its text back.
-    pub(super) fn resume(&mut self, resent: impl Fn(ActionId) -> bool, now: Instant) {
+    pub fn resume(&mut self, resent: impl Fn(ActionId) -> bool, now: Instant) {
         if let Some(flight) = self.flight.take_if(|f| !resent(f.id)) {
             let mut bodies: Vec<Body> = Vec::new();
             if let FlightKind::Send(sent) = flight.kind {
@@ -232,12 +232,12 @@ impl DraftMachine {
     }
 
     /// Its action whose result isn't known.
-    pub(super) fn in_flight(&self) -> Option<ActionId> {
+    pub fn in_flight(&self) -> Option<ActionId> {
         self.flight.as_ref().map(|f| f.id)
     }
 
     /// The prompt it is sending, which the transcript shows on its way.
-    pub(super) fn prompt_on_its_way(&self) -> Option<(&Captured, SendMode)> {
+    pub fn prompt_on_its_way(&self) -> Option<(&Captured, SendMode)> {
         let sent = match &self.flight {
             Some(Flight {
                 kind: FlightKind::Send(sent),
@@ -252,7 +252,7 @@ impl DraftMachine {
     }
 
     /// Whether the action `id` in flight sends it, rather than saves it.
-    pub(super) fn sends(&self, id: ActionId) -> bool {
+    pub fn sends(&self, id: ActionId) -> bool {
         matches!(&self.flight, Some(f) if f.id == id && matches!(f.kind, FlightKind::Send(_)))
     }
 
@@ -260,13 +260,13 @@ impl DraftMachine {
         &self.body.attachments
     }
 
-    pub(super) fn body(&self) -> &Body {
+    pub fn body(&self) -> &Body {
         &self.body
     }
 
     /// A worktree took this prompt while the composer could be reopened
     /// and edited. Clear both parts together, leaving any later draft alone.
-    pub(super) fn clear_if_unchanged(&mut self, sent: &Body, now: Instant) -> bool {
+    pub fn clear_if_unchanged(&mut self, sent: &Body, now: Instant) -> bool {
         if self.body != *sent || self.conflict.is_some() || self.sending() {
             return false;
         }
@@ -549,7 +549,7 @@ impl DraftMachine {
 
     /// Saves what rampantd may not have, whatever is in flight: for an edit
     /// that ended, whose text rampantd then stashes.
-    pub(super) fn save_rest(&self) -> Option<Action> {
+    pub fn save_rest(&self) -> Option<Action> {
         let base = self.server.as_ref()?.rev;
         (self.dirty).then(|| self.save(self.body.clone(), base))
     }

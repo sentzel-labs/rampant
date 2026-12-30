@@ -20,8 +20,7 @@ use rampant_protocol::layout::{
 use rampant_protocol::{ActResult, Action, AttentionRank, Created, Rejection, WorktreeRef};
 
 use crate::actions::draft::Readiness;
-use crate::chat::attachments::SelectedText;
-use crate::chat::launch::Prefill;
+use crate::intent::{FoundMessage, Prefill, SelectedText};
 use crate::sidebar::Mark;
 use crate::sidebar::model::{AgentRow, SidebarModel};
 
@@ -455,7 +454,7 @@ pub enum AgentIntent {
     Attach(Rc<SelectedText>),
     /// It continues a session a search found, and goes to the message it
     /// was found by, if one.
-    Found(Option<Rc<crate::chat::FoundMessage>>),
+    Found(Option<Rc<FoundMessage>>),
     /// As [`Self::Found`], but a later result was opened: it isn't shown.
     Behind,
 }

@@ -346,6 +346,23 @@ pub(crate) enum GlyphTone {
     Done,
 }
 
+impl From<rampant_view::sidebar::GlyphTone> for GlyphTone {
+    fn from(tone: rampant_view::sidebar::GlyphTone) -> Self {
+        use rampant_view::sidebar::GlyphTone as T;
+        match tone {
+            T::Faint => Self::Faint,
+            T::Muted => Self::Muted,
+            T::Soft => Self::Soft,
+            T::Accent => Self::Accent,
+            T::Run => Self::Run,
+            T::Wait => Self::Wait,
+            T::Ask => Self::Ask,
+            T::Fail => Self::Fail,
+            T::Done => Self::Done,
+        }
+    }
+}
+
 impl GlyphTone {
     pub(crate) fn color(self) -> gpui::Rgba {
         match self {
