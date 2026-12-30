@@ -2,7 +2,8 @@
 //! opened by a key on the sidebar's cursor and read as a [`sheet`]:
 //!
 //! - `p` on an agent: its peek ([`peek`]), the last prompt and reply and
-//!   what holds it up;
+//!   what holds it up; on a worktree that merges, the merge's card
+//!   ([`merge`]);
 //! - `c` on a worktree or its agents: its pull request's card ([`pr`]);
 //! - `w` there: the worktree's processes ([`processes`]), as its hover
 //!   card has them; the keymap's `show-processes`, `stop-process` and
@@ -11,6 +12,7 @@
 //! - `s`: the status bar's details ([`crate::status::details`]).
 
 pub mod inbox;
+pub mod merge;
 pub mod peek;
 pub mod pr;
 pub mod processes;
@@ -68,6 +70,12 @@ pub fn sidebar_key(app: &mut App, pressed: &Pressed, out: &mut Out) -> bool {
     if is(pressed, "p") {
         match cursor {
             Some(RowKey::Line(Selection::Agent(id))) => out.ui(Ui::Overlay(peek::open(id))),
+            // A worktree's merge has its card.
+            Some(RowKey::Card(at))
+                if rampant_view::sidebar::merge::of_worktree(&app.sidebar.model, &at).is_some() =>
+            {
+                out.ui(Ui::Overlay(merge::open(at)))
+            }
             _ => out.message(Tone::Plain, "Put the cursor on an agent to peek at it"),
         }
     } else if is(pressed, "c") {

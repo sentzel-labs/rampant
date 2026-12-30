@@ -2,6 +2,7 @@
 //! (brighter while the sidebar has the keyboard), the line the main pane
 //! shows marked at the left edge, and chosen rows marked with a dot.
 
+use rampant_view::sidebar::merge::Stage;
 use rampant_view::sidebar::{GlyphTone, Mark, StatusGlyph};
 use rampant_view::workspace::Selection;
 use ratatui::buffer::Buffer;
@@ -28,6 +29,19 @@ pub fn glyph(glyph: StatusGlyph, now_ms: i64) -> &'static str {
         StatusGlyph::Ask => "?",
         StatusGlyph::Limited => "⏸",
         StatusGlyph::Done => "✓",
+    }
+}
+
+/// The glyph leading a worktree's line while it merges, and a space.
+pub fn merge_glyph(theme: &Theme, stage: Stage, now_ms: i64) -> Span<'static> {
+    let s = theme.scheme;
+    match stage {
+        Stage::Queued => Span::styled("◷ ", theme.faint()),
+        Stage::Running => Span::styled(
+            format!("{} ", glyph(StatusGlyph::Running, now_ms)),
+            theme.fg(s.run),
+        ),
+        Stage::Landed => Span::styled("✓ ", theme.fg(s.done)),
     }
 }
 
@@ -163,12 +177,26 @@ fn spans<'a>(
             behind,
             pr,
             tag,
+            merge,
+            landed,
         } => {
             let label_style = if *main { theme.muted() } else { theme.text() };
-            left.push(Span::styled("⎇ ", theme.faint()));
+            // While a merge is what the line is about, its stage leads it.
+            let stage = merge.as_ref().and_then(|m| m.stage());
+            match stage {
+                Some(stage) => left.push(merge_glyph(theme, stage, now_ms)),
+                None => left.push(Span::styled("⎇ ", theme.faint())),
+            }
             left.push(Span::styled(label.as_str(), label_style));
             if let Some(tag) = tag {
                 left.push(Span::styled(format!(" {tag}"), theme.fg(theme.scheme.wait)));
+            } else if let Some(merge) = merge {
+                let (text, t) = merge.tag(now_ms);
+                left.push(Span::styled(format!(" {text}"), tone(theme, t)));
+            }
+            if let Some(count) = landed.as_ref().filter(|c| c.shows(now_ms)) {
+                left.push(Span::styled(" ✓", theme.fg(theme.scheme.done)));
+                left.push(Span::styled(count.label(), theme.muted()));
             }
             if let Some((added, deleted)) = diff {
                 right.push(Span::styled(

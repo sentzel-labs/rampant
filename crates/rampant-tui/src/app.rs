@@ -225,14 +225,19 @@ impl App {
     /// When the loop should wake by itself next: a message or the undo
     /// toast going, a spinner turning.
     pub fn deadline(&self) -> Option<Instant> {
-        let spinning = (self.sidebar.rows().iter()).any(|r| {
-            matches!(
-                r.kind,
-                crate::sidebar::RowKind::Agent {
-                    glyph: rampant_view::sidebar::StatusGlyph::Running,
-                    ..
-                }
-            )
+        let now_ms = rampant_view::sidebar::now_ms();
+        let spinning = (self.sidebar.rows().iter()).any(|r| match &r.kind {
+            crate::sidebar::RowKind::Agent { glyph, .. } => {
+                *glyph == rampant_view::sidebar::StatusGlyph::Running
+            }
+            // A merge's spinner and clock turn; a landed count goes.
+            crate::sidebar::RowKind::Card { merge, landed, .. } => {
+                merge.as_ref().is_some_and(|m| m.row.active())
+                    || landed
+                        .as_ref()
+                        .is_some_and(|l| l.until_ms.is_some() && l.shows(now_ms))
+            }
+            _ => false,
         });
         let undo = (self.shell.focus_actions.undo_offer()).map(|o| o.expires);
         [
@@ -354,6 +359,9 @@ impl App {
             self.each_view(now, &mut out, |view, ctx, out| {
                 view.changed(ctx, &topics, out)
             });
+        }
+        for waiting in &changes.merges_waiting {
+            crate::worktree::merge_waiting(self, waiting, &mut out);
         }
         for (id, result) in &changes.acks {
             if self.shell_acked(*id, result, now, &mut out) {

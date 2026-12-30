@@ -2,14 +2,16 @@
 //! and shells ([`model`]), the focus view of it ([`focus`]) with the user's
 //! folds and order ([`folds`]), the walk through sessions that need the
 //! user ([`traversal`]), closing a project ([`close`]), typed snooze times
-//! ([`snooze_time`]), usage limits ([`limit`]) and how far a main checkout
-//! is behind its remote ([`upstream`]).
+//! ([`snooze_time`]), usage limits ([`limit`]), how far a main checkout
+//! is behind its remote ([`upstream`]) and merges in the background
+//! ([`merge`]).
 
 pub mod close;
 pub mod focus;
 pub mod folds;
 mod items;
 pub mod limit;
+pub mod merge;
 pub mod model;
 pub mod snooze_time;
 pub mod traversal;

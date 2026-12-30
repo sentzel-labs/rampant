@@ -12,6 +12,7 @@
 use rampant_protocol::{ProjectId, WorktreeRef};
 use rampant_view::sidebar::focus::{Card, FocusModel, Line, LineKind};
 use rampant_view::sidebar::limit::Limit;
+use rampant_view::sidebar::merge::{self, LandedCount, Merge};
 use rampant_view::sidebar::model::{SidebarModel, setup_tag};
 use rampant_view::sidebar::{GlyphTone, Item as Part, Part as BodyPart, StatusGlyph, items};
 use rampant_view::workspace::Selection;
@@ -70,8 +71,12 @@ pub enum RowKind {
         /// How far a main checkout is behind its remote.
         behind: Option<u64>,
         pr: Option<u64>,
-        /// A setup or merge under way, in a few words.
+        /// A setup under way, in a few words.
         tag: Option<String>,
+        /// The merge its line tells of: its stage, ticking as it is drawn.
+        merge: Option<Box<Merge>>,
+        /// The merges that landed on its branch lately.
+        landed: Option<LandedCount>,
     },
     Agent {
         title: String,
@@ -128,6 +133,7 @@ impl Row {
 /// The rows of `focus`, `model` lending what it says of a worktree.
 pub fn rows(focus: &FocusModel, model: &SidebarModel, now_ms: i64) -> Vec<Row> {
     let mut out = Vec::new();
+    let mut landed = merge::landed(model);
     for (_, item) in items(focus) {
         match item {
             Part::Heading(p) => {
@@ -148,7 +154,9 @@ pub fn rows(focus: &FocusModel, model: &SidebarModel, now_ms: i64) -> Vec<Row> {
             Part::Body { project, part, .. } => {
                 let project = &focus.projects[project];
                 match part {
-                    BodyPart::Card(k) => card(&project.cards[k], model, now_ms, &mut out),
+                    BodyPart::Card(k) => {
+                        card(&project.cards[k], model, &mut landed, now_ms, &mut out)
+                    }
                     BodyPart::Quiet => out.push(Row {
                         key: RowKey::Quiet(project.group.id.clone()),
                         depth: 1,
@@ -244,16 +252,20 @@ pub fn rows(focus: &FocusModel, model: &SidebarModel, now_ms: i64) -> Vec<Row> {
 }
 
 /// A card's header and its lines, each lead's workers under it.
-fn card(card: &Card, model: &SidebarModel, now_ms: i64, out: &mut Vec<Row>) {
+fn card(
+    card: &Card,
+    model: &SidebarModel,
+    landed: &mut std::collections::HashMap<WorktreeRef, LandedCount>,
+    now_ms: i64,
+    out: &mut Vec<Row>,
+) {
     let group = card.group;
     let diff = (group.diff.as_ref())
         .or(group.uncommitted.as_ref())
         .map(|d| (d.added, d.deleted))
         .filter(|(a, d)| a + d > 0);
-    let merging = (model.merges.values())
-        .find(|m| m.worktree == card.worktree && m.active())
-        .map(|_| "merging…".to_owned());
-    let tag = (model.setup_in(&card.worktree).map(setup_tag)).or(merging);
+    let tag = model.setup_in(&card.worktree).map(setup_tag);
+    let merge = merge::of_worktree(model, &card.worktree).map(Box::new);
     out.push(Row {
         key: RowKey::Card(card.worktree.clone()),
         depth: 1,
@@ -264,6 +276,8 @@ fn card(card: &Card, model: &SidebarModel, now_ms: i64, out: &mut Vec<Row>) {
             behind: rampant_view::sidebar::upstream::behind(group).map(|(_, n)| n),
             pr: group.pr.as_ref().map(|p| p.number),
             tag,
+            merge,
+            landed: landed.remove(&card.worktree),
         },
     });
     for (k, line) in card.lines.iter().enumerate() {

@@ -505,6 +505,20 @@ fn discard(app: &mut App, session: SessionId) {
     }
 }
 
+/// Says that a merge the app asked for joined its target's queue
+/// ([`rampant_client::sync::state::MergeWaiting`]): its Ack comes once it
+/// runs.
+pub fn merge_waiting(
+    app: &App,
+    waiting: &rampant_client::sync::state::MergeWaiting,
+    out: &mut Out,
+) {
+    if let Some(Pending::Merge { label, .. }) = app.shell.work.pending.get(&waiting.action_id) {
+        let text = rampant_view::sidebar::merge::waiting(label, &waiting.into, waiting.ahead);
+        out.message(Tone::Busy, format!("{text}…"));
+    }
+}
+
 /// Takes an action's result, if the app's worktree work sent it. Returns
 /// whether it did; a new agent tab's placing goes on to the layout's own
 /// handling after the launch sheet opens over it.

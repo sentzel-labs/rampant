@@ -48,6 +48,7 @@ pub struct SyncState {
     browsers: Vec<rampant_protocol::OpenBrowser>,
     browser_calls: Vec<BrowserCalled>,
     browser_ended: Vec<BrowserCallEnded>,
+    merges_waiting: Vec<MergeWaiting>,
     /// Counts the connections rampantd welcomed.
     connection: u64,
     /// The build of the rampantd that last welcomed the app: its ID and
@@ -117,6 +118,19 @@ pub struct Changes {
     pub browser_calls: Vec<BrowserCalled>,
     /// Those whose caller left, which may be among [`Self::browser_calls`].
     pub browser_ended: Vec<BrowserCallEnded>,
+    /// Merges that joined the queue for their target, in the order they
+    /// did: each one's Ack follows once it runs or is refused.
+    pub merges_waiting: Vec<MergeWaiting>,
+}
+
+/// A merge that joined the queue for its target
+/// ([`rampant_protocol::ServerMsg::MergeWaiting`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MergeWaiting {
+    pub action_id: ActionId,
+    pub into: String,
+    /// The merges that go first.
+    pub ahead: usize,
 }
 
 /// An agent's call on a chat's browser, to answer under `call`.
@@ -167,6 +181,7 @@ impl Default for SyncState {
             browsers: Vec::new(),
             browser_calls: Vec::new(),
             browser_ended: Vec::new(),
+            merges_waiting: Vec::new(),
             connection: 0,
             daemon_build: None,
             store_id: None,
@@ -648,6 +663,18 @@ impl SyncState {
                 self.browser_ended.push(BrowserCallEnded(call));
                 return None;
             }
+            Event::MergeWaiting {
+                action_id,
+                into,
+                ahead,
+            } => {
+                self.merges_waiting.push(MergeWaiting {
+                    action_id,
+                    into,
+                    ahead,
+                });
+                return None;
+            }
             Event::WorktreeRemoved {
                 worktree,
                 branch,
@@ -766,6 +793,7 @@ impl SyncState {
             browsers: std::mem::take(&mut self.browsers),
             browser_calls: std::mem::take(&mut self.browser_calls),
             browser_ended: std::mem::take(&mut self.browser_ended),
+            merges_waiting: std::mem::take(&mut self.merges_waiting),
         }
     }
 }
@@ -947,6 +975,7 @@ pub(crate) mod tests {
                 browsers: Vec::new(),
                 browser_calls: Vec::new(),
                 browser_ended: Vec::new(),
+                merges_waiting: Vec::new(),
             }
         );
     }
@@ -1139,6 +1168,7 @@ pub(crate) mod tests {
                 browsers: Vec::new(),
                 browser_calls: Vec::new(),
                 browser_ended: Vec::new(),
+                merges_waiting: Vec::new(),
             }
         );
         assert_eq!(state.take_changes(), Changes::default());
