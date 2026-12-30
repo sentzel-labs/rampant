@@ -6176,6 +6176,7 @@ dependencies = [
  "rampant-shim-protocol",
  "rampant-terminal-model",
  "rampant-theme",
+ "rampant-view",
  "ratatui",
  "serde",
  "serde_json",

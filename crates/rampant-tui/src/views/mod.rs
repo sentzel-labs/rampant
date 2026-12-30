@@ -87,6 +87,8 @@ pub enum Ui {
     Select(Item),
     /// A brief message in the footer.
     Message(Tone, String),
+    /// Runs the command as its key would, as the palette does.
+    Command(Cmd),
     /// Ends the TUI.
     Quit,
 }
@@ -191,6 +193,14 @@ pub trait View {
     /// looks for the IDs it sent.
     fn acked(&mut self, ctx: &Ctx, id: ActionId, result: &ActResult, out: &mut Out) {
         let _ = (ctx, id, result, out);
+    }
+
+    /// Takes in what work of its own (a thread listing or searching
+    /// files) found since; called after every event, the loop's ticks
+    /// included. Returns whether it has more to draw.
+    fn poll(&mut self, ctx: &Ctx, out: &mut Out) -> bool {
+        let _ = (ctx, out);
+        false
     }
 
     /// A fetch it asked for was sent as `id`.

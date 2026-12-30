@@ -1,0 +1,541 @@
+//! The command palette (`command-palette`, ⌃F `:`): every command with
+//! the keys that run it now, to run one by name, as the desktop app's
+//! palette has them ([`specs`]). Also [`keys`], the searchable list of
+//! every key that `show-keys` opens.
+//!
+//! While nothing is typed, the commands last run from here come first,
+//! then each group's under its name; Tab lists them by the desktop app's
+//! menus instead (File, View, Session…), which the TUI has no bar for.
+//! Typed, the matches come flat, best first, by title, config name or
+//! keywords. The footer line names the selected command as the config
+//! file does.
+//!
+//! Choosing one closes the palette and runs the command as its key would
+//! ([`Ui::Command`]): one the TUI doesn't have yet says so.
+
+pub mod keys;
+pub mod specs;
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
+use rampant_keymap::{Bound, Cmd, Keymap};
+use rampant_model::config::Popup;
+use rampant_model::config::keys::display_key;
+use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
+
+use crate::pickers::list::{Entry, FuzzyList, Outcome};
+use crate::status::Tone;
+use crate::views::{Ctx, Key, Out, Ui, View};
+use specs::{GROUPS, Group, MENUS, SPECS};
+
+/// How many commands the palette remembers.
+pub const RECENT: usize = 5;
+
+/// The commands last run from the palette, by config name, the latest
+/// first; the app keeps them between palettes.
+#[derive(Clone, Debug, Default)]
+pub struct Recent(Rc<RefCell<Vec<String>>>);
+
+impl Recent {
+    pub fn names(&self) -> Vec<String> {
+        self.0.borrow().clone()
+    }
+
+    /// Puts `name` first, keeping [`RECENT`].
+    pub fn remember(&self, name: &str) {
+        let mut names = self.0.borrow_mut();
+        names.retain(|n| n != name);
+        names.insert(0, name.to_owned());
+        names.truncate(RECENT);
+    }
+}
+
+/// What a toggle command does now, which its title says.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct State {
+    pub sidebar_hidden: bool,
+}
+
+/// What choosing an entry runs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Run {
+    Cmd(Cmd),
+    /// A popup no key calls without arguments, by name.
+    Popup(String),
+}
+
+/// A command the palette lists, before it is laid out.
+#[derive(Clone, Debug)]
+struct Item {
+    /// Its name in the config file; a popup's is `popup <name>`.
+    name: String,
+    title: String,
+    group: Group,
+    keywords: String,
+    run: Run,
+    keys: Vec<String>,
+}
+
+/// How the keys of `bound` show: those after the prefix first, as the
+/// TUI gets them wherever the terminal is, then the direct ones; two at
+/// most.
+pub fn keycaps(keymap: &Keymap, bound: &[Bound]) -> Vec<String> {
+    let prefix = keymap.prefix_label();
+    let after = (bound.iter().filter(|b| !b.direct))
+        .filter(|_| !prefix.is_empty())
+        .map(|b| format!("{prefix} {}", display_key(&b.key)));
+    let direct = (bound.iter().filter(|b| b.direct)).map(|b| display_key(&b.key));
+    let mut keys: Vec<String> = Vec::new();
+    for key in after.chain(direct) {
+        if !keys.contains(&key) {
+            keys.push(key);
+        }
+    }
+    keys.truncate(2);
+    keys
+}
+
+/// Every command to list: each of [`SPECS`], then the popups and the
+/// scripts, with their keys now.
+fn items(keymap: &Keymap, popups: &BTreeMap<String, Popup>, state: State) -> Vec<Item> {
+    let commands = SPECS.iter().filter_map(|spec| {
+        let cmd = Cmd::from_name(spec.name)?;
+        let on = match spec.name {
+            "toggle-sidebar" => state.sidebar_hidden,
+            _ => false,
+        };
+        let title = match spec.on_title {
+            Some(title) if on => title,
+            _ => spec.title,
+        };
+        Some(Item {
+            name: spec.name.to_owned(),
+            title: title.to_owned(),
+            group: spec.group,
+            keywords: spec.keywords.to_owned(),
+            run: Run::Cmd(cmd),
+            keys: keycaps(keymap, &keymap.bound_to(cmd)),
+        })
+    });
+    let popups = popups.iter().map(|(name, popup)| {
+        let call = (keymap.calls.iter()).position(|c| c.name == *name && c.args.is_empty());
+        let run = match call.and_then(|n| u16::try_from(n).ok()) {
+            Some(n) => Run::Cmd(Cmd::Popup(n)),
+            None => Run::Popup(name.clone()),
+        };
+        Item {
+            name: format!("popup {name}"),
+            title: popup.title.clone().unwrap_or_else(|| name.clone()),
+            group: Group::Popups,
+            keywords: format!("popup {name}"),
+            run,
+            keys: keycaps(keymap, &keymap.bound_to_popup(name)),
+        }
+    });
+    let scripts = keymap
+        .scripts
+        .iter()
+        .enumerate()
+        .map(|(i, (name, script))| Item {
+            name: format!("script {name}"),
+            title: script.title.clone(),
+            group: Group::Scripts,
+            keywords: "script".to_owned(),
+            run: Run::Cmd(Cmd::Script(i)),
+            keys: keycaps(keymap, &keymap.bound_to(Cmd::Script(i))),
+        });
+    commands.chain(popups).chain(scripts).collect()
+}
+
+/// How the palette lists the commands while nothing is typed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum By {
+    /// The palette's groups, the recent commands first.
+    #[default]
+    Group,
+    /// The desktop app's menus.
+    Menu,
+}
+
+pub struct Palette {
+    items: Vec<Item>,
+    list: FuzzyList<usize>,
+    recent: Recent,
+    by: By,
+}
+
+impl Palette {
+    pub fn new(
+        keymap: &Keymap,
+        popups: &BTreeMap<String, Popup>,
+        recent: Recent,
+        state: State,
+    ) -> Self {
+        let mut palette = Self {
+            items: items(keymap, popups, state),
+            list: FuzzyList::new("› ", "Run a command…"),
+            recent,
+            by: By::Group,
+        };
+        palette.fill();
+        palette
+    }
+
+    /// The list's entries for the query and the grouping as they are.
+    fn fill(&mut self) {
+        let entry = |at: usize, group: &str, title: Option<&str>| {
+            let item = &self.items[at];
+            let keywords = format!("{} {}", item.name, item.keywords);
+            Entry::new(at, title.unwrap_or(&item.title))
+                .group(group)
+                .keywords(keywords)
+                .keys(item.keys.clone())
+        };
+        let typed = !self.list.query().trim().is_empty();
+        let mut entries = Vec::new();
+        match self.by {
+            _ if typed => {
+                entries.extend((0..self.items.len()).map(|at| {
+                    let mut e = entry(at, self.items[at].group.label(), None);
+                    if let Some(menu) = menu_of(&self.items[at].name) {
+                        e.keywords.push(' ');
+                        e.keywords.push_str(menu);
+                    }
+                    e
+                }));
+            }
+            By::Group => {
+                let recent: Vec<usize> = (self.recent.names().iter())
+                    .filter_map(|name| self.items.iter().position(|i| i.name == *name))
+                    .collect();
+                entries.extend(recent.iter().map(|at| entry(*at, "Recent", None)));
+                for group in GROUPS {
+                    entries.extend(
+                        (0..self.items.len())
+                            .filter(|at| self.items[*at].group == group && !recent.contains(at))
+                            .map(|at| entry(at, group.label(), None)),
+                    );
+                }
+            }
+            By::Menu => {
+                let mut listed = Vec::new();
+                for (menu, commands) in MENUS {
+                    for (title, name) in *commands {
+                        if let Some(at) = self.items.iter().position(|i| i.name == *name) {
+                            entries.push(entry(at, menu, Some(title)));
+                            listed.push(at);
+                        }
+                    }
+                }
+                entries.extend(
+                    (0..self.items.len())
+                        .filter(|at| !listed.contains(at))
+                        .map(|at| entry(at, "Not in a menu", None)),
+                );
+            }
+        }
+        self.list.set_entries(entries);
+        self.describe();
+    }
+
+    /// The status line: the selected command's config name, and what Tab
+    /// does.
+    fn describe(&mut self) {
+        let by = match self.by {
+            By::Group => "Tab: by menu",
+            By::Menu => "Tab: by group",
+        };
+        let name = (self.list.selected()).map(|at| self.items[*at].name.as_str());
+        self.list.status = Some(match name {
+            Some(name) => format!("{name} · {by}"),
+            None => by.to_owned(),
+        });
+    }
+
+    /// The query, for tests.
+    #[cfg(test)]
+    fn list(&self) -> &FuzzyList<usize> {
+        &self.list
+    }
+}
+
+/// The menu that lists the command `name`, if one does.
+fn menu_of(name: &str) -> Option<&'static str> {
+    (MENUS.iter())
+        .find(|(_, commands)| commands.iter().any(|(_, n)| *n == name))
+        .map(|(menu, _)| *menu)
+}
+
+impl View for Palette {
+    fn title(&self, _: &Ctx) -> String {
+        "Commands".to_owned()
+    }
+
+    fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
+        self.list.render(ctx.theme, area, buf, None);
+    }
+
+    fn cursor(&self, _: &Ctx, area: Rect) -> Option<(u16, u16)> {
+        Some(self.list.cursor(area))
+    }
+
+    fn takes_focus(&self) -> bool {
+        true
+    }
+
+    fn key(&mut self, _: &Ctx, key: &Key, out: &mut Out) -> bool {
+        match self.list.key(key.pressed) {
+            Outcome::Cancel => out.ui(Ui::Close),
+            Outcome::Chose => {
+                let Some(at) = self.list.selected().copied() else {
+                    return true;
+                };
+                let item = &self.items[at];
+                self.recent.remember(&item.name);
+                out.ui(Ui::Close);
+                match item.run.clone() {
+                    Run::Cmd(cmd) => out.ui(Ui::Command(cmd)),
+                    Run::Popup(name) => {
+                        out.message(Tone::Plain, format!("popup {name} is not in the TUI yet"))
+                    }
+                }
+            }
+            Outcome::Complete if self.list.query().trim().is_empty() => {
+                self.by = match self.by {
+                    By::Group => By::Menu,
+                    By::Menu => By::Group,
+                };
+                self.fill();
+            }
+            Outcome::Typed => {
+                let query = self.list.query().to_owned();
+                self.fill();
+                debug_assert_eq!(self.list.query(), query);
+            }
+            Outcome::Moved | Outcome::Complete => self.describe(),
+            Outcome::Ignored => return false,
+        }
+        true
+    }
+
+    fn paste(&mut self, _: &Ctx, text: &str, _: &mut Out) -> bool {
+        self.list.paste(text);
+        self.fill();
+        true
+    }
+
+    fn command(&mut self, _: &Ctx, cmd: Cmd, out: &mut Out) -> bool {
+        // Its own key again closes it.
+        if cmd == Cmd::CommandPalette {
+            out.ui(Ui::Close);
+            return true;
+        }
+        false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pickers::list::Shown;
+    use crate::pickers::list::tests::{p, type_in};
+
+    fn palette() -> Palette {
+        Palette::new(
+            &Keymap::default(),
+            &BTreeMap::new(),
+            Recent::default(),
+            State::default(),
+        )
+    }
+
+    fn texts(list: &FuzzyList<usize>) -> Vec<String> {
+        (list.shown().iter())
+            .map(|l| match l {
+                Shown::Header(h) => format!("# {h}"),
+                Shown::Entry { at, .. } => list.entries()[*at].text.clone(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn every_command_is_listed_unless_left_out() {
+        let names: Vec<&str> = SPECS.iter().map(|s| s.name).collect();
+        for name in rampant_model::config::keys::COMMAND_NAMES {
+            let numbered = |prefix: &str| {
+                name.strip_prefix(prefix)
+                    .is_some_and(|n| n.parse::<u8>().is_ok())
+            };
+            let unlisted = specs::UNLISTED.iter().any(|(n, _)| n == name)
+                || numbered("tab-")
+                || numbered("line-");
+            assert!(names.contains(name) || unlisted, "{name}");
+            assert!(Cmd::from_name(name).is_some(), "{name}");
+        }
+        for spec in SPECS {
+            assert!(
+                rampant_model::config::keys::COMMAND_NAMES.contains(&spec.name),
+                "{}",
+                spec.name
+            );
+        }
+        for (_, commands) in MENUS {
+            for (_, name) in *commands {
+                assert!(Cmd::from_name(name).is_some(), "{name}");
+            }
+        }
+    }
+
+    #[test]
+    fn nothing_typed_lists_the_groups_in_order() {
+        let palette = palette();
+        let headers: Vec<String> = texts(palette.list())
+            .into_iter()
+            .filter(|t| t.starts_with('#'))
+            .collect();
+        assert_eq!(
+            headers,
+            [
+                "# Windows",
+                "# Panes",
+                "# Agents",
+                "# Worktrees",
+                "# View",
+                "# App"
+            ]
+        );
+    }
+
+    #[test]
+    fn typing_finds_by_title_name_and_keywords() {
+        let mut palette = palette();
+        type_in(&mut palette.list, "tog side");
+        palette.fill();
+        let first = texts(palette.list())[0].clone();
+        assert_eq!(first, "Hide sidebar");
+        palette.list.set_query("show-keys");
+        palette.fill();
+        assert_eq!(
+            palette
+                .list
+                .selected()
+                .map(|at| palette.items[*at].name.as_str()),
+            Some("show-keys")
+        );
+        assert!(
+            (palette.list.status.as_deref()).is_some_and(|s| s.starts_with("show-keys")),
+            "{:?}",
+            palette.list.status
+        );
+    }
+
+    #[test]
+    fn its_keys_show_the_prefix_first() {
+        let palette = palette();
+        let item = (palette.items.iter())
+            .find(|i| i.name == "search-files")
+            .unwrap();
+        assert_eq!(
+            item.keys[0],
+            format!("{} /", Keymap::default().prefix_label())
+        );
+    }
+
+    #[test]
+    fn tab_lists_by_menu() {
+        let mut palette = palette();
+        let ctx_free = |palette: &mut Palette| {
+            let outcome = palette.list.key(&p("tab"));
+            assert_eq!(outcome, Outcome::Complete);
+            palette.by = By::Menu;
+            palette.fill();
+        };
+        ctx_free(&mut palette);
+        let lines = texts(palette.list());
+        assert_eq!(lines[0], "# Rampant");
+        assert!(lines.contains(&"# Session".to_owned()), "{lines:?}");
+        assert!(
+            lines.contains(&"Search Past Sessions…".to_owned()),
+            "{lines:?}"
+        );
+    }
+
+    #[test]
+    fn recent_commands_come_first() {
+        let recent = Recent::default();
+        recent.remember("open-file");
+        recent.remember("toggle-sidebar");
+        let palette = Palette::new(
+            &Keymap::default(),
+            &BTreeMap::new(),
+            recent,
+            State {
+                sidebar_hidden: true,
+            },
+        );
+        let lines = texts(palette.list());
+        assert_eq!(lines[..3], ["# Recent", "Show sidebar", "Open file…"]);
+    }
+
+    mod in_the_app {
+        use crossterm::event::{KeyCode, KeyModifiers};
+
+        use crate::app::App;
+        use crate::pickers::testing::{press, type_text};
+
+        fn open_palette(app: &mut App) {
+            press(app, KeyCode::Char('f'), KeyModifiers::CONTROL);
+            press(app, KeyCode::Char(':'), KeyModifiers::SHIFT);
+            assert!(app.overlay.is_some());
+        }
+
+        #[test]
+        fn a_command_chosen_runs_as_its_key_would() {
+            let mut app = crate::app::tests::connected(crate::app::tests::rows());
+            open_palette(&mut app);
+            let text = crate::screen(&app, 120, 30);
+            assert!(text.contains("Commands"), "{text}");
+            assert!(text.contains("Windows"), "{text}");
+            type_text(&mut app, "hide sideb");
+            let text = crate::screen(&app, 120, 30);
+            assert!(text.contains("› Hide sidebar"), "{text}");
+            press(&mut app, KeyCode::Enter, KeyModifiers::NONE);
+            assert!(app.overlay.is_none());
+            assert!(!app.sidebar_shown);
+            // It is remembered, and titled by what it does now.
+            open_palette(&mut app);
+            let text = crate::screen(&app, 120, 30);
+            assert!(text.contains("Recent"), "{text}");
+            assert!(text.contains("› Show sidebar"), "{text}");
+            press(&mut app, KeyCode::Esc, KeyModifiers::NONE);
+            assert!(app.overlay.is_none());
+        }
+
+        #[test]
+        fn one_the_tui_lacks_says_so() {
+            let mut app = crate::app::tests::connected(crate::app::tests::rows());
+            open_palette(&mut app);
+            type_text(&mut app, "new shell window");
+            press(&mut app, KeyCode::Enter, KeyModifiers::NONE);
+            let message = app.messages.current().map(|m| m.text.clone());
+            assert_eq!(
+                message.as_deref(),
+                Some("new-shell-tab is not in the TUI yet")
+            );
+        }
+
+        #[test]
+        fn show_keys_lists_every_key() {
+            let mut app = crate::app::tests::connected(crate::app::tests::rows());
+            open_palette(&mut app);
+            type_text(&mut app, "show-keys");
+            press(&mut app, KeyCode::Enter, KeyModifiers::NONE);
+            let text = crate::screen(&app, 140, 40);
+            assert!(text.contains("Keys"), "{text}");
+            assert!(text.contains("split right / down"), "{text}");
+        }
+    }
+}

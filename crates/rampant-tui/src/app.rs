@@ -93,6 +93,8 @@ pub struct App {
     overlay_topics: Vec<Topic>,
     pub focus: Focus,
     pub sidebar_shown: bool,
+    /// The commands last run from the palette.
+    pub palette: crate::palette::Recent,
     setup: Setup,
     /// The config the keymap and theme were made from.
     config: Option<AppConfig>,
@@ -119,6 +121,7 @@ impl App {
             overlay_topics: Vec::new(),
             focus: Focus::Sidebar,
             sidebar_shown: true,
+            palette: Default::default(),
             setup,
             config: None,
             exit: None,
@@ -189,6 +192,10 @@ impl App {
             Event::Tick => self.dirty |= self.messages.expire(now),
             // The views hear it when the batch is flushed.
             Event::Wake => {}
+        }
+        if let Some(mut overlay) = self.overlay.take() {
+            self.dirty |= overlay.poll(&self.ctx(true, now), &mut out);
+            self.overlay = Some(overlay);
         }
         self.finish(out, now)
     }
@@ -468,6 +475,7 @@ impl App {
                     Ui::FocusMain => self.focus = Focus::Main,
                     Ui::Select(item) => self.select_and_open(item, &mut out),
                     Ui::Message(tone, text) => self.messages.show(tone, text, now),
+                    Ui::Command(cmd) => self.command(cmd, now, &mut out),
                     Ui::Quit => self.exit = Some(Exit::Quit),
                 }
             }

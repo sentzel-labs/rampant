@@ -16,6 +16,10 @@
 //!   [`ui`], which lays them out.
 //! - [`terminal`]: the terminal pane, a shell's PTY shim attached
 //!   directly.
+//! - [`palette`]: the command palette and the list of every key;
+//!   [`pickers`]: the window chooser, the project pickers, the file
+//!   pickers and the search of past sessions, all made of
+//!   [`pickers::list::FuzzyList`].
 //! - [`theme`]: the configured colours as the terminal's.
 //! - [`runtime`]: the client, the terminal and the loop; [`term`] sets the
 //!   terminal up and restores it.
@@ -29,6 +33,8 @@ pub mod commands;
 pub mod control;
 pub mod event;
 pub mod keys;
+pub mod palette;
+pub mod pickers;
 pub mod runtime;
 pub mod sidebar;
 pub mod status;

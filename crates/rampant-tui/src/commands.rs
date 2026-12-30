@@ -44,7 +44,10 @@ pub fn run(app: &mut App, cmd: Cmd, out: &mut Out) -> bool {
                 Focus::Main
             };
         }
-        Cmd::ShowKeys => app.prefix.open_card(),
+        Cmd::ShowKeys => {
+            let keys = crate::palette::keys::Keys::new(&app.keymap, &app.popups());
+            out.ui(Ui::Overlay(Box::new(keys)));
+        }
         Cmd::NewShellTab => {
             match crate::terminal::worktree_of(app.sidebar.selected(), &app.sidebar.model) {
                 Some(at) => out.ui(Ui::Open(Box::new(NewShell::shell(at)))),
@@ -58,7 +61,59 @@ pub fn run(app: &mut App, cmd: Cmd, out: &mut Out) -> bool {
             let at = at.filter(|_| !global);
             out.ui(Ui::Overlay(Box::new(NewShell::popup(at))));
         }
+        Cmd::CommandPalette => {
+            let state = crate::palette::State {
+                sidebar_hidden: !app.sidebar_shown,
+            };
+            let palette = crate::palette::Palette::new(
+                &app.keymap,
+                &app.popups(),
+                app.palette.clone(),
+                state,
+            );
+            out.ui(Ui::Overlay(Box::new(palette)));
+        }
+        Cmd::ChooseWindow => {
+            let current = app.opened.as_ref().or(app.sidebar.selected());
+            let chooser = crate::pickers::window::Chooser::new(&app.sidebar.model, current);
+            out.ui(Ui::Overlay(Box::new(chooser)));
+        }
+        Cmd::SwitchProject => {
+            let here = here_project(app);
+            let switcher = crate::pickers::project::Switcher::new(
+                &app.sidebar.model,
+                app.sync.workspace(),
+                here.as_ref(),
+            );
+            out.ui(Ui::Overlay(Box::new(switcher)));
+        }
+        Cmd::LastProject => {
+            use crate::pickers::project;
+            let here = here_project(app);
+            let visits = project::visits(app.sync.workspace());
+            let last = (project::order(&app.sidebar.model, &visits, here.as_ref()).into_iter())
+                .find(|p| Some(p) != here.as_ref() && visits.get(p).is_some());
+            match last.and_then(|p| project::destination(&app.sidebar.model, &visits, &p)) {
+                Some(item) => app.select_and_open(item, out),
+                None => out.message(Tone::Plain, "No other project visited yet"),
+            }
+        }
+        Cmd::OpenProject => {
+            let picker = crate::pickers::open_project::OpenProject::new(out);
+            out.ui(Ui::Overlay(Box::new(picker)));
+        }
+        Cmd::AddProjectRoot => {
+            let picker = crate::pickers::root::AddRoot::new(out);
+            out.ui(Ui::Overlay(Box::new(picker)));
+        }
         _ => return false,
     }
     true
+}
+
+/// The project of what the main pane shows, else of the sidebar's
+/// selection.
+fn here_project(app: &App) -> Option<rampant_protocol::ProjectId> {
+    let item = app.opened.as_ref().or(app.sidebar.selected())?;
+    crate::pickers::project::project_of(&app.sidebar.model, item)
 }
