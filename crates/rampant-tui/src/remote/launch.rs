@@ -1,0 +1,397 @@
+//! Launching agents on a server, durably: what the new-agent flow calls
+//! ([`start`], [`projects`], [`target`]) and how a launch is tracked until
+//! the server has decided on it.
+//!
+//! A launch is kept in the server's record ([`PendingLaunch`], saved to
+//! `servers.json`) before it is sent, so that a reconnect, even after a
+//! restart, asks the server how it went ([`reconcile`], a
+//! `FetchReq::LaunchStatus` each) and cancels those the user canceled
+//! meanwhile. Its phase ([`RemoteLaunchPhase`]) shows in the sidebar under
+//! the server's header until its agent is listed there, or, for one that
+//! ended without an agent, until dismissed.
+
+use rampant_model::{ActionId, Attachment, SessionId};
+use rampant_protocol::{
+    ActResult, Action, Created, FetchBody, FetchError, FetchReq, LaunchAgent, LaunchRequestId,
+    LaunchStatus, LaunchTarget, ProjectId, RemoteLaunch,
+};
+use rampant_remote::hosts::{HostId, PendingLaunch, ServerRecord};
+use rampant_remote::launch::{LaunchChoice, LaunchPlace, RemoteLaunchPhase};
+use rampant_view::sidebar::model::SidebarModel;
+
+use super::hosts::Why;
+use super::{Effect, Hosts, Server, ServerId};
+use crate::app::App;
+use crate::views::Out;
+
+/// A server's project as a launch can start in it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Project {
+    pub id: ProjectId,
+    pub name: String,
+    /// Its worktrees: their folders and branches.
+    pub worktrees: Vec<(String, String)>,
+}
+
+/// The projects of a server's `model`.
+pub fn projects(model: &SidebarModel) -> Vec<Project> {
+    (model.projects.iter())
+        .map(|p| Project {
+            id: p.id.clone(),
+            name: p.name.clone(),
+            worktrees: (p.worktrees.iter())
+                .map(|w| (w.path.clone(), w.label.clone()))
+                .collect(),
+        })
+        .collect()
+}
+
+/// Where `choice` starts its agent; an error for the place that needs the
+/// draft's files sent first ([`LaunchPlace::CurrentFiles`]).
+pub fn target(choice: &LaunchChoice) -> Result<LaunchTarget, String> {
+    match &choice.place {
+        LaunchPlace::Existing { path, .. } => Ok(LaunchTarget::Existing { path: path.clone() }),
+        LaunchPlace::NewWorktree { start, base, name } => Ok(LaunchTarget::NewWorktree {
+            start: start.clone(),
+            base: base.clone(),
+            name: name.clone(),
+        }),
+        LaunchPlace::CurrentFiles(_) => {
+            Err("Sending this worktree's files to a server comes to the TUI later".into())
+        }
+    }
+}
+
+/// What the new-agent flow launches on a server.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Launch {
+    pub choice: LaunchChoice,
+    pub agent: LaunchAgent,
+    pub prompt: String,
+    pub attachments: Vec<Attachment>,
+    /// What the sidebar calls it while it starts: the prompt's start.
+    pub label: String,
+    /// The draft it came from, to tell it how it went.
+    pub origin: Option<(HostId, SessionId)>,
+}
+
+/// One launch on a server.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tracked {
+    pub server: ServerId,
+    pub request: LaunchRequestId,
+    pub label: String,
+    pub phase: RemoteLaunchPhase,
+    /// The action it went as, or its cancel did, whose result tells how
+    /// it went.
+    acts: Vec<ActionId>,
+}
+
+#[derive(Debug, Default)]
+pub struct Launches {
+    tracked: Vec<Tracked>,
+}
+
+impl Launches {
+    /// The launches on `server`, oldest first.
+    pub fn of<'a>(&'a self, server: &'a ServerId) -> impl Iterator<Item = &'a Tracked> + 'a {
+        self.tracked.iter().filter(move |t| t.server == *server)
+    }
+
+    pub fn get(&self, request: LaunchRequestId) -> Option<&Tracked> {
+        self.tracked.iter().find(|t| t.request == request)
+    }
+
+    fn get_mut(&mut self, request: LaunchRequestId) -> Option<&mut Tracked> {
+        self.tracked.iter_mut().find(|t| t.request == request)
+    }
+
+    pub(super) fn forget_server(&mut self, server: &ServerId) {
+        self.tracked.retain(|t| t.server != *server);
+    }
+
+    fn track(&mut self, tracked: Tracked) {
+        match self.get_mut(tracked.request) {
+            Some(t) => *t = tracked,
+            None => self.tracked.push(tracked),
+        }
+    }
+}
+
+fn label_of(launch: &PendingLaunch) -> String {
+    (launch.label.clone())
+        .or_else(|| launch.branch.clone())
+        .unwrap_or_else(|| "Agent".to_owned())
+}
+
+/// Tracks what `record` kept of its launches, from before a restart.
+pub(super) fn restore(launches: &mut Launches, record: &ServerRecord) {
+    for pending in &record.pending_launches {
+        launches.track(Tracked {
+            server: record.id.clone(),
+            request: pending.request_id,
+            label: label_of(pending),
+            phase: RemoteLaunchPhase::Checking,
+            acts: Vec::new(),
+        });
+    }
+    for failed in &record.failed_launches {
+        launches.track(Tracked {
+            server: record.id.clone(),
+            request: failed.launch.request_id,
+            label: label_of(&failed.launch),
+            phase: match &failed.reason {
+                Some(reason) => RemoteLaunchPhase::NeedsSetup {
+                    reason: reason.clone(),
+                },
+                None => RemoteLaunchPhase::Canceled,
+            },
+            acts: Vec::new(),
+        });
+    }
+}
+
+/// Starts `launch` on `server`: keeps it in the server's record, then sends
+/// it. Returns its request, which the sidebar tracks it under.
+pub fn start(
+    app: &mut App,
+    server: &ServerId,
+    launch: Launch,
+    out: &mut Out,
+) -> Result<LaunchRequestId, String> {
+    let target = target(&launch.choice)?;
+    let s = app
+        .hosts
+        .get(server)
+        .ok_or("That server isn't registered")?;
+    if !s.can_act() {
+        return Err(format!("{} isn't connected", s.name()));
+    }
+    let request = LaunchRequestId(rampant_client::new_action_id());
+    let remote = RemoteLaunch {
+        request_id: request,
+        store_id: s.record.store_id.clone(),
+        channel: s.record.channel.clone(),
+        digest: None,
+        project: launch.choice.project.clone(),
+        target,
+        agent: launch.agent,
+        prompt: launch.prompt,
+        attachments: launch.attachments,
+        snapshot: None,
+        trust_setup: false,
+    };
+    let pending = PendingLaunch::of(
+        &remote,
+        launch.origin,
+        Some(launch.label.clone()),
+        Some(launch.choice),
+        rampant_view::sidebar::now_ms(),
+    );
+    let mut effects = app
+        .hosts
+        .update_record(server, |r| r.add_pending_launch(pending).unwrap_or(false))?;
+    let id = rampant_client::new_action_id();
+    effects.push(Effect::Act {
+        server: server.clone(),
+        id,
+        action: Action::LaunchRemote {
+            launch: Box::new(remote),
+        },
+    });
+    app.hosts.launches.track(Tracked {
+        server: server.clone(),
+        request,
+        label: launch.label,
+        phase: RemoteLaunchPhase::Starting,
+        acts: vec![id],
+    });
+    app.hosts.touch();
+    out.effects.extend(effects.into_iter().map(super::effect));
+    Ok(request)
+}
+
+/// Asks a server that is back how its launches went, and cancels those
+/// the user canceled meanwhile.
+pub(super) fn reconcile(launches: &mut Launches, server: &Server) -> Vec<Effect> {
+    let mut effects = Vec::new();
+    for pending in &server.record.pending_launches {
+        let request = pending.request_id;
+        if let Some(t) = launches.get_mut(request)
+            && t.phase.is_in_flight()
+        {
+            t.phase = RemoteLaunchPhase::Checking;
+        }
+        if pending.cancel_requested {
+            let id = rampant_client::new_action_id();
+            if let Some(t) = launches.get_mut(request) {
+                t.acts.push(id);
+            }
+            effects.push(cancel_effect(server, request, id));
+        }
+        effects.push(Effect::Fetch {
+            server: server.id().clone(),
+            req: FetchReq::LaunchStatus {
+                request_id: request,
+            },
+            why: Why::LaunchStatus(request),
+        });
+    }
+    effects
+}
+
+fn cancel_effect(server: &Server, request: LaunchRequestId, id: ActionId) -> Effect {
+    Effect::Act {
+        server: server.id().clone(),
+        id,
+        action: Action::CancelLaunch {
+            store_id: server.record.store_id.clone(),
+            channel: server.record.channel.clone(),
+            request_id: request,
+        },
+    }
+}
+
+/// Applies `status`, the server's word on `request`, to its launch and the
+/// server's record; returns whether the record changed.
+fn apply_status(
+    launches: &mut Launches,
+    server: &mut Server,
+    request: LaunchRequestId,
+    status: &LaunchStatus,
+) -> bool {
+    let Some(t) = launches.get_mut(request) else {
+        return false;
+    };
+    let record = &mut server.record;
+    match status {
+        LaunchStatus::Missing {} => {
+            t.phase = RemoteLaunchPhase::Uncertain {
+                reason: format!("{} has no word of it yet", record.display_name),
+            };
+            false
+        }
+        LaunchStatus::Preparing { .. } | LaunchStatus::SettingUp { .. } => {
+            t.phase = RemoteLaunchPhase::Starting;
+            false
+        }
+        LaunchStatus::Accepted {
+            session,
+            prompt,
+            worktree,
+            branch,
+        } => {
+            t.phase = RemoteLaunchPhase::Accepted {
+                session: *session,
+                prompt: *prompt,
+                worktree: worktree.clone(),
+                branch: branch.clone(),
+            };
+            record.resolve_pending_launch(request)
+        }
+        LaunchStatus::Refused { reason, left } => {
+            t.phase = RemoteLaunchPhase::NeedsSetup {
+                reason: reason.clone(),
+            };
+            record.fail_pending_launch(request, Some(reason.clone()), left.clone())
+        }
+        LaunchStatus::Canceled { left } => {
+            t.phase = RemoteLaunchPhase::Canceled;
+            record.fail_pending_launch(request, None, left.clone())
+        }
+    }
+}
+
+/// A result of the server's: whether it was a launch's, and then whether
+/// the server's record changed.
+pub(super) fn acked(
+    launches: &mut Launches,
+    server: &mut Server,
+    action: ActionId,
+    result: &ActResult,
+) -> Option<bool> {
+    let t = launches.tracked.iter().find(|t| t.acts.contains(&action))?;
+    let request = t.request;
+    let changed = match result {
+        ActResult::Done {
+            created: Some(Created::Launch { status, .. }),
+            ..
+        } => apply_status(launches, server, request, status),
+        ActResult::Done { .. } => false,
+        ActResult::Rejected { reason } => {
+            let reason = rampant_view::actions::draft::describe(reason);
+            let t = launches.get_mut(request).expect("found");
+            t.phase = RemoteLaunchPhase::NeedsSetup {
+                reason: reason.clone(),
+            };
+            server
+                .record
+                .fail_pending_launch(request, Some(reason), None)
+        }
+    };
+    Some(changed)
+}
+
+/// The server's answer to a `LaunchStatus` fetch; whether the server's
+/// record changed.
+pub(super) fn status(
+    launches: &mut Launches,
+    server: &mut Server,
+    request: LaunchRequestId,
+    body: Result<FetchBody, FetchError>,
+) -> bool {
+    match body {
+        Ok(FetchBody::LaunchStatus { status, .. }) => {
+            apply_status(launches, server, request, &status)
+        }
+        Ok(_) => false,
+        Err(e) => {
+            if let Some(t) = launches.get_mut(request) {
+                t.phase = RemoteLaunchPhase::Uncertain {
+                    reason: format!("{e:?}"),
+                };
+            }
+            false
+        }
+    }
+}
+
+/// Drops the accepted launches whose agents the server lists now.
+pub(super) fn settle(launches: &mut Launches, server: &Server) -> bool {
+    let before = launches.tracked.len();
+    launches.tracked.retain(|t| {
+        t.server != *server.id()
+            || !(t.phase.session()).is_some_and(|s| server.model.agent(s).is_some())
+    });
+    launches.tracked.len() != before
+}
+
+/// Cancels `request`, durably: a reconnect cancels it again until the
+/// server has decided.
+pub(super) fn cancel(hosts: &mut Hosts, request: LaunchRequestId) -> Result<Vec<Effect>, String> {
+    let t = hosts.launches.get(request).ok_or("That launch is over")?;
+    if !t.phase.is_in_flight() {
+        return Err("That launch is over".into());
+    }
+    let server_id = t.server.clone();
+    let mut effects = hosts.update_record(&server_id, |r| r.mark_pending_launch_cancel(request))?;
+    let server = hosts.get(&server_id).expect("updated");
+    let id = rampant_client::new_action_id();
+    effects.push(cancel_effect(server, request, id));
+    if let Some(t) = hosts.launches.get_mut(request) {
+        t.acts.push(id);
+    }
+    Ok(effects)
+}
+
+/// Forgets a launch that is over.
+pub(super) fn dismiss(hosts: &mut Hosts, request: LaunchRequestId) -> Result<Vec<Effect>, String> {
+    let t = hosts.launches.get(request).ok_or("That launch is gone")?;
+    if t.phase.is_in_flight() {
+        return Err("That launch is still starting: cancel it first".into());
+    }
+    let server = t.server.clone();
+    hosts.launches.tracked.retain(|t| t.request != request);
+    hosts.touch();
+    hosts.update_record(&server, |r| r.forget_failed_launch(request))
+}

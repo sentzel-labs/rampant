@@ -25,6 +25,9 @@ pub enum Event {
     Sync(rampant_client::Event),
     /// The client stopped: no more of rampantd's events come.
     SyncClosed,
+    /// What a registered server's rampantd, or the work on it, said
+    /// ([`crate::remote`]).
+    Remote(crate::remote::Event),
     /// Time passed with nothing else: messages expire.
     Tick,
     /// A view's own thread has something for it: a [`Waker`] was woken.
@@ -110,6 +113,12 @@ impl Events {
     /// An event that is waiting, if any.
     pub fn try_next(&self) -> Option<Event> {
         self.rx.try_recv().ok()
+    }
+
+    /// The loop's end of the channel to send events on, for a source
+    /// that starts later: a server's client ([`crate::remote`]).
+    pub(crate) fn sender(&self) -> SyncSender<Event> {
+        self.tx.clone()
     }
 
     /// A handle that wakes the loop from any thread.

@@ -26,6 +26,8 @@ const IDLE: Duration = Duration::from_millis(500);
 pub struct Driver {
     pub app: App,
     client: Client,
+    /// The clients of the registered servers.
+    remotes: crate::remote::Clients,
     events: Events,
     /// Whether the TUI is on the terminal, to which effects such as the
     /// clipboard go; a headless driver drops them.
@@ -38,7 +40,8 @@ impl Driver {
     pub fn connect(paths: ChannelPaths, spawn: bool, setup: Setup) -> Self {
         let channel = paths.channel.to_string();
         let mut driver = Self::start(channel, ChannelConnector::new(paths.clone(), spawn), setup);
-        driver.app.env.paths = Some(paths);
+        driver.app.env.paths = Some(paths.clone());
+        driver.serve(&paths.data_dir, Box::new(crate::remote::SshConnect));
         driver
     }
 
@@ -54,9 +57,11 @@ impl Driver {
         events.follow(client_events);
         let (mut app, effects) = App::new(setup);
         app.env.waker = events.waker();
+        let remotes = crate::remote::Clients::new(events.sender());
         let mut driver = Self {
             app,
             client,
+            remotes,
             events,
             on_terminal: false,
         };
@@ -94,8 +99,16 @@ impl Driver {
                     }
                 }
                 Effect::Notify(_) => {}
+                Effect::Remote(effect) => queue.extend(self.remotes.apply(effect, &mut self.app)),
             }
         }
+    }
+
+    /// Connects to the servers registered in `data_dir`'s `servers.json`
+    /// through `connect`, and keeps the file from now on.
+    pub fn serve(&mut self, data_dir: &std::path::Path, connect: Box<dyn crate::remote::Connect>) {
+        let effects = self.remotes.load(data_dir, connect, &mut self.app);
+        self.apply(effects);
     }
 
     /// Sends `action` to rampantd as the UI, outside the app: for tests

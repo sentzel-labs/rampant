@@ -6173,6 +6173,7 @@ dependencies = [
  "rampant-keymap",
  "rampant-model",
  "rampant-protocol",
+ "rampant-remote",
  "rampant-run",
  "rampant-shim-protocol",
  "rampant-terminal-model",

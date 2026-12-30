@@ -69,6 +69,8 @@ pub enum Effect {
     Notify(crate::notify::Note),
     /// Has rampantd sample what it names often, until told otherwise.
     WatchJobs(rampant_client::JobsWatch),
+    /// Something for a registered server's client ([`crate::remote`]).
+    Remote(crate::remote::Effect),
 }
 
 /// Why the app ended.
@@ -99,6 +101,8 @@ pub struct App {
     /// The channel's files and the loop's waker, for views.
     pub env: Env,
     pub sync: Sync,
+    /// The registered servers and what each one's rampantd sent.
+    pub hosts: crate::remote::Hosts,
     pub sidebar: Sidebar,
     pub theme: Theme,
     pub keymap: Keymap,
@@ -140,6 +144,7 @@ impl App {
         let mut app = Self {
             env: Env::default(),
             sync: Sync::default(),
+            hosts: Default::default(),
             sidebar: Sidebar::default(),
             theme: Theme::new(theme::configured(None, setup.light), setup.depth),
             keymap: Keymap::default(),
@@ -254,6 +259,7 @@ impl App {
                 }
             }
             Event::SyncClosed => {}
+            Event::Remote(event) => crate::remote::on_event(self, event, now, &mut out),
             Event::Tick => {
                 self.dirty |= self.messages.expire(now);
                 let offered = self.shell.focus_actions.undo_offer().is_some();
@@ -313,6 +319,7 @@ impl App {
                 view.fetched(ctx, *id, body, out)
             });
         }
+        self.dirty |= crate::remote::flush(self, now, &mut out);
         if let ConnState::Incompatible(reason @ Incompatible::Refused(Refusal::UiLocked {})) =
             self.sync.state().conn()
         {
@@ -354,7 +361,7 @@ impl App {
 
     /// Runs `f` on the overlay, the main view and each pane's in turn,
     /// each with its context.
-    fn each_view(
+    pub(crate) fn each_view(
         &mut self,
         now: Instant,
         out: &mut Out,
@@ -446,6 +453,9 @@ impl App {
                     }
                 }
                 let sidebar = self.focus == Focus::Sidebar && self.sidebar_shown;
+                if sidebar && crate::remote::sidebar_key(self, &pressed, now, out) {
+                    return;
+                }
                 if sidebar && crate::attention::sidebar_key(self, &pressed, out) {
                     return;
                 }
@@ -619,6 +629,7 @@ impl App {
                     Ui::Message(tone, text) => self.messages.show(tone, text, now),
                     Ui::Command(cmd) => self.command(cmd, now, out),
                     Ui::Banners(on) => crate::attention::set_banners(self, on, now, out),
+                    Ui::Remote(request) => crate::remote::request(self, request, now, out),
                     Ui::Quit => self.exit = Some(Exit::Quit),
                 }
             }

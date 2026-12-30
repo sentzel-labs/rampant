@@ -20,6 +20,9 @@ pub fn run(app: &mut App, cmd: Cmd, out: &mut Out) -> bool {
     if crate::shell::commands::run(app, cmd, std::time::Instant::now(), out) {
         return true;
     }
+    if crate::remote::command(app, cmd, out) {
+        return true;
+    }
     match cmd {
         Cmd::ShowKeys => {
             let keys = crate::palette::keys::Keys::new(&app.keymap, &app.popups());

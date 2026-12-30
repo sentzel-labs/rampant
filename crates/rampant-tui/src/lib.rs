@@ -23,6 +23,9 @@
 //!   pickers and the search of past sessions, all made of
 //!   [`pickers::list::FuzzyList`].
 //! - [`theme`]: the configured colours as the terminal's.
+//! - [`remote`]: the registered servers: a client of each one's
+//!   rampantd, their part of the sidebar, setting one up, launches,
+//!   forwarded ports and what happened while away.
 //! - [`runtime`]: the client, the terminal and the loop; [`term`] sets the
 //!   terminal up and restores it.
 //! - [`notify`]: banners through the terminal (OSC 9 and 777) and its
@@ -44,6 +47,7 @@ pub mod keys;
 pub mod notify;
 pub mod palette;
 pub mod pickers;
+pub mod remote;
 pub mod runtime;
 pub mod shell;
 pub mod sidebar;

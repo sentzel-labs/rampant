@@ -20,6 +20,8 @@ rampant-core = { path = "../rampant-core" }
 rampant-keymap = { path = "../rampant-keymap" }
 rampant-model = { path = "../rampant-model" }
 rampant-protocol = { path = "../rampant-protocol" }
+# Other machines: their servers.json, setting one up, launches and ports.
+rampant-remote = { path = "../rampant-remote" }
 rampant-shim-protocol = { path = "../rampant-shim-protocol" }
 rampant-terminal-model = { path = "../rampant-terminal-model" }
 rampant-text = { path = "../rampant-text" }

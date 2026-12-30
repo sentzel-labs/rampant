@@ -573,6 +573,10 @@ pub fn enter(app: &mut App, out: &mut Out) {
         RowKey::Workers(lead) => app.sidebar.toggle_workers(lead),
         RowKey::Quiet(id) => app.sidebar.toggle_quiet(&id),
         RowKey::SnoozedHeading => app.sidebar.toggle_snoozed(),
-        RowKey::Former(_) | RowKey::Elsewhere(_) | RowKey::OtherHeading | RowKey::Empty => {}
+        RowKey::Former(_)
+        | RowKey::Elsewhere(_)
+        | RowKey::OtherHeading
+        | RowKey::Empty
+        | RowKey::Remote(_) => {}
     }
 }

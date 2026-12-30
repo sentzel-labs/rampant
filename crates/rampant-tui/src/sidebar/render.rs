@@ -262,6 +262,7 @@ fn spans<'a>(
         }
         RowKind::Heading(text) => left.push(Span::styled(text.as_str(), theme.muted())),
         RowKind::Empty => left.push(Span::styled("No projects open", theme.muted())),
+        RowKind::Remote(kind) => crate::remote::sidebar::spans(kind, theme, &mut left, &mut right),
     }
     (left, right)
 }

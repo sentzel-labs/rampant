@@ -49,6 +49,8 @@ pub struct Env {
     /// The channel rampantd and its shells run on; `None` without one.
     pub paths: Option<ChannelPaths>,
     pub waker: Waker,
+    /// The registered servers as last heard of ([`crate::remote`]).
+    pub hosts: crate::remote::Listing,
 }
 
 /// What a view may read of the app while it draws or handles input.
@@ -94,6 +96,8 @@ pub enum Ui {
     Command(Cmd),
     /// Turns notification banners on or off ([`crate::notify`]).
     Banners(bool),
+    /// Asks the registry of servers for a change ([`crate::remote`]).
+    Remote(crate::remote::Request),
     /// Ends the TUI.
     Quit,
 }

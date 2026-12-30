@@ -110,11 +110,14 @@ impl RowKey {
     }
 
     /// Whether the cursor stops at it.
-    fn stops(&self) -> bool {
-        !matches!(
-            self,
-            RowKey::Empty | RowKey::OtherHeading | RowKey::Elsewhere(_)
-        )
+    pub(crate) fn stops(&self) -> bool {
+        match self {
+            RowKey::Remote(id) => id.stops(),
+            _ => !matches!(
+                self,
+                RowKey::Empty | RowKey::OtherHeading | RowKey::Elsewhere(_)
+            ),
+        }
     }
 }
 
@@ -143,6 +146,10 @@ pub struct Sidebar {
     /// What the main pane shows, as last laid out.
     pub shown: Option<Selection>,
     pub shown_worktree: Option<WorktreeRef>,
+    /// The rows the registered servers add above this machine's and
+    /// below them ([`crate::remote::sidebar`]); none without servers.
+    pub hosts_above: Vec<Row>,
+    pub hosts_below: Vec<Row>,
     sorting: rampant_model::config::SidebarSort,
     /// The `ui_state` last read, `None` before the first.
     ui_seen: Option<Option<String>>,
@@ -229,7 +236,10 @@ impl Sidebar {
             let focus = self.focus(shown);
             rows::rows(&focus, &self.model, rampant_view::sidebar::now_ms())
         };
-        self.rows = rows;
+        self.rows = (self.hosts_above.iter().cloned())
+            .chain(rows)
+            .chain(self.hosts_below.iter().cloned())
+            .collect();
         self.shown = shown.selection;
         self.shown_worktree = shown.worktree.cloned();
         traversal::observe(&mut self.traversal, shown.selection);
@@ -336,7 +346,9 @@ impl Sidebar {
         let at = self.cursor_index()?;
         let project = self.rows[..=at].iter().rev().find_map(|r| match &r.key {
             RowKey::Project(id) => Some(id.clone()),
-            RowKey::OtherHeading | RowKey::SnoozedHeading => Some(ProjectId(String::new())),
+            RowKey::OtherHeading | RowKey::SnoozedHeading | RowKey::Remote(_) => {
+                Some(ProjectId(String::new()))
+            }
             _ => None,
         })?;
         (!project.0.is_empty()).then_some(project)

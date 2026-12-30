@@ -36,6 +36,9 @@ pub enum RowKey {
     OtherHeading,
     SnoozedHeading,
     Empty,
+    /// A row the registered servers add: a host's header, a server's
+    /// projects and agents, a launch ([`crate::remote::sidebar`]).
+    Remote(crate::remote::sidebar::RowId),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -106,6 +109,9 @@ pub enum RowKind {
     Heading(String),
     /// What the list says with nothing open.
     Empty,
+    /// A host's header, a launch on a server, what a server did while
+    /// away ([`crate::remote::sidebar`]).
+    Remote(crate::remote::sidebar::Kind),
 }
 
 impl Row {
