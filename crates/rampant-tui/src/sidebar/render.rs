@@ -63,6 +63,7 @@ pub fn tone(theme: &Theme, tone: GlyphTone) -> Style {
 /// Draws `sidebar` in `area`, scrolled to keep the cursor in view.
 pub fn render(sidebar: &Sidebar, theme: &Theme, focused: bool, area: Rect, buf: &mut Buffer) {
     buf.set_style(area, theme.panel());
+    let area = profile(sidebar, theme, area, buf);
     let height = usize::from(area.height);
     if height == 0 {
         return;
@@ -109,6 +110,45 @@ pub fn render(sidebar: &Sidebar, theme: &Theme, focused: bool, area: Rect, buf: 
                 .render(at, buf);
         }
     }
+}
+
+/// With profiles to tell apart, the active one's name on the first row,
+/// in its colour, as the desktop app's profile button shows it; the area
+/// left below it.
+fn profile(sidebar: &Sidebar, theme: &Theme, area: Rect, buf: &mut Buffer) -> Rect {
+    let model = &sidebar.model;
+    let active = (model.scope.as_deref()).and_then(|id| model.profile(id));
+    let (Some(active), true, 2..) = (active, model.multi(), area.height) else {
+        return area;
+    };
+    let dot = match hex(&active.color) {
+        Some(rgba) => Style::new().fg(theme.color(rgba)),
+        None => theme.accent(),
+    };
+    let line = Line::from(vec![
+        Span::raw(" "),
+        Span::styled("● ", dot),
+        Span::styled(active.label.as_str(), theme.muted()),
+    ]);
+    Paragraph::new(line).render(Rect { height: 1, ..area }, buf);
+    Rect {
+        y: area.y + 1,
+        height: area.height - 1,
+        ..area
+    }
+}
+
+/// `#rrggbb` as a colour.
+fn hex(text: &str) -> Option<rampant_theme::Rgba> {
+    let digits = text.strip_prefix('#').filter(|d| d.len() == 6)?;
+    let byte = |i: usize| u8::from_str_radix(digits.get(i..i + 2)?, 16).ok();
+    let part = |i| byte(i).map(|b| f32::from(b) / 255.);
+    Some(rampant_theme::Rgba {
+        r: part(0)?,
+        g: part(2)?,
+        b: part(4)?,
+        a: 1.,
+    })
 }
 
 /// What a row says on the left, and what it says right-aligned.

@@ -309,3 +309,22 @@ fn lines_show_their_clocks_armed_marks_runaways_and_ports() {
     assert!(s.jobs(None, now));
     assert!(!drawn(&s, 44, 8)[2].contains('▲'));
 }
+
+#[test]
+fn the_active_profile_s_name_heads_the_sidebar_when_there_are_several() {
+    let mut s = sidebar(rows(), &["p1"]);
+    assert!(drawn(&s, 34, 3)[0].contains("▾ alpha"));
+    let profile = |id: &str, label: &str| rampant_protocol::ProfileRow {
+        id: id.into(),
+        label: label.into(),
+        color: "#3366cc".into(),
+        roots: Vec::new(),
+        default: false,
+        harnesses: Vec::new(),
+    };
+    s.model.profiles = vec![profile("home", "Home"), profile("work", "Work")];
+    s.model.scope = Some("work".into());
+    let text = drawn(&s, 34, 3);
+    assert!(text[0].contains("● Work"), "{text:#?}");
+    assert!(text[1].contains("▾ alpha"), "{text:#?}");
+}
