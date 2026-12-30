@@ -58,6 +58,7 @@ pub mod event;
 pub mod external;
 pub mod history;
 pub mod keys;
+pub mod launch;
 pub mod notify;
 pub mod palette;
 pub mod pickers;
@@ -76,6 +77,7 @@ pub mod ui;
 pub mod updates;
 pub mod usage;
 pub mod views;
+pub mod worktree;
 
 #[cfg(test)]
 mod testing;

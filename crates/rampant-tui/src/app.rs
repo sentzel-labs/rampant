@@ -271,6 +271,7 @@ impl App {
         }
         self.main.fetch_sent(id, req);
         crate::notify::fetch_sent(self, id, req);
+        self.shell.work.fetch_sent(id, req);
         for view in self.panes.views_mut() {
             view.fetch_sent(id, req);
         }
@@ -360,6 +361,9 @@ impl App {
         crate::notify::flush(self, &changes.edges, now, &mut out);
         for (id, body) in &changes.fetches {
             crate::notify::fetched(self, *id, body, &mut out);
+            if crate::worktree::fetched(self, *id, body, &mut out) {
+                continue;
+            }
             self.each_view(now, &mut out, |view, ctx, out| {
                 view.fetched(ctx, *id, body, out)
             });

@@ -1,0 +1,364 @@
+//! The new agent flow in the app: a new agent tab's blank session gets
+//! the launch sheet, the prompt written there starts the agent where the
+//! sheet says, and the commands that carry a session on.
+
+use crossterm::event::{KeyCode, KeyModifiers};
+use rampant_keymap::Cmd;
+use rampant_model::{PaneId, WindowId};
+use rampant_protocol::layout::{LayoutAction, Placed};
+use rampant_protocol::{
+    Action, Created, FetchBody, FetchReq, PromptSummary, Rejection, RewindFiles, RewindPreview,
+    SessionStatus, TimelinePos,
+};
+
+use super::{env_line, invalid_name, sentence, typed_pull};
+use crate::testing::{project, session, sid, worktree};
+use crate::worktree::Do;
+use crate::worktree::tests::{Harness, at, done, rejected};
+
+const BLANK: u8 = 9;
+
+/// Alpha with its main checkout and a feature worktree, an agent at work
+/// in it, and the blank session a new agent tab would get.
+fn harness() -> Harness {
+    let mut blank = session(BLANK, Some(("p1", "/alpha")), "", SessionStatus::New {});
+    if let rampant_protocol::Row::Session(s) = &mut blank {
+        s.title = None;
+        s.unprompted = true;
+    }
+    Harness::of(vec![
+        project("p1", "alpha"),
+        worktree("p1", "/alpha", Some("main"), true),
+        worktree("p1", "/a", Some("feature"), false),
+        session(1, Some(("p1", "/a")), "fix the bug", SessionStatus::Idle {}),
+        blank,
+    ])
+}
+
+/// A new agent tab in alpha's main checkout, `form` on, its blank session
+/// placed: the sheet is over it.
+fn opened(h: &mut Harness, form: bool) {
+    h.run(Do::NewAgent {
+        worktree: at("/alpha"),
+        form,
+    });
+    let (id, action) = h.sent(|a| matches!(a, Action::Layout(LayoutAction::Place { .. })));
+    assert!(
+        matches!(
+            &action,
+            Action::Layout(LayoutAction::Place {
+                resource: rampant_protocol::layout::PlaceResource::Agent { cwd: None, .. },
+                ..
+            })
+        ),
+        "{action:?}"
+    );
+    h.ack(
+        id,
+        done(Some(Created::Placed {
+            window: "01JEB6Q8Z3M4N5P6Q7R8S9T301".parse::<WindowId>().unwrap(),
+            pane: "01JEB6Q8Z3M4N5P6Q7R8S9T401".parse::<PaneId>().unwrap(),
+            resource: Placed::Agent {
+                session: sid(BLANK),
+            },
+            row: None,
+        })),
+    );
+}
+
+#[test]
+fn helpers_read_names_and_pulls_as_the_desktop_does() {
+    assert!(invalid_name("a b") && invalid_name("x..y") && invalid_name(".hidden"));
+    assert!(!invalid_name("fix/login"));
+    assert_eq!(typed_pull("#12").map(|t| t.number), Some(12));
+    let url = typed_pull("https://github.com/o/r/pull/7/files").unwrap();
+    assert_eq!((url.number, url.repo.as_deref()), (7, Some("o/r")));
+    assert_eq!(sentence("it failed"), "It failed.");
+    assert_eq!(
+        env_line(&[".env".into(), ".env.local".into(), "a/.env".into()]),
+        ".env, .env.local and 1 more won't be copied to the new worktree."
+    );
+    assert_eq!(
+        env_line(&[".env".into(), ".env.local".into()]),
+        ".env and .env.local won't be copied to the new worktree."
+    );
+}
+
+#[test]
+fn a_new_agent_tab_gets_the_launch_sheet() {
+    let mut h = harness();
+    opened(&mut h, false);
+    let screen = h.screen();
+    assert!(screen.contains("New agent"), "{screen}");
+    assert!(
+        screen.contains("The agent works in the main checkout."),
+        "{screen}"
+    );
+    assert!(screen.contains("Claude Code"), "{screen}");
+}
+
+#[test]
+fn a_prompt_in_the_form_creates_a_worktree_and_the_agent_takes_the_tab() {
+    let mut h = harness();
+    opened(&mut h, true);
+    let screen = h.screen();
+    assert!(screen.contains("New worktree"), "{screen}");
+    assert!(
+        screen.contains("The agent works in a new worktree."),
+        "{screen}"
+    );
+    // The form asks which `.env` files a new worktree goes without.
+    h.reply(
+        |r| matches!(r, FetchReq::MissingEnv { .. }),
+        FetchBody::MissingEnv {
+            files: vec![".env".into()],
+        },
+    );
+    assert!(
+        h.screen()
+            .contains(".env won't be copied to the new worktree.")
+    );
+
+    h.typed("add a login page");
+    h.enter();
+    let (id, action) = h.sent(|a| matches!(a, Action::CreateWorktree { .. }));
+    match action {
+        Action::CreateWorktree {
+            project,
+            name,
+            base,
+            pr,
+            prompt,
+            agent,
+            harness,
+            ..
+        } => {
+            assert_eq!(project, at("/alpha").project);
+            assert_eq!((name.as_str(), base, pr), ("", None, None));
+            assert_eq!(prompt.as_deref(), Some("add a login page"));
+            assert!(agent);
+            assert_eq!(harness, rampant_model::Harness::Claude);
+        }
+        other => panic!("{other:?}"),
+    }
+    assert!(h.screen().contains("Naming the worktree…"));
+
+    h.ack(
+        id,
+        done(Some(Created::Worktree {
+            path: "/alpha-login".into(),
+            session: Some(sid(10)),
+            existing: false,
+        })),
+    );
+    assert!(h.app.overlay.is_none(), "the sheet closes");
+}
+
+#[test]
+fn a_failed_create_puts_the_prompt_back() {
+    let mut h = harness();
+    opened(&mut h, true);
+    h.typed("try it");
+    h.enter();
+    let (id, _) = h.sent(|a| matches!(a, Action::CreateWorktree { .. }));
+    h.ack(id, rejected(Rejection::WorktreeBusy {}));
+    let screen = h.screen();
+    assert!(h.app.overlay.is_some(), "the sheet stays");
+    assert!(screen.contains("try it"), "{screen}");
+    assert!(
+        screen.contains("The worktree is busy being created or removed."),
+        "{screen}"
+    );
+}
+
+#[test]
+fn the_form_refuses_a_bad_branch_name_and_an_empty_prompt() {
+    let mut h = harness();
+    opened(&mut h, true);
+    h.enter();
+    assert!(h.screen().contains("Write a prompt to start with."));
+    h.key(KeyCode::Char('n'), KeyModifiers::ALT);
+    h.typed("a..b");
+    h.enter();
+    h.typed("do it");
+    h.enter();
+    assert!(
+        !h.acts
+            .iter()
+            .any(|(_, a)| matches!(a, Action::CreateWorktree { .. }))
+    );
+    assert!(h.screen().contains("a..b isn't a valid branch name."));
+}
+
+#[test]
+fn a_name_and_base_go_with_the_create() {
+    let mut h = harness();
+    opened(&mut h, true);
+    h.key(KeyCode::Char('n'), KeyModifiers::ALT);
+    h.typed("login");
+    h.key(KeyCode::Char('b'), KeyModifiers::ALT);
+    h.typed("develop");
+    h.enter();
+    h.typed("go");
+    h.enter();
+    let (_, action) = h.sent(|a| matches!(a, Action::CreateWorktree { .. }));
+    assert!(
+        matches!(&action, Action::CreateWorktree { name, base: Some(base), .. }
+            if name == "login" && base == "develop"),
+        "{action:?}"
+    );
+}
+
+#[test]
+fn the_new_agent_key_turns_the_form_on_and_off() {
+    let mut h = harness();
+    opened(&mut h, false);
+    h.command(Cmd::NewAgentTab);
+    assert!(h.screen().contains("The agent works in a new worktree."));
+    h.command(Cmd::NewAgentTab);
+    assert!(h.screen().contains("The agent works in the main checkout."));
+}
+
+#[test]
+fn choosing_an_agent_sets_the_blank_sessions_harness() {
+    let mut h = harness();
+    opened(&mut h, false);
+    h.key(KeyCode::Char('a'), KeyModifiers::ALT);
+    let screen = h.screen();
+    assert!(screen.contains("Codex"), "{screen}");
+    // Down to the next agent, and Enter.
+    h.key(KeyCode::Down, KeyModifiers::NONE);
+    h.enter();
+    let (_, action) = h.sent(|a| matches!(a, Action::SetHarness { .. }));
+    assert!(matches!(action, Action::SetHarness { session, .. } if session == sid(BLANK)));
+}
+
+#[test]
+fn escape_with_nothing_written_lets_the_blank_tab_go() {
+    let mut h = harness();
+    opened(&mut h, false);
+    h.key(KeyCode::Esc, KeyModifiers::NONE);
+    assert!(h.app.overlay.is_none());
+}
+
+#[test]
+fn fork_from_the_keymap_waits_for_an_idle_agent() {
+    let mut h = Harness::new(SessionStatus::Working {});
+    let mut out = crate::views::Out::default();
+    assert_eq!(
+        super::moving::fork_blocked(&h.app, sid(1)),
+        Some("Available when the agent is idle.")
+    );
+    super::moving::move_command(&mut h.app, sid(1), &mut out);
+    let _ = h.app.apply(out);
+}
+
+#[test]
+fn the_hand_over_menu_leaves_out_the_own_agent() {
+    let h = Harness::new(SessionStatus::Idle {});
+    let menu = super::moving::handover_menu(&h.app, sid(1)).unwrap();
+    let labels = menu.labels();
+    assert!(!labels.contains(&"Claude Code"), "{labels:?}");
+    assert!(labels.contains(&"Codex"), "{labels:?}");
+}
+
+#[test]
+fn the_move_picker_offers_a_new_worktree_and_sends_the_move() {
+    let mut h = Harness::new(SessionStatus::Idle {});
+    let mut out = crate::views::Out::default();
+    super::moving::move_command(&mut h.app, sid(1), &mut out);
+    let effects = h.app.apply(out);
+    h.take(effects);
+    h.reply(
+        |r| matches!(r, FetchReq::MoveOptions { .. }),
+        FetchBody::MoveOptions {
+            options: rampant_protocol::MoveOptions {
+                blocked: None,
+                from: "feature".into(),
+                from_path: "/a".into(),
+                base: Some("main".into()),
+                changed: 0,
+                files: Vec::new(),
+                changes_blocked: None,
+                tasks: Vec::new(),
+                waits: false,
+            },
+        },
+    );
+    let screen = h.screen();
+    assert!(screen.contains("Move to"), "{screen}");
+    assert!(screen.contains("main checkout"), "{screen}");
+    h.typed("next");
+    assert!(h.screen().contains("next from main"), "{}", h.screen());
+    h.enter();
+    let (_, action) = h.sent(|a| matches!(a, Action::MoveSession { .. }));
+    assert!(matches!(
+        &action,
+        Action::MoveSession {
+            to: rampant_protocol::MoveTarget::NewBranch { name, .. },
+            with_changes: false,
+            ..
+        } if name == "next"
+    ));
+}
+
+#[test]
+fn rewind_previews_a_prompt_and_rewinds_to_it() {
+    let mut h = Harness::new(SessionStatus::Idle {});
+    h.run(Do::Rewind(sid(1)));
+    let prompt = PromptSummary {
+        id: serde_json::from_value(serde_json::json!("u:1")).unwrap(),
+        pos: TimelinePos(1),
+        text: "first prompt".into(),
+        at_ms: 0,
+        reply_ms: None,
+        attachments: Vec::new(),
+        rewindable: true,
+    };
+    h.reply(
+        |r| matches!(r, FetchReq::SessionPrompts { .. }),
+        FetchBody::SessionPrompts {
+            prompts: vec![prompt],
+        },
+    );
+    let screen = h.screen();
+    assert!(
+        screen.contains("Choose where the conversation ends."),
+        "{screen}"
+    );
+    assert!(screen.contains("The conversation as it is"), "{screen}");
+    h.key(KeyCode::Up, KeyModifiers::NONE);
+    h.reply(
+        |r| matches!(r, FetchReq::RewindPreview { .. }),
+        FetchBody::RewindPreview {
+            preview: RewindPreview {
+                prompts: 1,
+                refused: None,
+                files: RewindFiles::Available {
+                    paths: vec![('M', "src/a.rs".into())],
+                    changed: 1,
+                    commits_since: 0,
+                    sharing: Vec::new(),
+                },
+                tasks: Vec::new(),
+                context: false,
+                joined_turn: false,
+            },
+        },
+    );
+    let screen = h.screen();
+    assert!(
+        screen.contains("This prompt and its reply go; the prompt returns to the composer."),
+        "{screen}"
+    );
+    assert!(screen.contains("Also restore files"), "{screen}");
+    h.key(KeyCode::Tab, KeyModifiers::NONE);
+    h.enter();
+    let (id, action) = h.sent(|a| matches!(a, Action::Rewind { .. }));
+    assert!(
+        matches!(action, Action::Rewind { files: true, .. }),
+        "{action:?}"
+    );
+    h.ack(id, rejected(Rejection::NotFound {}));
+    assert!(h.screen().contains("Not rewound:"));
+}

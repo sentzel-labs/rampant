@@ -39,6 +39,7 @@ rampant-theme = { path = "../rampant-theme" }
 # Checking for, downloading and installing releases.
 rampant-update = { path = "../rampant-update" }
 rampant-view = { path = "../rampant-view" }
+rampant-worktree = { path = "../rampant-worktree" }
 # Pictures drawn with the terminal's graphics (kitty, iTerm2, sixel), else
 # half blocks.
 ratatui-image = { version = "12", default-features = false, features = ["crossterm"] }

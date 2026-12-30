@@ -27,8 +27,8 @@ def run(tui):
         tui.check(state["prefix"] == {"armed": False, "card": False}, f"prefix {state['prefix']}")
 
     with tui.step("a command the TUI lacks"):
-        # ⌃F a n: an agent in a new worktree, which comes to the TUI later.
-        tui.keys("C-f", "a", "n")
+        # ⌃F e: the file in the editor, which comes to the TUI later.
+        tui.keys("C-f", "e")
         tui.wait(appears="not in the TUI yet")
         state = tui.state()
         tui.check("not in the TUI yet" in (state["message"] or ""), f"message {state['message']!r}")

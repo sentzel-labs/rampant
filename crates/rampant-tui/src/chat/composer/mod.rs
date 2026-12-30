@@ -157,6 +157,10 @@ pub struct Composer {
     /// A sign-in ran in a terminal: rampantd checks the agents again at
     /// the next key.
     signed_in: bool,
+    /// The host takes what is sent ([`Composer::hold_sends`]), and what
+    /// it took.
+    holds: bool,
+    held: Option<(String, Vec<Attachment>)>,
     /// The tray's rows as last drawn, which [`Composer::height`] counts.
     tray_height: std::cell::Cell<u16>,
 }
@@ -187,6 +191,8 @@ impl Composer {
             sent: Vec::new(),
             starting: None,
             signed_in: false,
+            holds: false,
+            held: None,
             tray_height: std::cell::Cell::new(0),
         }
     }
@@ -218,6 +224,36 @@ impl Composer {
     /// ([`rampant_view::actions::prompts::Prompts::add`]).
     pub fn take_sent(&mut self) -> Vec<Captured> {
         std::mem::take(&mut self.sent)
+    }
+
+    /// While `hold`, the `send` and `steer` keys hand the text and the
+    /// attachments to the host ([`Self::take_held`]) in place of sending
+    /// them, as the new-agent sheet takes a prompt that starts a worktree.
+    pub fn hold_sends(&mut self, hold: bool) {
+        self.holds = hold;
+    }
+
+    /// What the `send` or `steer` key handed over since, while held.
+    pub fn take_held(&mut self) -> Option<(String, Vec<Attachment>)> {
+        self.held.take()
+    }
+
+    /// The attachments the draft has.
+    pub fn attachments(&self) -> &[Attachment] {
+        self.machine().attachments()
+    }
+
+    /// Puts `text` in place of the draft's, without its attachments when
+    /// `text` is empty, and saves it as an edit would.
+    pub fn set_text(&mut self, ctx: &Ctx, text: &str, out: &mut Out) {
+        self.editor.load(text);
+        let now = Instant::now();
+        self.machine_mut().edited(text, now);
+        if text.is_empty() {
+            self.machine_mut().set_attachments(Vec::new(), now);
+        }
+        self.refresh(ctx, false);
+        self.poll_drafts(ctx, out);
     }
 
     /// Whether an edit of a queued prompt shows in place of the draft.
@@ -406,6 +442,12 @@ impl Composer {
     /// Runs the composer's command `name`, one of `keys.composer`'s.
     /// Whether it did anything, so a key that does nothing goes on.
     fn composer_command(&mut self, ctx: &Ctx, name: &str, out: &mut Out) -> bool {
+        if self.holds && self.edit.is_none() && matches!(name, "send" | "steer") {
+            self.menu.close();
+            let attachments = self.machine().attachments().to_vec();
+            self.held = Some((self.editor.text().to_owned(), attachments));
+            return true;
+        }
         match name {
             "send" => self.send(ctx, SendMode::Queue, out),
             "steer" => self.send(ctx, SendMode::Steer, out),

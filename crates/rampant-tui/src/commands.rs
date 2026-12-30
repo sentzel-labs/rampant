@@ -23,6 +23,10 @@ pub fn run(app: &mut App, cmd: Cmd, out: &mut Out) -> bool {
     if crate::remote::command(app, cmd, out) {
         return true;
     }
+    // Worktree operations, new agents, fork, hand over, move and rewind.
+    if crate::worktree::command(app, cmd, out) {
+        return true;
+    }
     // Settings, themes, diagnostics, support and updates.
     if crate::settings::commands::run(app, cmd, out) {
         return true;

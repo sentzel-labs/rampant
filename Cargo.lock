@@ -6265,6 +6265,7 @@ dependencies = [
  "rampant-theme",
  "rampant-update",
  "rampant-view",
+ "rampant-worktree",
  "ratatui",
  "ratatui-image",
  "semver",

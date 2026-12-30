@@ -70,6 +70,8 @@ pub struct Shell {
     keeping: Vec<rampant_protocol::ProjectId>,
     /// What an action on its way does, for its failure's message.
     pub acting: HashMap<ActionId, String>,
+    /// The worktree operations and new agents on their way.
+    pub work: crate::worktree::Work,
 }
 
 /// Whether a `display` blob keeps the sidebar hidden; it shows when the
@@ -558,6 +560,9 @@ impl App {
         now: std::time::Instant,
         out: &mut Out,
     ) -> bool {
+        if crate::worktree::acked(self, id, result, now, out) {
+            return true;
+        }
         if let Some(why) = self.sidebar.acked(id, result) {
             if let Some(why) = why {
                 out.message(Tone::Bad, why);

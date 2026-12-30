@@ -229,6 +229,7 @@ fn agent(app: &App, id: rampant_model::SessionId) -> Menu {
     }) {
         entries.push(entry("Stop agent", Pick::StopAgent(id)));
     }
+    entries.extend(crate::launch::agent_entries(app, id));
     entries.push(entry("Archive", Pick::Archive(vec![id])));
     Menu::new(title, entries)
 }
@@ -249,6 +250,7 @@ fn project(app: &App, id: rampant_protocol::ProjectId) -> Menu {
         entries.push(entry("New agent tab", Pick::NewAgent(at.clone())));
         entries.push(entry("New shell tab", Pick::NewShell(at)));
     }
+    entries.extend(crate::worktree::base::project_entries(app, &id));
     entries.push(entry(
         "Rename…",
         Pick::RenamePrompt(Rename::Project(id.clone())),
@@ -283,12 +285,11 @@ fn project(app: &App, id: rampant_protocol::ProjectId) -> Menu {
 fn worktree(app: &App, at: WorktreeRef) -> Menu {
     let label =
         (app.sidebar.model.worktree(&at)).map_or_else(|| at.path.clone(), |(_, w)| w.label.clone());
-    Menu::new(
-        label,
-        vec![
-            entry("Open", Pick::Open(Item::Worktree(at.clone()))),
-            entry("New agent tab", Pick::NewAgent(at.clone())),
-            entry("New shell tab", Pick::NewShell(at)),
-        ],
-    )
+    let mut entries = vec![
+        entry("Open", Pick::Open(Item::Worktree(at.clone()))),
+        entry("New agent tab", Pick::NewAgent(at.clone())),
+        entry("New shell tab", Pick::NewShell(at.clone())),
+    ];
+    entries.extend(crate::worktree::base::worktree_entries(app, &at));
+    Menu::new(label, entries)
 }

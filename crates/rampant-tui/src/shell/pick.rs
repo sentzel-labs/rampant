@@ -58,6 +58,8 @@ pub enum Pick {
     NewShell(WorktreeRef),
     NewAgent(WorktreeRef),
     CloseTab(WorktreeRef, WindowId),
+    /// Worktree work and new agents ([`crate::worktree::run`]).
+    Work(Box<crate::worktree::Do>),
 }
 
 impl App {
@@ -146,19 +148,8 @@ impl App {
                 // The new tab takes the keyboard, as the desktop app's does.
                 self.focus = crate::app::Focus::Main;
             }
-            Pick::NewAgent(worktree) => {
-                self.layout(LayoutAction::Place {
-                    target: workspace::target(&worktree),
-                    resource: new_agent(),
-                    at: Placement::NewTab {
-                        name: None,
-                        activate: true,
-                    },
-                });
-                self.select_worktree(worktree, out);
-                // The new tab takes the keyboard, as the desktop app's does.
-                self.focus = crate::app::Focus::Main;
-            }
+            Pick::NewAgent(worktree) => crate::worktree::new_agent(self, worktree, false, out),
+            Pick::Work(what) => crate::worktree::run(self, *what, out),
             Pick::CloseTab(worktree, window) => {
                 let panes = (self.sync.workspace())
                     .and_then(|v| v.layouts.get(&worktree)?.window(window).cloned())
