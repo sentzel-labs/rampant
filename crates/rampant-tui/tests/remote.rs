@@ -119,6 +119,7 @@ fn a_server_s_project_is_listed_under_its_host() {
             .env("RAMPANTD_BIN", &rampantd)
             .env("RAMPANT_SHIM_BIN", &shim)
             .env("RAMPANT_TITLE_BIN", "")
+            .env("SHELL", "/bin/sh")
             .env_remove("RAMPANT_SESSION")
             .env_remove("RAMPANT_WORKTREE")
             .output()
@@ -191,6 +192,47 @@ fn a_server_s_project_is_listed_under_its_host() {
         text.contains("· farbox") && text.contains("farnotes.txt")
     });
     assert!(shown, "{text}");
+
+    // A shell of the server's opens in the terminal pane, attached to the
+    // server's shim, and runs what is typed.
+    ctl(
+        &theirs,
+        &there,
+        &["ctl", "act", "create-shell", there.to_str().unwrap()],
+    );
+    let far = ServerId::parse("far").unwrap();
+    let listed = driver.pump(WAIT, |app| {
+        (app.hosts.get(&far)).is_some_and(|s| s.model.shells().next().is_some())
+    });
+    assert!(listed, "{}", rampant_tui::screen(&driver.app, 100, 20));
+    let shell = (driver.app.hosts.get(&far).unwrap().model.shells())
+        .next()
+        .unwrap()
+        .id;
+    driver.app.focus = rampant_tui::app::Focus::Sidebar;
+    let row =
+        rampant_tui::sidebar::RowKey::Line(rampant_view::workspace::Selection::Terminal(shell));
+    let key = rampant_tui::sidebar::RowKey::Remote(rampant_tui::remote::sidebar::RowId::Item(
+        far.clone(),
+        Box::new(row),
+    ));
+    assert!(driver.app.sidebar.select_key(key));
+    press(&mut driver, crossterm::event::KeyCode::Enter);
+    let attached = driver.pump(WAIT, |app| {
+        text = rampant_tui::screen(app, 100, 20);
+        text.contains("· farbox") && text.contains("$")
+    });
+    assert!(attached, "{text}");
+    driver.app.focus = rampant_tui::app::Focus::Main;
+    for c in "echo $((6*7))far".chars() {
+        press(&mut driver, crossterm::event::KeyCode::Char(c));
+    }
+    press(&mut driver, crossterm::event::KeyCode::Enter);
+    let ran = driver.pump(WAIT, |app| {
+        text = rampant_tui::screen(app, 100, 20);
+        text.contains("42far")
+    });
+    assert!(ran, "{text}");
     drop(driver);
     ctl(&theirs, &there, &["ctl", "stop"]);
     ctl(&ours, &here, &["ctl", "stop"]);
