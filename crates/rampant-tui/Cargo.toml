@@ -16,7 +16,11 @@ grep-searcher = "0.1"
 ratatui = { workspace = true, features = ["crossterm", "layout-cache", "underline-color"] }
 rampant-build = { path = "../rampant-build" }
 rampant-client = { path = "../rampant-client" }
+# Where the config file is when rampantd hasn't said.
+rampant-config = { path = "../rampant-config" }
 rampant-core = { path = "../rampant-core" }
+# Diagnostics and support info, as `rampant doctor` runs them.
+rampant-doctor = { path = "../rampant-doctor" }
 rampant-keymap = { path = "../rampant-keymap" }
 rampant-model = { path = "../rampant-model" }
 rampant-protocol = { path = "../rampant-protocol" }
@@ -26,12 +30,19 @@ rampant-shim-protocol = { path = "../rampant-shim-protocol" }
 rampant-terminal-model = { path = "../rampant-terminal-model" }
 rampant-text = { path = "../rampant-text" }
 rampant-theme = { path = "../rampant-theme" }
+# Checking for, downloading and installing releases.
+rampant-update = { path = "../rampant-update" }
 rampant-view = { path = "../rampant-view" }
 # The control socket's JSON requests and replies.
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
+semver.workspace = true
 unicode-segmentation.workspace = true
 unicode-width = "0.2"
+
+# Asking the terminal for its background colour (OSC 11).
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
 
 [dev-dependencies]
 rampant-fake = { path = "../rampant-fake" }

@@ -22,7 +22,12 @@
 //!   [`pickers`]: the window chooser, the project pickers, the file
 //!   pickers and the search of past sessions, all made of
 //!   [`pickers::list::FuzzyList`].
-//! - [`theme`]: the configured colours as the terminal's.
+//! - [`theme`]: the configured colours as the terminal's; [`themes`]: the
+//!   theme picker and the terminal's background.
+//! - [`settings`]: the settings page; [`diagnostics`]: the checks of the
+//!   installation, support info and the files a bug report needs;
+//!   [`updates`]: Rampant updating itself, and starting again as the new
+//!   build.
 //! - [`remote`]: the registered servers: a client of each one's
 //!   rampantd, their part of the sidebar, setting one up, launches,
 //!   forwarded ports and what happened while away.
@@ -42,6 +47,7 @@ pub mod chat;
 pub mod commands;
 #[cfg(unix)]
 pub mod control;
+pub mod diagnostics;
 pub mod event;
 pub mod keys;
 pub mod notify;
@@ -49,6 +55,7 @@ pub mod palette;
 pub mod pickers;
 pub mod remote;
 pub mod runtime;
+pub mod settings;
 pub mod shell;
 pub mod sidebar;
 pub mod status;
@@ -56,7 +63,9 @@ pub mod sync;
 pub mod term;
 pub mod terminal;
 pub mod theme;
+pub mod themes;
 pub mod ui;
+pub mod updates;
 pub mod views;
 
 #[cfg(test)]

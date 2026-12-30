@@ -72,7 +72,20 @@ impl Events {
         thread::Builder::new()
             .name("rampant-tui-input".into())
             .spawn(move || {
-                while let Ok(event) = crossterm::event::read() {
+                loop {
+                    // Another program has the terminal for now.
+                    if crate::term::input_paused() {
+                        thread::sleep(Duration::from_millis(20));
+                        continue;
+                    }
+                    match crossterm::event::poll(Duration::from_millis(50)) {
+                        Ok(true) => {}
+                        Ok(false) => continue,
+                        Err(_) => return,
+                    }
+                    let Ok(event) = crossterm::event::read() else {
+                        return;
+                    };
                     let Some(event) = Event::from_terminal(event) else {
                         continue;
                     };

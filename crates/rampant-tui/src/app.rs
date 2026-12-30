@@ -71,6 +71,14 @@ pub enum Effect {
     WatchJobs(rampant_client::JobsWatch),
     /// Something for a registered server's client ([`crate::remote`]).
     Remote(crate::remote::Effect),
+    /// Lets go of rampantd until [`Effect::Resume`], so it sees the UI gone,
+    /// as handing it over to a new build needs.
+    Pause,
+    /// Connects to rampantd again after [`Effect::Pause`].
+    Resume,
+    /// Runs a program on the terminal, the TUI suspended until it ends: the
+    /// editor on the config file, a pager on a log.
+    Run(crate::diagnostics::External),
 }
 
 /// Why the app ended.
@@ -80,6 +88,8 @@ pub enum Exit {
     /// rampantd refused the connection for good: another window holds
     /// the channel's UI.
     Refused(String),
+    /// To start again from disk: a newer build is installed.
+    Relaunch,
 }
 
 /// Where the keyboard is.
@@ -130,6 +140,9 @@ pub struct App {
     pub notifier: crate::notify::Notifier,
     /// What the status bar keeps between draws.
     pub status: crate::status::Status,
+    /// A theme shown over the configured one: the picker's, or one being
+    /// written.
+    pub themes: crate::themes::Held,
     setup: Setup,
     /// The config the keymap and theme were made from.
     config: Option<AppConfig>,
@@ -162,11 +175,13 @@ impl App {
             palette: Default::default(),
             notifier: Default::default(),
             status: Default::default(),
+            themes: Default::default(),
             setup,
             config: None,
             exit: None,
             dirty: true,
         };
+        app.env.light = setup.light;
         let effects = (APP_TOPICS.iter().chain(&crate::status::TOPICS))
             .filter_map(|t| app.sync.hold(t.clone()))
             .collect();
@@ -176,6 +191,18 @@ impl App {
     /// Why the app ended, once it has.
     pub fn exit(&self) -> Option<&Exit> {
         self.exit.as_ref()
+    }
+
+    /// Draws everything again next turn, as after another program had the
+    /// terminal.
+    pub fn redraw(&mut self) {
+        self.dirty = true;
+    }
+
+    /// Carries out what `out` asks of the UI, from outside any event, and
+    /// returns its effects.
+    pub fn apply(&mut self, out: Out) -> Vec<Effect> {
+        self.finish(out, Instant::now())
     }
 
     /// Whether something changed since the last draw; clears it.
@@ -261,6 +288,7 @@ impl App {
             Event::SyncClosed => {}
             Event::Remote(event) => crate::remote::on_event(self, event, now, &mut out),
             Event::Tick => {
+                crate::updates::poll(self, now, &mut out);
                 self.dirty |= self.messages.expire(now);
                 let offered = self.shell.focus_actions.undo_offer().is_some();
                 self.shell.focus_actions.expire(now);
@@ -285,6 +313,7 @@ impl App {
         if self.env.waker.take() {
             self.dirty = true;
             self.each_view(now, &mut out, |view, ctx, out| view.woken(ctx, out));
+            crate::updates::poll(self, now, &mut out);
         }
         let (changes, topics) = self.sync.take_changes();
         if changes.status || !topics.is_empty() {
@@ -306,6 +335,9 @@ impl App {
         for (id, result) in &changes.acks {
             if self.shell_acked(*id, result, now, &mut out) {
                 continue;
+            }
+            if self.themes.acked(*id, result) {
+                self.apply_theme();
             }
             self.each_view(now, &mut out, |view, ctx, out| {
                 view.acked(ctx, *id, result, out)
@@ -399,13 +431,28 @@ impl App {
             return;
         }
         self.keymap = config.map_or_else(Keymap::default, |c| Keymap::new(&c.interaction));
-        self.theme = Theme::new(
-            theme::configured(config, self.setup.light),
-            self.setup.depth,
-        );
+        self.themes
+            .configured(theme::configured(config, self.setup.light));
         self.config = config.cloned();
+        self.apply_theme();
         self.prefix.disarm();
         self.dirty = true;
+    }
+
+    /// Draws with the theme shown over the configured one, else the
+    /// configured one.
+    fn apply_theme(&mut self) {
+        let configured = theme::configured(self.config.as_ref(), self.setup.light);
+        let id = self.themes.shown().unwrap_or(configured);
+        if id != self.theme.id() {
+            self.theme = Theme::new(id, self.setup.depth);
+            self.dirty = true;
+        }
+    }
+
+    /// Whether the terminal's background is light, for `ui.theme: system`.
+    pub fn light(&self) -> bool {
+        self.setup.light
     }
 
     /// The popups the config defines, for the card.
@@ -540,6 +587,9 @@ impl App {
     }
 
     fn set_overlay(&mut self, view: Option<Box<dyn View>>, out: &mut Out) {
+        // A theme the overlay showed goes with it.
+        self.themes.apply(crate::themes::Preview::Restore);
+        self.apply_theme();
         let topics = view.as_ref().map(|v| v.topics()).unwrap_or_default();
         for topic in &topics {
             out.effects.extend(self.sync.hold(topic.clone()));
@@ -630,7 +680,12 @@ impl App {
                     Ui::Command(cmd) => self.command(cmd, now, out),
                     Ui::Banners(on) => crate::attention::set_banners(self, on, now, out),
                     Ui::Remote(request) => crate::remote::request(self, request, now, out),
+                    Ui::Theme(preview) => {
+                        self.themes.apply(preview);
+                        self.apply_theme();
+                    }
                     Ui::Quit => self.exit = Some(Exit::Quit),
+                    Ui::Relaunch => self.exit = Some(Exit::Relaunch),
                 }
             }
         }

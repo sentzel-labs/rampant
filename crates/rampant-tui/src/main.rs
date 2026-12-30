@@ -27,6 +27,12 @@ fn main() -> ExitCode {
         });
     match result {
         Ok(Exit::Quit) => ExitCode::SUCCESS,
+        Ok(Exit::Relaunch) => {
+            // The terminal is restored by now; the new build sets it up.
+            let why = rampant_tui::updates::relaunch::exec(&args);
+            eprintln!("rampant-tui: start the new build: {why:#}");
+            ExitCode::FAILURE
+        }
         Ok(Exit::Refused(why)) => {
             eprintln!("rampant-tui: {why}");
             ExitCode::FAILURE

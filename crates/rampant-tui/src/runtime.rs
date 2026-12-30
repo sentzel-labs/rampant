@@ -32,6 +32,9 @@ pub struct Driver {
     /// Whether the TUI is on the terminal, to which effects such as the
     /// clipboard go; a headless driver drops them.
     on_terminal: bool,
+    /// Programs to run on the terminal, the TUI suspended, once the turn
+    /// is over.
+    external: Vec<crate::diagnostics::External>,
 }
 
 impl Driver {
@@ -64,6 +67,7 @@ impl Driver {
             remotes,
             events,
             on_terminal: false,
+            external: Vec::new(),
         };
         driver.apply(effects);
         driver
@@ -100,6 +104,16 @@ impl Driver {
                 }
                 Effect::Notify(_) => {}
                 Effect::Remote(effect) => queue.extend(self.remotes.apply(effect, &mut self.app)),
+                Effect::Pause => self.client.pause(),
+                Effect::Resume => self.client.resume(),
+                Effect::Run(program) if self.on_terminal => self.external.push(program),
+                Effect::Run(program) => {
+                    let text = format!("{} needs the terminal", program.program);
+                    let mut out = crate::views::Out::default();
+                    out.message(crate::status::Tone::Plain, text);
+                    let effects = self.app.apply(out);
+                    queue.extend(effects);
+                }
             }
         }
     }
@@ -172,14 +186,20 @@ pub(crate) fn run_tty(
 ) -> Result<Exit> {
     paths.ensure_runtime_dir()?;
     let var = |name: &str| std::env::var(name).ok();
+    let mut guard = crate::term::Guard::enter()?;
+    // Asked before the input thread reads the terminal, which would take
+    // the answer for keys.
+    let light = crate::themes::background::query().unwrap_or_else(|| theme::light_background(var));
     let setup = Setup {
         depth: Depth::detect(var),
-        light: theme::light_background(var),
+        light,
     };
-    let mut guard = crate::term::Guard::enter()?;
+    let data_dir = paths.data_dir.clone();
     let mut driver = Driver::connect(paths, true, setup);
     driver.on_terminal = true;
     driver.app.notifier.osc = crate::notify::Osc::detect(var);
+    let waker = driver.events.waker();
+    (driver.app.env.updates).start(crate::updates::Setup::for_process(&data_dir), waker);
     driver.events.read_terminal();
     drive(&mut driver, &mut guard.terminal, cap, hook)
 }
@@ -204,6 +224,22 @@ where
         hook(driver, terminal, drew)?;
         if let Some(exit) = driver.app.exit() {
             return Ok(exit.clone());
+        }
+        for program in std::mem::take(&mut driver.external) {
+            let ran = crate::term::suspend(|| program.run());
+            terminal.clear()?;
+            driver.app.redraw();
+            let said = match ran {
+                Ok(Ok(())) => None,
+                Ok(Err(e)) => Some(format!("{e:#}")),
+                Err(e) => Some(format!("Couldn't set the terminal up again: {e}")),
+            };
+            if let Some(text) = said {
+                let mut out = crate::views::Out::default();
+                out.message(crate::status::Tone::Bad, text);
+                let effects = driver.app.apply(out);
+                driver.apply(effects);
+            }
         }
         let wait = (driver.app.deadline())
             .map_or(IDLE, |at| at.saturating_duration_since(Instant::now()))

@@ -32,29 +32,8 @@ pub struct Guard {
 impl Guard {
     pub fn enter() -> io::Result<Self> {
         install_panic_hook();
-        enable_raw_mode()?;
-        ACTIVE.store(true, Ordering::SeqCst);
-        let mut stdout = io::stdout();
-        let entered = execute!(
-            stdout,
-            EnterAlternateScreen,
-            EnableBracketedPaste,
-            EnableFocusChange
-        );
-        if let Err(e) = entered {
-            restore();
-            return Err(e);
-        }
-        if crossterm::terminal::supports_keyboard_enhancement().unwrap_or(false)
-            && execute!(
-                stdout,
-                PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES)
-            )
-            .is_ok()
-        {
-            ENHANCED.store(true, Ordering::SeqCst);
-        }
-        match Terminal::new(CrosstermBackend::new(stdout)) {
+        set_up()?;
+        match Terminal::new(CrosstermBackend::new(io::stdout())) {
             Ok(terminal) => Ok(Self { terminal }),
             Err(e) => {
                 restore();
@@ -68,6 +47,57 @@ impl Drop for Guard {
     fn drop(&mut self) {
         restore();
     }
+}
+
+/// Sets the terminal up for the TUI; undone by [`restore`].
+fn set_up() -> io::Result<()> {
+    enable_raw_mode()?;
+    ACTIVE.store(true, Ordering::SeqCst);
+    let mut stdout = io::stdout();
+    let entered = execute!(
+        stdout,
+        EnterAlternateScreen,
+        EnableBracketedPaste,
+        EnableFocusChange
+    );
+    if let Err(e) = entered {
+        restore();
+        return Err(e);
+    }
+    if crossterm::terminal::supports_keyboard_enhancement().unwrap_or(false)
+        && execute!(
+            stdout,
+            PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES)
+        )
+        .is_ok()
+    {
+        ENHANCED.store(true, Ordering::SeqCst);
+    }
+    Ok(())
+}
+
+/// Whether the input thread is to leave the terminal's input alone, as
+/// while another program has the terminal ([`suspend`]).
+static INPUT_PAUSED: AtomicBool = AtomicBool::new(false);
+
+/// Whether the TUI's input thread is to leave the terminal's input to
+/// another program for now.
+pub fn input_paused() -> bool {
+    INPUT_PAUSED.load(Ordering::SeqCst)
+}
+
+/// Gives the terminal to `f`, as it was before the TUI set it up, and sets
+/// it up again after: for an editor or a pager to run on it. The input
+/// thread stops reading meanwhile, so it doesn't take the program's keys.
+pub fn suspend<R>(f: impl FnOnce() -> R) -> io::Result<R> {
+    INPUT_PAUSED.store(true, Ordering::SeqCst);
+    // The input thread is between two polls by then.
+    std::thread::sleep(std::time::Duration::from_millis(60));
+    restore();
+    let r = f();
+    let back = set_up();
+    INPUT_PAUSED.store(false, Ordering::SeqCst);
+    back.map(|()| r)
 }
 
 /// Puts the terminal back as it was, if the TUI set it up.

@@ -51,6 +51,10 @@ pub struct Env {
     pub waker: Waker,
     /// The registered servers as last heard of ([`crate::remote`]).
     pub hosts: crate::remote::Listing,
+    /// Rampant updating itself: what the update sheet and the footer show.
+    pub updates: crate::updates::Updates,
+    /// Whether the terminal's background is light, for `ui.theme: system`.
+    pub light: bool,
 }
 
 /// What a view may read of the app while it draws or handles input.
@@ -98,8 +102,12 @@ pub enum Ui {
     Banners(bool),
     /// Asks the registry of servers for a change ([`crate::remote`]).
     Remote(crate::remote::Request),
+    /// Shows a theme over the configured one, or the configured one again.
+    Theme(crate::themes::Preview),
     /// Ends the TUI.
     Quit,
+    /// Ends the TUI to start it again from disk, as a newer build.
+    Relaunch,
 }
 
 /// What a view wants done, gathered while it handles something.
