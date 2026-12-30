@@ -415,20 +415,21 @@ fn saturated_probe_does_not_block_independent_checks() {
 }
 
 #[test]
-fn app_presence_is_independent_of_notifications() {
+fn the_terminal_ui_is_found_beside_the_caller() {
     let dir = tempfile::tempdir().unwrap();
-    let bin = dir.path().join("Private.app/Contents/MacOS");
-    fs::create_dir_all(&bin).unwrap();
-    let caller = bin.join("rampant");
-    let missing = local::app_installation(Some(&caller));
-    assert_eq!(missing[0].severity, Warning);
-    std::os::unix::fs::symlink(std::env::current_exe().unwrap(), bin.join("rampant-app")).unwrap();
-    fs::write(bin.join("../Info.plist"), "").unwrap();
-    let found = local::app_installation(Some(&caller));
-    assert_eq!(found[0].severity, Pass);
-    if cfg!(target_os = "macos") {
-        assert_eq!((missing[1].severity, found[1].severity), (Warning, Pass));
+    let caller = dir.path().join("rampant");
+    let tui = dir.path().join(rampant_core::os::binary("rampant-tui"));
+    let path = std::env::var_os("PATH");
+    let on_path = path.is_some_and(|p| {
+        std::env::split_paths(&p).any(|d| d.join(rampant_core::os::binary("rampant-tui")).is_file())
+    });
+    if !on_path {
+        assert_eq!(local::tui_installation(Some(&caller))[0].severity, Warning);
     }
+    std::os::unix::fs::symlink(std::env::current_exe().unwrap(), &tui).unwrap();
+    let found = local::tui_installation(Some(&caller));
+    assert_eq!(found[0].severity, Pass);
+    assert_eq!(found[0].evidence, [tui.display().to_string()]);
 }
 
 #[test]

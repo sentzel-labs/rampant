@@ -78,80 +78,37 @@ impl Search {
     }
 }
 
-pub(super) fn app_installation(caller: Option<&Path>) -> Vec<Finding> {
-    let Some(caller) = caller else {
-        return vec![
-            row(
-                Installation,
-                "app",
-                "Desktop app",
-                Skipped,
-                "Caller location unknown",
-            )
-            .reason(Reason::Unavailable),
-        ];
-    };
-    let app = caller.with_file_name(binary("rampant-app"));
-    let mut rows = vec![
-        if executable(&app) {
-            row(
-                Installation,
-                "app",
-                "Desktop app",
-                Pass,
-                "Executable in caller directory",
-            )
-        } else {
-            row(
-                Installation,
-                "app",
-                "Desktop app",
-                Warning,
-                "No executable beside caller",
-            )
-            .reason(Reason::Missing)
-            .help(
-                "The app may be installed elsewhere.",
-                "Check that the app and CLI were installed together.",
-                Action::Recheck,
-            )
-        }
-        .evidence(app.display()),
-    ];
-    if cfg!(target_os = "macos") {
-        rows.push(match rampant_core::channel::bundle_of(caller) {
-            Some(bundle) if bundle.join("Contents/Info.plist").is_file() => row(
-                Installation,
-                "bundle",
-                "App bundle",
-                Pass,
-                "Bundle metadata present",
-            ),
-            Some(_) => row(
-                Installation,
-                "bundle",
-                "App bundle",
-                Warning,
-                "Bundle metadata missing",
-            )
-            .reason(Reason::Missing),
-            None => row(
-                Installation,
-                "bundle",
-                "App bundle",
-                Info,
-                "Caller outside bundle",
-            ),
-        });
-    }
-    rows
+/// The terminal UI beside `caller`, where `rampant` looks first, or on
+/// `PATH`, where it looks next.
+pub(super) fn tui_installation(caller: Option<&Path>) -> Vec<Finding> {
+    let name = PathBuf::from(binary("rampant-tui"));
+    let beside = caller
+        .map(|c| c.with_file_name(&name))
+        .filter(|p| executable(p));
+    vec![match beside.or_else(|| find_path(&name)) {
+        Some(tui) => row(Installation, "tui", "Terminal UI", Pass, "Executable found")
+            .evidence(tui.display()),
+        None => row(
+            Installation,
+            "tui",
+            "Terminal UI",
+            Warning,
+            "No executable beside caller or on PATH",
+        )
+        .reason(Reason::Missing)
+        .help(
+            "`rampant` can't start the terminal UI.",
+            "Install rampant-tui next to rampant, or on PATH.",
+            Action::Recheck,
+        ),
+    }]
 }
 
-pub fn app() -> Vec<Finding> {
+pub fn tui() -> Vec<Finding> {
     let caller = rampant_core::executable()
         .and_then(rampant_core::os::canonicalize)
         .ok();
-    app_installation(caller.as_deref())
+    tui_installation(caller.as_deref())
 }
 
 pub fn build(label: &'static str) -> Finding {
@@ -425,7 +382,7 @@ pub(super) fn config_at(
 
 pub fn notifications(paths: &ChannelPaths) -> Vec<Finding> {
     let enabled = paths.data_dir.join("app-banners-enabled").try_exists();
-    let mut rows = vec![match enabled {
+    let rows = vec![match enabled {
         Ok(true) => row(Notifications, "banners", "Banner opt-in", Pass, "On"),
         Ok(false) => row(Notifications, "banners", "Banner opt-in", Info, "Off")
             .reason(Reason::Disabled)
@@ -449,69 +406,7 @@ pub fn notifications(paths: &ChannelPaths) -> Vec<Finding> {
             Action::Recheck,
         ),
     }];
-    rows.push(match enabled {
-        Ok(true) => prerequisite(),
-        Ok(false) => row(
-            Notifications,
-            "platform",
-            "Platform prerequisite",
-            Skipped,
-            "Banners off",
-        )
-        .reason(Reason::Disabled),
-        Err(_) => row(
-            Notifications,
-            "platform",
-            "Platform prerequisite",
-            Skipped,
-            "Opt-in unknown",
-        )
-        .reason(Reason::Unavailable),
-    });
     rows
-}
-fn prerequisite() -> Finding {
-    #[cfg(target_os = "linux")]
-    let (available, label, fix) = (
-        env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some_and(|s| !s.is_empty())
-            || env::var_os("XDG_RUNTIME_DIR").is_some_and(|p| Path::new(&p).join("bus").exists()),
-        "Session bus address",
-        "Check the desktop D-Bus session and notification service.",
-    );
-    #[cfg(target_os = "macos")]
-    let (available, label, fix) = (
-        rampant_core::executable()
-            .ok()
-            .and_then(|p| rampant_core::channel::bundle_of(&p))
-            .is_some(),
-        "App bundle",
-        "Open the installed app and check Notifications in System Settings.",
-    );
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-    let (available, label, fix) = (false, "Platform", "Use Rampant on Linux or macOS.");
-    if available {
-        row(
-            Notifications,
-            "platform",
-            label,
-            Info,
-            "Detected · delivery and permission unchecked",
-        )
-    } else {
-        row(
-            Notifications,
-            "platform",
-            label,
-            Warning,
-            "Not detected in this process",
-        )
-        .reason(Reason::Unavailable)
-        .help(
-            "Desktop banners may not arrive. The app environment can differ.",
-            fix,
-            Action::Recheck,
-        )
-    }
 }
 
 #[cfg(target_os = "macos")]

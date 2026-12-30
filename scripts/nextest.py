@@ -11,10 +11,9 @@ same runs queued, so parallel agents share the slots rather than the CPU. A
 run that starts while other slots are held also gets only its share of two
 tests for each core, unless the caller chose how many tests run at once.
 
-Builds go to target/test, or to target/test-app when a GPUI crate is selected,
-as every check's do, so a run on one package and the checks reuse each other's
-work. Cargo locks the directory it builds in: with two, the app's tests build
-beside the others. CARGO_TARGET_DIR or `--target-dir` names another directory.
+Builds go to target/test, as every check's do, so a run on one package and the
+checks reuse each other's work. CARGO_TARGET_DIR or `--target-dir` names
+another directory.
 
 Selected packages are built together with rampant-check-features, so that every
 selection builds their dependencies with the same features and reuses what the
@@ -269,8 +268,7 @@ def main() -> int:
     os.environ["GIT_CONFIG_GLOBAL"] = os.devnull
     # An environment variable, so that a `--target-dir` argument still wins.
     if not os.environ.get("CARGO_TARGET_DIR"):
-        name = "test-app" if selected(args) & gpui_packages() else "test"
-        os.environ["CARGO_TARGET_DIR"] = str(ROOT / "target" / name)
+        os.environ["CARGO_TARGET_DIR"] = str(ROOT / "target" / "test")
     slots = int(os.environ.get("RAMPANT_TEST_SLOTS") or "3")
     before_dashdash = args[: args.index("--")] if "--" in args else args
     if {"-h", "--help", "--no-run"} & set(before_dashdash):

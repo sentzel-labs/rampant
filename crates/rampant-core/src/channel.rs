@@ -277,18 +277,6 @@ fn tree_channel(exe: &Path) -> Result<Option<Channel>, ChannelError> {
     }
 }
 
-/// The `.app` bundle whose `Contents/MacOS` holds `exe`, from the path
-/// alone.
-pub fn bundle_of(exe: &Path) -> Option<PathBuf> {
-    let macos = exe.parent()?;
-    let contents = macos.parent()?;
-    let bundle = contents.parent()?;
-    (macos.file_name()? == "MacOS"
-        && contents.file_name()? == "Contents"
-        && bundle.extension()? == "app")
-        .then(|| bundle.to_owned())
-}
-
 /// Maps a checkout directory name to a valid `dev-` channel. A name that
 /// is not already a valid channel suffix is sanitized and gets a hash of the
 /// original appended, so distinct checkouts such as `a.b` and `a-b` never
@@ -872,21 +860,6 @@ mod tests {
         fs::remove_file(&marker).unwrap();
         fs::write(tree.join(".rampant-links"), "[]").unwrap();
         assert!(Channel::installed_at(&exe).is_err());
-    }
-
-    #[test]
-    fn a_bundle_is_found_only_around_its_executable() {
-        assert_eq!(
-            bundle_of(Path::new(
-                "/Apps/Rampant (x).app/Contents/MacOS/rampant-app"
-            )),
-            Some(PathBuf::from("/Apps/Rampant (x).app"))
-        );
-        assert_eq!(bundle_of(Path::new("/repo/target/debug/rampant-app")), None);
-        assert_eq!(
-            bundle_of(Path::new("/x.app/Contents/Resources/rampant-app")),
-            None
-        );
     }
 
     #[test]

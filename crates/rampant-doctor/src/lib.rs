@@ -374,7 +374,7 @@ const PROBES: &[(Section, &str, &str, Probe)] = &[
 
 type LocalProbe = fn() -> Vec<Finding>;
 const INSTALL: &[(&str, &str, LocalProbe)] = &[
-    ("app", "Desktop app", local::app),
+    ("tui", "Terminal UI", local::tui),
     ("rampantd", "Daemon executable", local::daemon_executable),
 ];
 /// The CLI check, then the tools: these search the daemon's `PATH`, so
