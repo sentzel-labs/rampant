@@ -202,7 +202,9 @@ mod tests {
         let mut app = crate::app::tests::connected(crate::app::tests::rows());
         press(&mut app, KeyCode::Char('f'), KeyModifiers::CONTROL);
         let text = screen(&app, 120, 40);
-        assert!(text.contains("⌃F …"), "{text}");
+        // ⌃F on macOS, Ctrl+F elsewhere.
+        let armed = format!("{} …", app.keymap.prefix_label());
+        assert!(text.contains(&armed), "{text}");
         press(&mut app, KeyCode::Char('?'), KeyModifiers::SHIFT);
         let text = screen(&app, 120, 40);
         assert!(text.contains("Esc closes"), "{text}");

@@ -8,7 +8,8 @@ def run(tui):
 
     with tui.step("arm the prefix"):
         tui.keys("C-f")
-        tui.wait(appears="⌃F …")
+        # The footer names the armed prefix: ⌃F … on macOS, Ctrl+F … elsewhere.
+        tui.wait(appears="F …")
         state = tui.state()
         tui.check(state["prefix"] == {"armed": True, "card": False}, f"prefix {state['prefix']}")
 
