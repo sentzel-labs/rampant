@@ -175,6 +175,22 @@ fn a_server_s_project_is_listed_under_its_host() {
     let at = |s: &str| screen.find(s).unwrap_or_else(|| panic!("{s}: {screen}"));
     assert!(at("nearproj") < at("⌂ farbox"), "{screen}");
     assert!(at("⌂ farbox") < at("farproj"), "{screen}");
+
+    // The server's worktree opens in the changes panel, which reads the
+    // server's: a file changed there is listed.
+    std::fs::write(there.join("farnotes.txt"), "far words\n").unwrap();
+    let press = |driver: &mut Driver, code| {
+        let key = crossterm::event::KeyEvent::new(code, crossterm::event::KeyModifiers::NONE);
+        driver.update(rampant_tui::event::Event::Key(key));
+    };
+    press(&mut driver, crossterm::event::KeyCode::End);
+    press(&mut driver, crossterm::event::KeyCode::Enter);
+    let mut text = String::new();
+    let shown = driver.pump(WAIT, |app| {
+        text = rampant_tui::screen(app, 100, 20);
+        text.contains("· farbox") && text.contains("farnotes.txt")
+    });
+    assert!(shown, "{text}");
     drop(driver);
     ctl(&theirs, &there, &["ctl", "stop"]);
     ctl(&ours, &here, &["ctl", "stop"]);
