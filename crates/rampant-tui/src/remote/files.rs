@@ -454,6 +454,17 @@ pub fn open_link(ctx: &Ctx, link: &str, out: &mut Out) -> bool {
     true
 }
 
+/// Opens the server's file at `path`, as [`open_link`] does a link's: as
+/// the file picker opens one of a server's worktree. Whether there is a
+/// server to copy it from.
+pub fn open_path(ctx: &Ctx, path: &str, out: &mut Out) -> bool {
+    let Some(server) = &ctx.env.server else {
+        return false;
+    };
+    out.ui(Ui::Overlay(Box::new(Opening::new(ctx, server, path))));
+    true
+}
+
 /// A server's file on its way here to be shown.
 pub struct Opening {
     server: String,

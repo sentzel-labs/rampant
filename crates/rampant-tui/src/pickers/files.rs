@@ -102,8 +102,20 @@ pub struct FilePicker {
     coming: Option<Receiver<Vec<String>>>,
     /// The files opened lately here, the latest first: listed first.
     recent: Vec<String>,
+    /// The worktree is a server's ([`Self::on_server`]): listed there
+    /// through the view's [`Env::server`](crate::views::Env) once the
+    /// picker first polls, and a file chosen is copied here to show.
+    server: Option<Server>,
     /// The file previewed and its first lines.
     preview: RefCell<Option<(String, Vec<String>)>>,
+}
+
+/// A server's worktree's listing, asked once.
+#[derive(Default)]
+struct Server {
+    asked: bool,
+    coming: Option<Receiver<Result<Vec<String>, String>>>,
+    _stop: crate::remote::files::Stop,
 }
 
 impl FilePicker {
@@ -111,6 +123,40 @@ impl FilePicker {
     pub fn new(root: PathBuf, label: String) -> Self {
         let coming = list_in_background(root.clone());
         Self::with(root, label, None, Some(coming))
+    }
+
+    /// The picker over the files of a server's worktree at `root`, shown
+    /// inside the server's view ([`crate::remote::OnServer`]).
+    pub fn on_server(root: PathBuf, label: String) -> Self {
+        let mut picker = Self::with(root, label, None, None);
+        picker.server = Some(Server::default());
+        picker
+    }
+
+    /// Asks the server for its worktree's files, once, on a thread.
+    fn list_on_server(&mut self, ctx: &Ctx) {
+        let Some(server) = self.server.as_mut().filter(|s| !s.asked) else {
+            return;
+        };
+        server.asked = true;
+        let Some(files) = ctx.env.server.clone() else {
+            self.files = Some(Vec::new());
+            self.list.empty = "The server's files aren't reachable".into();
+            return;
+        };
+        let (root, stop) = (
+            self.root.to_string_lossy().into_owned(),
+            server._stop.0.clone(),
+        );
+        server.coming = Some(crate::remote::files::spawn(
+            "rampant-tui-server-files",
+            &ctx.env.waker,
+            move || {
+                (files.list(&root, &stop))
+                    .map(|l| l.files)
+                    .map_err(|f| f.why)
+            },
+        ));
     }
 
     /// With the files opened lately in it, the latest first, listed
@@ -136,6 +182,7 @@ impl FilePicker {
             files,
             coming,
             recent: Vec::new(),
+            server: None,
             preview: RefCell::new(None),
         };
         picker.fill();
@@ -161,7 +208,9 @@ impl FilePicker {
             |e| vec![name_of(&e.text)],
             |e| Some(e.text.as_str()),
         );
-        self.list.empty = "No file matches".into();
+        if self.list.empty == "Listing files…" {
+            self.list.empty = "No file matches".into();
+        }
         self.list.status = Some(match files.len() {
             1 => "1 file".into(),
             n => format!("{n} files"),
@@ -176,6 +225,10 @@ impl View for FilePicker {
     }
 
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
+        if self.server.is_some() {
+            // The server's files aren't here to preview.
+            return self.list.render(ctx.theme, area, buf, None);
+        }
         let preview = |e: &Entry<String>, area: Rect, buf: &mut Buffer| {
             let mut cached = self.preview.borrow_mut();
             if cached.as_ref().is_none_or(|(p, _)| *p != e.value) {
@@ -195,9 +248,16 @@ impl View for FilePicker {
         Some(self.list.cursor(area))
     }
 
-    fn key(&mut self, _: &Ctx, key: &Key, out: &mut Out) -> bool {
+    fn key(&mut self, ctx: &Ctx, key: &Key, out: &mut Out) -> bool {
         match self.list.key(key.pressed) {
             Outcome::Cancel => out.ui(Ui::Close),
+            Outcome::Chose if self.server.is_some() => {
+                if let Some(path) = self.list.selected().cloned() {
+                    out.ui(Ui::Close);
+                    let there = self.root.join(&path).to_string_lossy().into_owned();
+                    crate::remote::files::open_path(ctx, &there, out);
+                }
+            }
             Outcome::Chose => {
                 if let Some(path) = self.list.selected().cloned() {
                     let (_, line) = query(self.list.query());
@@ -220,7 +280,27 @@ impl View for FilePicker {
         true
     }
 
-    fn poll(&mut self, _: &Ctx, _: &mut Out) -> bool {
+    fn poll(&mut self, ctx: &Ctx, _: &mut Out) -> bool {
+        self.list_on_server(ctx);
+        if let Some(rx) = self.server.as_ref().and_then(|s| s.coming.as_ref()) {
+            let listed = match rx.try_recv() {
+                Err(TryRecvError::Empty) => return false,
+                Err(TryRecvError::Disconnected) => Err("The listing stopped".to_owned()),
+                Ok(listed) => listed,
+            };
+            if let Some(server) = &mut self.server {
+                server.coming = None;
+            }
+            match listed {
+                Ok(files) => self.files = Some(files),
+                Err(why) => {
+                    self.files = Some(Vec::new());
+                    self.list.empty = why;
+                }
+            }
+            self.fill();
+            return true;
+        }
         let Some(coming) = &self.coming else {
             return false;
         };
@@ -281,6 +361,54 @@ mod tests {
             "{:?}",
             out.ui.len()
         );
+    }
+
+    #[test]
+    fn a_server_s_worktree_is_listed_there_and_a_file_chosen_is_copied_here() {
+        use crate::remote::files::fake::{FakeForwards, channel};
+        use std::sync::Arc;
+        let dir = tempfile::tempdir().unwrap();
+        let server = Arc::new(FakeForwards::default());
+        (server.files.lock().unwrap()).insert("/srv/w/src/lib.rs".into(), b"fn x() {}".to_vec());
+        let forwards: Arc<dyn rampant_remote::ports::Forwards> = server.clone();
+        let mut parts = Parts::default();
+        parts.env.server = Some(crate::remote::files::ServerFiles::new(
+            crate::remote::ServerId::parse("srv").unwrap(),
+            "build-box",
+            Some(forwards),
+            Arc::default(),
+            Some(channel(dir.path())),
+        ));
+        let ctx = parts.ctx();
+        let mut picker = FilePicker::on_server(PathBuf::from("/srv/w"), "main".into());
+        let mut out = Out::default();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !picker.poll(&ctx, &mut out) {
+            assert!(std::time::Instant::now() < deadline, "never listed");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(*server.listed.lock().unwrap(), ["/srv/w"]);
+        let listed: Vec<&str> = (picker.list.entries().iter())
+            .map(|e| e.text.as_str())
+            .collect();
+        assert_eq!(listed, ["src/lib.rs"]);
+        let text = draw(90, 6, |area, buf| picker.render(&ctx, area, buf));
+        assert!(text.contains("› src/lib.rs"), "{text}");
+        let pressed = crate::pickers::list::tests::p("enter");
+        let event = crossterm::event::KeyEvent::from(crossterm::event::KeyCode::Enter);
+        let enter = Key {
+            event: &event,
+            pressed: &pressed,
+        };
+        picker.key(&ctx, &enter, &mut out);
+        // Copied here to show, not opened as this machine's file nor noted
+        // among this machine's recent ones.
+        assert_eq!(out.ui.len(), 2);
+        assert!(matches!(out.ui[0], Ui::Close));
+        let Ui::Overlay(opening) = &out.ui[1] else {
+            panic!("not copied");
+        };
+        assert_eq!(opening.title(&ctx), "lib.rs");
     }
 
     #[test]

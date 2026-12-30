@@ -136,6 +136,32 @@ impl OnServer {
         &self.server
     }
 
+    /// The file picker over the files of the server's worktree it shows,
+    /// listed there ([`crate::pickers::files::FilePicker::on_server`]).
+    /// Whether it shows one.
+    fn open_file(&self, ctx: &Ctx, out: &mut Out) -> bool {
+        let Some(server) = ctx.hosts.get(&self.server) else {
+            return false;
+        };
+        let model = &server.model;
+        let at = match self.item.as_ref() {
+            Some(Item::Session(id)) => model.agent(*id).and_then(|a| a.worktree.clone()),
+            Some(Item::Shell(id)) => model.any_shell(*id).map(|s| s.worktree.clone()),
+            Some(Item::Worktree(at)) => Some(at.clone()),
+            _ => None,
+        };
+        let Some(at) = at else {
+            return false;
+        };
+        let label = (model.worktree(&at)).map_or_else(|| at.path.clone(), |(_, w)| w.label.clone());
+        let picker = crate::pickers::files::FilePicker::on_server(at.path.clone().into(), label);
+        out.ui(Ui::Overlay(Box::new(Self::new(
+            self.server.clone(),
+            Box::new(picker),
+        ))));
+        true
+    }
+
     /// Runs `f` on the view inside with the server's context, and passes
     /// on what it asked; `None` without the server.
     fn with<R>(
@@ -298,7 +324,13 @@ impl View for OnServer {
     }
 
     fn command(&mut self, ctx: &Ctx, cmd: rampant_keymap::Cmd, out: &mut Out) -> bool {
-        (self.with(ctx, out, |v, ctx, out| v.command(ctx, cmd, out))).unwrap_or(false)
+        if (self.with(ctx, out, |v, ctx, out| v.command(ctx, cmd, out))).unwrap_or(false) {
+            return true;
+        }
+        if cmd == rampant_keymap::Cmd::OpenFile {
+            return self.open_file(ctx, out);
+        }
+        false
     }
 
     fn acked(
