@@ -63,6 +63,55 @@ pub enum Pick {
     /// Runs the configured popup of this name, with these arguments
     /// ([`crate::terminal::command`]).
     Popup(String, String),
+    /// Runs a command of the keymap, on what the sidebar's cursor is on.
+    Command(rampant_keymap::Cmd),
+    /// Stops the agent's running turn, once its chat says which it is.
+    StopTurn(SessionId),
+    /// Stops flagging the job as running away until it restarts.
+    DismissRunaway {
+        pid: i32,
+        start_us: u64,
+    },
+    /// Opens the worktree in the `editor` config's editor.
+    Edit(WorktreeRef),
+    /// Shows the worktree in the file manager.
+    Reveal(WorktreeRef),
+    Copy(String),
+    /// History of the sessions in the worktree.
+    PastSessions(WorktreeRef),
+    /// The processes of a worktree, or every one.
+    Processes(Option<WorktreeRef>),
+    /// Asks which profile to move the project to, of those listed by ID
+    /// and label.
+    ProfileMenu(ProjectId, Vec<(String, String)>),
+    MoveProjectProfile(ProjectId, String),
+    /// Asks which of the project's GitHub items count as new.
+    GithubLevels(ProjectId),
+    GithubLevel(ProjectId, Option<rampant_model::config::GithubLevel>),
+}
+
+impl Pick {
+    /// Whether doing it asks rampantd, so it can't while rampantd isn't
+    /// there. Opening another menu or what is shown, and copying, don't.
+    pub fn asks_rampantd(&self) -> bool {
+        !matches!(
+            self,
+            Pick::Open(_)
+                | Pick::SnoozeMenu(_)
+                | Pick::Fold(_)
+                | Pick::ToggleFocusMode
+                | Pick::Edit(_)
+                | Pick::Reveal(_)
+                | Pick::Copy(_)
+                | Pick::Processes(_)
+                | Pick::PastSessions(_)
+                | Pick::ProfileMenu(..)
+                | Pick::GithubLevels(_)
+                | Pick::Command(
+                    rampant_keymap::Cmd::CopySessionLink | rampant_keymap::Cmd::CopyBranchName
+                )
+        )
+    }
 }
 
 impl App {
@@ -154,6 +203,64 @@ impl App {
             Pick::NewAgent(worktree) => crate::worktree::new_agent(self, worktree, false, out),
             Pick::Work(what) => crate::worktree::run(self, *what, out),
             Pick::Popup(name, args) => crate::terminal::command::run_popup(self, &name, &args, out),
+            Pick::Command(cmd) => {
+                crate::commands::run(self, cmd, out);
+            }
+            Pick::StopTurn(session) => crate::sidebar::stop::start(self, session, out),
+            Pick::DismissRunaway { pid, start_us } => self.act(
+                Action::DismissRunaway { pid, start_us },
+                "Couldn't stop flagging it",
+                out,
+            ),
+            Pick::Edit(worktree) => crate::external::editor::open_worktree(self, &worktree, out),
+            Pick::Reveal(worktree) => {
+                let path = std::path::Path::new(&worktree.path);
+                let run = crate::diagnostics::support::reveal_command(path, false);
+                out.effect(crate::app::Effect::Run(run));
+            }
+            Pick::Copy(text) => {
+                out.effect(crate::app::Effect::Copy(text));
+                out.message(Tone::Good, "Copied");
+            }
+            Pick::PastSessions(worktree) => {
+                let profile = self.sync.workspace().and_then(|w| w.profile.clone());
+                let view = crate::history::HistoryView::of_worktree(profile, worktree);
+                out.ui(Ui::Open(Box::new(view)));
+                out.ui(Ui::FocusMain);
+            }
+            Pick::Processes(worktree) => {
+                let scope = match worktree {
+                    Some(w) => crate::attention::processes::Scope::Worktree(w),
+                    None => crate::attention::processes::Scope::All,
+                };
+                out.ui(Ui::Overlay(crate::attention::processes::open(scope)));
+            }
+            Pick::ProfileMenu(project, to) => {
+                let menu = super::menu::move_to_profile(project, to);
+                out.ui(Ui::Overlay(Box::new(menu)));
+            }
+            Pick::MoveProjectProfile(project, profile) => {
+                let name = self.project_name(&project);
+                let label = (self.sidebar.model.profiles.iter())
+                    .find(|p| p.id == profile)
+                    .map_or_else(|| profile.clone(), |p| p.label.clone());
+                out.message(Tone::Plain, format!("Moving {name} to {label}…"));
+                self.act(
+                    Action::MoveProjectProfile { project, profile },
+                    format!("Couldn't move {name} to {label}"),
+                    out,
+                );
+            }
+            Pick::GithubLevels(project) => {
+                if let Some(menu) = super::menu::github_levels(self, project) {
+                    out.ui(Ui::Overlay(Box::new(menu)));
+                }
+            }
+            Pick::GithubLevel(project, level) => self.act(
+                Action::SetGithubLevel { project, level },
+                "Couldn't change what counts as new on GitHub",
+                out,
+            ),
             Pick::CloseTab(worktree, window) => {
                 let panes = (self.sync.workspace())
                     .and_then(|v| v.layouts.get(&worktree)?.window(window).cloned())

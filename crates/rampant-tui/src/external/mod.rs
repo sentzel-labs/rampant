@@ -22,6 +22,7 @@
 pub mod browser;
 pub mod clipboard;
 pub mod device;
+pub mod editor;
 pub mod links;
 pub mod picture;
 

@@ -11,6 +11,7 @@
 
 mod render;
 pub mod rows;
+pub mod stop;
 
 use std::collections::HashMap;
 
@@ -167,6 +168,9 @@ pub struct Sidebar {
     /// `Jobs` topic.
     pub chips: rampant_view::resources::Chips,
     pub ports: rampant_view::resources::Ports,
+    /// The agent whose turn its line's menu asked to stop, until its chat
+    /// says which turn runs ([`stop`]).
+    pub stopping: Option<SessionId>,
 }
 
 impl Sidebar {

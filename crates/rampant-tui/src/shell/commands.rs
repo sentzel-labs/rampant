@@ -305,17 +305,12 @@ pub fn run(app: &mut App, cmd: Cmd, now: Instant, out: &mut Out) -> bool {
             }
         }
         Cmd::RevealInFileManager | Cmd::OpenInEditor => match app.worktree_target() {
+            Some(worktree) if cmd == Cmd::OpenInEditor => {
+                crate::external::editor::open_worktree(app, &worktree, out)
+            }
             Some(worktree) => {
                 let path = std::path::Path::new(&worktree.path);
-                let run = match cmd {
-                    Cmd::OpenInEditor => {
-                        let editor = crate::diagnostics::editor(|name| {
-                            std::env::var(name).ok().filter(|v| !v.is_empty())
-                        });
-                        crate::diagnostics::edit_command(&editor, path, None)
-                    }
-                    _ => crate::diagnostics::support::reveal_command(path, false),
-                };
+                let run = crate::diagnostics::support::reveal_command(path, false);
                 out.effect(crate::app::Effect::Run(run));
             }
             None => out.message(Tone::Plain, "Choose a worktree or an agent in one first"),

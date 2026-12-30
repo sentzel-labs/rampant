@@ -469,14 +469,31 @@ mod tests {
     fn the_worktree_opens_in_the_editor_and_the_file_manager() {
         let mut app = connected(rows());
         app.sidebar.select(Item::Session(sid(1)));
-        for cmd in [Cmd::OpenInEditor, Cmd::RevealInFileManager] {
+        for cmd in [Cmd::RevealInFileManager, Cmd::OpenInEditor] {
             let effects = run(&mut app, cmd);
-            let runs: Vec<_> = (effects.iter())
-                .filter_map(|e| match e {
-                    crate::app::Effect::Run(run) => Some(run.args.clone()),
-                    _ => None,
-                })
-                .collect();
+            // An editor of its own runs beside the TUI; a terminal one
+            // in a new terminal tab of the worktree, given the path in
+            // its environment.
+            let runs: Vec<_> =
+                (effects.iter())
+                    .filter_map(|e| match e {
+                        crate::app::Effect::Run(run) => Some(run.args.clone()),
+                        crate::app::Effect::Act {
+                            action:
+                                rampant_protocol::Action::Layout(
+                                    rampant_protocol::layout::LayoutAction::Place {
+                                        resource:
+                                            rampant_protocol::layout::PlaceResource::Command {
+                                                env, ..
+                                            },
+                                        ..
+                                    },
+                                ),
+                            ..
+                        } => Some(env.iter().map(|(_, v)| v.clone()).collect()),
+                        _ => None,
+                    })
+                    .collect();
             assert_eq!(runs.len(), 1, "{cmd:?}: {effects:?}");
             assert!(runs[0].iter().any(|a| a == "/a"), "{cmd:?}: {runs:?}");
         }

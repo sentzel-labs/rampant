@@ -398,6 +398,7 @@ impl App {
                 view.fetched(ctx, *id, body, out)
             });
         }
+        crate::sidebar::stop::flush(self, &mut out);
         self.dirty |= crate::remote::flush(self, now, &mut out);
         crate::external::browser::requested(self, &changes.browsers, &mut out);
         crate::external::links::flush(self, &mut out);

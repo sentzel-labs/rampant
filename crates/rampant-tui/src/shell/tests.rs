@@ -100,3 +100,192 @@ fn one_profile_has_no_switcher() {
     h.command(Cmd::LastProfile);
     assert_eq!(h.message().as_deref(), Some("No profile before this one"));
 }
+
+/// Feeds the `Live` topic of session 1, as rampantd would once asked.
+fn serve_live(h: &mut Harness, live: rampant_protocol::LiveSnapshot) {
+    use rampant_client::{Event as SyncEvent, TopicHandle};
+    use rampant_protocol::{ServerMsg, SubId, Topic, TopicSnapshot};
+    let topic = Topic::Live { session: sid(1) };
+    let handle = TopicHandle(40);
+    assert_eq!(h.app.subscribed(topic, handle), None);
+    let now = std::time::Instant::now();
+    for event in [
+        SyncEvent::Resubscribed {
+            handle,
+            sub: SubId(40),
+        },
+        SyncEvent::Topic {
+            handle,
+            msg: ServerMsg::Snapshot {
+                sub: SubId(40),
+                seq: 0,
+                body: TopicSnapshot::Live {
+                    live: Box::new(live),
+                },
+            },
+        },
+    ] {
+        let effects = h.app.update(crate::event::Event::Sync(event), now);
+        h.take(effects);
+    }
+    let effects = h.app.flush(now);
+    h.take(effects);
+}
+
+#[test]
+fn a_working_agent_s_menu_stops_its_turn_once_its_chat_says_which() {
+    let mut h = Harness::new(SessionStatus::Working {});
+    h.app.focus = Focus::Sidebar;
+    h.app.sidebar.select(Item::Session(sid(1)));
+    h.press('m');
+    let text = h.screen();
+    for label in [
+        "Stop turn",
+        "Copy session link",
+        "Copy debug info",
+        "Open in editor",
+    ] {
+        assert!(text.contains(label), "{label}: {text}");
+    }
+    h.ui(crate::views::Ui::Shell(super::pick::Pick::StopTurn(sid(1))));
+    assert!(
+        !h.acts
+            .iter()
+            .any(|(_, a)| matches!(a, Action::Interrupt { .. }))
+    );
+    serve_live(
+        &mut h,
+        crate::chat::tests::running(crate::chat::tests::live()),
+    );
+    let (_, stop) = h.sent(|a| matches!(a, Action::Interrupt { .. }));
+    assert_eq!(
+        stop,
+        Action::Interrupt {
+            session: sid(1),
+            turn: crate::chat::tests::turn(),
+        }
+    );
+    assert_eq!(h.app.sidebar.stopping, None);
+}
+
+#[test]
+fn stop_turn_gives_up_once_its_chat_shows_the_turn_over() {
+    let mut h = Harness::new(SessionStatus::Working {});
+    h.ui(crate::views::Ui::Shell(super::pick::Pick::StopTurn(sid(1))));
+    serve_live(&mut h, crate::chat::tests::live());
+    assert!(
+        !h.acts
+            .iter()
+            .any(|(_, a)| matches!(a, Action::Interrupt { .. }))
+    );
+    assert_eq!(h.message().as_deref(), Some("No turn is running."));
+}
+
+#[test]
+fn line_menus_can_t_act_while_rampantd_is_away() {
+    let mut h = three();
+    let now = std::time::Instant::now();
+    let lost = rampant_client::Event::State(rampant_client::ConnState::Connecting);
+    h.app.update(crate::event::Event::Sync(lost), now);
+    h.app.flush(now);
+    h.press('m');
+    let text = h.screen();
+    assert!(text.contains("Archive  rampantd isn't available"), "{text}");
+    // What needs nothing of rampantd still can.
+    assert!(text.contains("Copy session link"), "{text}");
+    assert!(!text.contains("Copy session link  rampantd"), "{text}");
+    assert!(!text.contains("Open  rampantd"), "{text}");
+}
+
+#[test]
+fn a_worktree_s_menu_opens_its_past_sessions_and_processes() {
+    let mut h = Harness::new(SessionStatus::Idle {});
+    h.app.focus = Focus::Sidebar;
+    h.app
+        .sidebar
+        .select(Item::Worktree(crate::worktree::tests::at("/a")));
+    h.press('m');
+    let text = h.screen();
+    for label in ["Open in editor", "Copy path", "Past sessions", "Processes…"] {
+        assert!(text.contains(label), "{label}: {text}");
+    }
+    h.ui(crate::views::Ui::Shell(super::pick::Pick::PastSessions(
+        crate::worktree::tests::at("/a"),
+    )));
+    let asked = h.asked(|r| matches!(r, rampant_protocol::FetchReq::BrowseHistory { .. }));
+    let Some((_, rampant_protocol::FetchReq::BrowseHistory { filter, .. })) = asked else {
+        panic!("{:?}", h.fetches);
+    };
+    assert!(format!("{:?}", filter.scope).contains("/a"), "{filter:?}");
+}
+
+#[test]
+fn a_project_s_menu_sets_its_github_level_and_moves_it_to_another_profile() {
+    let mut rows = vec![
+        project("p1", "alpha"),
+        worktree("p1", "/a", Some("main"), true),
+        session(1, Some(("p1", "/a")), "one", SessionStatus::Idle {}),
+    ];
+    if let rampant_protocol::Row::Project(p) = &mut rows[0] {
+        p.github = Some(rampant_protocol::ProjectGithub {
+            url: "https://github.com/acme/app".into(),
+            choice: None,
+            level: Some(rampant_model::config::GithubLevel::ForMe),
+            new_issues: 0,
+            new_prs: 0,
+            open_issues: 0,
+            open_prs: 0,
+        });
+    }
+    let mut h = Harness::of(rows);
+    h.app.focus = Focus::Sidebar;
+    h.app
+        .sidebar
+        .select(Item::Project(rampant_protocol::ProjectId("p1".into())));
+    h.press('m');
+    assert!(
+        h.screen().contains("New on GitHub (For me)…"),
+        "{}",
+        h.screen()
+    );
+    h.ui(crate::views::Ui::Close);
+    let p1 = rampant_protocol::ProjectId("p1".into());
+    h.ui(crate::views::Ui::Shell(super::pick::Pick::GithubLevels(
+        p1.clone(),
+    )));
+    let text = h.screen();
+    assert!(text.contains("Use default · For me"), "{text}");
+    h.ui(crate::views::Ui::Shell(super::pick::Pick::GithubLevel(
+        p1.clone(),
+        Some(rampant_model::config::GithubLevel::Off),
+    )));
+    h.sent(|a| {
+        matches!(
+            a,
+            Action::SetGithubLevel {
+                level: Some(rampant_model::config::GithubLevel::Off),
+                ..
+            }
+        )
+    });
+    h.ui(crate::views::Ui::Close);
+    h.ui(crate::views::Ui::Shell(
+        super::pick::Pick::MoveProjectProfile(p1, "work".into()),
+    ));
+    h.sent(|a| matches!(a, Action::MoveProjectProfile { profile, .. } if profile == "work"));
+}
+
+#[test]
+fn a_terminal_line_s_menu_lists_its_processes() {
+    let mut h = Harness::of(vec![
+        project("p1", "alpha"),
+        worktree("p1", "/a", Some("main"), true),
+        crate::testing::shell(9, "p1", "/a", "zsh"),
+    ]);
+    h.app.focus = Focus::Sidebar;
+    h.app.sidebar.select(Item::Shell(crate::testing::tid(9)));
+    h.press('m');
+    let text = h.screen();
+    assert!(text.contains("Open"), "{text}");
+    assert!(text.contains("Processes…"), "{text}");
+}

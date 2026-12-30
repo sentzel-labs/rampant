@@ -208,6 +208,14 @@ impl HistoryView {
         view
     }
 
+    /// History of the sessions in `worktree`, as a worktree's "Past
+    /// sessions" opens it.
+    pub fn of_worktree(profile: Option<String>, worktree: WorktreeRef) -> Self {
+        let mut view = Self::new(profile);
+        view.filters.place = Place::Worktree(Hosted::new(HostId::Local, worktree));
+        view
+    }
+
     /// History showing `hit` alone, as the usage page opens a session that
     /// ran outside rampant; typing lists the rest.
     pub fn with_hit(profile: Option<String>, hit: HistoryHit) -> Self {
