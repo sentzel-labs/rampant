@@ -31,6 +31,7 @@
 pub mod app;
 pub mod card;
 pub mod changes;
+pub mod chat;
 pub mod commands;
 #[cfg(unix)]
 pub mod control;

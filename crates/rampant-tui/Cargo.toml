@@ -22,11 +22,14 @@ rampant-model = { path = "../rampant-model" }
 rampant-protocol = { path = "../rampant-protocol" }
 rampant-shim-protocol = { path = "../rampant-shim-protocol" }
 rampant-terminal-model = { path = "../rampant-terminal-model" }
+rampant-text = { path = "../rampant-text" }
 rampant-theme = { path = "../rampant-theme" }
 rampant-view = { path = "../rampant-view" }
 # The control socket's JSON requests and replies.
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
+unicode-segmentation.workspace = true
+unicode-width = "0.2"
 
 [dev-dependencies]
 rampant-fake = { path = "../rampant-fake" }

@@ -6176,12 +6176,15 @@ dependencies = [
  "rampant-run",
  "rampant-shim-protocol",
  "rampant-terminal-model",
+ "rampant-text",
  "rampant-theme",
  "rampant-view",
  "ratatui",
  "serde",
  "serde_json",
  "tempfile",
+ "unicode-segmentation",
+ "unicode-width",
 ]
 
 [[package]]
