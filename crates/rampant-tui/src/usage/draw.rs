@@ -170,12 +170,12 @@ fn toolbar(view: &UsageView, page: &mut Page) {
         spans.push(Span::styled(format!(" · {period}"), theme.muted()));
     }
     let workers = match view.workers_with_lead {
-        true => "with their lead",
-        false => "by themselves",
+        true => "with lead",
+        false => "alone",
     };
     spans.push(Span::styled(
         format!(
-            "   r range · s by {} · w workers {workers}",
+            "  r range · s by {} · w workers {workers}",
             split_label(view.split)
         ),
         theme.faint(),
