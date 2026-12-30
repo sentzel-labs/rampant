@@ -20,6 +20,7 @@
 pub mod composer;
 pub mod dock;
 mod found;
+mod reading;
 pub mod timeline;
 
 #[cfg(test)]
@@ -166,6 +167,12 @@ pub struct ChatView {
     docked: bool,
     /// A message a search found, on its way into view.
     seek: Option<found::Seek>,
+    /// Answers an earlier chat of the session left, taken up once `Live`
+    /// says which requests are open ([`crate::kept`]).
+    kept: Option<dock::kept::KeptAnswers>,
+    /// What the chat keeps for the session's next is left
+    /// ([`Self::leave`]).
+    left: bool,
 }
 
 impl ChatView {
@@ -181,7 +188,46 @@ impl ChatView {
             seen: None,
             docked: false,
             seek: None,
+            kept: None,
+            left: false,
         }
+    }
+
+    /// Takes up what the session's last chat left: where the reader was
+    /// and the answers being written.
+    fn take_up(&mut self) {
+        self.left = false;
+        if let Some(was) = reading::take(self.session) {
+            self.timeline.model = was.model;
+            self.timeline.scroll = was.scroll;
+            self.timeline.cursor = was.cursor;
+            self.part = was.part;
+        }
+        self.kept = crate::kept::take_answers(self.session);
+    }
+
+    /// Leaves for the session's next chat what [`Self::take_up`] takes.
+    fn leave(&mut self) {
+        if self.left {
+            return;
+        }
+        self.left = true;
+        let answers = self.kept.take().or_else(|| self.dock.kept());
+        crate::kept::leave_answers(self.session, answers);
+        let part = match self.part {
+            // A card the next chat may not have: its own keys say.
+            Part::Dock if !self.dock.typing() => Part::Composer,
+            part => part,
+        };
+        reading::leave(
+            self.session,
+            reading::Reading {
+                model: std::mem::take(&mut self.timeline.model),
+                scroll: self.timeline.scroll.clone(),
+                cursor: self.timeline.cursor.clone(),
+                part,
+            },
+        );
     }
 
     pub fn session(&self) -> SessionId {
@@ -493,8 +539,13 @@ impl View for ChatView {
         topics
     }
 
+    fn opened(&mut self, _: &Ctx, _: &mut Out) {
+        self.take_up();
+    }
+
     fn closed(&mut self, ctx: &Ctx, out: &mut Out) {
         self.composer.flush(ctx, out);
+        self.leave();
     }
 
     fn woken(&mut self, ctx: &Ctx, out: &mut Out) {
@@ -647,6 +698,11 @@ impl View for ChatView {
 
     fn changed(&mut self, ctx: &Ctx, topics: &[Topic], out: &mut Out) {
         self.reconcile(ctx);
+        if self.data(ctx).live.is_some()
+            && let Some(kept) = self.kept.take()
+        {
+            self.dock.take_up(kept);
+        }
         let asked = {
             let data = self.data(ctx);
             (data.main).map_or_else(HashMap::new, |view| {
@@ -704,6 +760,14 @@ impl View for ChatView {
         self.composer.fetched(ctx, id, body, out);
         self.dock.fetched(id, body, out);
         self.after(ctx, out);
+    }
+}
+
+impl Drop for ChatView {
+    /// A chat that goes without closing, as the TUI ends, leaves what it
+    /// keeps too.
+    fn drop(&mut self) {
+        self.leave();
     }
 }
 

@@ -4,9 +4,6 @@
 //! written by itself, as one prompt ([`comments::prompt`]) queued to the
 //! chat who gets them.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
-
 use rampant_model::ActionId;
 use rampant_protocol::{ActResult, Action, SendMode, WorktreeRef};
 use rampant_view::actions::draft::describe;
@@ -21,20 +18,14 @@ use crate::pickers::input::Input;
 use crate::status::Tone;
 use crate::views::{Ctx, Out};
 
-thread_local! {
-    /// The comments of each worktree not yet sent, and the last comment
-    /// ID, kept while no panel shows the worktree.
-    static KEPT: RefCell<HashMap<WorktreeRef, (Vec<Comment>, u64)>> = RefCell::default();
-}
-
-/// The comments kept of `worktree`, and the last ID given.
+/// The comments kept of `worktree`, and the last ID given: kept while no
+/// panel shows the worktree, and across a restart ([`crate::kept`]).
 pub(super) fn take_kept(worktree: &WorktreeRef) -> (Vec<Comment>, u64) {
-    KEPT.with(|k| k.borrow_mut().remove(worktree))
-        .unwrap_or_default()
+    crate::kept::take_comments(worktree).unwrap_or_default()
 }
 
 pub(super) fn keep(worktree: &WorktreeRef, comments: Vec<Comment>, next_id: u64) {
-    KEPT.with(|k| k.borrow_mut().insert(worktree.clone(), (comments, next_id)));
+    crate::kept::leave_comments(worktree, comments, next_id);
 }
 
 /// The comment being written: where, and its text.

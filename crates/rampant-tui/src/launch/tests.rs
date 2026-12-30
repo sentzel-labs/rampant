@@ -411,3 +411,29 @@ fn current_files_start_the_agent_on_a_server_through_the_transfer_sheet() {
         Some("Start an agent on build with these files")
     );
 }
+
+#[test]
+fn a_new_worktrees_fields_wait_for_the_sheet_to_open_again() {
+    let mut h = harness();
+    opened(&mut h, true);
+    h.key(KeyCode::Char('n'), KeyModifiers::ALT);
+    h.typed("login-fix");
+    h.key(KeyCode::Char('b'), KeyModifiers::ALT);
+    h.typed("develop");
+    h.enter();
+    h.typed("go");
+    // Put away with a prompt written, the blank tab stays.
+    h.key(KeyCode::Esc, KeyModifiers::NONE);
+    assert!(h.app.overlay.is_none());
+    // The sheet that opens over it next starts where this one left off.
+    let launching = crate::worktree::Launching {
+        form: false,
+        prompt: None,
+    };
+    let sheet = super::Launch::with(sid(BLANK), launching);
+    assert_eq!(sheet.spot, super::Spot::New);
+    assert_eq!(sheet.branch.text(), "login-fix");
+    assert_eq!(sheet.base.text(), "develop");
+    // Taken up, it is the new sheet's alone.
+    assert_eq!(crate::kept::take_form(sid(BLANK)), None);
+}

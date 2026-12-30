@@ -453,6 +453,8 @@ pub struct Launch {
     asked: Vec<(FetchId, Ask)>,
     pub problem: Option<String>,
     stopping: bool,
+    /// The sheet is done with: the agent started or the session went.
+    done: bool,
 }
 
 impl Launch {
@@ -461,18 +463,22 @@ impl Launch {
     }
 
     pub fn with(session: SessionId, launching: Launching) -> Self {
+        // A new worktree's fields left by the session's last sheet.
+        let kept = crate::kept::take_form(session);
+        let form = launching.form || kept.is_some();
+        let kept = kept.unwrap_or_default();
         let mut composer = Composer::new(session);
-        composer.hold_sends(launching.form);
+        composer.hold_sends(form);
         Self {
             session,
             composer,
-            spot: match launching.form {
+            spot: match form {
                 true => Spot::New,
                 false => Spot::Here,
             },
             field: Field::Prompt,
-            branch: Input::new(""),
-            base: Input::new(""),
+            branch: Input::new(kept.branch),
+            base: Input::new(kept.base),
             chooser: None,
             picker: None,
             prompt: launching.prompt,
@@ -485,6 +491,7 @@ impl Launch {
             asked: Vec::new(),
             problem: None,
             stopping: false,
+            done: false,
         }
     }
 
@@ -838,6 +845,7 @@ impl Launch {
                     origin: None,
                 };
                 self.composer.set_text(ctx, "", out);
+                self.done = true;
                 out.ui(Ui::Close);
                 let what = Do::RemoteLaunch {
                     server,
@@ -863,6 +871,7 @@ impl Launch {
     /// The agent started as `session`: it takes the blank tab's place.
     fn started(&mut self, session: SessionId, out: &mut Out) {
         self.held = None;
+        self.done = true;
         out.ui(Ui::Close);
         let what = Do::Started {
             blank: self.session,
@@ -1067,6 +1076,16 @@ impl View for Launch {
 
     fn closed(&mut self, ctx: &Ctx, out: &mut Out) {
         self.composer.flush(ctx, out);
+        // The new worktree's fields wait for the sheet to open again,
+        // here or after a restart, unless it is done with.
+        let started = (self.going.iter()).any(|g| !matches!(g, Going::Act(_)));
+        if self.spot == Spot::New && !started && !self.done {
+            let form = crate::kept::KeptForm {
+                branch: self.branch.text().to_owned(),
+                base: self.base.text().to_owned(),
+            };
+            crate::kept::leave_form(self.session, form);
+        }
     }
 
     fn woken(&mut self, ctx: &Ctx, out: &mut Out) {
@@ -1240,6 +1259,7 @@ impl View for Launch {
             }
             out.ui(Ui::Close);
             if self.composer.text().trim().is_empty() && self.composer.attachments().is_empty() {
+                self.done = true;
                 out.ui(Ui::Shell(Pick::Work(Box::new(Do::Discard(self.session)))));
             } else {
                 out.ui(Ui::FocusMain);
@@ -1252,6 +1272,7 @@ impl View for Launch {
         let took = self.composer.key(ctx, key, out);
         if !self.composer.take_sent().is_empty() {
             // Sent here: the blank session is the agent now.
+            self.done = true;
             out.ui(Ui::Close);
             out.ui(Ui::FocusMain);
         }
@@ -1329,6 +1350,7 @@ impl View for Launch {
                 Some(session) => self.started(*session, out),
                 None => {
                     let project = self.project(ctx);
+                    self.done = true;
                     out.ui(Ui::Close);
                     if let Some(project) = project {
                         let what = Do::OpenedWorktree {
@@ -1342,7 +1364,10 @@ impl View for Launch {
                     }
                 }
             },
-            (Going::Create { .. }, ActResult::Done { .. }) => out.ui(Ui::Close),
+            (Going::Create { .. }, ActResult::Done { .. }) => {
+                self.done = true;
+                out.ui(Ui::Close)
+            }
             (Going::Create { .. }, ActResult::Rejected { reason }) => {
                 let why = match reason {
                     rampant_protocol::Rejection::WorktreeFailed(f) => sentence(&f.message),

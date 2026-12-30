@@ -57,6 +57,7 @@ pub mod diagnostics;
 pub mod event;
 pub mod external;
 pub mod history;
+pub mod kept;
 pub mod keys;
 pub mod launch;
 pub mod notify;

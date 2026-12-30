@@ -44,6 +44,7 @@ impl Driver {
         let channel = paths.channel.to_string();
         let mut driver = Self::start(channel, ChannelConnector::new(paths.clone(), spawn), setup);
         driver.app.env.paths = Some(paths.clone());
+        crate::kept::init(&paths.data_dir);
         driver.serve(&paths.data_dir, Box::new(crate::remote::SshConnect));
         driver
     }

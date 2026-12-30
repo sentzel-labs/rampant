@@ -313,6 +313,22 @@ impl World {
         self.take();
     }
 
+    /// Switches to another chat and back: the chat is made anew from
+    /// what the topics hold, as the main pane does.
+    pub fn reopen(&mut self) {
+        let mut out = Out::default();
+        let ctx = Ctx {
+            now: self.now,
+            ..self.parts.ctx()
+        };
+        self.chat.closed(&ctx, &mut out);
+        self.chat = ChatView::new(sid(SESSION));
+        let topics = self.chat.topics();
+        self.chat.opened(&ctx, &mut out);
+        self.chat.changed(&ctx, &topics, &mut out);
+        self.absorb(out);
+    }
+
     /// Lets `by` pass.
     pub fn wait(&mut self, by: Duration) {
         self.now += by;
@@ -1110,4 +1126,75 @@ fn a_request_replaced_before_the_press_is_not_answered() {
     w.serve(l);
     w.command(Cmd::ApproveRequest);
     assert!(w.acts().is_empty());
+}
+
+// ---- What a chat keeps as it goes.
+
+#[test]
+fn a_chat_switched_back_to_reads_where_it_was() {
+    let rows: Vec<TimelineRow> = (1..=30)
+        .map(|n| prompt(n, &format!("prompt {n}")))
+        .collect();
+    let mut w = World::new(live(), rows);
+    w.screen(60, 20);
+    w.code(KeyCode::Tab);
+    w.code(KeyCode::PageUp);
+    w.code(KeyCode::PageUp);
+    let before = w.screen(60, 20);
+    assert!(!before.contains("prompt 30"), "{before}");
+    w.reopen();
+    assert_eq!(w.chat.part, Part::Timeline);
+    assert_eq!(w.screen(60, 20), before);
+}
+
+#[test]
+fn feedback_being_written_survives_switching_chats() {
+    let mut l = running(live());
+    l.state.open_requests = vec![request("a", bash("ls"))];
+    let mut w = World::new(l, Vec::new());
+    w.screen(70, 24);
+    w.wait(SETTLE);
+    w.code(KeyCode::Esc);
+    w.press(Press::char('f'));
+    w.typed("use git");
+    w.reopen();
+    let text = w.screen(70, 24);
+    assert!(text.contains("Feedback: use git"), "{text}");
+    assert_eq!(w.chat.part, Part::Dock);
+    w.typed(" clean");
+    w.code(KeyCode::Enter);
+    assert_eq!(
+        w.acts(),
+        [Action::Deny {
+            session: sid(SESSION),
+            request: id("a"),
+            message: Some("use git clean".into()),
+            from: None,
+            chat: None,
+        }]
+    );
+}
+
+#[test]
+fn picks_of_a_closed_request_are_not_kept() {
+    let mut l = live();
+    let ask = Request::Question {
+        questions: vec![
+            question("Which?", &["a", "b"], false),
+            question("And?", &["c", "d"], false),
+        ],
+    };
+    l.state.open_requests = vec![request("q", ask)];
+    let mut w = World::new(running(l), Vec::new());
+    w.screen(70, 24);
+    w.code(KeyCode::Esc);
+    w.press(Press::char('1'));
+    assert!(w.chat.dock.kept().is_some());
+    w.reopen();
+    assert!(w.chat.dock.kept().is_some(), "the pick came back");
+    // Answered elsewhere, the request goes, and its picks with it.
+    w.serve(running(live()));
+    assert_eq!(w.chat.dock.kept(), None);
+    w.reopen();
+    assert_eq!(w.chat.dock.kept(), None);
 }
