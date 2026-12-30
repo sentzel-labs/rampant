@@ -142,6 +142,14 @@ impl ChangesView {
         }
     }
 
+    /// Opens on `path`, relative to the worktree, whole at `line`, as a
+    /// chat's citation of it opens the panel.
+    pub fn at_file(mut self, path: &str, line: Option<u32>) -> Self {
+        let root = Path::new(&self.worktree.path);
+        self.viewing = Some(Viewing::open(root, path, None, line));
+        self
+    }
+
     pub(super) fn close_whole(&mut self) {
         self.viewing = None;
         if let Some(find) = &mut self.find {

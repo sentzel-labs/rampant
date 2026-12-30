@@ -10,6 +10,7 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::Span;
 use unicode_width::UnicodeWidthStr;
 
+use super::cites::Linker;
 use super::lines::{Lines, Piece, ellipsis};
 use crate::theme::Theme;
 
@@ -19,6 +20,8 @@ pub struct Md<'a> {
     pub theme: &'a Theme,
     /// The style of body text, which the rest of the inline styles go on.
     pub base: Style,
+    /// Links the files and commits the text names, in a reply.
+    pub cites: Option<&'a Linker>,
 }
 
 impl<'a> Md<'a> {
@@ -26,6 +29,15 @@ impl<'a> Md<'a> {
         Self {
             theme,
             base: theme.text(),
+            cites: None,
+        }
+    }
+
+    /// Linking the files and commits the text names with `linker`.
+    pub fn citing(self, linker: &'a Linker) -> Self {
+        Self {
+            cites: Some(linker),
+            ..self
         }
     }
 
@@ -193,7 +205,7 @@ impl<'a> Md<'a> {
         let theme = self.theme;
         spans
             .iter()
-            .map(|span| {
+            .flat_map(|span| {
                 let mut style = base;
                 let s = span.style;
                 if s.strong {
@@ -221,21 +233,23 @@ impl<'a> Md<'a> {
                     };
                     // A link, which the chat's hints open in the picture
                     // viewer, or the browser ([`crate::external::picture`]).
-                    return Piece::link(
+                    return vec![Piece::link(
                         format!("[image {alt}]"),
                         theme.faint().add_modifier(Modifier::UNDERLINED),
                         image.clone(),
-                    );
+                    )];
                 }
-                match &span.link {
-                    Some(url) => Piece::link(
-                        span.text.clone(),
-                        style
-                            .fg(theme.color(theme.scheme.accent))
-                            .add_modifier(Modifier::UNDERLINED),
-                        url.clone(),
-                    ),
-                    None => Piece::new(span.text.clone(), style),
+                let linked = style
+                    .fg(theme.color(theme.scheme.accent))
+                    .add_modifier(Modifier::UNDERLINED);
+                match (&span.link, self.cites) {
+                    (Some(url), _) => vec![Piece::link(span.text.clone(), linked, url.clone())],
+                    (None, Some(linker)) if s.code => match linker.link(span.text.trim(), false) {
+                        Some(url) => vec![Piece::link(span.text.clone(), linked, url)],
+                        None => vec![Piece::new(span.text.clone(), style)],
+                    },
+                    (None, Some(linker)) => cited(&span.text, style, linked, linker),
+                    (None, None) => vec![Piece::new(span.text.clone(), style)],
                 }
             })
             .collect()
@@ -476,6 +490,27 @@ pub fn token_color(syntax: &SyntaxScheme, token: Token) -> Rgba {
         Token::DiffRange => syntax.diff_range,
         Token::Invalid => syntax.invalid,
     }
+}
+
+/// Plain `text` in `style`, the files and commits it names linked in
+/// `linked`.
+fn cited(text: &str, style: Style, linked: Style, linker: &Linker) -> Vec<Piece> {
+    let mut pieces = Vec::new();
+    let mut at = 0;
+    for range in markup::file_links::candidates(text) {
+        let Some(url) = linker.link(&text[range.clone()], true) else {
+            continue;
+        };
+        if range.start > at {
+            pieces.push(Piece::new(&text[at..range.start], style));
+        }
+        pieces.push(Piece::link(&text[range.clone()], linked, url));
+        at = range.end;
+    }
+    if at < text.len() || pieces.is_empty() {
+        pieces.push(Piece::new(&text[at..], style));
+    }
+    pieces
 }
 
 #[cfg(test)]

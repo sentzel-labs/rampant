@@ -42,6 +42,8 @@ pub struct Scene<'a> {
     /// The prompts sent that the transcript doesn't have yet.
     pub pending: &'a [rampant_view::actions::prompts::Pending],
     pub now_ms: i64,
+    /// Links the files and commits replies name.
+    pub linker: &'a super::cites::Linker,
 }
 
 impl Scene<'_> {
@@ -171,7 +173,7 @@ fn reply_part(out: &mut Lines, scene: &Scene, item: &TimelineRow, n: usize, pad:
     let Some(part) = parsed.parts.get(n) else {
         return;
     };
-    let md = Md::new(scene.theme);
+    let md = Md::new(scene.theme).citing(scene.linker);
     let block = parsed.block(part);
     // A blank line between blocks, but not between a tight list's items.
     let tight_item = matches!(

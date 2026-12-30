@@ -23,12 +23,16 @@ pub mod controls;
 pub mod dock;
 mod follow_up;
 mod found;
+pub mod links;
+pub mod prompts;
 mod reading;
 pub mod timeline;
 pub mod tool_image;
 
 #[cfg(test)]
 pub mod tests;
+#[cfg(test)]
+mod tests_reading;
 
 use std::collections::HashMap;
 use std::time::Instant;
@@ -53,6 +57,7 @@ use self::timeline::{Taken, Timeline};
 use crate::keys::is;
 use crate::status::Tone;
 use crate::views::{Ctx, Key, Out, Ui, View};
+use rampant_view::chat::away::{self, Departure};
 
 /// The rows of the transcript held from its end, as the desktop's.
 pub const TAIL: u32 = 150;
@@ -65,6 +70,10 @@ pub struct Data<'a> {
     pub harness: Harness,
     /// The session's directories, which paths are shown within.
     pub dirs: Vec<String>,
+    /// The session's worktree, which its replies' citations are in.
+    pub worktree: Option<rampant_protocol::WorktreeRef>,
+    /// The chat is on a server, whose files aren't here.
+    pub remote: bool,
     /// Prompts on their way that the transcript doesn't show yet.
     pub on_the_way: Vec<String>,
     /// The prompts sent from here to show until the transcript has them.
@@ -110,6 +119,8 @@ impl<'a> Data<'a> {
             index: ctx.sync.index(),
             harness,
             dirs,
+            worktree: agent.and_then(|a| a.worktree.clone()),
+            remote: ctx.env.server.is_some(),
             on_the_way: on_the_way(main, live, harness),
             pending,
             asked,
@@ -184,6 +195,14 @@ pub struct ChatView {
     shown: follow_up::Shown,
     /// The request the composer's draft was begun to answer.
     follow_up: Option<rampant_model::RequestId>,
+    /// The list of every prompt, open over the transcript.
+    pub prompt_list: Option<prompts::PromptList>,
+    /// Where the transcript ended as last seen, which the next chat of
+    /// the session marks "New" from.
+    departed: Option<Departure>,
+    /// Coming back to the session: where it was left, or that it has an
+    /// unread turn, until the transcript is there to mark.
+    returning: Option<Option<Departure>>,
 }
 
 impl ChatView {
@@ -204,18 +223,29 @@ impl ChatView {
             left: false,
             shown: follow_up::Shown::default(),
             follow_up: None,
+            prompt_list: None,
+            departed: None,
+            returning: None,
         }
     }
 
     /// Takes up what the session's last chat left: where the reader was
     /// and the answers being written.
-    fn take_up(&mut self) {
+    fn take_up(&mut self, ctx: &Ctx) {
         self.left = false;
         if let Some(was) = reading::take(self.session) {
             self.timeline.model = was.model;
             self.timeline.scroll = was.scroll;
             self.timeline.cursor = was.cursor;
             self.part = was.part;
+            self.returning = was.departure.map(Some);
+        }
+        // An unread turn of a chat not seen yet here is marked new.
+        let unread = ctx.sidebar.agent(self.session).is_some_and(|a| {
+            (a.unseen && (a.completed || a.last_turn_failed)) || a.open_request.is_some()
+        });
+        if self.returning.is_none() && unread {
+            self.returning = Some(None);
         }
         self.kept = crate::kept::take_answers(self.session);
     }
@@ -240,6 +270,7 @@ impl ChatView {
                 scroll: self.timeline.scroll.clone(),
                 cursor: self.timeline.cursor.clone(),
                 part,
+                departure: self.departed.take(),
             },
         );
     }
@@ -467,52 +498,13 @@ impl ChatView {
             }
             return true;
         }
-        match self.timeline.key(&data, ctx.theme, key, out) {
-            Some(Taken::Done) => true,
-            Some(Taken::Output(item)) => {
-                let pager = timeline::pager::Pager::new(self.session, item, "Output".into());
-                out.ui(Ui::Overlay(Box::new(pager)));
-                true
-            }
-            Some(Taken::Quote(text)) => {
-                match self.timeline.quote_action(&data, &text) {
-                    Some(action) => {
-                        out.act(action);
-                        self.part = Part::Composer;
-                    }
-                    None => out.message(Tone::Busy, "The draft is still loading."),
-                }
-                true
-            }
-            Some(Taken::Link(url)) => {
-                let store = composer::pasted::store(ctx);
-                let picture = crate::external::picture::local(&url, store);
-                drop(data);
-                match picture {
-                    Some(path) => crate::external::picture::Viewer::open(ctx, &path, out),
-                    None if composer::pasted::open_link(ctx, &url, out) => {}
-                    None if crate::remote::files::open_link(ctx, &url, out) => {}
-                    None => crate::history::archive::open_link(ctx, url, out),
-                }
-                true
-            }
-            Some(Taken::Hints) => {
-                self.timeline.take_hints(&data, ctx.theme);
-                if !self.timeline.hinting() {
-                    out.message(Tone::Plain, "No links in view");
-                }
-                true
-            }
-            Some(Taken::Image(item)) => {
-                let image = tool_image::ToolImage::new(self.session, item, 0);
-                out.ui(Ui::Overlay(Box::new(image)));
-                true
-            }
-            Some(Taken::Agent(task)) => {
-                drop(data);
-                self.open_agent(task, out);
-                true
-            }
+        if self.prompt_list.is_some() {
+            return self.prompt_list_key(ctx, key, out);
+        }
+        let taken = self.timeline.key(&data, ctx.theme, key, out);
+        drop(data);
+        match taken {
+            Some(taken) => self.taken(ctx, taken, out),
             None => {
                 // Typing goes to the composer.
                 let p = key.pressed;
@@ -527,6 +519,80 @@ impl ChatView {
                     return self.composer.key(ctx, key, out);
                 }
                 false
+            }
+        }
+    }
+
+    /// Carries on with what a key or click on the transcript did.
+    fn taken(&mut self, ctx: &Ctx, taken: Taken, out: &mut Out) -> bool {
+        let data = Data::of(ctx, self.session, &self.asked, &self.prompts);
+        match taken {
+            Taken::Done => true,
+            Taken::Output(item) => {
+                let pager = timeline::pager::Pager::new(self.session, item, "Output".into());
+                out.ui(Ui::Overlay(Box::new(pager)));
+                true
+            }
+            Taken::Quote(text) => {
+                match self.timeline.quote_action(&data, &text) {
+                    Some(action) => {
+                        out.act(action);
+                        self.part = Part::Composer;
+                    }
+                    None => out.message(Tone::Busy, "The draft is still loading."),
+                }
+                true
+            }
+            Taken::Link(url) => {
+                let at = links::Place::of(self.session, &data);
+                drop(data);
+                links::open(ctx, &at, url, out);
+                true
+            }
+            Taken::Prompts => {
+                self.prompt_list = Some(prompts::PromptList::new(self.session, &data, out));
+                true
+            }
+            Taken::Hints => {
+                self.timeline.take_hints(&data, ctx.theme);
+                if !self.timeline.hinting() {
+                    out.message(Tone::Plain, "No links in view");
+                }
+                true
+            }
+            Taken::Image(item) => {
+                let image = tool_image::ToolImage::new(self.session, item, 0);
+                out.ui(Ui::Overlay(Box::new(image)));
+                true
+            }
+            Taken::Agent(task) => {
+                drop(data);
+                self.open_agent(task, out);
+                true
+            }
+        }
+    }
+
+    fn prompt_list_key(&mut self, ctx: &Ctx, key: &Key, out: &mut Out) -> bool {
+        let data = Data::of(ctx, self.session, &self.asked, &self.prompts);
+        let Some(list) = &mut self.prompt_list else {
+            return false;
+        };
+        let picked = list.key(&data, &self.timeline, ctx.theme, key);
+        drop(data);
+        self.picked(ctx, picked, out);
+        true
+    }
+
+    /// Does what the prompt list picked.
+    fn picked(&mut self, ctx: &Ctx, picked: prompts::Picked, out: &mut Out) {
+        match picked {
+            prompts::Picked::Stay => {}
+            prompts::Picked::Close => self.prompt_list = None,
+            prompts::Picked::Go(entry) => {
+                self.prompt_list = None;
+                self.part = Part::Timeline;
+                self.seek_item(ctx, entry.id, entry.pos, out);
             }
         }
     }
@@ -571,6 +637,7 @@ impl ChatView {
             self.part = Part::Composer;
         }
         if self.take_sent() {
+            self.timeline.dismiss_new();
             // The prompt shows at once, at the end.
             let data = Data::of(ctx, self.session, &self.asked, &self.prompts);
             self.timeline.project(&data, out);
@@ -602,8 +669,8 @@ impl View for ChatView {
         topics
     }
 
-    fn opened(&mut self, _: &Ctx, _: &mut Out) {
-        self.take_up();
+    fn opened(&mut self, ctx: &Ctx, _: &mut Out) {
+        self.take_up(ctx);
     }
 
     fn closed(&mut self, ctx: &Ctx, out: &mut Out) {
@@ -623,6 +690,9 @@ impl View for ChatView {
         let focused = ctx.focused;
         let on = |part| focused && self.part == part;
         (self.timeline).render(&data, ctx.theme, on(Part::Timeline), timeline, buf);
+        if let Some(list) = &self.prompt_list {
+            list.render(&data, &self.timeline, ctx.theme, timeline, buf);
+        }
         if agents.height > 0 {
             (self.agents).render(&data, ctx.theme, on(Part::Agents), agents, buf);
         }
@@ -704,6 +774,36 @@ impl View for ChatView {
             tab
         };
         self.draft_began(ctx.now, was_empty);
+        self.after(ctx, out);
+        took
+    }
+
+    fn mouse(&mut self, ctx: &Ctx, event: &crossterm::event::MouseEvent, out: &mut Out) -> bool {
+        use crossterm::event::{MouseButton, MouseEventKind};
+        let data = Data::of(ctx, self.session, &self.asked, &self.prompts);
+        if let Some(list) = &self.prompt_list
+            && event.kind == MouseEventKind::Down(MouseButton::Left)
+        {
+            let picked = list.click(&data, &self.timeline, ctx.theme, event.column, event.row);
+            drop(data);
+            if let Some(picked) = picked {
+                self.picked(ctx, picked, out);
+                return true;
+            }
+            self.prompt_list = None;
+            return self.mouse(ctx, event, out);
+        }
+        let copy =
+            (ctx.sync.workspace().and_then(|w| w.config.as_ref())).is_none_or(|c| c.copy_on_select);
+        let taken = self.timeline.mouse(&data, ctx.theme, event, copy, out);
+        drop(data);
+        let Some(taken) = taken else {
+            return false;
+        };
+        if matches!(event.kind, MouseEventKind::Down(_)) {
+            self.focus(ctx, Part::Timeline, out);
+        }
+        let took = self.taken(ctx, taken, out);
         self.after(ctx, out);
         took
     }
@@ -799,6 +899,12 @@ impl View for ChatView {
         self.asked = asked;
         let data = Data::of(ctx, self.session, &self.asked, &self.prompts);
         self.timeline.project(&data, out);
+        mark_new(
+            &mut self.timeline,
+            &mut self.returning,
+            &mut self.departed,
+            &data,
+        );
         self.dock.sync(&data, out);
         let docked = !self.dock.is_empty(&data);
         drop(data);
@@ -837,6 +943,10 @@ impl View for ChatView {
 
     fn fetch_sent(&mut self, id: FetchId, req: &FetchReq) {
         self.seek_sent(id, req);
+        self.timeline.linker.sent(id, req);
+        if let Some(list) = &mut self.prompt_list {
+            list.sent(id, req);
+        }
         self.composer.fetch_sent(id, req);
         self.dock.fetch_sent(id, req);
     }
@@ -849,6 +959,12 @@ impl View for ChatView {
         out: &mut Out,
     ) {
         self.seek_fetched(ctx, id, body, out);
+        if self.timeline.linker.fetched(id, body) {
+            self.timeline.forget_all();
+        }
+        if let Some(list) = &mut self.prompt_list {
+            list.fetched(id, body);
+        }
         self.composer.fetched(ctx, id, body, out);
         self.dock.fetched(id, body, out);
         self.after(ctx, out);
@@ -861,6 +977,30 @@ impl Drop for ChatView {
     fn drop(&mut self) {
         self.leave();
     }
+}
+
+/// Marks "New" what came since the reader left, once the transcript is
+/// there to mark (`returning`); notes where it ends as it is seen
+/// (`departed`).
+fn mark_new(
+    timeline: &mut Timeline,
+    returning: &mut Option<Option<Departure>>,
+    departed: &mut Option<Departure>,
+    data: &Data,
+) {
+    let Some(view) = data.main else {
+        return;
+    };
+    if let Some(departure) = returning.as_ref()
+        && (departure.is_some() || data.live.is_some())
+    {
+        let unread = data.live.and_then(|l| l.state.last_turn);
+        let parsed = |id: &ItemId| timeline.parsed(id);
+        let boundary = away::first_new(&view.rows, departure.as_ref(), unread, parsed);
+        *returning = None;
+        timeline.set_away(boundary);
+    }
+    *departed = Some(away::departure(&view.rows, |id| timeline.parsed(id)));
 }
 
 /// The last shell command the agent wrote in a reply that is loaded, as

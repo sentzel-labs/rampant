@@ -154,8 +154,15 @@ impl View for ArchiveView {
                 out.message(Tone::Plain, "Restore the session (⌃R) to reply to it");
             }
             Some(Taken::Link(url)) => {
+                let at = crate::chat::links::Place::of(self.session, &data);
                 drop(data);
-                open_link(ctx, url, out);
+                crate::chat::links::open(ctx, &at, url, out);
+            }
+            Some(Taken::Prompts) => {
+                out.message(
+                    Tone::Plain,
+                    "Restore the session (⌃R) to go through its prompts",
+                );
             }
             Some(Taken::Hints) => {
                 self.timeline.take_hints(&data, ctx.theme);
@@ -222,9 +229,22 @@ pub fn open_link(ctx: &Ctx, url: String, out: &mut Out) {
         None if url.starts_with("http://") || url.starts_with("https://") => {
             out.effect(Effect::OpenUrl(url))
         }
+        // Another scheme's, as `mailto:`, goes to its app.
+        None if has_scheme(&url) => out.effect(Effect::OpenUrl(url)),
         None => {
             out.effect(Effect::Copy(url));
             out.message(Tone::Plain, "Copied the link");
         }
     }
+}
+
+/// Whether `url` starts with a scheme other than a file's.
+fn has_scheme(url: &str) -> bool {
+    let Some((scheme, _)) = url.split_once(':') else {
+        return false;
+    };
+    scheme.len() > 1
+        && scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+        && (scheme.chars()).all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-'))
+        && !scheme.eq_ignore_ascii_case("file")
 }

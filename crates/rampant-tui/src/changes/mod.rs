@@ -232,6 +232,12 @@ impl ChangesView {
         }
     }
 
+    /// Opens on `scope`, as a chat's link to a commit opens the panel.
+    pub fn at_scope(mut self, scope: ChangeScope) -> Self {
+        self.scope = scope;
+        self
+    }
+
     pub fn worktree(&self) -> &WorktreeRef {
         &self.worktree
     }

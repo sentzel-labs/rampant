@@ -14,14 +14,22 @@
 //!   move it, ↵ or Space opens or closes it, `o` shows a call's whole
 //!   output ([`pager`]), `y` copies it (`v` selects a range), `>` quotes it
 //!   into the draft, `[` `]` go to the prompt before or after, `/` finds
-//!   ([`find`]), `f` labels the links in view to open one.
+//!   ([`find`]), `f` labels the links in view to open one, `P` lists every
+//!   prompt to go to ([`crate::chat::prompts`]).
+//! - **The mouse.** The wheel scrolls, a click opens a link, a drag
+//!   selects text ([`select`]); pills go back to the end or up to what is
+//!   new ([`follow`]). Replies link the files and commits they name
+//!   ([`cites`]).
 
+pub mod cites;
 pub mod find;
+pub mod follow;
 pub mod lines;
 pub mod markdown;
 pub mod notice;
 pub mod pager;
 pub mod rows;
+pub mod select;
 pub mod tool;
 
 use std::cell::{Cell, RefCell};
@@ -101,6 +109,20 @@ pub struct Timeline {
     dirs: Vec<String>,
     /// Rows laid out, which tests count.
     pub laid_out: Cell<usize>,
+    /// The items in view at the end as the reader scrolled up from it.
+    left_with: Option<HashSet<ItemId>>,
+    /// The "New" mark: where what came since the reader left begins.
+    away: Option<rampant_view::chat::away::Boundary>,
+    away_row: Option<usize>,
+    /// The "New" mark has been in view.
+    new_seen: Cell<bool>,
+    /// The rows' area and the pills', as last drawn, for the mouse.
+    area: Cell<Rect>,
+    pills: Cell<follow::Pills>,
+    gesture: select::Gesture,
+    /// Text the mouse selected.
+    pub selection: Option<select::Selection>,
+    pub linker: cites::Linker,
 }
 
 impl Timeline {
@@ -123,6 +145,15 @@ impl Timeline {
             hints: None,
             dirs: Vec::new(),
             laid_out: Cell::new(0),
+            left_with: None,
+            away: None,
+            away_row: None,
+            new_seen: Cell::new(false),
+            area: Cell::new(Rect::default()),
+            pills: Cell::new(follow::Pills::default()),
+            gesture: select::Gesture::None,
+            selection: None,
+            linker: cites::Linker::default(),
         }
     }
 
@@ -142,6 +173,14 @@ impl Timeline {
     /// Projects the rows anew from what the topics say, laying out again
     /// only the rows that changed.
     pub fn project(&mut self, data: &Data, out: &mut Out) {
+        self.note_leave();
+        let cwd = data.dirs.first().map(String::as_str);
+        (self.linker).place(data.worktree.as_ref(), cwd, data.remote);
+        if self.scope == (ScopeId::Main {})
+            && let Some(req) = self.linker.ask(data.main)
+        {
+            out.fetch(req);
+        }
         let live = data.live;
         let running = live.and_then(|l| match l.state.turn {
             TurnState::Running { turn, .. } => Some(turn),
@@ -231,6 +270,7 @@ impl Timeline {
         if let Some(find) = &mut self.find {
             find.stale = true;
         }
+        self.place_away();
         self.load_older_in_view(data, out);
     }
 
@@ -323,6 +363,19 @@ impl Timeline {
         rows
     }
 
+    /// Reply `id`'s Markdown, as the projection parsed it.
+    pub fn parsed(&self, id: &ItemId) -> Option<rampant_view::chat::markdown::Parsed> {
+        self.parsed.get(id).cloned()
+    }
+
+    /// Lays out every row again on its next draw.
+    pub fn forget_all(&self) {
+        self.cache
+            .borrow_mut()
+            .iter_mut()
+            .for_each(|slot| *slot = None);
+    }
+
     /// Lays out row `ix` again on its next draw.
     pub fn forget(&self, ix: usize) {
         if let Some(slot) = self.cache.borrow_mut().get_mut(ix) {
@@ -342,6 +395,7 @@ impl Timeline {
             asked: data.asked,
             pending: &data.pending,
             now_ms: data.now_ms,
+            linker: &self.linker,
         }
     }
 
@@ -360,7 +414,12 @@ impl Timeline {
         if let Some(Some(lines)) = self.cache.borrow().get(ix) {
             return lines.clone();
         }
-        let lines = Rc::new(rows::render(scene, &self.rows[ix], self.width.get().max(1)));
+        let width = self.width.get().max(1);
+        let mut lines = rows::render(scene, &self.rows[ix], width);
+        if self.away_row == Some(ix) {
+            lines = follow::with_rule(lines, scene.theme, width);
+        }
+        let lines = Rc::new(lines);
         self.laid_out.set(self.laid_out.get() + 1);
         let mut cache = self.cache.borrow_mut();
         cache.resize(self.rows.len(), None);
@@ -479,6 +538,11 @@ impl Timeline {
         };
         self.settle_scroll(data, theme);
         self.load_older_in_view(data, out);
+    }
+
+    /// Back to following the end once the end is in view.
+    pub fn settle(&mut self, data: &Data, theme: &Theme) {
+        self.settle_scroll(data, theme);
     }
 
     /// Back to following the end once the end is in view.
@@ -874,6 +938,19 @@ impl Timeline {
                 Some(_) => None,
                 None => self.cursor.clone(),
             };
+        } else if k("n") && self.to_new(data, theme) {
+        } else if k("shift-p") {
+            return Some(Taken::Prompts);
+        } else if k("y")
+            && let Some(text) = self.selection_text(data, theme)
+        {
+            out.effect(Effect::Copy(text));
+            out.message(crate::status::Tone::Plain, "Copied");
+        } else if k(">")
+            && let Some(text) = self.selection_text(data, theme)
+        {
+            self.selection = None;
+            return Some(Taken::Quote(text));
         } else if k("y") {
             let text = self.selected_text(data, theme);
             self.anchor = None;
@@ -907,7 +984,10 @@ impl Timeline {
         } else if k("f") {
             self.hints = Some(Vec::new());
             return Some(Taken::Hints);
-        } else if k("escape") && (self.anchor.is_some() || self.cursor.is_some()) {
+        } else if k("escape")
+            && (self.anchor.is_some() || self.cursor.is_some() || self.selection.is_some())
+        {
+            self.selection = None;
             self.anchor = None;
             self.cursor = None;
         } else {
@@ -1020,6 +1100,8 @@ impl Timeline {
         let bar = u16::from(self.find.is_some());
         let height = area.height.saturating_sub(bar) as usize;
         self.height.set(height);
+        self.area
+            .set(Rect::new(area.x, area.y, area.width, height as u16));
         let scene = self.scene(data, theme);
         let layout = self.layout(&scene, height);
         let cursor = self.cursor_ix();
@@ -1046,6 +1128,8 @@ impl Timeline {
                 }
                 let x = area.x + GUTTER;
                 buf.set_line(x, y, &lines.lines[line_ix], width as u16);
+                let at = Rect::new(x, y, width as u16, 1);
+                self.draw_selection(slice.ix, line_ix, at, theme, buf);
                 if let Some(find) = &self.find {
                     for m in find.on(slice.ix, line_ix) {
                         let style = if find.current() == Some(m) {
@@ -1069,6 +1153,9 @@ impl Timeline {
                 }
             }
         }
+        let new_above = self.note_new(&layout);
+        let rows = Rect::new(area.x, area.y, area.width, height as u16);
+        self.pills(data, theme, rows, new_above, buf);
         // The labels go over each link's start.
         for (n, (x, y, _)) in hints.iter().enumerate().take(LABELS.len()) {
             let label = LABELS.as_bytes()[n] as char;
@@ -1143,4 +1230,6 @@ pub enum Taken {
     Agent(rampant_model::TaskId),
     /// Opens the first image this call showed the agent.
     Image(ItemId),
+    /// Lists every prompt to go to one.
+    Prompts,
 }

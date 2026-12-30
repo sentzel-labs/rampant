@@ -20,7 +20,8 @@ use crate::views::{Ctx, Out};
 
 /// A message on its way into view.
 pub struct Seek {
-    found: FoundMessage,
+    /// What find opens on there, if anything.
+    query: String,
     stage: Stage,
 }
 
@@ -44,9 +45,19 @@ impl ChatView {
             find: found.find.clone(),
         });
         self.seek = Some(Seek {
-            found,
+            query: found.find.first().cloned().unwrap_or_default(),
             stage: Stage::Waiting,
         });
+    }
+
+    /// Goes to `item` at `pos`, a prompt the list picked, loading pages
+    /// until it is there.
+    pub(super) fn seek_item(&mut self, ctx: &Ctx, item: ItemId, pos: TimelinePos, out: &mut Out) {
+        self.seek = Some(Seek {
+            query: String::new(),
+            stage: Stage::Loading { item, pos },
+        });
+        self.seek_on(ctx, out);
     }
 
     pub(super) fn seek_sent(&mut self, id: FetchId, req: &FetchReq) {
@@ -94,14 +105,13 @@ impl ChatView {
     /// Loads older pages until the item is among the rows, then shows it.
     pub(super) fn seek_on(&mut self, ctx: &Ctx, out: &mut Out) {
         let Some(Seek {
-            found,
+            query,
             stage: Stage::Loading { item, pos },
         }) = &self.seek
         else {
             return;
         };
-        let (item, pos) = (item.clone(), *pos);
-        let query = found.find.first().cloned().unwrap_or_default();
+        let (item, pos, query) = (item.clone(), *pos, query.clone());
         let data = Data::of(ctx, self.session, &self.asked, &self.prompts);
         let Some(view) = data.main else {
             return;
@@ -136,7 +146,14 @@ impl ChatView {
             self.timeline.cursor = Some(row.key.clone());
         }
         self.timeline.reveal(&data, ctx.theme, ix, out);
-        if !query.is_empty() {
+        if query.is_empty() {
+            // A prompt gone to shows at the top.
+            self.timeline.scroll = super::timeline::Scroll::At {
+                key: self.timeline.rows[ix].key.clone(),
+                line: 0,
+            };
+            self.timeline.settle(&data, ctx.theme);
+        } else {
             self.timeline.find_from(&data, ctx.theme, &query, ix, out);
         }
         drop(data);

@@ -253,7 +253,12 @@ impl View for AgentPane {
                 true
             }
             Some(Taken::Link(url)) => {
-                crate::history::archive::open_link(ctx, url, out);
+                let at = crate::chat::links::Place::of(self.session, &data);
+                crate::chat::links::open(ctx, &at, url, out);
+                true
+            }
+            Some(Taken::Prompts) => {
+                out.message(Tone::Plain, "The lead's transcript lists the prompts");
                 true
             }
             Some(Taken::Hints) => {
