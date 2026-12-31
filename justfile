@@ -82,7 +82,7 @@ upgrade-test *args:
     scripts/upgrade-test "$@"
 
 # Update a packaged 0.2.0 installation to 0.2.1 from a local signed feed, on a
-# throwaway channel, and check rampantd, live runs and the app's relaunch
+# throwaway channel, and check rampantd and live runs
 update-test *args:
     scripts/update-test "$@"
 
