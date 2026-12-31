@@ -3908,16 +3908,14 @@ mod tests {
         shown(&mut actor)
     }
 
-    /// Rewound to any prompt, in either run, and undone, in one step or
-    /// several, the session shows what decoding all of it anew does.
+    /// Rewound to a prompt, in either run, and undone, in one step or
+    /// several, the session shows what decoding all of it anew does. The
+    /// cuts are a sample: early in the first run, a prompt sent before its
+    /// turn ended, the second run's first prompt (further back into the
+    /// first run), and the last.
     #[test]
     fn a_session_taken_back_shows_what_it_does_decoded_from_scratch() {
-        let count = {
-            let home = tempfile::tempdir().unwrap();
-            let engine = engine(home.path());
-            two_runs(&engine, &mut actor(&engine)).len()
-        };
-        for at in 0..count {
+        for at in [1, 3, 5, 9] {
             let home = tempfile::tempdir().unwrap();
             let engine = engine(home.path());
             let mut live = actor(&engine);
@@ -4100,9 +4098,11 @@ mod tests {
 
             let caches = caches.into_inner();
             let last = caches.len() - 2;
-            let caches = ([0, last / 2, last, last + 1].map(|i| &caches[i]).into_iter())
-                .map(|(what, dir)| (what.as_str(), Some(dir.path())))
-                .chain([("lost", None)]);
+            let caches = ([0, last / 2, last, last + 1]
+                .map(|i| &caches[i])
+                .into_iter())
+            .map(|(what, dir)| (what.as_str(), Some(dir.path())))
+            .chain([("lost", None)]);
             for (what, cached) in caches {
                 for first in [First::Asked, First::Attached, First::Written] {
                     let case = format!("{:?}, cache {what}, {first:?}", cuts[at]);

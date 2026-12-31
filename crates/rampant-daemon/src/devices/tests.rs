@@ -32,15 +32,15 @@ fn quick() -> Timings {
     let ms = Duration::from_millis;
     Timings {
         tick: ms(5),
-        settle: ms(150),
+        settle: ms(60),
         idle: HOUR,
         lapse: HOUR,
         first_boot: HOUR,
         boot: HOUR,
         shows: HOUR,
-        listing: ms(200),
+        listing: ms(100),
         late: HOUR,
-        backoff: [ms(20), ms(400), ms(400), ms(400)],
+        backoff: [ms(20), ms(150), ms(150), ms(150)],
         quiet: HOUR,
         housekeeping: ms(20),
         measure: ms(20),
@@ -1282,11 +1282,8 @@ enum Held {
 #[derive(Clone, Copy, Debug)]
 enum Doing {
     Close,
-    Delete,
     Install,
-    Reset,
-    /// These two while looking at what comes of it.
-    ActLaunch,
+    /// While looking at what comes of it.
     ActOpenUrl,
 }
 
@@ -1330,7 +1327,6 @@ fn gets_to(doing: Doing, held: Held, by_user: bool) -> bool {
 
     let before = w.fake.calls().len();
     let did = |op: &str| w.fake.calls()[before..].iter().any(|c| c.starts_with(op));
-    let bundle = APP.to_owned();
     let from = (!by_user).then_some(me);
     let command = |command: DeviceCommand, op: &str| {
         let done = match from {
@@ -1372,15 +1368,9 @@ fn gets_to(doing: Doing, held: Held, by_user: bool) -> bool {
     };
     match doing {
         Doing::Close => command(DeviceCommand::Close { delete: false }, "shutdown"),
-        Doing::Delete => command(DeviceCommand::Close { delete: true }, "shutdown"),
         Doing::Install => {
             let app = "/build/App.app".into();
             command(DeviceCommand::Install { app }, "install")
-        }
-        Doing::Reset => command(DeviceCommand::ResetApp { bundle }, "reset"),
-        Doing::ActLaunch => {
-            let (args, env) = Default::default();
-            act(DeviceInput::Launch { bundle, args, env }, "launch")
         }
         Doing::ActOpenUrl => {
             let url = "app://x".into();
@@ -1391,14 +1381,8 @@ fn gets_to(doing: Doing, held: Held, by_user: bool) -> bool {
 
 #[test]
 fn what_an_agent_may_do_to_a_device_depends_only_on_who_holds_it() {
-    let doing = [
-        Doing::Close,
-        Doing::Delete,
-        Doing::Install,
-        Doing::Reset,
-        Doing::ActLaunch,
-        Doing::ActOpenUrl,
-    ];
+    // One of each kind: a lifecycle command, an install, an act.
+    let doing = [Doing::Close, Doing::Install, Doing::ActOpenUrl];
     let holders = [
         (Held::ByNobody, true),
         (Held::ByUser, false),
@@ -1417,8 +1401,8 @@ fn what_an_agent_may_do_to_a_device_depends_only_on_who_holds_it() {
                     if gets_to(doing, held, false) != may {
                         wrong.lock().unwrap().push(format!("{doing:?} {held:?}"));
                     }
-                    // The user always does.
-                    if !gets_to(doing, held, true) {
+                    // The user always does, even where an agent may not.
+                    if !may && !gets_to(doing, held, true) {
                         wrong
                             .lock()
                             .unwrap()

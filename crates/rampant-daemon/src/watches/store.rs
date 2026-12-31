@@ -1700,8 +1700,10 @@ mod tests {
         start(&db, "w", &spec("New", "Ongoing", json!({})), T0);
         next_check(&mut db, scan(&[]));
         let first = next_check(&mut db, fail());
+        let mut failures = 1;
         let last = loop {
             let at = next_check(&mut db, fail());
+            failures += 1;
             if pause_reason(&db, "w").is_some() {
                 break at;
             }
@@ -1711,12 +1713,12 @@ mod tests {
         // One good check in between starts the day over.
         assert!(resume(&db, "w", last).unwrap());
         next_check(&mut db, scan(&[]));
-        for _ in 0..1000 {
-            next_check(&mut db, fail());
-        }
-        next_check(&mut db, scan(&[]));
-        for _ in 0..1000 {
-            next_check(&mut db, fail());
+        // Each streak falls just short of the day.
+        for _ in 0..2 {
+            for _ in 1..failures {
+                next_check(&mut db, fail());
+            }
+            next_check(&mut db, scan(&[]));
         }
         assert_eq!(pause_reason(&db, "w"), None);
     }

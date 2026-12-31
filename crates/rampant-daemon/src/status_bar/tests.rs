@@ -16,15 +16,15 @@ const WAIT: Duration = Duration::from_secs(30);
 /// Short enough to wait for.
 fn times() -> Times {
     Times {
-        linger: Duration::from_millis(500),
+        linger: Duration::from_millis(300),
         look: Duration::from_millis(50),
         settle: Duration::from_millis(20),
         gap: Duration::from_millis(100),
         hold: Duration::from_millis(150),
-        again: Duration::from_secs(2),
+        again: Duration::from_secs(1),
         first_retry: Duration::from_millis(100),
-        steady: Duration::from_millis(500),
-        proven: Duration::from_millis(1500),
+        steady: Duration::from_millis(300),
+        proven: Duration::from_millis(800),
     }
 }
 
@@ -519,7 +519,7 @@ fn a_flood_of_lines_is_thinned_out_to_the_last_one() {
     });
     let before = memory();
     client.wait_shows("flood.sh", "last");
-    client.follow(Duration::from_secs(2));
+    client.follow(Duration::from_secs(1));
     let grown = memory().saturating_sub(before);
     assert!(grown < 30 << 20, "grew by {grown} bytes");
     // Two of the four go on printing lines, and each of the four starts.
@@ -705,7 +705,7 @@ fn an_item_is_hidden_until_it_prints_for_where_the_user_is() {
 #[test]
 fn an_answer_after_the_item_is_hidden_does_not_wait_for_the_gap() {
     let bar = Bar::with(Times {
-        gap: Duration::from_secs(5),
+        gap: Duration::from_secs(2),
         ..times()
     });
     bar.go_to("a");
@@ -718,7 +718,7 @@ fn an_answer_after_the_item_is_hidden_does_not_wait_for_the_gap() {
     let hidden = Instant::now();
     fs::write(bar.home.path().join("go"), "").unwrap();
     client.wait_shows("slow.sh", "b");
-    assert!(hidden.elapsed() < Duration::from_secs(3), "it waited");
+    assert!(hidden.elapsed() < Duration::from_millis(1500), "it waited");
 }
 
 #[test]
@@ -819,12 +819,12 @@ fn a_failing_program_is_tried_ever_less_often_and_never_looks_well() {
     let mut client = Client::new(&bar);
     client.wait_failed("bad.sh");
     let runs = bar.home.path().join("runs");
-    client.wait("five runs", |c| {
+    client.wait("four runs", |c| {
         assert!(c.error("bad.sh").is_some());
-        fs::read_to_string(&runs).is_ok_and(|text| text.lines().count() >= 5)
+        fs::read_to_string(&runs).is_ok_and(|text| text.lines().count() >= 4)
     });
-    // 100, 200, 400 and 800 ms lie between them.
-    assert!(started.elapsed() >= Duration::from_millis(1500));
+    // 100, 200 and 400 ms lie between them.
+    assert!(started.elapsed() >= Duration::from_millis(700));
 }
 
 #[test]

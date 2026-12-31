@@ -215,11 +215,28 @@ mod tests {
         export(&env, &BTreeMap::new(), dir.path())
     }
 
+    /// What direnv prints and how it ends: exports with unsets, none, a
+    /// block, an envrc's own words, and a failure or nonsense whose text is
+    /// left out.
     #[test]
-    fn exports_are_read_with_unsets() {
+    fn exports_are_read_and_what_isnt_one_is_skipped() {
         let got = run(r#"echo '{"GH_HOST":"ghe.example.com","OLD":null}'"#).unwrap();
         assert_eq!(got["GH_HOST"].as_deref(), Some("ghe.example.com"));
         assert_eq!(got["OLD"], None);
+        assert_eq!(run("exit 0").unwrap(), Exports::new());
+        let got = run(r#"echo "direnv: error /x/.envrc is blocked. Run direnv allow" >&2"#);
+        assert_eq!(got, Err(Skipped::Blocked));
+        let got = run(r#"echo "port 5432 is blocked" >&2; exit 2"#);
+        assert!(matches!(got, Err(Skipped::Failed(_))), "{got:?}");
+        for script in [
+            "echo hunter2 >&2; echo hunter2; exit 3",
+            "echo 'SECRET=hunter2'",
+        ] {
+            let Err(Skipped::Failed(why)) = run(script) else {
+                panic!("not skipped: {script}");
+            };
+            assert!(!why.contains("hunter2"), "{why}");
+        }
     }
 
     #[test]
@@ -228,18 +245,6 @@ mod tests {
         let got = export(&env, &BTreeMap::new(), Path::new("/"));
         assert_eq!(got, Err(Skipped::Missing));
         assert_eq!(Skipped::Missing.describe(), None);
-    }
-
-    #[test]
-    fn a_blocked_envrc_is_skipped() {
-        let got = run(r#"echo "direnv: error /x/.envrc is blocked. Run direnv allow" >&2"#);
-        assert_eq!(got, Err(Skipped::Blocked));
-    }
-
-    #[test]
-    fn an_envrc_s_own_output_is_not_a_block() {
-        let got = run(r#"echo "port 5432 is blocked" >&2; exit 2"#);
-        assert!(matches!(got, Err(Skipped::Failed(_))), "{got:?}");
     }
 
     #[test]
@@ -254,27 +259,6 @@ mod tests {
     }
 
     #[test]
-    fn no_envrc_is_an_empty_export() {
-        assert_eq!(run("exit 0").unwrap(), Exports::new());
-    }
-
-    #[test]
-    fn a_failing_direnv_is_skipped_without_its_output() {
-        let Err(Skipped::Failed(why)) = run("echo hunter2 >&2; echo hunter2; exit 3") else {
-            panic!("not skipped");
-        };
-        assert!(!why.contains("hunter2"), "{why}");
-    }
-
-    #[test]
-    fn invalid_output_is_skipped_without_its_text() {
-        let Err(Skipped::Failed(why)) = run("echo 'SECRET=hunter2'") else {
-            panic!("not skipped");
-        };
-        assert!(!why.contains("hunter2"), "{why}");
-    }
-
-    #[test]
     fn a_slow_direnv_times_out() {
         let (dir, env) = fake("sleep 30");
         let started = std::time::Instant::now();
@@ -282,7 +266,7 @@ mod tests {
             &env,
             &BTreeMap::new(),
             dir.path(),
-            Duration::from_millis(500),
+            Duration::from_millis(200),
         );
         assert!(matches!(got, Err(Skipped::Failed(_))));
         assert!(started.elapsed() < Duration::from_secs(10));
@@ -303,18 +287,17 @@ mod tests {
     }
 
     #[test]
-    fn apply_skips_names_no_environment_can_hold() {
-        let mut env = BTreeMap::new();
-        let exports: Exports = [("", Some("x")), ("A=B", Some("x")), ("OK", Some("a\0b"))]
-            .into_iter()
-            .map(|(k, v)| (k.to_owned(), v.map(str::to_owned)))
-            .collect();
-        assert!(apply(&mut env, exports, Controlled(&|_| false)).is_empty());
-        assert!(env.is_empty());
-    }
-
-    #[test]
     fn apply_keeps_what_rampant_controls_and_reports_key_names() {
+        // Names no environment can hold are skipped.
+        {
+            let mut env = BTreeMap::new();
+            let exports: Exports = [("", Some("x")), ("A=B", Some("x")), ("OK", Some("a\0b"))]
+                .into_iter()
+                .map(|(k, v)| (k.to_owned(), v.map(str::to_owned)))
+                .collect();
+            assert!(apply(&mut env, exports, Controlled(&|_| false)).is_empty());
+            assert!(env.is_empty());
+        }
         let mut env = BTreeMap::from([
             ("CLAUDE_CONFIG_DIR".to_owned(), "/profile".to_owned()),
             ("GONE".to_owned(), "x".to_owned()),

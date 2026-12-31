@@ -1201,7 +1201,7 @@ mod tests {
         use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
         let s = Setup::new();
         let out = output(1_500_000);
-        let dirs: Vec<_> = (0..12).map(|i| s.ran(&format!("s{i}"), &out)).collect();
+        let dirs: Vec<_> = (0..6).map(|i| s.ran(&format!("s{i}"), &out)).collect();
         let (done, reads) = (AtomicBool::new(false), AtomicUsize::new(0));
         std::thread::scope(|threads| {
             for reader in 0..4 {

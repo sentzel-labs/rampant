@@ -151,52 +151,42 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_page_or_a_redirect_is_web() {
-        let ok = b"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n\r\n";
-        assert_eq!(classify(ok), Answer::Web);
-        let moved = b"HTTP/1.1 302 Found\r\nLocation: /login\r\n\r\n";
-        assert_eq!(classify(moved), Answer::Web);
-        let locked = b"HTTP/1.0 401 Unauthorized\r\ncontent-type: TEXT/HTML\r\n\r\n";
-        assert_eq!(classify(locked), Answer::Web);
-    }
-
-    #[test]
-    fn json_text_and_other_protocols_are_not() {
-        let json = b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n";
-        assert_eq!(classify(json), Answer::Other);
-        let missing = b"HTTP/1.1 404 Not Found\r\nContent-Type: text/html\r\n\r\n";
-        assert_eq!(classify(missing), Answer::Other);
-        let cached = b"HTTP/1.1 304 Not Modified\r\nLocation: /\r\n\r\n";
-        assert_eq!(classify(cached), Answer::Other);
-        assert_eq!(classify(b"SSH-2.0-OpenSSH_9.6\r\n"), Answer::Other);
-    }
-
-    #[test]
-    fn the_body_is_not_read_as_headers() {
-        let text =
-            b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\nContent-Type: text/html\r\n";
-        assert_eq!(classify(text), Answer::Other);
-    }
-
-    #[test]
-    fn a_head_cut_short_is_unsure() {
-        let l = TcpListener::bind("127.0.0.1:0").unwrap();
-        let at = l.local_addr().unwrap();
-        thread::spawn(move || {
-            let (mut s, _) = l.accept().unwrap();
-            let mut buf = [0u8; 1024];
-            let _ = s.read(&mut buf);
-            let _ = s.write_all(b"HTTP/1.1 200 OK\r\n");
-            thread::sleep(DEADLINE * 2);
-        });
-        assert_eq!(probe(at), Answer::Unsure);
-    }
-
-    #[test]
-    fn silence_and_a_gateway_error_are_unsure() {
-        assert_eq!(classify(b""), Answer::Unsure);
-        let starting = b"HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/html\r\n\r\n";
-        assert_eq!(classify(starting), Answer::Unsure);
+    fn an_answer_is_told_by_its_status_and_content_type() {
+        use Answer::{Other, Unsure, Web};
+        let cases: [(&[u8], Answer); 10] = [
+            (
+                b"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n\r\n",
+                Web,
+            ),
+            (b"HTTP/1.1 302 Found\r\nLocation: /login\r\n\r\n", Web),
+            (
+                b"HTTP/1.0 401 Unauthorized\r\ncontent-type: TEXT/HTML\r\n\r\n",
+                Web,
+            ),
+            (
+                b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n",
+                Other,
+            ),
+            (
+                b"HTTP/1.1 404 Not Found\r\nContent-Type: text/html\r\n\r\n",
+                Other,
+            ),
+            (b"HTTP/1.1 304 Not Modified\r\nLocation: /\r\n\r\n", Other),
+            (b"SSH-2.0-OpenSSH_9.6\r\n", Other),
+            // The body is not read as headers.
+            (
+                b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\nContent-Type: text/html\r\n",
+                Other,
+            ),
+            (b"", Unsure),
+            (
+                b"HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/html\r\n\r\n",
+                Unsure,
+            ),
+        ];
+        for (head, answer) in cases {
+            assert_eq!(classify(head), answer, "{}", String::from_utf8_lossy(head));
+        }
     }
 
     fn serve(reply: &'static [u8]) -> SocketAddr {
@@ -219,12 +209,25 @@ mod tests {
         assert_eq!(probe(api), Answer::Other);
     }
 
+    /// A head cut short and a listener that says nothing are unsure within
+    /// the deadline; both wait it out at once.
     #[test]
-    fn a_silent_listener_is_unsure_within_the_deadline() {
+    fn a_head_cut_short_or_silence_is_unsure_within_the_deadline() {
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = l.local_addr().unwrap();
+        thread::spawn(move || {
+            let (mut s, _) = l.accept().unwrap();
+            let mut buf = [0u8; 1024];
+            let _ = s.read(&mut buf);
+            let _ = s.write_all(b"HTTP/1.1 200 OK\r\n");
+            thread::sleep(DEADLINE * 2);
+        });
+        let cut = thread::spawn(move || probe(at));
+        let silent = TcpListener::bind("127.0.0.1:0").unwrap();
         let started = Instant::now();
-        assert_eq!(probe(l.local_addr().unwrap()), Answer::Unsure);
+        assert_eq!(probe(silent.local_addr().unwrap()), Answer::Unsure);
         assert!(started.elapsed() < DEADLINE + Duration::from_millis(500));
+        assert_eq!(cut.join().unwrap(), Answer::Unsure);
     }
 
     #[test]

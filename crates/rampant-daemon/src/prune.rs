@@ -704,8 +704,10 @@ mod tests {
     }
 
     #[test]
-    fn old_receipts_go_but_a_disposition_keeps_its_own() {
+    fn old_receipts_go_but_a_disposition_keeps_its_own_and_older_ids_expire() {
         let (_dir, db) = db();
+        let at = |ms: i64| ActionId(ulid::Ulid::from_parts(ms as u64, 1));
+        assert!(!expired(&db, at(1)).unwrap(), "nothing pruned yet");
         let (old, snooze, new, ahead) = (action(10), action(11), action(1000), action(9000));
         for (id, at) in [(&old, 10), (&snooze, 10), (&new, 1000), (&ahead, 10)] {
             db.execute(
@@ -730,14 +732,8 @@ mod tests {
             ids(&db, "SELECT action_id FROM receipts ORDER BY action_id"),
             want
         );
-    }
 
-    #[test]
-    fn an_action_made_before_the_latest_cutoff_is_expired() {
-        let (_dir, db) = db();
-        let at = |ms: i64| ActionId(ulid::Ulid::from_parts(ms as u64, 1));
-        assert!(!expired(&db, at(1)).unwrap(), "nothing pruned yet");
-        receipts(&db, 500).unwrap();
+        // An action made before the latest cutoff is expired.
         assert!(expired(&db, at(499)).unwrap());
         assert!(!expired(&db, at(500)).unwrap());
         // A later pass with an earlier cutoff, as after the clock moved
@@ -909,63 +905,33 @@ mod tests {
         );
     }
 
+    /// A prompt with attachments, one that can still be rewound to and one
+    /// from another agent keep their rows, beside one of the same text that
+    /// has none of that.
     #[test]
-    fn a_prompt_with_attachments_keeps_its_row() {
+    fn a_prompt_with_attachments_a_checkpoint_or_from_another_agent_keeps_its_row() {
         let (_dir, db) = db();
         db.execute_batch(
             "INSERT INTO runs (session_id, run_id, end_reason, ended_at) \
              VALUES ('s', '1', 'exited', 0);",
         )
         .unwrap();
-        prompt(&db, "1", "a", "written", true, 10);
-        db.execute(
-            "UPDATE prompts SET attachments = '[{\"x\":1}]' WHERE action_id = 'a'",
-            [],
-        )
-        .unwrap();
-        assert_eq!(outbox(&db, 500).unwrap(), (0, 0));
-    }
-
-    /// A prompt that can still be rewound to keeps its row, beside
-    /// another of the same text that can't.
-    #[test]
-    fn a_prompt_with_a_checkpoint_keeps_its_row() {
-        let (_dir, db) = db();
+        for action in ["attached", "checked", "other", "plain"] {
+            prompt(&db, "1", action, "written", true, 10);
+        }
         db.execute_batch(
-            "INSERT INTO runs (session_id, run_id, end_reason, ended_at) \
-             VALUES ('s', '1', 'exited', 0);",
-        )
-        .unwrap();
-        prompt(&db, "1", "a", "written", true, 10);
-        prompt(&db, "1", "b", "written", true, 10);
-        db.execute(
-            "INSERT INTO turn_checkpoints (session_id, action_id, status, created_at) \
-             VALUES ('s', 'a', 'not_git', 10)",
-            [],
+            "UPDATE prompts SET attachments = '[{\"x\":1}]' WHERE action_id = 'attached'; \
+             UPDATE prompts SET source = 'other' WHERE action_id = 'other'; \
+             INSERT INTO turn_checkpoints (session_id, action_id, status, created_at) \
+             VALUES ('s', 'checked', 'not_git', 10);",
         )
         .unwrap();
         assert_eq!(outbox(&db, 500).unwrap(), (1, 1));
-        assert_eq!(ids(&db, "SELECT action_id FROM prompts"), ["a"]);
-        assert_eq!(count(&db, "outbox"), 1);
-    }
-
-    #[test]
-    fn a_prompt_from_another_agent_keeps_its_row() {
-        let (_dir, db) = db();
-        db.execute_batch(
-            "INSERT INTO runs (session_id, run_id, end_reason, ended_at) \
-             VALUES ('s', '1', 'exited', 0);",
-        )
-        .unwrap();
-        prompt(&db, "1", "a", "written", true, 10);
-        prompt(&db, "1", "b", "written", true, 10);
-        db.execute(
-            "UPDATE prompts SET source = 'other' WHERE action_id = 'a'",
-            [],
-        )
-        .unwrap();
-        assert_eq!(outbox(&db, 500).unwrap(), (1, 1));
-        assert_eq!(ids(&db, "SELECT action_id FROM prompts"), ["a"]);
+        assert_eq!(
+            ids(&db, "SELECT action_id FROM prompts ORDER BY action_id"),
+            ["attached", "checked", "other"]
+        );
+        assert_eq!(count(&db, "outbox"), 3);
     }
 
     #[test]

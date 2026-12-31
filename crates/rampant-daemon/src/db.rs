@@ -125,7 +125,13 @@ pub fn open(path: &Path) -> Result<Connection, DbError> {
     conn.pragma_update(None, "journal_mode", "WAL")?;
     // A committed epoch must never go backwards after a power loss.
     conn.pragma_update(None, "synchronous", "FULL")?;
+    // Tests make many databases and never lose power: their migrations
+    // needn't reach the disk.
+    #[cfg(test)]
+    conn.pragma_update(None, "synchronous", "OFF")?;
     migrate(&mut conn)?;
+    #[cfg(test)]
+    conn.pragma_update(None, "synchronous", "FULL")?;
     ensure_store_id(&conn)?;
     Ok(conn)
 }
