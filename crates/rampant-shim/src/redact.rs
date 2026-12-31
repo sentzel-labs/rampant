@@ -718,23 +718,19 @@ mod tests {
 
     #[test]
     fn a_configuration_keeps_only_the_instructions() {
-        let mut r = Redactor::new(&rules());
-        let out = String::from_utf8(r.feed(config(Some("Be brief.")).as_bytes())).unwrap();
-        assert!(!out.contains(SECRET) && !out.contains("origins"), "{out}");
-        assert_eq!(
-            serde_json::from_str::<Value>(&out).unwrap(),
-            serde_json::json!({"id": "c", "result": {"config": {"developer_instructions": "Be brief."}}})
-        );
-    }
-
-    #[test]
-    fn a_configuration_without_instructions_keeps_its_place() {
-        let mut r = Redactor::new(&rules());
-        let out = String::from_utf8(r.feed(config(None).as_bytes())).unwrap();
-        assert_eq!(
-            serde_json::from_str::<Value>(&out).unwrap(),
-            serde_json::json!({"id": "c", "result": {"config": {}}})
-        );
+        for (instructions, config_out) in [
+            (Some("Be brief."), serde_json::json!({"developer_instructions": "Be brief."})),
+            // Without instructions it keeps its place.
+            (None, serde_json::json!({})),
+        ] {
+            let mut r = Redactor::new(&rules());
+            let out = String::from_utf8(r.feed(config(instructions).as_bytes())).unwrap();
+            assert!(!out.contains(SECRET) && !out.contains("origins"), "{out}");
+            assert_eq!(
+                serde_json::from_str::<Value>(&out).unwrap(),
+                serde_json::json!({"id": "c", "result": {"config": config_out}})
+            );
+        }
     }
 
     #[test]
@@ -775,8 +771,9 @@ mod tests {
         );
     }
 
+    /// A last line cut off, too long or not yet whole, is withheld.
     #[test]
-    fn a_line_over_the_limit_at_the_end_is_withheld() {
+    fn a_line_left_unfinished_at_the_end_is_withheld() {
         let mut r = Redactor::with_splitter(&rules(), LineSplitter::with_max(0, 8));
         assert!(r.feed(SECRET.as_bytes()).is_empty());
         let out = r.finish();
@@ -785,10 +782,7 @@ mod tests {
             withheld_note(&out),
             serde_json::json!({"bytes": SECRET.len(), "error": "too long"})
         );
-    }
 
-    #[test]
-    fn a_configuration_cut_off_at_the_end_is_withheld() {
         let mut r = Redactor::new(&rules());
         let line = config(Some("x"));
         let cut = &line.as_bytes()[..line.find(SECRET).unwrap() + 4];

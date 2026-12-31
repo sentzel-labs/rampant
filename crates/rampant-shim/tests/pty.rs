@@ -18,6 +18,14 @@ use rampant_shim_protocol::{
 };
 use serde::{Deserialize, Serialize};
 
+
+/// Shortens the shim's wait for clients that stop reading, for a test that
+/// would otherwise sit through all of it.
+fn short_client_grace() {
+    // SAFETY: each test is a process of its own, and has no other thread yet.
+    unsafe { std::env::set_var("RAMPANT_SHIM_TEST_CLIENT_GRACE_MS", "300") };
+}
+
 const TIMEOUT: Duration = Duration::from_secs(20);
 const SESSION_ID: &str = "01JF0TESTPTYSESSION00000A";
 const CLIENT_ENV: &str = "RAMPANT_PTY_TEST_CLIENT";
@@ -697,9 +705,12 @@ fn the_shells_directory_is_reported_with_or_without_osc_7() {
     let link = tmp.path().canonicalize().unwrap().join("link");
     std::os::unix::fs::symlink(&real, &link).unwrap();
     let (real, link) = (real.to_str().unwrap(), link.to_str().unwrap());
+    let (report, moved) = (tmp.path().join("report"), tmp.path().join("move"));
+    let (report_at, move_at) = (report.to_str().unwrap(), moved.to_str().unwrap());
     let script = format!(
-        "cd {real} && sleep 1.5 && printf '\\033]7;file://localhost{link}\\007' \\
-         && sleep 2.5 && cd sub && sleep 30"
+        "cd {real} && while [ ! -e {report_at} ]; do sleep 0.01; done \\
+         && printf '\\033]7;file://localhost{link}\\007' \\
+         && while [ ! -e {move_at} ]; do sleep 0.01; done && cd sub && sleep 30"
     );
     let session = Session::start(
         vec!["/bin/sh".into(), "-c".into(), script],
@@ -717,7 +728,11 @@ fn the_shells_directory_is_reported_with_or_without_osc_7() {
     while seen != real {
         seen = cwd(&mut rampantd, "the shell's directory");
     }
+    fs::write(&report, "").unwrap();
     assert_eq!(cwd(&mut rampantd, "the shell's own report"), link);
+    // Past a look at the directory, which must not undo the report.
+    std::thread::sleep(Duration::from_millis(1200));
+    fs::write(&moved, "").unwrap();
     assert_eq!(
         cwd(&mut rampantd, "the move after it"),
         format!("{real}/sub"),
@@ -851,6 +866,7 @@ fn a_focus_report_is_not_typed_input() {
 /// gets its `HelloAck` before the last frame.
 #[test]
 fn a_viewer_attaching_after_the_exit_is_greeted_first() {
+    short_client_grace();
     let env = BTreeMap::from([(SCRIPT_ENV.to_owned(), "1".to_owned())]);
     let mut session = Session::start(script("backlog_script"), env, (80, 24));
     let mut stalled = session.connect(Role::Viewer, true);
@@ -1017,6 +1033,7 @@ const SIZE_SCRIPT_ENV: &str = "RAMPANT_PTY_TEST_SIZE_SCRIPT";
 
 #[test]
 fn the_focused_viewer_owns_size_theme_and_clipboard() {
+    short_client_grace();
     let env = BTreeMap::from([(SIZE_SCRIPT_ENV.to_owned(), "1".to_owned())]);
     let mut session = Session::start(script("size_script"), env, (80, 24));
     let mut a = session.connect(Role::Viewer, true);

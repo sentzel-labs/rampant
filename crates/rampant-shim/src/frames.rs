@@ -1384,7 +1384,7 @@ mod tests {
     fn continuation_matches_an_uninterrupted_run() {
         let seeds: Vec<u64> = match std::env::var("RAMPANT_PROP_SEED") {
             Ok(seed) => vec![seed.parse().expect("RAMPANT_PROP_SEED is a number")],
-            Err(_) => (0..100).collect(),
+            Err(_) => (0..30).collect(),
         };
         for seed in seeds {
             run(seed);

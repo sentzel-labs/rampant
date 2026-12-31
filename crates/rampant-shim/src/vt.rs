@@ -730,16 +730,6 @@ mod tests {
     }
 
     #[test]
-    fn long_titles_are_cut() {
-        let mut core = Core::new(10, 2);
-        let title = "é".repeat(MAX_TITLE);
-        let out = feed(&mut core, format!("\x1b]2;{title}\x07").as_bytes());
-        assert_eq!(core.title().len(), MAX_TITLE);
-        assert!(title.starts_with(core.title()));
-        assert_eq!(out, [Output::Meta(Meta::Title(core.title().to_owned()))]);
-    }
-
-    #[test]
     fn reports_effects_and_meta() {
         let mut core = Core::new(20, 5);
         let out = feed(
@@ -773,6 +763,13 @@ mod tests {
     #[test]
     fn long_osc_payloads_are_bounded() {
         let mut core = Core::new(20, 5);
+        // A long title is cut.
+        let title = "é".repeat(MAX_TITLE);
+        let out = feed(&mut core, format!("\x1b]2;{title}\x07").as_bytes());
+        assert_eq!(core.title().len(), MAX_TITLE);
+        assert!(title.starts_with(core.title()));
+        assert_eq!(out, [Output::Meta(Meta::Title(core.title().to_owned()))]);
+
         let clipboard = |out: &[Output]| -> Vec<usize> {
             (out.iter())
                 .filter_map(|o| match o {

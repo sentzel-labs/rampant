@@ -58,7 +58,7 @@ use std::io::{self, Read, Write};
 use std::net::Shutdown;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 type Master = OwnedFd;
-use crate::common::{DRAIN_GRACE, signal_group, wait_exited};
+use crate::common::{signal_group, wait_exited};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
@@ -77,7 +77,7 @@ use rampant_shim_protocol::{
 };
 
 use crate::common::{
-    self, BUILD_ID, CLIENT_GRACE, Hello, MAX_EVENTS, SOCKET_WRITE_TIMEOUT, Service, Startup,
+    self, BUILD_ID, Hello, MAX_EVENTS, SOCKET_WRITE_TIMEOUT, Service, Startup,
     close_behind, refused,
 };
 use crate::encode::encode;
@@ -201,7 +201,7 @@ pub fn run(dir: &Path) -> Result<(), String> {
         let status = child
             .wait()
             .map_err(|e| format!("cannot reap the child: {e}"))?;
-        drain_reader(read_done, &shim.stop_reading, stop, DRAIN_GRACE);
+        drain_reader(read_done, &shim.stop_reading, stop, crate::common::drain_grace());
         status
     };
     shim.finish(status, ran)?;
@@ -1518,7 +1518,7 @@ impl Shim {
         }
         self.search_ready.notify_one();
         self.changed.notify_all();
-        let deadline = Instant::now() + CLIENT_GRACE;
+        let deadline = Instant::now() + crate::common::client_grace();
         while st.conns.values().any(|c| !c.exit_sent && !c.closing) {
             let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() {

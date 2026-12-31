@@ -23,6 +23,14 @@ use rampant_shim_protocol::{
     write_msg,
 };
 
+
+/// Shortens the shim's wait for clients that stop reading, for a test that
+/// would otherwise sit through all of it.
+fn short_client_grace() {
+    // SAFETY: each test is a process of its own, and has no other thread yet.
+    unsafe { std::env::set_var("RAMPANT_SHIM_TEST_CLIENT_GRACE_MS", "300") };
+}
+
 const TIMEOUT: Duration = Duration::from_secs(20);
 const SESSION_ID: &str = "01JF0TESTSESSION000000000A";
 const RESULT: &[u8] = br#"{"type":"result""#;
@@ -374,6 +382,7 @@ fn acks(events: &[Event], id: u128) -> Vec<WriteState> {
 
 #[test]
 fn streams_output_by_offset_across_reattach() {
+    short_client_grace();
     let mut s = Session::scenario("streaming");
     let (mut c, ack) = s.connect(Role::Controller, 1);
     let Event::HelloAck {
@@ -996,6 +1005,8 @@ fn output_lost_by_a_failed_sync_is_written_again() {
 #[test]
 fn a_shim_waits_for_room_after_its_child_ended() {
     let disk = FullDisk::new();
+    // SAFETY: as in `FullDisk::new`.
+    unsafe { std::env::set_var("RAMPANT_SHIM_TEST_DRAIN_GRACE_MS", "300") };
     // The second half fits in a pipe, so the child ends.
     let mut s = disk.session(1000);
     wait_until("the first half", || s.out().len() == numbered(1000).len());
@@ -1005,8 +1016,8 @@ fn a_shim_waits_for_room_after_its_child_ended() {
     let child = s.child().pid;
     wait_until("the child to end", || !alive(child));
     // Past the time that output may take after the child's end.
-    for _ in 0..7 {
-        std::thread::sleep(Duration::from_secs(1));
+    for _ in 0..4 {
+        std::thread::sleep(Duration::from_millis(300));
         assert!(s.shim.try_wait().unwrap().is_none(), "{}", s.stderr());
     }
     assert!(!s.dir().join(EXIT).exists() && !s.dir().join(SPOOL_BROKEN).exists());
@@ -1595,8 +1606,10 @@ cat > received"#,
     assert!(String::from_utf8_lossy(&s.out()).contains("cancel"));
 }
 
+/// Without redaction, interactions are never granted, and an interaction
+/// line from a controller that lacks them fails at once.
 #[test]
-fn interaction_feature_requires_redaction() {
+fn interactions_need_redaction_and_negotiation() {
     let s = Session::start(vec!["/bin/cat".into()], BTreeMap::new());
     let mut hello = s.hello(Role::Controller, 1);
     let Request::Hello { features, .. } = &mut hello else {
@@ -1608,12 +1621,9 @@ fn interaction_feature_requires_redaction() {
         panic!()
     };
     assert!(!features.contains(Features::INTERACTIONS));
-}
+    drop(client);
 
-#[test]
-fn interaction_unnegotiated_fails_promptly() {
-    let s = Session::start(vec!["/bin/cat".into()], BTreeMap::new());
-    let mut hello = s.hello(Role::Controller, 1);
+    let mut hello = s.hello(Role::Controller, 2);
     let Request::Hello { features, .. } = &mut hello else {
         unreachable!()
     };

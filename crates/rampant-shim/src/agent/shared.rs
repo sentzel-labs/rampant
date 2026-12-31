@@ -63,7 +63,7 @@ use rampant_shim_protocol::{
 };
 
 use crate::common::{
-    self, BUILD_ID, CLIENT_GRACE, DRAIN_GRACE, Hello, MAX_EVENTS, SOCKET_WRITE_TIMEOUT, Service,
+    self, BUILD_ID, Hello, MAX_EVENTS, SOCKET_WRITE_TIMEOUT, Service,
     Startup, close_behind, now_us, refused,
 };
 use crate::common::{signal_group, wait_exited};
@@ -1516,7 +1516,7 @@ impl Shim {
     /// then `Exited`, until it closes. `Exited` goes only to a connection
     /// that has attached and been sent every byte up to the final offset,
     /// so `Data` always precedes it. A connection that never attaches is
-    /// held by `finish` for [`CLIENT_GRACE`] at most.
+    /// held by `finish` for [`client_grace`](crate::common::client_grace) at most.
     fn stream_events(&self, id: u64, mut stream: IpcStream) {
         enum Next {
             Event(Event),
@@ -1673,7 +1673,7 @@ impl Shim {
         // SAFETY: no preconditions. The shim leads its session.
         let strays = std::mem::take(&mut *self.strays.lock().unwrap());
         common::end_leftovers(&self.info, unsafe { libc::getsid(0) }, &strays);
-        let mut deadline = Instant::now() + DRAIN_GRACE;
+        let mut deadline = Instant::now() + crate::common::drain_grace();
         let mut open = 3;
         while open > 0 {
             let left = deadline.saturating_duration_since(Instant::now());
@@ -1681,11 +1681,11 @@ impl Shim {
                 Ok(()) => open -= 1,
                 // More may be in the pipe behind what waits for the disk.
                 Err(_) if self.spool.lock().unwrap().waits() => {
-                    deadline = Instant::now() + DRAIN_GRACE;
+                    deadline = Instant::now() + crate::common::drain_grace();
                 }
                 // A slow disk took the time.
                 Err(_) if left.is_zero() && self.drain_saves.load(Ordering::Acquire) => {
-                    deadline = Instant::now() + DRAIN_GRACE;
+                    deadline = Instant::now() + crate::common::drain_grace();
                 }
                 Err(_) if left.is_zero() => {
                     log!("output or input still open after the child exited; closing the spool");
@@ -1744,7 +1744,7 @@ impl Shim {
         st.out_end = final_offset;
         st.exit = Some(exit);
         self.changed.notify_all();
-        let deadline = Instant::now() + CLIENT_GRACE;
+        let deadline = Instant::now() + crate::common::client_grace();
         while st.conns.values().any(|c| !c.exit_sent && !c.closing) {
             let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() {
