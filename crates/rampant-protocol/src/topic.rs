@@ -33,8 +33,8 @@ pub enum Topic {
         tail: u32,
     },
     /// Each worktree's window layout, the channel's selected worktree, an
-    /// opaque blob of UI state rampantd stores for the app, and the settings
-    /// of rampantd's config file the app uses.
+    /// opaque blob of state rampantd stores for the UI, and the settings
+    /// of rampantd's config file the UI uses.
     Workspace {},
     /// What the processes of rampant's agents and terminals, and those
     /// working in its worktrees, use: a whole [`JobsSnapshot`] at every
@@ -75,16 +75,16 @@ pub enum TopicSnapshot {
         older: Option<PageCursor>,
     },
     Workspace {
-        /// The stored UI state; `None` before the app stored any. It
+        /// The stored UI state; `None` before the UI stored any. It
         /// changes only by a further snapshot.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ui_state: Option<String>,
         /// The stored display preferences, one for every profile; `None`
-        /// before the app stored any. It changes only by a further
+        /// before the UI stored any. It changes only by a further
         /// snapshot.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         display: Option<String>,
-        /// The settings the app takes from rampantd's config file; rampantd
+        /// The settings the UI takes from rampantd's config file; rampantd
         /// always sends them. They change only by a further snapshot.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         config: Option<Box<AppConfig>>,
@@ -152,7 +152,7 @@ impl Default for Interaction {
     }
 }
 
-/// What the app uses of rampantd's config file (`rampant_config`), as rampantd
+/// What the UI uses of rampantd's config file (`rampant_config`), as rampantd
 /// last read it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AppConfig {
@@ -164,7 +164,7 @@ pub struct AppConfig {
     /// The themes of the user's theme files, which the next three can name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub custom_themes: Vec<rampant_model::config::ThemeId>,
-    /// `ui.theme`, the app's colour theme or `system` to follow the OS.
+    /// `ui.theme`, the UI's colour theme or `system` to follow the OS.
     #[serde(
         default,
         skip_serializing_if = "rampant_model::config::ThemeSetting::is_default"
@@ -215,7 +215,7 @@ pub struct AppConfig {
     )]
     pub project_icon_size: u8,
     /// The terminal colours `terminal.theme: ghostty` read from Ghostty's
-    /// config; `None` while terminals take the app theme's.
+    /// config; `None` while terminals take the UI's theme's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ghostty: Option<Box<rampant_model::config::GhosttyTerminal>>,
     /// `keys`, `popups`, `popup_sizes`, `terminal.popup_size` and
@@ -269,7 +269,7 @@ pub struct AppConfig {
     /// offers every one in the default order.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_order: Option<Vec<rampant_model::Harness>>,
-    /// The file's problems as of its last reading, for the app to show.
+    /// The file's problems as of its last reading, for the UI to show.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub diagnostics: Vec<rampant_model::config::Diagnostic>,
     /// Every setting in force with where the file sets it, for the

@@ -428,7 +428,7 @@ pub enum FetchReq {
     /// What the command of a [`RunPopup`](crate::Action::RunPopup) wrote to
     /// its result file so far; empty if nothing.
     PopupOutput { terminal: TerminalId },
-    /// Runs a script of the asking app's own config, which rampantd's needn't
+    /// Runs a script of the asking UI's own config, which rampantd's needn't
     /// have, and answers once it ended.
     RunScript { call: Box<crate::pane::Launch> },
     /// Where rampantd's config file is, made empty if it isn't there, for an
@@ -449,7 +449,7 @@ pub enum FetchReq {
         limit: u32,
     },
     /// The folders of the registered projects, all their worktrees
-    /// included: what an app elsewhere may read files in.
+    /// included: what a UI elsewhere may read files in.
     ProjectFolders {},
     /// What is at each of `paths`, absolute or starting with `~/`, at most
     /// [`MAX_FILE_FACTS`] of them.
@@ -777,7 +777,7 @@ pub const MAX_FILE_FACTS: usize = 256;
 /// The most hashes one [`FetchReq::NamedCommits`] asks about.
 pub const MAX_NAMED_COMMITS: usize = 256;
 
-/// What is at a path of rampantd's machine, for an app elsewhere.
+/// What is at a path of rampantd's machine, for a UI elsewhere.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FileFact {
     /// Nothing, in a project's folder.

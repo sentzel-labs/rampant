@@ -1,5 +1,5 @@
-//! The rampantd socket protocol: what the app and `rampant ctl` exchange with
-//! rampantd.
+//! The rampantd socket protocol: what the UI (a [`ClientKind::App`] client,
+//! the terminal UI `rampant-tui`) and `rampant ctl` exchange with rampantd.
 //!
 //! A client sends [`ClientMsg`]s and rampantd answers with [`ServerMsg`]s. Each
 //! message is one JSON value inside a `rampant_shim_protocol` frame (length,
@@ -30,7 +30,7 @@
 //! # Versioning
 //!
 //! [`PROTOCOL`] is exchanged in `Hello` and `Welcome` and is independent of
-//! the build. What the app, CLI and rampantd do when their versions differ is
+//! the build. What the UI, CLI and rampantd do when their versions differ is
 //! in `dev/compatibility.md`. Within a protocol version messages evolve
 //! additively only:
 //!
@@ -56,7 +56,7 @@
 //!   the UI never parses provider frames.
 //! - The `Workspace` topic carries each worktree's windows and splits as a
 //!   typed [`layout::WorktreeLayout`] row, the channel's selected worktree,
-//!   and an opaque UI state blob rampantd stores for the app.
+//!   and an opaque blob of state rampantd stores for the UI.
 //! - `rampant ctl` speaks this protocol too, as [`ClientKind::Ctl`]: its
 //!   administrative requests ([`ctl`]) travel in [`ClientMsg::Ctl`].
 //! - [`ServerMsg::Refused`] answers a `Hello` or `ShutdownForUpgrade` rampantd

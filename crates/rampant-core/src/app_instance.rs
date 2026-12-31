@@ -1,18 +1,18 @@
-//! One app per channel: the app holds [`LOCK`] and listens on [`SOCKET`]
+//! One UI per channel: the UI holds [`LOCK`] and listens on [`SOCKET`]
 //! in the channel's runtime directory, and a second launch or `rampant open`
-//! asks it to show its window there instead of starting another, or to
+//! asks it to show itself there instead of starting another, or to
 //! open links.
 //!
 //! A connection carries one request and its answer, each a line:
 //!
-//! - `show`, answered `shown` before the window shows;
+//! - `show`, answered `shown` before it shows itself;
 //! - `open <n>`, then `n` lines, each a link with `\`, a new line and a
 //!   carriage return escaped as `\\`, `\n` and `\r`, answered `queued` once the
 //!   app holds them in its queue, `full` if its queue has no room, or
-//!   `refused <why>` for a request it can't read. An app of a build before
+//!   `refused <why>` for a request it can't read. A UI of a build before
 //!   links closes the connection without an answer.
 //!
-//! Every line is bounded, so a request can't make the app read without end.
+//! Every line is bounded, so a request can't make the UI read without end.
 
 use std::fs::{File, TryLockError};
 use std::io::{self, BufRead, BufReader, Read as _, Write as _};
@@ -23,10 +23,10 @@ use std::time::{Duration, Instant};
 use crate::channel::ChannelPaths;
 use crate::ipc::{IpcListener, IpcStream};
 
-/// The app's socket, inside the channel's runtime directory.
+/// The UI's socket, inside the channel's runtime directory.
 pub const SOCKET: &str = "app.sock";
-/// Held by the app for as long as it owns [`SOCKET`], so only one app
-/// binds it, or removes one left by an app that ended.
+/// Held by the UI for as long as it owns [`SOCKET`], so only one UI
+/// binds it, or removes one left by a UI that ended.
 pub const LOCK: &str = "app.lock";
 
 const SHOW: &str = "show";
@@ -41,9 +41,9 @@ pub const MAX_BATCH: usize = 64;
 const MAX_LINE: usize = 64 * 1024;
 /// The most a whole request may be, in bytes.
 const MAX_REQUEST: usize = 512 * 1024;
-/// How long a client waits on an app that accepted it.
+/// How long a client waits on a UI that accepted it.
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(5);
-/// How long a launch waits for the app holding [`LOCK`] to listen.
+/// How long a launch waits for the UI holding [`LOCK`] to listen.
 const LISTEN_TIMEOUT: Duration = Duration::from_secs(10);
 
 fn socket(paths: &ChannelPaths) -> io::Result<PathBuf> {
@@ -68,23 +68,23 @@ pub enum Request {
     Open(Vec<String>),
 }
 
-/// What the app did with a request it read.
+/// What the UI did with a request it read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Admission {
     /// Taken: shown, or the links queued.
     Taken,
-    /// The app's queue has no room for the links.
+    /// The UI's queue has no room for the links.
     Full,
 }
 
-/// Asks the channel's running app to show its window and come to the
-/// front. `Ok(false)` if no app is listening.
+/// Asks the channel's running UI to show itself. `Ok(false)` if no UI is
+/// listening.
 pub fn show_running(paths: &ChannelPaths) -> io::Result<bool> {
     ask_running(paths, &Request::Show)
 }
 
 /// Asks the channel's running app to do `request`. `Ok(false)` if no app
-/// is listening. A request the app read is never sent again: an app that
+/// is listening. A request the UI read is never sent again: a UI that
 /// took it, refused it, had no room for it or didn't answer is `Ok(true)`
 /// or an error.
 pub fn ask_running(paths: &ChannelPaths, request: &Request) -> io::Result<bool> {
@@ -133,7 +133,7 @@ fn ask(mut stream: IpcStream, request: &Request) -> io::Result<()> {
             "the running app doesn't open links; quit it and open the link again",
         )
     };
-    // An app before links reads the first line of a request and closes,
+    // A UI before links reads the first line of a request and closes,
     // which cuts off the rest of a long one. macOS can report the closed
     // socket as not connected.
     let cut_off = |err: io::Error| match (request, err.kind()) {
@@ -197,9 +197,9 @@ fn unescape(line: &str) -> Option<String> {
     Some(out)
 }
 
-/// Starts the channel's one app: `Some` listener, which hands `handle`
-/// each request, if this process is it, `None` once the app already
-/// running took `request`. An app that is starting at the same time is
+/// Starts the channel's one UI: `Some` listener, which hands `handle`
+/// each request, if this process is it, `None` once the UI already
+/// running took `request`. A UI that is starting at the same time is
 /// waited for while it starts listening; one that holds [`LOCK`] without
 /// listening for [`LISTEN_TIMEOUT`] is an error, as is one that read
 /// `request` and didn't take it. The runtime directory must exist.
@@ -225,7 +225,7 @@ fn launch_within(
             return Ok(Some(listener));
         }
         if let Some(stream) = connect(paths) {
-            // Only a show is asked again: links an app read and didn't
+            // Only a show is asked again: links a UI read and didn't
             // take may have opened.
             match ask(stream, request) {
                 Ok(()) => return Ok(None),
@@ -246,8 +246,8 @@ fn launch_within(
     }
 }
 
-/// The app's end of [`SOCKET`], with [`LOCK`] held. [`Listener::release`],
-/// or ending the process, lets an app started to replace this one take
+/// The UI's end of [`SOCKET`], with [`LOCK`] held. [`Listener::release`],
+/// or ending the process, lets a UI started to replace this one take
 /// both.
 pub struct Listener {
     #[cfg_attr(unix, allow(dead_code))]
@@ -259,7 +259,7 @@ pub struct Listener {
 
 impl Listener {
     /// Takes [`LOCK`] and listens on the channel's [`SOCKET`], taking it
-    /// over from an app that ended without removing it, and hands `handle`
+    /// over from a UI that ended without removing it, and hands `handle`
     /// each request, on a thread of its own: a show once it is answered,
     /// links before. `None` if another app holds the lock or listens. The
     /// runtime directory must exist.
@@ -288,7 +288,7 @@ impl Listener {
                 std::fs::remove_file(&path)?;
                 IpcListener::bind(&path)?
             }
-            // An app of an older build, which listens without the lock.
+            // A UI of an older build, which listens without the lock.
             #[cfg(unix)]
             Err(e) if e.kind() == io::ErrorKind::AddrInUse => return Ok(None),
             Err(e) => return Err(e),
@@ -321,8 +321,8 @@ impl Listener {
     }
 }
 
-/// Reads one request and answers it; `true` if it asked to show the
-/// window, which is answered before the window shows. Links go to
+/// Reads one request and answers it; `true` if it asked the UI to
+/// show itself, which is answered before it does. Links go to
 /// `handle` before they are answered.
 fn answer(stream: IpcStream, handle: &impl Fn(Request) -> Admission) -> io::Result<bool> {
     stream.set_read_timeout(Some(ANSWER_TIMEOUT))?;
@@ -470,7 +470,7 @@ mod tests {
     fn launches_at_once_start_one_app() {
         let tmp = tempfile::tempdir().unwrap();
         let paths = paths(tmp.path());
-        // A socket left by an app that ended, which each launch may try
+        // A socket left by a UI that ended, which each launch may try
         // to take over.
         drop(IpcListener::bind(socket(&paths).unwrap()).unwrap());
         let (shown, seen) = mpsc::channel();
@@ -495,7 +495,7 @@ mod tests {
             .collect();
         let apps: Vec<_> = launches.into_iter().flatten().collect();
         assert_eq!(apps.len(), 1);
-        // Every other launch reached the one app.
+        // Every other launch reached the one UI.
         for _ in 0..7 {
             seen.recv_timeout(Duration::from_secs(5)).unwrap();
         }

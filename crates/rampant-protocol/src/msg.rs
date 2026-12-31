@@ -67,7 +67,7 @@ pub enum ClientMsg {
         req: FetchId,
         request: Box<crate::ctl::Request>,
     },
-    /// A window of the app became active: a hint to refresh what rampantd
+    /// The UI's terminal gained focus: a hint to refresh what rampantd
     /// reads from elsewhere, such as pull requests, if it is stale. Not
     /// answered.
     Focused {},
@@ -85,9 +85,9 @@ pub enum ClientMsg {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         ports: bool,
     },
-    /// What the app has on screen, sent when it changes, for as long as
+    /// What the UI has on screen, sent when it changes, for as long as
     /// this connection is open: rampantd doesn't remove on merge a worktree
-    /// an app shows, or whose session or terminal it shows. Not answered.
+    /// a UI shows, or whose session or terminal it shows. Not answered.
     Showing {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         worktrees: Vec<WorktreeRef>,
@@ -96,14 +96,14 @@ pub enum ClientMsg {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         terminals: Vec<TerminalId>,
     },
-    /// Where the user is in the app, for the status bar items that ask,
+    /// Where the user is in the UI, for the status bar items that ask,
     /// sent when it changes. It holds until the next one, also once this
-    /// connection is gone; from any other client than the app it is
+    /// connection is gone; from any other client than the UI it is
     /// ignored. Not answered.
     StatusFocus {
         focus: Focus,
     },
-    /// The app's answer to [`ServerMsg::BrowserCall`] `call`, or to an
+    /// The UI's answer to [`ServerMsg::BrowserCall`] `call`, or to an
     /// [`OpenBrowser`] with that number: the page's reply or why there is
     /// none.
     BrowserReply {
@@ -114,7 +114,7 @@ pub enum ClientMsg {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ClientKind {
-    /// The GPUI app; one per channel.
+    /// The UI, today the terminal UI (`rampant-tui`); one per channel.
     App,
     /// `rampant ctl`, which acts and fetches but needn't subscribe.
     Ctl,
@@ -125,7 +125,7 @@ pub enum ClientKind {
 #[serde(transparent)]
 pub struct FetchId(pub u32);
 
-/// A one-shot request to show a chat's page to the user. Only the app
+/// A one-shot request to show a chat's page to the user. Only the UI
 /// receives it, when one is connected; rampantd's headless page for the
 /// chat, which agents' calls use, goes to `url` too. It is never stored in
 /// the workspace or replayed.
@@ -136,8 +136,8 @@ pub struct OpenBrowser {
     pub split: Option<crate::layout::Direction>,
     /// Omit to reveal the current page or the server picker.
     pub url: Option<crate::BrowserUrl>,
-    /// The app answers with [`ClientMsg::BrowserReply`] under this number,
-    /// once it took the request or to say why it can't. An app that
+    /// The UI answers with [`ClientMsg::BrowserReply`] under this number,
+    /// once it took the request or to say why it can't. A UI that
     /// doesn't know the field doesn't answer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub call: Option<u64>,
@@ -145,7 +145,7 @@ pub struct OpenBrowser {
 
 /// An agent's request to read or act on a chat's page, as `ctl`'s
 /// `Request::Browser`. rampantd answers it with its own headless browser;
-/// it no longer sends [`ServerMsg::BrowserCall`], which an app still answers
+/// it no longer sends [`ServerMsg::BrowserCall`], which a UI still answers
 /// with [`ClientMsg::BrowserReply`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BrowserCall {
@@ -160,7 +160,7 @@ pub enum BrowserCommand {
     /// The page as an outline of its visible elements, with references.
     Snapshot {},
     /// The visible part of the page as a PNG in a new temporary file, whose
-    /// path is the reply, or for a chat on a server whose app took it, in
+    /// path is the reply, or for a chat on a server whose UI took it, in
     /// its [`BrowserReply::picture`]. The page takes `size` and `theme`
     /// first, and keeps them.
     Screenshot {
@@ -237,7 +237,7 @@ pub struct BrowserReply {
     /// `text` so the answer stays the agent's to parse.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub log: String,
-    /// The name, a lowercase hex SHA-256, of the picture that the app put
+    /// The name, a lowercase hex SHA-256, of the picture that the UI put
     /// among the server's page pictures for this answer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picture: Option<String>,
@@ -257,10 +257,10 @@ impl std::fmt::Debug for BrowserReply {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum ServerMsg {
     OpenBrowser(OpenBrowser),
-    /// An agent's request for the page in a chat's browser, for the app,
+    /// An agent's request for the page in a chat's browser, for the UI,
     /// which answers with [`ClientMsg::BrowserReply`] under the same `call`.
     /// rampantd answers these calls itself now and doesn't send it; it stays
-    /// so that apps of this protocol read the same messages.
+    /// so that UIs of this protocol read the same messages.
     BrowserCall {
         call: u64,
         request: BrowserCall,
@@ -368,7 +368,7 @@ pub enum ServerMsg {
         body: String,
     },
     /// rampantd removed a worktree because its pull request merged. Sent
-    /// once, live, to apps: never in a snapshot or again on reconnecting.
+    /// once, live, to UIs: never in a snapshot or again on reconnecting.
     WorktreeRemoved {
         worktree: WorktreeRef,
         branch: String,
@@ -401,7 +401,7 @@ pub enum Refusal {
     OlderBuild { build_seq: u64 },
     /// The hello names another channel.
     WrongChannel { channel: String },
-    /// Another app holds this channel's UI lock.
+    /// Another UI holds this channel's UI lock.
     UiLocked {},
 }
 

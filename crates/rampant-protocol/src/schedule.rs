@@ -80,7 +80,7 @@ impl Repeat {
         }
     }
 
-    /// The repeat in words for the app: "Every 15 minutes", "Weekdays at
+    /// The repeat in words for the UI: "Every 15 minutes", "Weekdays at
     /// 9:00", or a cron expression it can't put in words, as written.
     pub fn words(&self) -> String {
         match self {

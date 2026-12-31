@@ -659,7 +659,7 @@ impl Node {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Window {
     pub id: WindowId,
-    /// The user's name for it; without one, the app names it after its
+    /// The user's name for it; without one, the UI names it after its
     /// first agent or terminal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
@@ -688,7 +688,7 @@ pub struct WorktreeLayout {
     pub previous: Option<WindowId>,
 }
 
-/// The channel's restored selection: which worktree the app shows. The
+/// The channel's restored selection: which worktree the UI shows. The
 /// `Workspace` topic's single row of this kind.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkspaceSelection {

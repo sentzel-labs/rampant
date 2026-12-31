@@ -30,10 +30,10 @@ pub enum Request {
         token: crate::pane::Token,
         sid: u32,
     },
-    /// Ask the connected app to open the target chat's browser.
+    /// Ask the connected UI to open the target chat's browser.
     OpenBrowser(crate::OpenBrowser),
     /// Read or act on the page in the target chat's browser, through the
-    /// connected app.
+    /// connected UI.
     Browser(crate::BrowserCall),
     /// Look at or act on a worktree's device.
     Device(Box<crate::DeviceUse>),
@@ -200,9 +200,9 @@ pub enum Response {
         shell: crate::layout::ShellOrigin,
         target: crate::layout::LayoutTarget,
     },
-    /// The app took it. Page loading is asynchronous.
+    /// The UI took it. Page loading is asynchronous.
     BrowserRequested,
-    /// Sent to the app, which didn't say that it took it, as one from
+    /// Sent to the UI, which didn't say that it took it, as one from
     /// before it answered these doesn't.
     BrowserUnconfirmed,
     /// The page's answer to a `Browser` request.

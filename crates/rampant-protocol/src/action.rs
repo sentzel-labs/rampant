@@ -188,7 +188,7 @@ pub enum Action {
         effort: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         mode: Option<rampant_model::AgentMode>,
-        /// The user opens it as a new chat in the app: it starts with the
+        /// The user opens it as a new chat in the UI: it starts with the
         /// model and effort they last picked for the harness, as far as it
         /// lists them, rather than its own settings'. Ignored with
         /// `resume`, a `model` or an `effort`.
@@ -605,7 +605,7 @@ pub enum Action {
         issue: Option<u64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         issue_title: Option<String>,
-        /// The user opens it as a new chat in the app: it starts with the
+        /// The user opens it as a new chat in the UI: it starts with the
         /// model and effort they last picked for the harness, as far as it
         /// lists them, rather than its own settings'. Ignored with
         /// a `prompt`, `model` or `effort`.
@@ -777,7 +777,7 @@ pub enum Action {
     /// `StopWorktreeOp`. `Unsupported` for another whose session waits on
     /// it: `ContinueWorktreeOp` releases that.
     DismissWorktreeOp { op: ActionId, attempt: ActionId },
-    /// Replaces the app's stored UI state, the [`Topic::Workspace`] blob,
+    /// Replaces the UI's stored state, the [`Topic::Workspace`] blob,
     /// of `profile`, else of the active profile. Rejected as `NotFound` for
     /// a profile config.yaml doesn't set.
     ///
@@ -814,7 +814,7 @@ pub enum Action {
         project: ProjectId,
         plan: ProjectClosePlan,
     },
-    /// Replaces the app's stored display preferences, the
+    /// Replaces the UI's stored display preferences, the
     /// [`Topic::Workspace`] `display` blob: the text and terminal sizes
     /// and the chat's agent pane width, which are the person's, not a
     /// profile's. Rejected as `LayoutLimit` past [`DISPLAY_STATE_LIMIT`]
@@ -967,7 +967,7 @@ pub enum Action {
         archive: ActionId,
     },
     /// Discards blank agents that were never sent anything and hold no
-    /// draft, with their panes. A snooze keeps the agent. The app sends
+    /// draft, with their panes. A snooze keeps the agent. The UI sends
     /// this as its window closes.
     DiscardUntouched {},
     /// Restores an archived session, in no pane, once its run has stopped:
@@ -1046,7 +1046,7 @@ pub enum Action {
     SetModel {
         session: SessionId,
         model: String,
-        /// The user picked it in the app: new chats start with it from
+        /// The user picked it in the UI: new chats start with it from
         /// then on. A preset's, an agent's or the CLI's choice isn't a pick.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         picked: bool,
@@ -1117,7 +1117,7 @@ pub enum Action {
     SetEffort {
         session: SessionId,
         effort: String,
-        /// The user picked it in the app: new chats start with it from
+        /// The user picked it in the UI: new chats start with it from
         /// then on. A preset's, an agent's or the CLI's choice isn't a pick.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         picked: bool,

@@ -1,5 +1,5 @@
 //! The `StatusBar` topic: the programs in the user's `statusbar` folder,
-//! beside the config file, and what each shows in the app's status bar.
+//! beside the config file, and what each shows in the UI's status bar.
 //!
 //! Each program is one [`StatusItemRow`]. It runs while a connection holds
 //! the topic, and prints a line of JSON whenever its item should look
