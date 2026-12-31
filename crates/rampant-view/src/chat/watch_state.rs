@@ -1,4 +1,4 @@
-//! A watch's state in words, as the desktop app's palette and popover say
+//! A watch's state in words, as the palette and the watch's details say
 //! it: in brief for a row, in full for its details, and whether it warns.
 
 use rampant_protocol::{Repeat, WatchEnd, WatchPause, WatchState, WatchSummary};

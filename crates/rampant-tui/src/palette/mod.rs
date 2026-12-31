@@ -1,11 +1,10 @@
 //! The command palette (`command-palette`, ⌃F `:`): every command with
-//! the keys that run it now, to run one by name, as the desktop app's
-//! palette has them ([`specs`]). Also [`keys`], the searchable list of
+//! the keys that run it now, to run one by name ([`specs`]). Also [`keys`], the searchable list of
 //! every key that `show-keys` opens.
 //!
 //! While nothing is typed, the commands last run from here come first,
-//! then each group's under its name; Tab lists them by the desktop app's
-//! menus instead (File, View, Session…), which the TUI has no bar for.
+//! then each group's under its name; Tab lists them by menu
+//! instead (File, View, Session…), which the TUI has no bar for.
 //! Typed, the matches come flat, best first, by title, config name or
 //! keywords. The footer line names the selected command as the config
 //! file does.
@@ -196,7 +195,7 @@ pub enum By {
     /// The palette's groups, the recent commands first.
     #[default]
     Group,
-    /// The desktop app's menus.
+    /// By menu, as a menu bar would list them.
     Menu,
 }
 

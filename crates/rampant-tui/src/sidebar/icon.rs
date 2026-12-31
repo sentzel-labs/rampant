@@ -1,9 +1,8 @@
-//! A project's icon (`SetProjectIcon`), as the desktop app's project menu
-//! sets it: following its repository's images, its name's first letter, an
-//! emoji found by name, an image of the repository or any other, or one an
-//! agent is asked to make. The sidebar draws an emoji before the project's
-//! name; a terminal draws no pictures, so an image or a letter shows the
-//! name alone.
+//! A project's icon (`SetProjectIcon`): following its repository's images, its
+//! name's first letter, an emoji found by name, an image of the repository or
+//! any other, or one an agent is asked to make. The sidebar draws an emoji
+//! before the project's name; a terminal draws no pictures, so an image or a
+//! letter shows the name alone.
 
 use std::path::Path;
 
@@ -20,7 +19,7 @@ use crate::shell::menu::{Entry, Menu};
 use crate::status::Tone;
 use crate::views::{Ctx, Key, Out, Ui, View};
 
-/// The images an icon can be, as the desktop app takes them.
+/// The images an icon can be.
 const IMAGES: &[&str] = &["svg", "png", "jpg", "jpeg", "webp", "ico"];
 
 /// The largest image an icon can be.

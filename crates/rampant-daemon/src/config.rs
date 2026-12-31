@@ -1,6 +1,6 @@
 //! rampant's config file (`rampant_config`) as rampantd holds it: read at startup,
 //! read again whenever it changes, and published on the `Workspace` topic
-//! for the app.
+//! for the UI.
 //!
 //! A change applies to what starts afterwards: terminals and hooks already
 //! running keep what they started with, and pruning takes a new interval
@@ -8,7 +8,7 @@
 //! last config read in force (the defaults, if it never could be), and its
 //! problems are published either way.
 //!
-//! rampantd writes one setting into the file when the app asks ([`set`]),
+//! rampantd writes one setting into the file when the UI asks ([`set`]),
 //! keeping the rest of the file as it is, and reads it again at once.
 //!
 //! The watcher looks at the file's metadata every [`POLL`], so a save by
@@ -186,7 +186,7 @@ impl Settings {
         self.current.lock().unwrap().config = Arc::new(config);
     }
 
-    /// What the app is published.
+    /// What the UI is published.
     pub fn app(&self) -> AppConfig {
         let current = self.current.lock().unwrap();
         AppConfig {

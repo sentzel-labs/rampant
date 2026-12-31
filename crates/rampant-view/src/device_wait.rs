@@ -1,5 +1,5 @@
-//! Why a worktree's device waits in rampantd's queue, as the desktop app's
-//! device pane says it: what it waits for, what would make it go on, and
+//! Why a worktree's device waits in rampantd's queue, as the device card
+//! says it: what it waits for, what would make it go on, and
 //! the devices of other worktrees whose closing makes room ("Close that
 //! device").
 

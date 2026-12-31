@@ -1,9 +1,9 @@
 //! Banners and sounds for agents that need the user or finished, and for
-//! programs' notifications in shells (OSC 9 and 777 they print), as the
-//! desktop app's notifier has them, posted through the terminal the TUI
+//! programs' notifications in shells (OSC 9 and 777 they print),
+//! posted through the terminal the TUI
 //! runs in ([`osc`]) and sounded with its bell.
 //!
-//! The rules are the desktop app's ([`rampant_view::notify::policy`]):
+//! The rules are [`rampant_view::notify::policy`]'s:
 //! rampantd's attention edges gather per session for a moment, then the
 //! session's current `Index` row decides; a muted project raises nothing;
 //! a banner needs its agent out of view, and a sound only that the user
@@ -12,8 +12,8 @@
 //! [`SOUND_GAP`](rampant_view::notify::policy::SOUND_GAP).
 //!
 //! Banners are off until the user turns them on (the status details,
-//! `s` in the sidebar), kept per channel in the same file the desktop app
-//! keeps its choice in, so the two agree. `notifications.banners` says
+//! `s` in the sidebar), kept per channel in a file of the channel's data
+//! directory ([`ENABLED_FILE`]). `notifications.banners` says
 //! which alerts show one; `notifications.sound` which ring the bell, with
 //! or without banners. There is no Dock count, and a banner can't bring
 //! the TUI forward when clicked: terminals don't say.
@@ -41,7 +41,7 @@ use crate::views::Out;
 pub use osc::{Flavor, Note, Osc};
 
 /// The file in the channel's data directory whose presence turns banners
-/// on, the desktop app's too.
+/// on.
 pub const ENABLED_FILE: &str = "app-banners-enabled";
 
 #[derive(Debug)]

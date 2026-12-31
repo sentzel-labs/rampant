@@ -1,4 +1,4 @@
-//! The Focus sidebar's worktree cards, without GPUI: the `Index` topic's
+//! The Focus sidebar's worktree cards: the `Index` topic's
 //! agents and shells joined by ID with the `Workspace` topic's tabs.
 //!
 //! A card lists its worktree's tabs in order: one line per agent pane, in

@@ -1,6 +1,5 @@
 //! What a menu entry, a prompt or a confirmation asks the shell to do,
-//! and doing it: the sidebar's menus' commands, as the desktop app's
-//! sidebar menus have them.
+//! and doing it: the sidebar's menus' commands.
 
 use std::time::Instant;
 
@@ -240,7 +239,7 @@ impl App {
                     },
                 });
                 self.select_worktree(worktree, out);
-                // The new tab takes the keyboard, as the desktop app's does.
+                // The new tab takes the keyboard.
                 self.focus = crate::app::Focus::Main;
                 self.type_ahead();
             }
@@ -545,7 +544,7 @@ impl App {
     }
 }
 
-/// A blank agent tab's resource, as the desktop app's new agent tab.
+/// A blank agent tab's resource.
 pub fn new_agent() -> PlaceResource {
     PlaceResource::Agent {
         cwd: None,

@@ -120,7 +120,7 @@ pub(super) struct Hold<'a> {
     /// How the merge ended, for its row to say.
     ended: Option<board::Ended>,
     /// The connection of a command that waits for the merge, which is
-    /// canceled if it closes. None for the app's, which outlives the app.
+    /// canceled if it closes. None for the UI's, which outlives the UI.
     wait: Option<&'a Conn>,
 }
 

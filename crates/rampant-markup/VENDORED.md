@@ -2,8 +2,8 @@
 
 This crate was copied from draftmux and is maintained here. No shared
 repository links them, so draftmux fixes have to be ported by hand.
-`rampant-markup-view`, `rampant-ui` and `rampant-editor` were copied with it from the
-same commit.
+`rampant-markup-view`, `rampant-ui` and `rampant-editor`, since deleted with the
+desktop app, were copied with it from the same commit.
 
 ## Source
 

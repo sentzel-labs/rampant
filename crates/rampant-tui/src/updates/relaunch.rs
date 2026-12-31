@@ -1,6 +1,5 @@
 //! Starting the TUI again from where it is installed, so a TUI that a
-//! newer Rampant replaced on disk runs the new build, as the desktop app's
-//! `relaunch.rs`.
+//! newer Rampant replaced on disk runs the new build.
 //!
 //! The TUI does it by itself when rampantd refuses it as older than itself
 //! (`SyncState::newer_daemon`), which leaves a TUI nothing works in: once

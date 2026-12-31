@@ -1,4 +1,4 @@
-//! What a UI keeps of rampantd from the client's events, without GPUI:
+//! What a UI keeps of rampantd from the client's events:
 //! [`state::SyncState`] holds the connection's status and the topic views,
 //! [`leases`] shares one subscription between the views holding a topic,
 //! and [`stages`] logs when each stage of a launch was reached.

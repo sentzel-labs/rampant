@@ -1,4 +1,4 @@
-//! What the desktop app shows in pills under the composer, as one line:
+//! The line under the composer:
 //! the agent, its model, its mode and its reasoning effort for the next
 //! turn, and the keys that change them. The composer's `cycle-agent` key
 //! (⇧Tab) steps through the modes, `increase-effort` and

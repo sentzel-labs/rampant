@@ -1,5 +1,4 @@
-//! A turn's clock on an agent's line, as the desktop app's sidebar shows it
-//! (`rampant-app`'s `sidebar/clock.rs`), without a colour: what its time
+//! A turn's clock on an agent's line in the sidebar, without a colour: what its time
 //! slot says, the words for it, and when the slot next reads differently;
 //! and what an armed session's clock mark says ([`armed_words`]).
 //!

@@ -1,6 +1,5 @@
 //! A merge on its worktree's line, on its target's and in its card, as the
-//! desktop app's sidebar shows them (`rampant-app`'s `sidebar/merge.rs`
-//! and `shell/merge.rs`): the line's end says the stage, the branch it
+//! sidebar shows them: the line's end says the stage, the branch it
 //! lands on counts what landed, and the card tells the rest — what it
 //! waits for, the hook running and its latest line, why the try before
 //! failed. Nothing here estimates how far along a merge is, as rampantd

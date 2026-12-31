@@ -1,7 +1,7 @@
 use std::path::Path;
 
 /// The artwork's directory: `rampant.rc` declares `rampant.ico` as icon
-/// resource 1, the ID gpui loads for its window class.
+/// resource 1, the icon Windows shows for the executable.
 const ICON_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/icon");
 
 /// Links the Rampant icon into the crate's binaries `bins` when the build

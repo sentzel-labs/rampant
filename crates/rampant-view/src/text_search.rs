@@ -5,7 +5,7 @@
 //! line longer than [`LONGEST`] ends its file's search, which the answer
 //! counts, and a file with a NUL byte is binary and left out.
 //!
-//! A few threads of their own, below the app's in priority, take the files
+//! A few threads of their own, below the UI's in priority, take the files
 //! in order, and what they find is handed on in that order, so the list only
 //! ever grows at its end. A search ends once it has [`LIMIT`] lines, and
 //! soon after it is told to stop: that is looked at with every read.
@@ -327,7 +327,7 @@ impl<F: FnMut(Vec<Found>)> InOrder<F> {
     }
 }
 
-/// Runs below the app's own threads.
+/// Runs below the UI's own threads.
 fn lower_priority() {
     #[cfg(target_os = "macos")]
     // SAFETY: changes only the calling thread's QoS class.

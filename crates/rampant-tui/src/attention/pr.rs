@@ -1,4 +1,4 @@
-//! A worktree's pull request, as the desktop app's badge card has it: what
+//! A worktree's pull request: what
 //! decides whether it can merge, its checks with the failing and running
 //! ones by name, its review and its conflicts (`c` on the worktree, or from
 //! the status details). A check's link, and the pull request's, can be

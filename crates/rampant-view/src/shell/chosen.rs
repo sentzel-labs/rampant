@@ -3,8 +3,7 @@
 //! to the one clicked, ⌥-click (Alt-click off macOS) adds or drops one.
 //! Choosing a row of one kind lets go of the other. A right click on a
 //! chosen row opens the menu that acts on them all, and the commands that
-//! have a version for several act on them too: the app's `Shell::acts_on` is where
-//! both learn which rows those are. A plain click, Esc, hiding the sidebar
+//! have a version for several act on them too. A plain click, Esc, hiding the sidebar
 //! or acting on them lets go.
 
 /// The rows chosen, in the order they were, and where a range starts.

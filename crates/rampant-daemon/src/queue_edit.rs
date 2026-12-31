@@ -10,7 +10,7 @@
 //! that prompt nor what waits behind it; prompts before it go as usual. It
 //! holds for [`HOLD`] from its start and from each change. Past that it is
 //! taken as abandoned: the queue goes on with the prompt as it was. The
-//! rule is the same whether the user went to another chat, closed the app
+//! rule is the same whether the user went to another chat, closed the UI
 //! or left the edit open, and the deadline is stored, so it survives a
 //! restart of rampantd. An abandoned edit stays open until its prompt goes,
 //! and a change to it holds the prompt again.

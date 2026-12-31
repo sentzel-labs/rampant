@@ -1,5 +1,5 @@
 //! Opening the chat at a message a search of past sessions found, with
-//! find open on what matched there, as the desktop app's chat does.
+//! find open on what matched there.
 //!
 //! rampantd says which item of the transcript shows the message
 //! ([`FetchReq::FindMessage`]); older pages load until it is among the

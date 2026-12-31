@@ -528,7 +528,7 @@ fn named(db: &Connection, id: &str) -> rusqlite::Result<bool> {
 const ASIDE: &str = ".gc-";
 
 /// Deletes the attachment files nothing names that were last stored or
-/// sent before `cutoff`: the app stores a file before a draft names it,
+/// sent before `cutoff`: the UI stores a file before a draft names it,
 /// and storing it again or sending it refreshes its time
 /// ([`attachments::store`], [`attachments::refresh`]).
 ///

@@ -1,5 +1,5 @@
 //! Crash logs: a panic hook every rampant binary installs first thing in
-//! `main`, and the reading side the app and `rampant ctl crashes` share.
+//! `main`, and the reading side the UI and `rampant ctl crashes` share.
 //!
 //! The hook always captures a backtrace, whatever `RUST_BACKTRACE` says,
 //! and writes a report to stderr and to `<data>/crashes/` of the channel,

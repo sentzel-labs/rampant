@@ -1,10 +1,6 @@
-//! The palette's table of commands and the menu bar's, as the desktop app
-//! has them (`rampant-app`'s `palette.rs` `SPECS` and `menu_bar.rs`
-//! `MENUS`), with nothing of GPUI: what each command is called, the group
-//! it is listed in and the words that find it besides its title.
-//!
-//! The desktop app goes once the TUI has its features; until then the two
-//! tables are kept the same by hand.
+//! The palette's table of commands and the menus the palette lists them
+//! by: what each command is called, the group it is listed in and the
+//! words that find it besides its title.
 
 /// What a command acts on, which is how the palette groups them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -920,8 +916,9 @@ pub const SPECS: &[Spec] = &[
 ];
 
 /// The menu bar's menus, in Apple's order, with the commands each lists
-/// by title and config name: the desktop app's `MENUS` without the items
-/// that are the system's (Hide, Cut, Minimize and the like). The TUI has
+/// by title and config name, as a desktop app's menu bar would have them,
+/// without the items that would be the system's (Hide, Cut, Minimize and
+/// the like). The TUI has
 /// no menu bar, so the palette lists its commands by menu too.
 pub const MENUS: &[(&str, &[(&str, &str)])] = &[
     (

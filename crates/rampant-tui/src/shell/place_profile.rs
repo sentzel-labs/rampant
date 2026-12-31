@@ -1,8 +1,8 @@
-//! Asking which profile a place belongs to, as the desktop app's profile
-//! switcher does: rampantd rejects a chat or shell asked for in a directory
-//! outside every profile's roots (`ProfileRequired`), so the TUI asks which
-//! profile it is for, gives the place that profile (`AssignPlaceProfile`)
-//! and asks for the chat or shell again, in that profile's window.
+//! Asking which profile a place belongs to: rampantd rejects a chat or shell
+//! asked for in a directory outside every profile's roots (`ProfileRequired`),
+//! so the TUI asks which profile it is for, gives the place that profile
+//! (`AssignPlaceProfile`) and asks for the chat or shell again, in that
+//! profile's window.
 
 use rampant_model::ActionId;
 use rampant_protocol::layout::LayoutAction;

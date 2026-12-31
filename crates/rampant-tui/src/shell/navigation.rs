@@ -1,5 +1,5 @@
-//! Back and forward through the chats and terminals shown, as the
-//! desktop app's `navigate-back` and `navigate-forward` retrace them.
+//! Back and forward through the chats and terminals shown, as
+//! `navigate-back` and `navigate-forward` retrace them.
 //!
 //! Each [`App::show`](crate::app::App::show) of something other than what
 //! the main area shows puts that on the way back and forgets the way

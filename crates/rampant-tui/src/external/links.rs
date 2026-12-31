@@ -1,12 +1,12 @@
 //! Rampant links (`rampant://session/<id>[#turn]`,
-//! `rampant://open?path=…`, [`rampant_model::link`]) in the TUI, as the
-//! desktop app's `shell/open_links.rs` opens them, without the system:
+//! `rampant://open?path=…`, [`rampant_model::link`]) in the TUI,
+//! without the system:
 //!
 //! - pasted where nothing takes text (the sidebar), or typed into the
 //!   link prompt the sidebar's `o` opens ([`Prompt`]);
 //! - handed over by `rampant open <link>`, or `rampant-tui <link>`, through
 //!   the channel's app socket ([`listen`], [`rampant_core::app_instance`]),
-//!   which the TUI holds as the desktop app does.
+//!   which the TUI holds.
 //!
 //! A session's link selects its agent. A folder's selects the worktree
 //! that holds it if Rampant knows it, else asks first and opens it as a
@@ -119,9 +119,8 @@ pub fn link_error(e: &LinkError) -> String {
     }
 }
 
-/// Holds the channel's app socket, as the desktop app does, so that
-/// `rampant open` hands this TUI its links (and a launch of the desktop
-/// app shows this TUI instead). `None` if another app holds it, or there
+/// Holds the channel's app socket, so that `rampant open` hands this TUI
+/// its links. `None` if another UI holds it, or there
 /// is no socket to be had; the TUI runs regardless.
 pub fn listen(
     paths: &ChannelPaths,
@@ -175,7 +174,7 @@ pub struct Checked {
 }
 
 /// Resolves the folder a link names, and what Rampant knows of it,
-/// reading the file system alone, as the desktop app's `check_folder`.
+/// reading the file system alone.
 pub fn check_folder(path: &Path, known: &[Known]) -> Result<Checked, String> {
     let shown = rampant_view::paths::tilde(&path.to_string_lossy());
     if !path.is_absolute() {
@@ -278,8 +277,7 @@ impl View for Prompt {
     }
 }
 
-/// Asks before a link opens a folder Rampant doesn't know, as the
-/// desktop app's sheet does, then registers it and shows it.
+/// Asks before a link opens a folder Rampant doesn't know, then registers it and shows it.
 pub struct OpenFolder {
     checked: Checked,
     sent: Option<ActionId>,

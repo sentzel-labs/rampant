@@ -1,10 +1,10 @@
-//! The app's reading of the `Workspace` topic, without GPUI: which
+//! The UI's reading of the `Workspace` topic: which
 //! worktree, tab and pane are selected, what a tab is called, and the
 //! layout actions on their way to rampantd.
 //!
-//! rampantd owns the selection. The app keeps no copy of its own: what it
+//! rampantd owns the selection. The UI keeps no copy of its own: what it
 //! shows follows the topic, so an edit from `rampant ctl layout` shows up as
-//! one from the app does. The one exception is what the user picks, which
+//! one from the UI does. The one exception is what the user picks, which
 //! shows picked while the pick is on its way: a server takes a while to
 //! answer, and what is typed meanwhile is for what was picked.
 
@@ -530,7 +530,7 @@ impl Queued {
 
 /// Layout actions on their way to rampantd, one at a time per record.
 ///
-/// Each names the revision of its record as the app last saw it, filled
+/// Each names the revision of its record as the UI last saw it, filled
 /// in when it is sent, not when it is asked for. rampantd publishes an
 /// edit's record before its result, so once a result is in the next
 /// action of the record names the revision that edit made. A newer
@@ -634,7 +634,7 @@ impl LayoutOps {
     }
 
     /// The tab and pane the newest pane selection of `worktree` waiting
-    /// or on its way picks: the app shows it before rampantd's record does.
+    /// or on its way picks: the UI shows it before rampantd's record does.
     pub fn selecting_pane(&self, worktree: &WorktreeRef) -> Option<(WindowId, PaneId)> {
         let record = Record::Worktree(worktree.clone());
         let pick = |q: &Queued| match q.action {

@@ -4,7 +4,7 @@
 //! An image the project's repository is known by is used where it is, and
 //! follows its commits. Any other is copied: the file may be a temporary
 //! one, or in a worktree that is removed. Naming the copy by its content
-//! has the app read an edited file again, as its path is another.
+//! has the UI read an edited file again, as its path is another.
 
 use std::collections::HashSet;
 use std::fs;
@@ -19,7 +19,7 @@ use unicode_segmentation::UnicodeSegmentation as _;
 
 use crate::Shared;
 
-/// The largest image taken, which is the largest the app reads.
+/// The largest image taken, which is the largest the UI reads.
 const MAX_FILE: u64 = 4 * 1024 * 1024;
 /// How long a copy no project has is left alone, as its action may not have
 /// been carried out yet.
@@ -102,7 +102,7 @@ fn read(path: &Path) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-/// The extension of the image format `bytes` are in, if the app shows it.
+/// The extension of the image format `bytes` are in, if the UI shows it.
 fn extension(bytes: &[u8]) -> Option<&'static str> {
     match bytes {
         [0x89, b'P', b'N', b'G', ..] => Some("png"),

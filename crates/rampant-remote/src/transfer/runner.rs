@@ -1,4 +1,4 @@
-//! The GPUI-free parts of running a transfer's effects: what a daemon's
+//! The UI-free parts of running a transfer's effects: what a daemon's
 //! refusal says, and which reply a failed fetch makes.
 
 use rampant_protocol::{Rejection, TransferFetch, TransferId};

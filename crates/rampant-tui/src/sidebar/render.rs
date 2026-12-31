@@ -113,7 +113,7 @@ pub fn render(sidebar: &Sidebar, theme: &Theme, focused: bool, area: Rect, buf: 
 }
 
 /// With profiles to tell apart, the active one's name on the first row,
-/// in its colour, as the desktop app's profile button shows it; the area
+/// in its colour; the area
 /// left below it.
 fn profile(sidebar: &Sidebar, theme: &Theme, area: Rect, buf: &mut Buffer) -> Rect {
     let model = &sidebar.model;

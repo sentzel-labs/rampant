@@ -6,7 +6,7 @@ use rampant_protocol::{ProjectId, SessionId, WorktreeRef};
 use super::focus::{FocusModel, Line};
 use crate::workspace::Selection;
 
-/// What a reveal of a row brings into view: the app scrolls to it.
+/// What a reveal of a row brings into view: the UI scrolls to it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RevealTarget {
     Selection(Selection),

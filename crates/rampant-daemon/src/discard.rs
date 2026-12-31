@@ -15,7 +15,7 @@
 //! handover or worktree setup), has no name the user gave it, and its
 //! draft has no text but whitespace and no attachment. Closing its pane ([`crate::layout`]), archiving it
 //! ([`crate::command`]), removing its worktree ([`crate::removal`]) or
-//! `DiscardUntouched`, which the app sends as its window closes, deletes
+//! `DiscardUntouched`, which the UI sends as its window closes, deletes
 //! its rows in the transaction that decides the action, so a `Send` or
 //! `SetDraft` that commits first keeps it, and one that commits after
 //! finds no session. Automatic cleanup on window close or startup keeps

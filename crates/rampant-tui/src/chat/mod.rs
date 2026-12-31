@@ -1120,8 +1120,8 @@ fn mark_new(
     *departed = Some(away::departure(&view.rows, |id| timeline.parsed(id)));
 }
 
-/// The last shell command the agent wrote in a reply that is loaded, as
-/// the desktop app's copy-last-command finds it; else why there is none.
+/// The last shell command the agent wrote in a reply that is loaded, for
+/// copy-last-command; else why there is none.
 pub(crate) fn last_command(view: Option<&TimelineView>) -> Result<String, &'static str> {
     use rampant_model::{ItemBody, ItemStatus};
     let view = view.ok_or("The transcript hasn't loaded yet")?;

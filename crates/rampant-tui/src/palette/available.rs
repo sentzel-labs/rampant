@@ -1,5 +1,5 @@
-//! Which of the palette's commands can't run where the TUI is, and why,
-//! as the desktop app's `Shell::blocked` says: one that can't stays
+//! Which of the palette's commands can't run where the TUI is, and why:
+//! one that can't stays
 //! listed, dimmed, its reason in place of its keys, and the palette ranks
 //! it last.
 

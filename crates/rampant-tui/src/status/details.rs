@@ -1,10 +1,10 @@
-//! The status bar's details: what the desktop app's bar shows in its
-//! cards on hover, in one sheet (`s` in the sidebar). The connection; the
-//! agents that need the user, work or finished unread, to go to; the
-//! shown worktree's pull request; plan usage by window with its pace and
-//! reset; memory, with the processes; the user's items with their cards,
-//! what they can be clicked for, and restarting, hiding or removing them;
-//! and the notifications: banners on or off, and which alerts ring.
+//! The status bar's details: the cards of its parts, in one sheet (`s` in the
+//! sidebar). The connection; the agents that need the user, work or finished
+//! unread, to go to; the shown worktree's pull request; plan usage by window
+//! with its pace and reset; memory, with the processes; the user's items with
+//! their cards, what they can be clicked for, and restarting, hiding or
+//! removing them; and the notifications: banners on or off, and which alerts
+//! ring.
 
 use rampant_client::View as TopicView;
 use rampant_model::config::{BannerScope, BarEntry, BarMove, BarSide};

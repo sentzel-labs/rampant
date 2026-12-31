@@ -1,4 +1,4 @@
-//! Worktree operations, as the desktop app's sheets and commands do them:
+//! Worktree operations:
 //! rebase onto the base, merge into it (asking before it rebases under an
 //! agent at work), update the main checkout, remove a worktree (straight
 //! away when nothing would be lost, else after its sheet), clean up many,
@@ -186,8 +186,8 @@ enum Pending {
 /// back: that resumes it there.
 type Queued = (SessionId, ActionId);
 
-/// The prompt to send once the former checkout at `at` is back, as the
-/// desktop app's card does: first in the queue of the session shown, else
+/// The prompt to send once the former checkout at `at` is back: first in
+/// the queue of the session shown, else
 /// of another left there whose chat is open.
 fn next_queued(app: &App, at: &WorktreeRef) -> Option<Queued> {
     let f = rampant_view::sidebar::former::find(&app.sidebar.model, at)?;
@@ -507,8 +507,7 @@ pub fn run(app: &mut App, what: Do, out: &mut Out) {
     }
 }
 
-/// A blank agent tab in `worktree`, as the desktop app's new agent tab,
-/// with the launch sheet over it once rampantd made its session.
+/// A blank agent tab in `worktree`, with the launch sheet over it once rampantd made its session.
 pub fn new_agent(app: &mut App, worktree: WorktreeRef, form: bool, out: &mut Out) {
     new_agent_with(app, worktree, form, None, out);
 }
@@ -587,8 +586,8 @@ fn place_agent(
         opens,
     );
     app.select_worktree(worktree, out);
-    // The new tab takes the keyboard, as the desktop app's does, and what
-    // is typed before it is there.
+    // The new tab takes the keyboard, and what is typed before it is
+    // there.
     app.focus = crate::app::Focus::Main;
     app.type_ahead();
 }

@@ -1,5 +1,4 @@
-//! A worktree's merge, as the desktop app's card on its sidebar line has
-//! it ([`rampant_view::sidebar::merge`]): the branch and its target, what
+//! A worktree's merge ([`rampant_view::sidebar::merge`]): the branch and its target, what
 //! the merge waits for, the hook running and its latest line, why a try
 //! failed and what its agent does about it, or that it landed (`p` on the
 //! worktree's line while it merges). The agent that asked for it opens

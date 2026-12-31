@@ -263,7 +263,7 @@ pub(crate) fn set_ui_state(tx: &Connection, profile: &str, blob: &str) -> rusqli
     Ok(true)
 }
 
-/// `profile`'s UI state, if the app stored any.
+/// `profile`'s UI state, if the UI stored any.
 pub(crate) fn ui_state_of(db: &Connection, profile: &str) -> rusqlite::Result<Option<String>> {
     db.query_row(
         "SELECT blob FROM ui_state WHERE profile_id = ?1",
@@ -283,7 +283,7 @@ pub(crate) fn set_display_state(tx: &Connection, blob: &str) -> rusqlite::Result
     Ok(())
 }
 
-/// The display preferences, if the app stored any.
+/// The display preferences, if the UI stored any.
 pub(crate) fn display_state(db: &Connection) -> rusqlite::Result<Option<String>> {
     db.query_row("SELECT blob FROM display_state WHERE id = 1", [], |r| {
         r.get(0)
@@ -1948,7 +1948,7 @@ fn select_worktree(
     worktree: WorktreeRef,
     base_rev: Option<LayoutRev>,
 ) -> rusqlite::Result<ActResult> {
-    // The active profile's selection, the one the app shows; a project
+    // The active profile's selection, the one the UI shows; a project
     // of a profile config.yaml doesn't set can't be selected.
     let owner: Option<String> = tx
         .query_row(

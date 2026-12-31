@@ -1,5 +1,5 @@
-//! The new agent flow, as the desktop app's launch sheet over a new agent
-//! tab's blank session: which agent (with why one can't run and how to
+//! The new agent flow, the launch sheet over a new agent tab's blank
+//! session: which agent (with why one can't run and how to
 //! set it up), where it works (here, a new worktree from a branch name and
 //! a base, an existing branch or pull request, another worktree, or a
 //! server's project), the prompt in the composer, the line about `.env`
@@ -167,8 +167,7 @@ pub fn caption(facts: &Facts) -> String {
     }
 }
 
-/// What brings an agent that can't run nearer to running, as the
-/// desktop app's first-run note says it; `None` for one that can run.
+/// What brings an agent that can't run nearer to running; `None` for one that can run.
 pub fn setup_step(availability: &Availability) -> Option<String> {
     Some(match availability {
         Availability::Ready {} => return None,
@@ -577,7 +576,7 @@ impl Launch {
     }
 
     /// Fills the sheet in as its prefill says, once the blank session's
-    /// facts are there and actions can go, as the desktop app's chat does:
+    /// facts are there and actions can go:
     /// a new worktree for the issue or checking out the pull request, the
     /// model and effort, and the prompt, sent if it says so.
     fn apply_prefill(&mut self, ctx: &Ctx, out: &mut Out) {
@@ -640,7 +639,7 @@ impl Launch {
     }
 
     /// Once a first agent can run, has the session that waited for one
-    /// start it, as the desktop app does: until then it was set to one
+    /// start it: until then it was set to one
     /// that can't.
     fn follow_setup(&mut self, ctx: &Ctx, out: &mut Out) {
         let Some(facts) = self.facts(ctx).filter(|f| f.blank) else {
@@ -1519,7 +1518,7 @@ impl View for Launch {
     fn command(&mut self, ctx: &Ctx, cmd: Cmd, out: &mut Out) -> bool {
         match cmd {
             // The new agent key again turns the new worktree's form on
-            // and off, as the desktop app's does.
+            // and off.
             Cmd::NewAgentTab | Cmd::NewWorktree => {
                 let spot = match self.spot {
                     Spot::Here => Spot::New,

@@ -81,7 +81,7 @@ pub fn in_worktree<'a>(
 /// Process sums use job footprints. Each job already includes its processes.
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub struct Memory {
-    /// It is a server's, where no desktop app runs.
+    /// It is a server's, where no UI runs.
     pub server: bool,
     pub app: Option<u64>,
     pub daemon: Option<u64>,
@@ -156,7 +156,7 @@ pub fn app_footprint() -> Option<u64> {
     rampant_run::sample::usage(std::process::id() as i32).map(|u| u.footprint)
 }
 
-/// What the desktop app's footprint goes to, near enough. The parts add
+/// What the UI's footprint goes to, near enough. The parts add
 /// up to `total`: each takes at most what the ones before it left, and
 /// `other` is the rest.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -210,7 +210,7 @@ impl AppBreakdown {
         }
     }
 
-    /// What the app holds and uses: all but what it freed.
+    /// What the UI holds and uses: all but what it freed.
     pub fn in_use(&self) -> u64 {
         self.total - self.freed
     }
@@ -259,7 +259,7 @@ pub fn memory_text(footprint: Option<u64>) -> String {
 
 #[derive(PartialEq, Eq)]
 pub struct MemorySummary {
-    /// `None` for a server, where no desktop app runs.
+    /// `None` for a server, where no UI runs.
     pub app: Option<String>,
     pub daemon: String,
     pub overhead: String,

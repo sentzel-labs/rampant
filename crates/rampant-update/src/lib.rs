@@ -1,5 +1,5 @@
-//! Finding, verifying and installing rampant releases, for the app and the
-//! CLI alike. Every call blocks; the app runs them on a background
+//! Finding, verifying and installing rampant releases, for the UI and the
+//! CLI alike. Every call blocks; the UI runs them on a background
 //! executor and passes a cancel flag.
 //!
 //! 1. [`Updater::check`] reads the feed's latest manifest, verifies its

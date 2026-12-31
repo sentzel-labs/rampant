@@ -1,5 +1,5 @@
 //! The chat's composer: the text field a prompt is written in, and what
-//! sits around it, as the desktop app's composer has them. The chat view
+//! sits around it. The chat view
 //! embeds it ([`Composer`]) and forwards what it hears.
 //!
 //! - **Writing** ([`editor`]): several lines on `rampant-text`, with
@@ -7,9 +7,9 @@
 //!   ([`Keymap::composer`]) send: by default Enter steers the running turn
 //!   (or sends, with none), ⌥Enter queues the prompt for the turn's end,
 //!   and Esc stops the turn. ⇧Enter or ⌃J breaks the line.
-//! - **The draft** is rampantd's, through a [`DraftMachine`] as the
-//!   desktop app keeps it: saved [`SAVE_DELAY`] after typing stops, sent
-//!   or stashed against the revision it replaces, put back if refused.
+//! - **The draft** is rampantd's, through a [`DraftMachine`]: saved
+//!   [`SAVE_DELAY`] after typing stops, sent or stashed against the revision it
+//!   replaces, put back if refused.
 //! - **Completions** ([`menu`]) after `/`, `@` and `#`.
 //! - **Pastes** ([`intake`]): pasted (or dragged) paths of images and
 //!   videos become attachments, other paths mentions (in a chat on a
@@ -25,8 +25,7 @@
 //! - **The footer** ([`foot`]): the agent, model, mode and effort, which
 //!   the composer's keys and the keymap's pickers change.
 //! - `/side <question>` and `/btw <question>` start a side chat, `/login`
-//!   signs in to a signed-out agent in a terminal tab, as the desktop
-//!   app's do.
+//!   signs in to a signed-out agent in a terminal tab.
 //!
 //! The host forwards [`Composer::changed`], [`Composer::acked`],
 //! [`Composer::fetch_sent`], [`Composer::fetched`], [`Composer::woken`]
@@ -1726,8 +1725,8 @@ impl Composer {
         self.poll_drafts(ctx, out);
     }
 
-    /// Saves now what waits to be saved, as the desktop app does when its
-    /// chat loses focus or closes.
+    /// Saves now what waits to be saved, as when the chat loses focus or
+    /// closes.
     pub fn flush(&mut self, ctx: &Ctx, out: &mut Out) {
         let now = Instant::now();
         self.draft.flush(now);
@@ -2060,8 +2059,7 @@ fn sign_in_command(rows: &[rampant_protocol::HarnessRow], harness: Harness) -> S
 }
 
 /// The side chat `reopen-side-chat` shows again: the newest kept side chat
-/// of this chat's parent (or of this chat) that no pane shows, as the
-/// desktop app's list of them offers it.
+/// of this chat's parent (or of this chat) that no pane shows.
 fn side_chat_to_reopen(ctx: &Ctx, session: SessionId) -> Option<SessionId> {
     let model = ctx.sidebar;
     let parent = (model.agent(session))

@@ -1,5 +1,5 @@
 // Whether the page shows what `rampant browser wait` waits for, looked at
-// once: rampant-app asks again and again by its own clock, as a page out of
+// once: the caller asks again and again by its own clock, as a page out of
 // view has slow timers and no animation frames, and one that navigates loses
 // what it had started. It runs as the body of an async function in rampant's
 // own script world, after a line that defines `args`: `target`, a reference

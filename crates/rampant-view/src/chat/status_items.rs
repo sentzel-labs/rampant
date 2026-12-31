@@ -25,7 +25,7 @@ pub enum Removal {
 /// What is known of a card's item.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum Listed {
-    /// Nothing: the app doesn't follow the items, or rampantd hasn't said.
+    /// Nothing: the UI doesn't follow the items, or rampantd hasn't said.
     #[default]
     Unknown,
     On,

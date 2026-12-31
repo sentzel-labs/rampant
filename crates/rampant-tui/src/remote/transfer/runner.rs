@@ -1,5 +1,4 @@
-//! What carries out a transfer machine's effects in the TUI, as the
-//! desktop app's `transfer::runner` does: fetches and actions to this
+//! What carries out a transfer machine's effects in the TUI: fetches and actions to this
 //! machine's rampantd or the server's, the bundle sent or fetched over SSH
 //! and Git asked on threads of their own, each answered with a
 //! [`RunnerReply`] for the machine.

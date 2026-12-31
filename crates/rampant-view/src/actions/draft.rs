@@ -1,4 +1,4 @@
-//! A session's composer draft against rampantd's copy, without GPUI.
+//! A session's composer draft against rampantd's copy.
 //!
 //! The text the user edits is local first. rampantd keeps the draft under a
 //! revision that every change compares and sets: a save (`SetDraft`) names

@@ -1,4 +1,4 @@
-//! The app's colour themes by name.
+//! The UI's colour themes by name.
 
 use serde::{Deserialize, Serialize};
 
@@ -10,10 +10,10 @@ struct ThemeMetadata {
     dark: bool,
 }
 
-/// Declares [`ThemeId`], and what the config and the app call each theme.
+/// Declares [`ThemeId`], and what the config and the UI call each theme.
 macro_rules! themes {
     ($($(#[$attr:meta])* $id:ident $slug:literal $label:literal $polarity:ident,)*) => {
-        /// A colour theme for the app: a built-in one, or one of the user's files.
+        /// A colour theme for the UI: a built-in one, or one of the user's files.
         #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
         pub enum ThemeId {
             $($(#[$attr])* #[doc = concat!("`", $slug, "`: ", $label, " (", stringify!($polarity), ").")] $id,)*

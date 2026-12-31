@@ -1,5 +1,4 @@
-//! The servers' part of the sidebar, as the desktop app's multi-host
-//! sidebar lays it out: with a server registered, this machine's rows go
+//! The servers' part of the sidebar: with a server registered, this machine's rows go
 //! under a header of its own, and each server follows with a header
 //! (its name and status), what it did while away, its launches, and its
 //! projects and agents laid out as this machine's are.

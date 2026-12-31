@@ -1,4 +1,4 @@
-//! Text formatting shared across the app.
+//! Text formatting shared across the UI.
 
 pub use rampant_core::fmt::{bytes, gib, plural};
 

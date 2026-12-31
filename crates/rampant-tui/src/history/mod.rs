@@ -1,6 +1,6 @@
 //! History (`show-history`): every harness's past sessions in the main
 //! pane, a page at a time, with the selected one's conversation beside
-//! them ([`preview`]). The desktop app's History is the model.
+//! them ([`preview`]).
 //!
 //! The list asks rampantd for a page ([`FetchReq::BrowseHistory`]) as the
 //! query or a filter changes and for the next as the selection nears its
@@ -128,8 +128,7 @@ pub enum Confirm {
     Cancel,
 }
 
-/// What can be done for a session whose directory is gone, as the
-/// desktop app offers.
+/// What can be done for a session whose directory is gone.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MissingAct {
     /// Looks among the project's removed worktrees for its snapshot.
@@ -848,7 +847,7 @@ impl HistoryView {
             PopEntry::new("Clear the filters", FilterAct::Clear)
                 .disabled((f.count() == 0).then(|| "none on".to_owned())),
         ];
-        // As the desktop app's toggle beside the filters, with profiles.
+        // The profile toggle beside the filters, with profiles.
         if ctx.sidebar.multi() && self.profile.is_some() {
             let at = entries.len() - 2;
             entries.insert(

@@ -1,4 +1,4 @@
-//! What an agent's banner says, decided without GPUI.
+//! What an agent's banner says.
 //!
 //! The title is the session's title. The subtitle places it: project,
 //! worktree branch and, where several profiles are configured, a profile

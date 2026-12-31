@@ -392,7 +392,7 @@ impl ServerRunner for SshServerRunner {
             versions,
             refused: None,
         };
-        // An older release is updated even if it speaks this app's protocol.
+        // An older release is updated even if it speaks this UI's protocol.
         let outdated = match &found.installation {
             InstallationStatus::Compatible(status) => (status.build_id.as_deref())
                 .zip(status.build_seq)

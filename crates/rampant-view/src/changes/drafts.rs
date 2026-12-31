@@ -89,7 +89,7 @@ pub fn is_live(scope: &ChangeScope) -> bool {
     )
 }
 
-/// Copied from the GPUI app's changes panel tests.
+/// Ported from the desktop app's changes panel tests.
 #[cfg(test)]
 mod tests {
     use super::*;

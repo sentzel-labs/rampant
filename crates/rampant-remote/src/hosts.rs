@@ -214,7 +214,7 @@ pub struct ServerRecord {
     pub last_synced_ms: Option<i64>,
     /// Per-client cursor over durable remote activity events.
     pub last_activity_seq: u64,
-    /// The causes for attention the app last knew of; `None` before it was
+    /// The causes for attention the UI last knew of; `None` before it was
     /// ever connected.
     pub known_causes: Option<Causes>,
     /// Pending remote launches whose terminal outcomes are not yet confirmed.

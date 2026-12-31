@@ -1,4 +1,4 @@
-//! When a banner or sound is due, decided without GPUI.
+//! When a banner or sound is due.
 //!
 //! An alert starts from a fresh edge: rampantd raises one only for a cause
 //! that arose live, never for what it finds at startup, in recovery or in

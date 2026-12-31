@@ -1,4 +1,4 @@
-//! Rewind, as the desktop app's dock does it: the session's prompts, the
+//! Rewind: the session's prompts, the
 //! newest first under "Now"; for the one chosen, what rewinding there does
 //! (`RewindPreview`); and Enter rewinds (`Rewind`), restoring the files
 //! too after Tab where they can be.

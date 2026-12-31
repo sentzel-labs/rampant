@@ -1,5 +1,4 @@
-//! The commands of settings, themes, diagnostics, support and updates, as
-//! the desktop app binds them.
+//! The commands of settings, themes, diagnostics, support and updates.
 
 use rampant_keymap::Cmd;
 use rampant_protocol::Action;

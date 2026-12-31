@@ -1,5 +1,5 @@
 //! A colour theme the user wrote as a file, as far as the file says it:
-//! the app derives the rest of the colours.
+//! the UI derives the rest of the colours.
 
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Mutex;

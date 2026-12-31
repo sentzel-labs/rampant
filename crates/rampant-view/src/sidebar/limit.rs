@@ -1,4 +1,4 @@
-//! What the app says of a session's usage limit, the same in its row, its
+//! What the UI says of a session's usage limit, the same in its row, its
 //! header, its hover card, its banner and above its composer.
 
 use rampant_protocol::{AttentionReason, EffectiveAttention, SessionSummary, UsageLimit};

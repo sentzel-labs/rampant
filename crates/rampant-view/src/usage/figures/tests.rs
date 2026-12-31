@@ -1,4 +1,4 @@
-//! Copied from the GPUI app's usage page tests, for the figures worked out
+//! Ported from the desktop app's usage page tests, for the figures worked out
 //! here.
 
 use rampant_protocol::{Harness, Row, SessionId, UsageChat, UsageReport, UsageUse, UsageWeek};

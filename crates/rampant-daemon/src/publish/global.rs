@@ -118,8 +118,8 @@ pub enum GlobalMsg {
     },
     Closed(ConnId),
     /// Forward a private, transient request only to the channel's app, if
-    /// one is connected; `reply` gets the app's answer, at once if there is
-    /// none, or is dropped if the app goes first.
+    /// one is connected; `reply` gets the UI's answer, at once if there is
+    /// none, or is dropped if the UI goes first.
     OpenBrowser {
         open: rampant_protocol::OpenBrowser,
         reply: Sender<Result<rampant_protocol::BrowserReply, String>>,
@@ -130,7 +130,7 @@ pub enum GlobalMsg {
         session: SessionId,
         reply: Sender<Result<rampant_browser::Store, String>>,
     },
-    /// The app's answer to browser call `call`, on connection `conn`.
+    /// The UI's answer to browser call `call`, on connection `conn`.
     BrowserReply {
         conn: ConnId,
         call: u64,
@@ -353,7 +353,7 @@ struct SessionEntry {
     /// A stop of one of its runs that hasn't completed.
     stop: Option<RunStop>,
     /// The effort it started with where nothing chose one, as last read
-    /// for a session that ran: read again when the app opens it or its
+    /// for a session that ran: read again when the UI opens it or its
     /// agent tells, not each time its row is built.
     start_effort: Option<Preset>,
 }
@@ -537,7 +537,7 @@ struct Actor {
     subs: Vec<(Arc<Conn>, SubId)>,
     /// `Workspace` subscriptions.
     workspace: Vec<(Arc<Conn>, SubId)>,
-    /// Browser calls the app hasn't answered, by call.
+    /// Browser calls the UI hasn't answered, by call.
     browser_calls: HashMap<u64, browser::Asked>,
     next_browser_call: u64,
     sessions: BTreeMap<SessionId, SessionEntry>,

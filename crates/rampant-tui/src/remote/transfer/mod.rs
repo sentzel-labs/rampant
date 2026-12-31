@@ -1,5 +1,5 @@
-//! Moving work between this machine and a server, as the desktop app's
-//! transfer sheet does, over everything:
+//! Moving work between this machine and a server, in a sheet over
+//! everything:
 //!
 //! - **Copy a project to a server** ([`SeedMachine`]): pick one of this
 //!   machine's Git projects, where it goes on the server, then its history
@@ -463,8 +463,7 @@ impl Sheet {
                 },
             )))),
             Effect::SeedFinishedForLaunch { worktree, context } => {
-                // The copy is listed in the server's sidebar and shown, as
-                // the desktop app opens it in the server's window.
+                // The copy is listed in the server's sidebar and shown.
                 out.effect(crate::app::Effect::Remote(super::Effect::Act {
                     server: context.server_id.clone(),
                     id: rampant_client::new_action_id(),

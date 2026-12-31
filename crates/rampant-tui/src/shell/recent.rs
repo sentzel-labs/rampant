@@ -1,5 +1,4 @@
-//! The past sessions a worktree shown without tabs lists, as the desktop
-//! app's empty worktree does: a linked worktree's own and those that
+//! The past sessions a worktree shown without tabs lists: a linked worktree's own and those that
 //! mention it, or for the main checkout the whole project's. rampantd is
 //! asked (`BrowseHistory`) each time another worktree shows that way;
 //! History, from the worktree's menu, continues one.

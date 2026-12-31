@@ -1,6 +1,6 @@
 //! [`OnServer`]: one of this machine's views (a chat, a changes panel, a
-//! terminal) shown for a server's agent, worktree or shell, as the
-//! desktop app picks the client by [`HostId`](super::HostId).
+//! terminal) shown for a server's agent, worktree or shell, the
+//! client picked by [`HostId`](super::HostId).
 //!
 //! The view inside reads the server's [`Sync`](crate::sync::Sync) and
 //! sidebar in place of this machine's, and what it asks goes to the
@@ -91,8 +91,8 @@ impl OnServer {
         }
     }
 
-    /// Tells the server what it shows and where the user is, as the
-    /// desktop app tells the host of the window; nothing once it closes.
+    /// Tells the server what it shows and where the user is; nothing once
+    /// it closes.
     fn tell(&self, ctx: &Ctx, open: bool, out: &mut Out) {
         let Some(item) = self.item.as_ref().filter(|_| open) else {
             if self.item.is_some() {
@@ -175,7 +175,7 @@ impl OnServer {
     }
 
     /// Runs script `index` of this machine's config against the server's
-    /// pane it shows, as the desktop app does: the server's rampantd runs
+    /// pane it shows: the server's rampantd runs
     /// it, and only a failure says anything.
     fn run_script(&mut self, ctx: &Ctx, index: usize, out: &mut Out) {
         let Some((name, expected)) = ctx.keymap.scripts.get(index).cloned() else {

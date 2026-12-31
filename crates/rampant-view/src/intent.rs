@@ -29,7 +29,7 @@ pub struct Prefill {
 
 impl Prefill {
     /// What a chat started by `action` on GitHub's `item` is filled in
-    /// with, as the desktop app's inbox fills it. Titles are other
+    /// with, as the GitHub inbox fills it. Titles are other
     /// people's text, so the prompt never has them.
     pub fn github(
         item: &rampant_protocol::GithubItem,

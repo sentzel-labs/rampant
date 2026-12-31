@@ -1,5 +1,5 @@
 //! Rebase a worktree onto its base, merge it into its base and update
-//! the main checkout, as the desktop app's commands do: what blocks each,
+//! the main checkout: what blocks each,
 //! the action, and what its result says. A merge that has to rebase under
 //! an agent at work asks first ("Rebase and merge"); an update refused for
 //! an agent at work offers "Update anyway".

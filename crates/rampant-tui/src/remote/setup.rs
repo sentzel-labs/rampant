@@ -1,5 +1,5 @@
 //! Setting a server up, over everything: [`Setup`] drives
-//! [`SetupMachine`] (the desktop app's Add server dialog) with a
+//! [`SetupMachine`] (the Add server flow) with a
 //! [`ServerRunner`] on threads of its own, and [`Uninstall`] uninstalls
 //! Rampant from a registered server.
 //!
@@ -196,7 +196,7 @@ impl Setup {
         }
     }
 
-    /// Registers the server setup found, as the desktop app does: one
+    /// Registers the server setup found: one
     /// registered already, by its store, is connected to again; one at a
     /// registered destination with another store asks to be re-paired.
     fn register(&mut self, ctx: &Ctx, server: VerifiedServer, out: &mut Out) {

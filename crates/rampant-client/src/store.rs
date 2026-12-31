@@ -87,7 +87,7 @@ pub struct WorkspaceView {
     /// The stored display preferences, the same for every profile.
     /// Replaced only by snapshots.
     pub display: Option<String>,
-    /// rampantd's config as the app uses it. Replaced only by snapshots.
+    /// rampantd's config as the UI uses it. Replaced only by snapshots.
     pub config: Option<AppConfig>,
     /// The active profile, whose UI state and selection these are.
     /// Replaced only by snapshots.

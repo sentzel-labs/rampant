@@ -1,8 +1,7 @@
 //! Usage (`show-usage`): what used up the plans, in the main pane. A tab
 //! for each agent and one for all of them, each with the weekly limit, the
 //! tokens by day, week or month split by agent, project or model, and the
-//! chats that used the most with the workers they led. The desktop app's
-//! usage page is the model.
+//! chats that used the most with the workers they led.
 //!
 //! The page asks rampantd for a [`UsageReport`] as the tab or range
 //! changes and every while it is open; a report asked for before shows

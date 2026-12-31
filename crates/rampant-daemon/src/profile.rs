@@ -552,7 +552,7 @@ pub(crate) fn chosen(db: &Connection, dir: &Path) -> Result<Option<(PathBuf, Str
     Ok(None)
 }
 
-/// The profile the app shows: the one stored while config.yaml sets it,
+/// The profile the UI shows: the one stored while config.yaml sets it,
 /// else the default profile.
 pub(crate) fn active(db: &Connection, config: &Config) -> rusqlite::Result<String> {
     let stored: Option<String> = db

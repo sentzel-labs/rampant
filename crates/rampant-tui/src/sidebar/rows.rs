@@ -1,5 +1,5 @@
 //! The sidebar's rows as the TUI draws them: rampant-view's
-//! [`FocusModel`] (the desktop app's Focus sidebar) laid out one terminal
+//! [`FocusModel`] (the Focus sidebar) laid out one terminal
 //! row each, with what each row says taken out of the model so drawing
 //! needs no borrow of it.
 //!

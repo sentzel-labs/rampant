@@ -1,4 +1,4 @@
-//! Rampant updating itself, in the TUI, as the desktop app's `updates/`:
+//! Rampant updating itself, in the TUI:
 //! the background check and download, the footer's item, the update sheet
 //! ([`Sheet`]), Restart to update and What's new once a release first
 //! runs. The work is `rampant_update`'s, as `rampant update` is the CLI's.

@@ -1,7 +1,7 @@
 //! The composer's text field: several lines of text on
 //! [`rampant_text`]'s buffer, soft-wrapped at word boundaries, with its
 //! undo history, a kill ring of one, and chips: ranges the caret and
-//! deletion take as one unit, as the desktop app's editor has them.
+//! deletion take as one unit.
 //!
 //! Keys are a shell's line editor's and the desktop editor's: the arrows
 //! (with Shift to select, ⌥ or Ctrl by words), Home and End, ⌃A ⌃E ⌃B ⌃P

@@ -1,6 +1,6 @@
 //! The project switcher (`switch-project`, ⌃F ⌃J) and `last-project`
-//! (⌃F ⌃L): back to where the user was in a project, by the visits the
-//! desktop app keeps in the workspace's `ui_state`
+//! (⌃F ⌃L): back to where the user was in a project, by the visits kept
+//! in the workspace's `ui_state`
 //! ([`rampant_view::visits`]): the latest visited first, the one shown now
 //! last.
 //!

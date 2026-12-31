@@ -820,7 +820,7 @@ fn execute_with(
         _ => None,
     };
 
-    // Before the first turn the app uses the directory's probe catalog.
+    // Before the first turn the UI uses the directory's probe catalog.
     // Validate against the same list, without holding the transaction.
     if let (Some(state), Some(id), Action::SetSpeed { .. } | Action::SetModel { .. }) =
         (&mut live, &session, action)

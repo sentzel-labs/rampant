@@ -1,5 +1,5 @@
 //! The commands of History, the archive and the usage page, as the
-//! desktop app's keymap names them: `show-history`, `restore-session` and
+//! keymap names them: `show-history`, `restore-session` and
 //! `show-usage`.
 
 use rampant_keymap::Cmd;

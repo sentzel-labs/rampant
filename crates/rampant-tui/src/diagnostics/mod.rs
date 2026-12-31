@@ -1,5 +1,4 @@
-//! Diagnostics (`show-diagnostics`), as the desktop app's
-//! `shell/diagnostics.rs`: `rampant doctor`'s checks of the installation,
+//! Diagnostics (`show-diagnostics`): `rampant doctor`'s checks of the installation,
 //! rampantd, the config, the harnesses and tools, run on a thread of their
 //! own while the overlay shows them as they finish. What needs looking at
 //! comes first; Tab shows every check. A finding's remedy runs with Enter:

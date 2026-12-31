@@ -1,6 +1,6 @@
 //! Rampant's terminal UI, the `rampant-tui` binary that `rampant tui`
-//! runs: a client of rampantd as the desktop app is, holding the channel's
-//! UI lock, drawn with ratatui on crossterm. No GPUI.
+//! runs: rampantd's UI client, holding the channel's UI lock, drawn with
+//! ratatui on crossterm.
 //!
 //! The parts, each its own module so features can grow apart:
 //!

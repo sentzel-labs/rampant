@@ -1,15 +1,14 @@
-//! The window's shell, as the desktop app's `Shell` is: what the main area
+//! The window's shell: what the main area
 //! shows of the `Workspace` topic (the selected worktree's tabs and their
 //! split panes), the layout actions on their way to rampantd
-//! ([`LayoutOps`], the desktop app's, so the stored layout stays one both
-//! UIs read), opening what the sidebar lists, the snoozes and archives
+//! ([`LayoutOps`]), opening what the sidebar lists, the snoozes and archives
 //! with their undo ([`FocusActions`]), the other undos' toasts
 //! ([`toast`]), banners, and what the TUI tells
 //! rampantd it shows (`Showing`), where the user is (`StatusFocus`) and
 //! that the terminal gained focus (`Focused`).
 //!
 //! rampantd owns the selection: the main area follows the topic, so a
-//! change from `rampant ctl layout` or the desktop app shows here too. A
+//! change from `rampant ctl layout` shows here too. A
 //! session asked for but not yet in a tab shows by itself meanwhile
 //! ([`Shell::loose`]) and moves into its pane once rampantd places it.
 
@@ -53,8 +52,7 @@ use crate::views::{self, Home, Out};
 pub use panes::Panes;
 pub use pick::Pick;
 
-/// The `display` blob's key for a hidden sidebar, as the desktop app keeps
-/// it.
+/// The `display` blob's key for a hidden sidebar.
 pub const SIDEBAR_HIDDEN: &str = "sidebar_hidden";
 
 #[derive(Default)]
@@ -209,7 +207,7 @@ impl App {
         });
     }
 
-    /// Shows an agent or shell, as the desktop app does: the pane that
+    /// Shows an agent or shell: the pane that
     /// shows it, else a new tab of its worktree. One outside every
     /// worktree, or whose worktree is gone, shows by itself; one on its way
     /// to a tab shows by itself until it is there.
@@ -337,7 +335,7 @@ impl App {
     }
 
     /// Asks rampantd to keep every project with live work in the sidebar
-    /// from now on, as the desktop app does: rampantd lists a new one last,
+    /// from now on: rampantd lists a new one last,
     /// so what two windows ask for doesn't undo each other's order.
     fn keep_live_projects(&mut self, out: &mut Out) {
         let state = self.sync.state();

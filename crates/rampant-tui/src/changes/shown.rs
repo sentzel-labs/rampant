@@ -3,8 +3,7 @@
 //! side when there is room (`|`), long lines wrapped or scrolled (`z`),
 //! whitespace and test files hidden (`w` `T`), commits by turn (`t`).
 //! The choices are kept in the `Workspace` topic's `display` blob, the
-//! same blob and key the desktop app keeps them under, so both read the
-//! same.
+//! same for every UI of the channel.
 //!
 //! Side by side, a row of the diff is a [`Pair`] of the file's rows: what
 //! the keys and the comments do on it is done on its new line, else its

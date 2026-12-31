@@ -304,7 +304,7 @@ pub(crate) fn candidates(shared: &Shared, project: Option<&ProjectId>) -> FetchB
     FetchBody::CleanupCandidates { rows, failed }
 }
 
-/// The projects the app shows under profile `active`: its own and those
+/// The projects the UI shows under profile `active`: its own and those
 /// still to be placed in a profile, as the sidebar lists them.
 fn shown_projects(db: &rusqlite::Connection, active: &str) -> rusqlite::Result<Vec<ProjectId>> {
     db.prepare(

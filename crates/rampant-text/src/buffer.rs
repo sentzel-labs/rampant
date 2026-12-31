@@ -1,4 +1,4 @@
-//! The editor's text, selection and undo history, independent of gpui.
+//! The editor's text, selection and undo history, independent of any UI toolkit.
 //!
 //! Offsets are UTF-8 byte offsets into `text` and always sit on char
 //! boundaries. Line endings are normalised to `\n` on every way in.

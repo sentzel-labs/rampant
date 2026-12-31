@@ -1,5 +1,4 @@
-//! The TUI starts where the last one was, as the desktop app's
-//! `last_place.rs` and `shell/reopening.rs` reopen a window: what the main
+//! The TUI starts where the last one was: what the main
 //! area showed that no rampantd keeps — History, Settings or the usage
 //! page, or a server's agent, worktree or shell — and the servers folded
 //! in the sidebar. Which tab a worktree shows this machine's rampantd
@@ -7,9 +6,7 @@
 //!
 //! Kept in [`FILE`] in the channel's data directory, written as it
 //! changes once [`Keeper::load`] names that directory; before that (in
-//! tests) nothing leaves memory. The desktop app keeps its own
-//! `place.json`, with the page beside a chat that the TUI leaves to the
-//! system's browser.
+//! tests) nothing leaves memory.
 
 use std::collections::BTreeSet;
 use std::io;

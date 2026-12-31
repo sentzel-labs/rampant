@@ -91,7 +91,7 @@ fn stopping(db: &Connection) -> bool {
 }
 
 /// Whether an app holds the UI lock. Held here only for the test, so an
-/// app's `Hello` meanwhile waits it out.
+/// a UI's `Hello` meanwhile waits it out.
 fn app_connected(shared: &Shared) -> bool {
     let Ok(file) = OpenOptions::new()
         .read(true)

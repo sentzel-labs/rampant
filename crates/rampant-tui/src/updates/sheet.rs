@@ -1,4 +1,4 @@
-//! The update sheet, as the desktop app's `updates/sheet.rs`: the offer
+//! The update sheet: the offer
 //! with its notes and Restart to update, the check looking for one or why
 //! it failed, why a build doesn't update itself; and What's new.
 

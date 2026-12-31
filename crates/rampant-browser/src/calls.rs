@@ -1,7 +1,7 @@
 //! What an agent does with its chat's page through `rampant browser`:
-//! reads the page, acts on it and captures it. A port of what the app's
-//! browser pane did (rampant-app's `shell/browser/agent.rs`), with the same
-//! scripts and answers, on the headless page instead of the one shown.
+//! reads the page, acts on it and captures it. A port of what the
+//! desktop app's browser pane did, with the same scripts and answers, on
+//! the headless page instead of the one shown.
 use std::time::{Duration, Instant};
 
 use rampant_protocol::{BrowserCommand, BrowserReply, PageSight, PageSize, PageTheme};

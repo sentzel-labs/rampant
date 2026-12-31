@@ -290,12 +290,12 @@ pub fn text_there(text: &str, own: Forwarded) -> String {
     out
 }
 
-/// How the app says that a port of this machine stands for a server's.
+/// How the UI says that a port of this machine stands for a server's.
 pub fn arrow(server: &str, f: Forwarded) -> String {
     format!("localhost:{} → {server} :{}", f.local, f.remote)
 }
 
-/// What the app says when the server's `port` couldn't be opened; `None` if
+/// What the UI says when the server's `port` couldn't be opened; `None` if
 /// the user stopped it.
 pub fn failure(server: &str, port: u16, error: &ForwardError) -> Option<String> {
     Some(match error {
@@ -356,7 +356,7 @@ pub fn page(port: u16) -> String {
 }
 
 /// Whether `url` names this machine, as only a page here could reach it.
-/// Like the app's link policy for web addresses, which this module can't
+/// Like the UI's link policy for web addresses, which this module can't
 /// depend on.
 fn is_loopback(url: &url::Url) -> bool {
     match url.host() {

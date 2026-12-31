@@ -1,5 +1,4 @@
-//! A worktree operation's progress, as the desktop app's setup header
-//! shows it: what step runs or where it stopped ([`status`], [`detail`]),
+//! A worktree operation's progress: what step runs or where it stopped ([`status`], [`detail`]),
 //! a bar of its steps, the log under the current one, and the buttons its
 //! state offers ([`buttons`]): cancel, skip, retry, continue anyway,
 //! dismiss, stay or remove.

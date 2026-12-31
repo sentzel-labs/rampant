@@ -4,8 +4,8 @@
 // page's DOM but not its JavaScript, after a line that defines `args`. It
 // returns JSON: `{ok: true, text}` or `{ok: false, error}`.
 //
-// rampantd's headless browser runs it; the app's browser pane ran the copy in
-// rampant-app, which also ringed what was acted on. Nobody watches the
+// rampantd's headless browser runs it; the desktop app's browser pane, now
+// gone, also ringed what was acted on. Nobody watches the
 // headless page, and a ring would show in its screenshots.
 //
 // References live in that world, which the page can't see, and each

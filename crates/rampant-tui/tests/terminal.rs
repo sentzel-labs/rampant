@@ -104,7 +104,7 @@ fn a_new_shell_runs_what_is_typed_at_the_pane_s_size() {
         app.sync.state().connected() && project(app).is_some()
     });
     assert!(known, "{}", rampant_tui::screen(&tui.app, W, H));
-    // List it in the sidebar, as the desktop app does a project it opens.
+    // List it in the sidebar, as for a project the UI opens.
     let id = project(&tui.app).unwrap();
     tui.act(rampant_protocol::Action::ListSidebarProject { project: id });
     let listed = tui.pump(WAIT, |app| {

@@ -1,12 +1,10 @@
-//! Searching the text of a worktree's files (`search-files`, ⌃F /): the
-//! lines holding what is typed, found as it is typed by the desktop app's
-//! search ([`rampant_view::text_search`], ripgrep's libraries) on a thread
-//! of its own, over the files the file picker lists. As in the desktop
-//! app's search window, Alt+C matches case, Alt+W whole words and Alt+R
-//! takes a regular expression; Tab moves to the paths it is limited to
-//! (globs parted by commas, `!` leaving one out) and back. The lines
-//! around the selected one show beside the list; Enter opens the file
-//! there ([`FileView`]).
+//! Searching the text of a worktree's files (`search-files`, ⌃F /): the lines
+//! holding what is typed, found as it is typed ([`rampant_view::text_search`],
+//! ripgrep's libraries) on a thread of its own, over the files the file picker
+//! lists. Alt+C matches case, Alt+W whole words and Alt+R takes a regular
+//! expression; Tab moves to the paths it is limited to (globs parted by commas,
+//! `!` leaving one out) and back. The lines around the selected one show beside
+//! the list; Enter opens the file there ([`FileView`]).
 
 use std::cell::RefCell;
 use std::path::PathBuf;

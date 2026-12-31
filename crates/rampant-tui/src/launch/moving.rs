@@ -1,4 +1,4 @@
-//! Carrying a session on elsewhere, as the desktop app's menus do: fork it
+//! Carrying a session on elsewhere: fork it
 //! (`ForkSession`), hand it over to another agent (`HandOver`, from a menu
 //! of the harnesses), or move it to another worktree, a new one by the
 //! name typed or one that exists (`MoveSession`, from a picker that asks

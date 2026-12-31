@@ -1,13 +1,12 @@
-//! What a paste brings into the composer, as the desktop app's paste and
-//! drop do. A terminal has no clipboard of files: a file dragged onto it
-//! or copied in a file manager arrives as its path, typed or pasted, often
-//! quoted or with its spaces escaped. So a paste that is only paths of
-//! files that exist is taken as those files: images become attachments,
-//! videos attachments by their path, and every other path its `@`
-//! mention, which the composer shows as a chip. In a chat on a server,
-//! where a path of this machine's names nothing, every other file is an
-//! attachment too, copied there. A paste over [`LARGE_PASTE`] characters
-//! becomes an attachment of its own; any other text is typed.
+//! What a paste brings into the composer. A terminal has no clipboard of files:
+//! a file dragged onto it or copied in a file manager arrives as its path,
+//! typed or pasted, often quoted or with its spaces escaped. So a paste that is
+//! only paths of files that exist is taken as those files: images become
+//! attachments, videos attachments by their path, and every other path its `@`
+//! mention, which the composer shows as a chip. In a chat on a server, where a
+//! path of this machine's names nothing, every other file is an attachment too,
+//! copied there. A paste over [`LARGE_PASTE`] characters becomes an attachment
+//! of its own; any other text is typed.
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -18,8 +17,7 @@ use rampant_model::Attachment;
 use rampant_view::chat::attachments::import_image;
 use rampant_view::chat::mentions;
 
-/// A paste longer than this many characters goes as an attachment, as
-/// the desktop app's does.
+/// A paste longer than this many characters goes as an attachment.
 pub const LARGE_PASTE: usize = 5_000;
 
 /// What a paste brings.
@@ -36,7 +34,7 @@ pub enum Intake {
     Large(String),
 }
 
-/// An attachment to make, as the desktop app's are.
+/// An attachment to make.
 #[derive(Debug, PartialEq)]
 pub enum Pending {
     /// An image's bytes, as the clipboard holds one.
@@ -215,7 +213,7 @@ fn executable(_: &std::fs::Metadata) -> bool {
 }
 
 /// Attaches the video at `path`, which must be an absolute path to a
-/// regular file, by its path, as the desktop app does: its size and, where
+/// regular file, by its path: its size and, where
 /// its header says, its duration. [`import`] adds a still from its start.
 pub fn video(path: &Path) -> Result<Attachment, String> {
     let name = path.display();
@@ -350,8 +348,7 @@ pub fn clock(ms: u64) -> String {
     }
 }
 
-/// The mention of a pasted `path`, as the desktop app writes a dropped
-/// one's: `@path`, or `@"path"`, ending in `/` for a folder.
+/// The mention of a pasted `path`: `@path`, or `@"path"`, ending in `/` for a folder.
 pub fn mention(path: &Path) -> String {
     let mut text = path.to_string_lossy().into_owned();
     if path.is_dir() && !text.ends_with('/') {
@@ -363,8 +360,8 @@ pub fn mention(path: &Path) -> String {
     }
 }
 
-/// Stores the image at `path` in the channel's attachment store, as the
-/// desktop app does, and returns its attachment.
+/// Stores the image at `path` in the channel's attachment store, and
+/// returns its attachment.
 pub fn image(paths: &ChannelPaths, path: &Path) -> Result<Attachment, String> {
     import_image::file(paths, path)
 }

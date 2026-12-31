@@ -308,7 +308,7 @@ pub struct Shared {
     pub(crate) unlisted: Mutex<failures::Failures>,
     /// Projects being asked for their worktrees.
     pub(crate) listing: listing::Listing,
-    /// What apps show, and the merge-removal checker's wake-up.
+    /// What UIs show, and the merge-removal checker's wake-up.
     pub(crate) merge_removals: merge_removal::State,
     /// The worktrees clients wait on for their files to change.
     pub(crate) watches: Arc<watch::Watches>,

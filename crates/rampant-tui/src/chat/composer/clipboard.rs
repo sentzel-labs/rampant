@@ -1,6 +1,6 @@
 //! An image on the system's clipboard, for the composer's paste of one
 //! ([`super::PASTE_IMAGE`]). A terminal pastes only text, so the TUI asks
-//! the system for the picture itself, as the desktop app's paste takes it:
+//! the system for the picture itself:
 //! `osascript` on macOS, `wl-paste` under Wayland, `xclip` under X.
 
 #[cfg(unix)]

@@ -1643,7 +1643,7 @@ impl Actor {
                             .and_then(|db| crate::spent::total(db, &session).ok().flatten());
                     }
                     self.refresh_catalog(conn.is_app() || self.publish.app_watches_live());
-                    // Opened in the app: what its agent starts with is read
+                    // Opened in the UI: what its agent starts with is read
                     // again, as its settings may have changed.
                     if conn.is_app()
                         && let Ok(id) = self.session.parse()
@@ -1798,7 +1798,7 @@ impl Actor {
     }
 
     /// Gives the publisher the commands rampantd lists for the session
-    /// ([`crate::slash`]) while `watched`, the app's `Live` subscription
+    /// ([`crate::slash`]) while `watched`, the UI's `Live` subscription
     /// shows them, and the agent hasn't reported its own.
     fn refresh_catalog(&mut self, watched: bool) {
         let reported = self

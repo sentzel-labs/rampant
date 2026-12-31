@@ -1,4 +1,4 @@
-//! The window's bottom bar without GPUI: the connection to rampantd, how
+//! The status bar: the connection to rampantd, how
 //! many sessions there are, the focused worktree's pull request and how
 //! much of the user's plan the agents' providers report used. A front end
 //! derives a [`BarState`] when what it shows changes, and draws its
@@ -222,11 +222,11 @@ pub enum Conn {
     Recovering { done: u64, total: u64 },
     /// Connected, but rampantd failed and takes no actions until restarted.
     Failed,
-    /// Lost after it was up; the app tries again on its own.
+    /// Lost after it was up; the UI tries again on its own.
     Reconnecting,
     /// Refused, or never reached.
     Unavailable,
-    /// Refused by a newer rampantd: restarting the app reconnects.
+    /// Refused by a newer rampantd: restarting the UI reconnects.
     Superseded,
 }
 
@@ -282,7 +282,7 @@ impl Conn {
         !matches!(self, Self::Connecting | Self::Connected | Self::Syncing)
     }
 
-    /// Whether the app is getting there on its own: a spinner, not a dot.
+    /// Whether the UI is getting there on its own: a spinner, not a dot.
     pub fn pending(self) -> bool {
         matches!(
             self,
@@ -406,7 +406,7 @@ pub fn current_windows(usage: &HarnessUsage, now_ms: i64) -> impl Iterator<Item 
     (usage.usage.windows.iter()).filter(move |w| ends_ms(w, usage.usage.at_ms) > now_ms)
 }
 
-/// Copied from the GPUI app's status bar tests, for what is worked out here.
+/// Ported from the desktop app's status bar tests, for what is worked out here.
 #[cfg(test)]
 mod tests {
     use rampant_client::{ConnState, Event, Incompatible};

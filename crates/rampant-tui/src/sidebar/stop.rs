@@ -1,6 +1,6 @@
-//! Stopping an agent's turn from its line's menu, as the desktop app's
-//! "Stop turn": the turn to stop is its chat's, so the chat's `Live` topic
-//! is held until it says which turn runs, or that none does.
+//! Stopping an agent's turn from its line's menu ("Stop turn"): the turn to
+//! stop is its chat's, so the chat's `Live` topic is held until it says which
+//! turn runs, or that none does.
 
 use rampant_client::View as TopicView;
 use rampant_model::{SessionId, TurnState};

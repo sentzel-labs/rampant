@@ -1,5 +1,4 @@
-//! Prompts the user sent that the transcript doesn't show yet, without
-//! GPUI.
+//! Prompts the user sent that the transcript doesn't show yet.
 //!
 //! A prompt is known by its `Send`'s action ID from the moment it is sent:
 //! rampantd queues it under that ID, its outbox row carries it, and the user

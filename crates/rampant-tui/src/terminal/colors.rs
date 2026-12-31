@@ -1,7 +1,6 @@
 //! The shim's symbolic colours as the TUI draws them: through the
 //! configured scheme's terminal palette, with the program's changes to it
-//! (`Screen::palette`, `Screen::default_colors`), as the desktop
-//! terminal's `TerminalTheme` resolves them.
+//! (`Screen::palette`, `Screen::default_colors`).
 
 use std::collections::BTreeMap;
 

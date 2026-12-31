@@ -1,6 +1,5 @@
-//! The status bar's parts, as the desktop app's bar has them: its
-//! [`BarState`] derived from what the TUI holds ([`derive`], the desktop
-//! app's `status_bar::derive`), and each part as spans of text ([`own`],
+//! The status bar's parts: its [`BarState`] derived from what the TUI
+//! holds ([`derive`]), and each part as spans of text ([`own`],
 //! [`item`]), laid out from the config's `status_bar.left` and `.right`
 //! ([`BarState::slots`]).
 
@@ -316,7 +315,7 @@ pub fn checks_glyph(checks: Checks, theme: &Theme) -> (&'static str, Style) {
     }
 }
 
-/// A pace's colour, as the desktop app's meters have it.
+/// A pace's colour.
 pub fn pace_style(pace: Pace, theme: &Theme) -> Style {
     let s = theme.scheme;
     match pace {

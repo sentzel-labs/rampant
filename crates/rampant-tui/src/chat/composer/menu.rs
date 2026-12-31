@@ -1,4 +1,4 @@
-//! The completion menu over the composer, as the desktop app's: the
+//! The completion menu over the composer: the
 //! agent's commands after a `/` that starts the prompt, the worktree's
 //! files and folders and then chats and worktrees after an `@`, and pull
 //! requests and issues after a `#` ([`rampant_view::chat::completion`]

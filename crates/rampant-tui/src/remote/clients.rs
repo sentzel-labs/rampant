@@ -39,7 +39,7 @@ pub trait Connect {
     -> Result<Started, String>;
 }
 
-/// Connects to servers over SSH, as the desktop app does.
+/// Connects to servers over SSH.
 pub struct SshConnect;
 
 impl Connect for SshConnect {

@@ -1,5 +1,4 @@
-//! A server's files as the TUI reaches them, as the desktop app's
-//! `remote_files.rs` and `server_files.rs` do: files of this machine that
+//! A server's files as the TUI reaches them: files of this machine that
 //! go to a server (a prompt's images and pasted texts to its attachment
 //! store, its videos and other files to where its agents read them by
 //! path, files pasted into its terminal), and copies here of the server's
@@ -370,8 +369,7 @@ impl Drop for Stop {
     }
 }
 
-/// Files of this machine pasted into a terminal of a server's, as the
-/// desktop app's terminal takes files dropped on it: sent there, then
+/// Files of this machine pasted into a terminal of a server's: sent there, then
 /// their paths there typed, each escaped as a shell word.
 pub struct ToTerminal {
     rx: Receiver<Result<Vec<String>, String>>,
@@ -439,8 +437,8 @@ pub fn shell_word(path: &str) -> String {
 }
 
 /// Opens the server's file a chat's `link` names, in a chat on a server:
-/// copied here, then shown in the picture viewer or the file viewer, as
-/// the desktop app's viewer shows a server's files. Whether it took the
+/// copied here, then shown in the picture viewer or the file viewer.
+/// Whether it took the
 /// link.
 pub fn open_link(ctx: &Ctx, link: &str, out: &mut Out) -> bool {
     let Some(server) = &ctx.env.server else {

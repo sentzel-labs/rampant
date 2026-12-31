@@ -12,7 +12,7 @@
 //! - `kept/` holds the copies, at most [`KEPT_BYTES`] of them. The oldest
 //!   make room for a new one, and leave an empty directory behind so that
 //!   they aren't copied anew.
-//! - `read/` holds images read back from the evidence for the app to open,
+//! - `read/` holds images read back from the evidence for the UI to open,
 //!   at most [`READ_BYTES`]; they can be read again.
 //!
 //! Each image is alone in a directory named by its item, so its file can
@@ -174,7 +174,7 @@ impl Images {
         .ok()
     }
 
-    /// A file holding image `index` of `item` of `session`, for the app to
+    /// A file holding image `index` of `item` of `session`, for the UI to
     /// open.
     pub fn path(
         &self,

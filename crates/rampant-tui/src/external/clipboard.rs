@@ -72,8 +72,7 @@ fn pipe(program: &str, args: &[&str], text: &str) -> bool {
 /// The largest image file copied.
 const MAX_IMAGE: u64 = 64 * 1024 * 1024;
 
-/// The image file at `path` as PNG, as the desktop app's
-/// `image_clipboard.rs` reads it: its own bytes if it is one, else its
+/// The image file at `path` as PNG: its own bytes if it is one, else its
 /// first frame encoded.
 pub fn png_of(path: &std::path::Path) -> Result<Vec<u8>, String> {
     use std::io::Read as _;

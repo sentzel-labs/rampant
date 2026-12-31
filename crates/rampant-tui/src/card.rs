@@ -1,6 +1,6 @@
 //! The card of every key after the prefix, which `?` opens while the
-//! prefix is armed: the keymap's groups ([`rampant_keymap::card::groups`],
-//! the desktop app's card) in as many columns as fit, then
+//! prefix is armed: the keymap's groups ([`rampant_keymap::card::groups`])
+//! in as many columns as fit, then
 //! [`extra_lines`], the TUI's commands those groups leave out. A line
 //! whose keys do nothing here is dimmed, and the foot says why. The
 //! searchable list of every key, `show-keys`, is

@@ -1,5 +1,5 @@
-//! What the app knows of rampantd, kept from the client's events without
-//! GPUI: the connection's status, the topic views, and which of them
+//! What the UI knows of rampantd, kept from the client's events: the
+//! connection's status, the topic views, and which of them
 //! changed since the UI last looked.
 
 use std::collections::{BTreeMap, HashMap};
@@ -34,7 +34,7 @@ pub struct SyncState {
     starting: bool,
     /// An older rampantd is being replaced.
     replacing: bool,
-    /// Where rampantd stood when it last welcomed the app: see
+    /// Where rampantd stood when it last welcomed the UI: see
     /// [`Self::phase`].
     welcome_phase: Option<DaemonPhase>,
     dirty: BTreeMap<TopicHandle, Option<ItemId>>,
@@ -51,7 +51,7 @@ pub struct SyncState {
     merges_waiting: Vec<MergeWaiting>,
     /// Counts the connections rampantd welcomed.
     connection: u64,
-    /// The build of the rampantd that last welcomed the app: its ID and
+    /// The build of the rampantd that last welcomed the UI: its ID and
     /// sequence.
     daemon_build: Option<(String, u64)>,
     /// Persistent random store ID reported by the daemon's `Welcome`.
@@ -221,7 +221,7 @@ impl SyncState {
     }
 
     /// Where rampantd stands: as its `Index` row says while that is current,
-    /// else as it said when it welcomed the app.
+    /// else as it said when it welcomed the UI.
     pub fn phase(&self) -> Option<&DaemonPhase> {
         let row = (self.store.handles())
             .filter_map(|h| self.store.get(h))
@@ -367,7 +367,7 @@ impl SyncState {
     }
 
     /// Whether rampantd refused this app as older than itself: a newer rampant
-    /// was installed, and only starting the app again reconnects.
+    /// was installed, and only starting the UI again reconnects.
     pub fn superseded(&self) -> bool {
         matches!(&self.conn, ConnState::Incompatible(reason) if superseded(reason))
     }
@@ -393,13 +393,13 @@ impl SyncState {
         })
     }
 
-    /// The build ID and sequence of the rampantd that last welcomed the app.
+    /// The build ID and sequence of the rampantd that last welcomed the UI.
     pub fn daemon_build(&self) -> Option<(&str, u64)> {
         (self.daemon_build.as_ref()).map(|(id, seq)| (id.as_str(), *seq))
     }
 
-    /// The build ID of a rampantd that welcomed the app although it is a
-    /// later build: one installed since the app started, as `rampant update`
+    /// The build ID of a rampantd that welcomed the UI although it is a
+    /// later build: one installed since the UI started, as `rampant update`
     /// does, whose app only a restart runs.
     pub fn newer_installed(&self) -> Option<&str> {
         let (id, seq) = self.daemon_build.as_ref()?;
@@ -807,7 +807,7 @@ fn is_snapshot(event: &Event) -> bool {
     )
 }
 
-/// A rampantd of a later build than this app's, as its refusal names it.
+/// A rampantd of a later build than this UI's, as its refusal names it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NewerDaemon {
     /// Tells its build from others'.
@@ -1007,7 +1007,7 @@ pub(crate) mod tests {
         assert!(superseded(&Incompatible::Refused(Refusal::OlderBuild {
             build_seq: seq + 1
         })));
-        // An older rampantd is the app's to replace.
+        // An older rampantd is the UI's to replace.
         let older = protocol(ours - 1, seq.saturating_sub(1));
         assert!(!superseded(&older));
         assert!(refusal_text(&older).contains("older than this app"));

@@ -1,5 +1,4 @@
-//! Files on their way into the composer, as the desktop app's
-//! `attachments/importing.rs` takes them: an image on the clipboard
+//! Files on their way into the composer: an image on the clipboard
 //! ([`PASTE_IMAGE`]), files picked to attach (`attach-files`, [`Picker`]),
 //! and in a chat on a server every file pasted, which goes there before it
 //! is attached ([`crate::remote::files`]).
@@ -295,7 +294,7 @@ enum Item {
     File(PathBuf),
 }
 
-/// The picker of files to attach, as the desktop app's file dialog: the
+/// The picker of files to attach, in place of a file dialog: the
 /// folder's files and folders, matched by what is typed. Enter goes into a
 /// folder or attaches a file (with those marked), Tab marks a file or goes
 /// into a folder, ⌫ with nothing typed goes up, and a path typed from `/`

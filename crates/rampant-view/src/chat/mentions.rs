@@ -1,11 +1,11 @@
-//! What a prompt names, without GPUI: its command, `/name` as its first
-//! word, and its mentions, `@path`, `@"a path"`, `@agent-name`,
-//! `@session:<id>`, `@session:<id>#<turn>`, `@worktree:{…}`, a reference
-//! to changes in git ([`GitReference`]) or to an issue or pull request
-//! ([`GithubMention`]) starting a word, and links to
-//! sessions of this installation's channel, `rampant://session/<id>[#<turn>]`
-//! ([`rampant_model::link`]), which another channel's scheme isn't. The composer and transcript draw these as chips
-//! or pills over the text, which stays as written.
+//! What a prompt names: its command, `/name` as its first word, and its
+//! mentions, `@path`, `@"a path"`, `@agent-name`, `@session:<id>`,
+//! `@session:<id>#<turn>`, `@worktree:{…}`, a reference to changes in git
+//! ([`GitReference`]) or to an issue or pull request ([`GithubMention`])
+//! starting a word, and links to sessions of this installation's channel,
+//! `rampant://session/<id>[#<turn>]` ([`rampant_model::link`]), which another
+//! channel's scheme isn't. The composer and transcript draw these as chips or
+//! pills over the text, which stays as written.
 
 use std::ops::Range;
 

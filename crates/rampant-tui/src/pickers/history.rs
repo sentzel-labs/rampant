@@ -1,10 +1,10 @@
-//! Searching past sessions (`search`, ⌘K in the desktop app): every
+//! Searching past sessions (`search`): every
 //! harness's past sessions, searched by rampantd as the query is typed
 //! ([`FetchReq::SearchHistory`]), only the latest answer shown. A row
 //! names the session's title, its harness, where it ran and when; the
 //! message that matched shows beside the list.
 //!
-//! Choosing one continues it, as the desktop app does: one a rampant
+//! Choosing one continues it: one a rampant
 //! session runs is shown; an archived one is restored
 //! ([`Action::Restore`]); another is resumed in a new session
 //! ([`Action::NewSession`] with `resume`), shown once it starts.

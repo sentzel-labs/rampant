@@ -1,5 +1,4 @@
-//! The tray over the composer: what waits beside the draft, as the
-//! desktop app's dock and Stash tab show it. Prompts queued for the end
+//! The tray over the composer: what waits beside the draft. Prompts queued for the end
 //! of the turn, writes to the agent whose delivery failed or is
 //! uncertain, and the drafts stashed with the `stash-draft` key.
 //!

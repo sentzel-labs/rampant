@@ -1,4 +1,4 @@
-//! `CHANGELOG.md`: the release notes the updater, the app's update sheet,
+//! `CHANGELOG.md`: the release notes the updater, the UI's update sheet,
 //! its What's New and `rampant changelog` show.
 //!
 //! ```md
@@ -198,7 +198,7 @@ pub fn text(markdown: &str, after: Option<&Version>) -> String {
     text
 }
 
-/// Checks the rules the release tooling and the app rely on: a `#` title,
+/// Checks the rules the release tooling and the UI rely on: a `#` title,
 /// `Unreleased` at most once and first, every other heading a dated
 /// `vX.Y.Z (YYYY-MM-DD)` without build metadata, in descending order;
 /// one `- ` line per entry, no wrapped lines or HTML. Only a standalone

@@ -838,7 +838,7 @@ impl Client {
 
     /// Closes the connection and connects again only after
     /// [`Self::resume`]: rampantd is neither reached nor started meanwhile,
-    /// and it sees the client gone, as the app restarting needs. What the
+    /// and it sees the client gone, as the UI restarting needs. What the
     /// client asks while paused waits for the next connection.
     pub fn pause(&self) {
         let mut shared = self.inner.lock();

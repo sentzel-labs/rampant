@@ -1,4 +1,4 @@
-//! Tells the app while the disk rampantd's data is on is full, when agents'
+//! Tells the UI while the disk rampantd's data is on is full, when agents'
 //! shims hold what they can't save and the agents wait for it.
 
 use std::io::{self, Write};

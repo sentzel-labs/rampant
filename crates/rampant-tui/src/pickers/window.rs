@@ -1,7 +1,6 @@
 //! The window chooser (`choose-window`, ⌃F w), as tmux's choose-tree: every
-//! project's worktrees with their agents and shells, to jump to one. The
-//! desktop app lists each worktree's tabs; the TUI shows one thing at a
-//! time, so it lists what the sidebar does, wherever it is folded.
+//! project's worktrees with their agents and shells, to jump to one. It lists
+//! what the sidebar does, wherever it is folded.
 
 use rampant_keymap::Cmd;
 use ratatui::buffer::Buffer;

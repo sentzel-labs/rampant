@@ -1,8 +1,8 @@
-//! The log a worktree shown without tabs lists, as the desktop app's empty
-//! worktree does: where its branch stands against its base and the commits
-//! only it has ([`rampant_view::shell::worktree_log`]). rampantd reads it
-//! (`WorktreeLog`) when the worktree starts showing that way and again when
-//! its row in the index changes; the last answer stays up meanwhile.
+//! The log a worktree shown without tabs lists: where its branch stands against
+//! its base and the commits only it has
+//! ([`rampant_view::shell::worktree_log`]). rampantd reads it (`WorktreeLog`)
+//! when the worktree starts showing that way and again when its row in the
+//! index changes; the last answer stays up meanwhile.
 
 use rampant_protocol::{
     DiffStat, FetchBody, FetchError, FetchId, FetchReq, PrState, WorktreeLog, WorktreeRef,
@@ -140,8 +140,8 @@ pub fn fetched(app: &mut App, id: FetchId, body: &Result<FetchBody, FetchError>)
     true
 }
 
-/// The card's lines of the branch's log, as the desktop app's "On this
-/// branch": its verdict, then its own commits, or what it sits on.
+/// The card's lines of the branch's log ("On this branch"): its verdict, then
+/// its own commits, or what it sits on.
 pub fn lines(theme: &crate::theme::Theme, said: Said, lines: &mut Vec<Line<'static>>) {
     let summary = match said {
         Said::Read(summary) => summary,

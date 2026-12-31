@@ -1,4 +1,4 @@
-//! A watch's finding cards in the chat, decided without GPUI.
+//! A watch's finding cards in the chat.
 //!
 //! `Live` carries the session's latest cards; older ones page in from
 //! [`FetchReq::WatchFindings`](rampant_protocol::FetchReq::WatchFindings)

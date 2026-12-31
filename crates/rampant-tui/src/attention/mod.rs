@@ -1,5 +1,5 @@
-//! What the desktop app shows on hover to say what wants the user, here
-//! opened by a key on the sidebar's cursor and read as a [`sheet`]:
+//! The cards that say what wants the user, opened by a key on the
+//! sidebar's cursor and read as a [`sheet`]:
 //!
 //! - `p` on an agent: its peek ([`peek`]), the last prompt and reply and
 //!   what holds it up; on a worktree that merges, the merge's card

@@ -1,12 +1,9 @@
-//! Toasts that offer to undo what was just done, as the desktop app's
-//! toasts with an Undo or Restore button do (`rampant-app`'s
-//! `shell/toasts.rs`): a rebase ("Rebased … · Undo"), a rewind, a removed
+//! Toasts that offer to undo what was just done: a rebase ("Rebased … · Undo"), a rewind, a removed
 //! worktree ("Removed … · Restore"). The snoozes' and archives' undo is
 //! [`FocusActions`](rampant_view::actions::focus::FocusActions)'; the
 //! newest of the two is the one shown in the corner and the one the undo
 //! key takes: `u` in the sidebar, and `u` or ⌃Z wherever the focused view
-//! leaves them, as the desktop app's undo key past every field that keeps
-//! it does.
+//! leaves them.
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -20,7 +17,7 @@ use crate::app::App;
 use crate::status::Tone;
 use crate::views::Out;
 
-/// How long a toast with an action shows, as the desktop app's.
+/// How long a toast with an action shows.
 pub const SHOWN: Duration = Duration::from_secs(8);
 
 /// What a toast's button does.

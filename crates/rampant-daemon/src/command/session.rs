@@ -407,7 +407,7 @@ pub(super) fn decide(
             };
             let harness = crate::harness::session_harness(tx, &id)?;
             // Before its agent lists them, a model of the form it takes:
-            // the choice is checked against the list the app offers it
+            // the choice is checked against the list the UI offers it
             // from, and the agent when it runs.
             let offered = match live.models.is_empty() {
                 false => live.models.iter().any(|m| m.id == *model),

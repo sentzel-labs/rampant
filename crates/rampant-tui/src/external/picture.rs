@@ -3,7 +3,7 @@
 //! once at start ([`Pictures::query`]), else half blocks, two pixels to a
 //! cell. A picture the TUI can't decode (SVG, HEIC…) says so; the viewer
 //! ([`Viewer`]) shows one picture over everything and opens it in the
-//! system's viewer, where it can zoom, as the desktop app's viewer did.
+//! system's viewer, where it can zoom.
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -99,8 +99,7 @@ impl Pictures {
     }
 }
 
-/// Whether `path` names a picture by its extension, as the desktop app
-/// tells them.
+/// Whether `path` names a picture by its extension.
 pub fn is_picture(path: &str) -> bool {
     const PICTURES: &[&str] = &[
         "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "tif", "tiff", "heic", "avif", "svg",
@@ -256,7 +255,7 @@ impl View for Viewer {
         if is(key.pressed, "o") || is(key.pressed, "enter") {
             out.effect(Effect::OpenUrl(path));
         } else if is(key.pressed, "c") {
-            // As the desktop app's viewer copies the picture itself.
+            // Copies the picture itself, not its path.
             let at = self.picture.path().to_path_buf();
             self.copying = Some(crate::remote::files::spawn(
                 "rampant-tui-copy-image",

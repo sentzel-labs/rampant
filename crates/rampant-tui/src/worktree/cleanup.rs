@@ -1,4 +1,4 @@
-//! Cleaning up worktrees, as the desktop app's sheet does: rampantd's
+//! Cleaning up worktrees: rampantd's
 //! candidates grouped by why they can go ("PR merged" first), those whose
 //! pull request merged ticked, each checked (`InspectWorktree`, two at a
 //! time) and measured (`WorktreeSize`), then the ticked ones removed four

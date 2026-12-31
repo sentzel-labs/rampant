@@ -1,6 +1,6 @@
 //! A line of text asked for over everything: a new name for a tab, an
 //! agent or a project, or the time a snooze ends, typed as `30m`,
-//! `thu 14` or `5 jan 10:00` and read as the desktop app reads it.
+//! `thu 14` or `5 jan 10:00`.
 
 use rampant_model::SessionId;
 use rampant_protocol::SnoozeUntil;

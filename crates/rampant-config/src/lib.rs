@@ -6,9 +6,9 @@
 //!   `~/.config/rampant/config.yaml` ([`path`]). Every channel reads the same
 //!   file. No file means every key has its default.
 //! - **Who reads it**: rampantd, which watches it and applies a saved change to
-//!   what starts afterwards, and publishes what the app needs; and
+//!   what starts afterwards, and publishes what the UI needs; and
 //!   `rampant config`. The app never reads it. rampantd writes one setting
-//!   into it when the app asks, keeping the rest of the file as it is
+//!   into it when the UI asks, keeping the rest of the file as it is
 //!   ([`with_setting`]).
 //! - **Merge**: a key's default, then its value at the top level, then its
 //!   value under `channels.<channel>`, the running channel's entry:
@@ -98,7 +98,7 @@ pub struct Config {
     /// Linux or by app bundle on macOS.
     pub editor: Editor,
     /// `project_roots`: the directories whose git repositories, those
-    /// directly inside them, the app offers to open, e.g. `[~/code,
+    /// directly inside them, the UI offers to open, e.g. `[~/code,
     /// ~/work]`. Default: none, as `None`.
     pub project_roots: Option<Vec<PathBuf>>,
     pub retention: Retention,
@@ -163,7 +163,7 @@ pub struct Terminal {
     /// shells and editors do through DECSCUSR. Default false.
     pub cursor_blink: bool,
     /// `terminal.theme`: where terminals take their colours from, `app`
-    /// (the app theme's) or `ghostty`. With `ghostty`, a file load reads
+    /// (the UI theme's) or `ghostty`. With `ghostty`, a file load reads
     /// the user's Ghostty config ([`ghostty`]) into [`Terminal::ghostty`]
     /// and gives `terminal.cursor_blink` Ghostty's `cursor-style-blink`
     /// (on unless `false`) unless rampant's file sets it. Without a
@@ -236,13 +236,13 @@ impl Worktree {
     ];
 }
 
-/// `ui`: the app's look.
+/// `ui`: the UI's look.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ui {
     /// The themes of the user's theme files ([`themes`]), which the next
     /// three can name too. Not a key.
     pub custom_themes: Vec<ThemeId>,
-    /// `ui.theme`: the app's colour theme: a built-in theme name, or `system`
+    /// `ui.theme`: the UI's colour theme: a built-in theme name, or `system`
     /// to follow the OS appearance using `ui.light_theme` and `ui.dark_theme`.
     /// Default `default`.
     pub theme: ThemeSetting,
@@ -279,7 +279,7 @@ fn notification_sound(node: &Node) -> Result<Option<NotificationSound>, String> 
     }
 }
 
-/// `sidebar`: what the app's sidebar lists.
+/// `sidebar`: what the UI's sidebar lists.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Sidebar {
     /// `sidebar.outside_processes`: which processes rampant didn't start,
@@ -306,7 +306,7 @@ pub struct Sidebar {
     pub hide_project_chevrons: bool,
 }
 
-/// `status_bar`: what stands in the app's status bar. What the two lists
+/// `status_bar`: what stands in the UI's status bar. What the two lists
 /// name is in the bar, in that order, and nothing else is, nor does a
 /// program run that neither names.
 ///
@@ -444,10 +444,10 @@ pub struct Agents {
     /// agent's harness comes from `--harness`, else its `--agent` preset,
     /// else the agent session running the command, else this. Its model
     /// and effort come from `--model` and `--effort`, else the preset,
-    /// else the harness's own settings, as for a new chat in the app;
+    /// else the harness's own settings, as for a new chat in the UI;
     /// never from the session running the command. Default `claude`.
     pub default_harness: Option<Harness>,
-    /// `agents.order`: the agents the app offers for a new session, in the
+    /// `agents.order`: the agents the UI offers for a new session, in the
     /// order it lists them: its agent picker, ⇧⇥ in a new session's
     /// composer and the sidebar's Continue in… menu. An agent left out is
     /// hidden from them and skipped by ⇧⇥. A new session starts the
@@ -569,10 +569,10 @@ impl Default for Titles {
     }
 }
 
-/// `updates`: how the app looks for new releases.
+/// `updates`: how the UI looks for new releases.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Updates {
-    /// `updates.check`: whether an installed release of the app looks for
+    /// `updates.check`: whether an installed release of the UI looks for
     /// a newer release on its own, 30 seconds after it starts and every
     /// six hours, and downloads one it finds, to install when the user
     /// restarts. Builds from source never do. Default `true`.
@@ -984,7 +984,7 @@ struct Key {
 }
 
 /// Keys of [`KEYS`] that work from the file but that the docs and the
-/// app's settings leave out: fine tuning few people want. [`show`] lists
+/// UI's settings leave out: fine tuning few people want. [`show`] lists
 /// one only where the file sets it.
 const UNDOCUMENTED: &[&str] = &["ui.project_icon_size"];
 

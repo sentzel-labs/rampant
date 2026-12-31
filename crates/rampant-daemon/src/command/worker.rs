@@ -83,7 +83,7 @@ fn act(shared: &Arc<Shared>, conn: &Arc<Conn>, action_id: ActionId, action: &Act
     if let Some(terminal) = terminal_changed(action, &result) {
         // The layout showing a new terminal goes out before its row: the
         // sidebar lists a shell no layout shows on a line of its own, so
-        // with the row first the app could draw that line for a frame.
+        // with the row first the UI could draw that line for a frame.
         if places_terminal(action, &result) {
             shared.publish(GlobalMsg::Workspace);
         }

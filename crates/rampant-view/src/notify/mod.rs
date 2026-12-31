@@ -1,4 +1,4 @@
-//! Notifications without GPUI: which events become banners, sounds and the
+//! Notifications: which events become banners, sounds and the
 //! Dock count ([`policy`]), and what a banner says ([`content`]).
 
 pub mod content;

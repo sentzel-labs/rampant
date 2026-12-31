@@ -33,7 +33,7 @@ pub struct Conn {
     state: Mutex<OutState>,
     wake: Condvar,
     stream: IpcStream,
-    /// Whether the app is at the other end, not a `Ctl` client.
+    /// Whether the UI is at the other end, not a `Ctl` client.
     app: AtomicBool,
     /// Set for good once it is closed or closing.
     gone: AtomicBool,
@@ -68,7 +68,7 @@ impl Conn {
         BufReader::new(&self.stream)
     }
 
-    /// Marks the connection the app's.
+    /// Marks the connection the UI's.
     pub fn set_app(&self) {
         self.app.store(true, Ordering::Relaxed);
     }
@@ -83,7 +83,7 @@ impl Conn {
         Some((pid, rampant_run::sample::start_us(pid)?))
     }
 
-    /// Whether the app is at the other end.
+    /// Whether the UI is at the other end.
     pub fn is_app(&self) -> bool {
         self.app.load(Ordering::Relaxed)
     }

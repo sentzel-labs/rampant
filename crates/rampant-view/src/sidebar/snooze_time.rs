@@ -1,5 +1,5 @@
 //! The time a snooze is typed as, such as `30m`, `thu 14` or `5 jan 10:00`:
-//! what it means, and how the app words that.
+//! what it means, and how the UI words that.
 //!
 //! A text that could mean two times is refused rather than guessed at. No
 //! date order is assumed, so `5.1.` and `1/5` are such texts, and `31.12.`,
@@ -69,7 +69,7 @@ pub fn parse<Tz: TimeZone>(text: &str, now: &DateTime<Tz>) -> Result<DateTime<Tz
     next(day, time.ok_or(Unread::Unknown)?, now)
 }
 
-/// How the app words a time a snooze was typed as: its day in full, and
+/// How the UI words a time a snooze was typed as: its day in full, and
 /// the year unless it is this one.
 pub fn words<Tz: TimeZone>(at: &DateTime<Tz>, now: &DateTime<Tz>) -> String {
     let format = match at.year() == now.year() {

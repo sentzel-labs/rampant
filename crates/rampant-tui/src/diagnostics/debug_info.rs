@@ -1,5 +1,4 @@
-//! A session's debug info (`copy-debug-info`), as the desktop app's
-//! `shell/debug_info.rs`: what rampantd knows of it for a bug report, as
+//! A session's debug info (`copy-debug-info`): what rampantd knows of it for a bug report, as
 //! `rampant ctl session info` prints it, copied once rampantd answers and
 //! shown until dismissed. Also the session's link (`copy-session-link`).
 

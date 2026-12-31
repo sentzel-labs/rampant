@@ -1,5 +1,5 @@
 //! The client side of the rampantd socket protocol ([`rampant_protocol`]), for
-//! the app and tools. No GPUI.
+//! the UI and tools.
 //!
 //! - [`ClientCore`] is the connection state machine without I/O: `Hello`,
 //!   resubscribing every topic on each connection, pending actions resent

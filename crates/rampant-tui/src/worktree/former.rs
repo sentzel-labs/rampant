@@ -1,7 +1,7 @@
 //! A former checkout's card (Enter on its sidebar line): what happened to
 //! the worktree its conversations were left in, where it was, and the way
-//! back ([`rampant_view::sidebar::former`]), as the desktop app's card in
-//! the composer's place offers: restore it from its snapshot at once,
+//! back ([`rampant_view::sidebar::former`]), as the card in the
+//! composer's place offers: restore it from its snapshot at once,
 //! recreate it from its branch or archive the sessions there after a
 //! question, or copy its path.
 

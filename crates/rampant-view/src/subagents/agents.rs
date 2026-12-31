@@ -204,7 +204,7 @@ impl Subagent {
             .map(|ms| ms.max(0))
     }
 
-    /// [`Self::elapsed_ms`] as the app writes a duration: `12s`, `3m 05s`.
+    /// [`Self::elapsed_ms`] as the UI writes a duration: `12s`, `3m 05s`.
     pub fn elapsed_text(&self, now_ms: i64) -> Option<String> {
         Some(crate::fmt::duration(self.elapsed_ms(now_ms)? / 1000))
     }

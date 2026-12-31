@@ -3,7 +3,7 @@
 //!
 //! An image's or pasted text's bytes live in the channel's attachment
 //! store, a directory of files named by the SHA-256 of their content
-//! (`rampant_core::channel::ChannelPaths::attachment`), which the app and
+//! (`rampant_core::channel::ChannelPaths::attachment`), which the UI and
 //! rampantd share. Prompts, drafts and transcript items hold only an
 //! [`Attachment`], which names its file by [`BlobId`]. A video stays
 //! where it is: its attachment names it by path, and only a still of it

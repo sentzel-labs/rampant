@@ -1,21 +1,20 @@
 //! The footer: the status bar, a brief message, and the keys the prefix
 //! offers; and over everything on request, the bar's details.
 //!
-//! The bar is the desktop app's ([`bar`]): the connection to rampantd, the
+//! The bar ([`bar`]) has the connection to rampantd, the
 //! sessions and those that want the user, what Rampant's processes use,
 //! the shown worktree's branch and pull request, plan usage with its pace,
 //! the updater's word and the user's own items ([`items`]), each where the
 //! config's `status_bar.left` and `.right` put it, in a row or two
-//! ([`height`]). Where the desktop app shows a card on hover, the details
+//! ([`height`]). The details, the cards of its parts,
 //! ([`details`]) list it all, with what can be done to each.
 //!
-//! [`connection`] says where the connection stands, as the desktop app's
-//! status does, from [`SyncState`]'s own words ([`SyncState::launch_line`],
-//! [`refusal_text`], [`recovering_line`](rampant_client::sync::state::recovering_line)).
-//! [`Messages`] keeps one short message for a few seconds, as a command
-//! the TUI doesn't have yet leaves. [`Counts`] says how many sessions
-//! there are and which want the user, as the desktop app's agents item
-//! and its card group them.
+//! [`connection`] says where the connection stands, from [`SyncState`]'s own
+//! words ([`SyncState::launch_line`], [`refusal_text`],
+//! [`recovering_line`](rampant_client::sync::state::recovering_line)).
+//! [`Messages`] keeps one short message for a few seconds, as a command the TUI
+//! doesn't have yet leaves. [`Counts`] says how many sessions there are and
+//! which want the user, grouped as the agents item's details show them.
 
 pub mod bar;
 pub mod details;
@@ -107,8 +106,8 @@ pub fn connection(state: &SyncState) -> Connection {
     }
 }
 
-/// The sessions the status bar counts, as the desktop app's agents item
-/// and its card group them.
+/// The sessions the status bar counts, grouped as the agents item's
+/// details show them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Counts {
     /// The sessions not archived, with a process or not.
@@ -162,7 +161,7 @@ pub(crate) enum Group {
     Unread,
 }
 
-/// The group of `row`, as the desktop app's card has it; `None` for an
+/// The group of `row` in the agents item's details; `None` for an
 /// idle one.
 pub(crate) fn group(row: &AgentRow) -> Option<Group> {
     let works = agent_status(Some(row)).0 == StatusGlyph::Running || !row.subagents.is_empty();
@@ -355,10 +354,9 @@ fn line(area: Rect, left: Vec<Span<'static>>, right: Vec<Span<'static>>, buf: &m
     }
 }
 
-/// Draws the footer, a row or two ([`height`]): the status bar's parts
-/// from the config's `status_bar.left` and `.right`, as the desktop app's
-/// bar has them, the keys to remember, and the message or what the armed
-/// prefix waits for.
+/// Draws the footer, a row or two ([`height`]): the status bar's parts from the
+/// config's `status_bar.left` and `.right`, the keys to remember, and the
+/// message or what the armed prefix waits for.
 pub fn render(app: &App, area: Rect, buf: &mut Buffer) {
     let theme = &app.theme;
     buf.set_style(area, theme.bar());

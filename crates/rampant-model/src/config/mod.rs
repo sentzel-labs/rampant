@@ -142,7 +142,7 @@ impl PopupScope {
 /// The values of `terminal.theme`: where terminals take their colours from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum TerminalThemeSetting {
-    /// `app`: the app theme's terminal colours (`ui.theme`).
+    /// `app`: the UI theme's terminal colours (`ui.theme`).
     #[default]
     App,
     /// `ghostty`: the user's Ghostty config, read again whenever it or its
@@ -712,7 +712,7 @@ pub enum Lock {
     Form,
 }
 
-/// A setting as the app's settings page shows it.
+/// A setting as the UI's settings page shows it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Setting {
     pub key: String,

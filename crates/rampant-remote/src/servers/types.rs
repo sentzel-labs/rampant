@@ -198,7 +198,7 @@ fn refusal_text(host: &str, is_update: bool, refused: &str) -> String {
 }
 
 impl Preflight {
-    /// Why the Rampant on the server can't be updated from here, if the app
+    /// Why the Rampant on the server can't be updated from here, if the UI
     /// didn't install it.
     pub fn foreign_install(&self) -> Option<SetupError> {
         let refused = self.refused.as_deref().filter(|r| is_foreign(r))?;

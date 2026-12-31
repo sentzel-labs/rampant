@@ -1,6 +1,5 @@
 //! The sidebar's keys on chosen sessions, the undo toast and the commands
-//! that walk the agents, as the desktop app's `chosen_tests`,
-//! `archive_row_tests` and `shell/keys.rs` tests pin them.
+//! that walk the agents, ported from the desktop app's tests.
 
 use crossterm::event::{KeyCode, KeyModifiers};
 use rampant_keymap::Cmd;

@@ -1,4 +1,4 @@
-//! The settings page without GPUI: its sections, and the rows of those
+//! The settings page: its sections, and the rows of those
 //! changed on the page, each a config key with what it is called, what it
 //! says and how its value is changed. The values in force are rampantd's
 //! (`AppConfig::settings`); a control asks it to write its one key.
@@ -509,7 +509,7 @@ impl Section {
 pub enum Target {
     /// The one shown, whatever the system's appearance.
     Theme,
-    /// The one shown while the system is light, as the app follows it.
+    /// The one shown while the system is light, as the UI follows it.
     Light,
     /// The one shown while the system is dark, likewise.
     Dark,
@@ -570,7 +570,7 @@ impl Kinds {
     }
 }
 
-/// Copied from the GPUI app's settings page tests, for the rows kept here.
+/// Ported from the desktop app's settings page tests, for the rows kept here.
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -586,8 +586,8 @@ mod tests {
         assert!(options.iter().map(|(value, _)| *value).eq(all));
     }
 
-    /// The app's agent list and status bar section write keys of their
-    /// own besides these rows; those stay with the app.
+    /// The UI's agent list and status bar section write keys of their
+    /// own besides these rows; those stay with the UI.
     #[test]
     fn every_row_names_a_key_of_its_own() {
         // Every section is in the page's list, once.

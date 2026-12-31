@@ -1,4 +1,4 @@
-//! The changes panel beside the main area, as the desktop app shows it:
+//! The changes panel beside the main area:
 //! a line between them, the panel taking [`SHARE`] of the room until the
 //! resize keys move the line while it has the keys, the share kept under
 //! the `display` blob's `changes_panel_share` as the GUI keeps it.

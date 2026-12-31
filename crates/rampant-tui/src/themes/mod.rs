@@ -1,5 +1,4 @@
-//! Trying and keeping themes, as the desktop app's `themes.rs` and
-//! `shell/themes.rs` do: the picker (`select-theme`), which shows each
+//! Trying and keeping themes: the picker (`select-theme`), which shows each
 //! theme on the whole TUI as it is highlighted ([`Picker`]); the steps
 //! (`next-theme`, `previous-theme`), which show and write the next theme in
 //! the picker's order; and [`Held`], the theme the app shows over the

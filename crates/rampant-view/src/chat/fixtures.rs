@@ -1,4 +1,4 @@
-//! Watches the chat's tests build, as the app's watch tests build them.
+//! Watches the chat's tests build.
 
 use rampant_model::{Harness, SessionId};
 use rampant_protocol::{

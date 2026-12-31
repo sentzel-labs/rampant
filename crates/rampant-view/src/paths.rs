@@ -1,4 +1,4 @@
-//! Home-directory handling for paths the app reads and shows.
+//! Home-directory handling for paths the UI reads and shows.
 
 use std::path::{Path, PathBuf};
 

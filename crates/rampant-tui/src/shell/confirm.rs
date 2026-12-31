@@ -1,5 +1,4 @@
-//! A question put before something that can't be taken back, as the
-//! desktop app's sheets ask it: closing a project that ends work.
+//! A question put before something that can't be taken back: closing a project that ends work.
 
 use rampant_protocol::{ProjectClosePlan, ProjectId};
 use ratatui::buffer::Buffer;

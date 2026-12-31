@@ -1,5 +1,5 @@
-//! The picker of a project's branches and open pull requests, as the
-//! desktop app's "Open branch or PR…": newest first, a pull request with
+//! The picker of a project's branches and open pull requests ("Open
+//! branch or PR…"): newest first, a pull request with
 //! its branch, a branch with a worktree opening that, `#123` or a pull
 //! request's link looked up, and a new branch by the name typed. Enter
 //! opens it with an agent, ⌃Enter (or ⌥Enter) with just a shell; Tab

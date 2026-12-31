@@ -2,7 +2,7 @@
 //! config file, each a theme `ui.theme` can name by its file's name.
 //!
 //! A file gives eight colours and may give a few more
-//! ([`CustomColors`]); the app derives the others and adjusts what would
+//! ([`CustomColors`]); the UI derives the others and adjusts what would
 //! be hard to read. Whether a theme is dark follows from its background
 //! and foreground.
 //!
@@ -22,7 +22,7 @@ use crate::{Diagnostic, Severity, ThemeId, ThemeSetting, ghostty};
 pub const DIR: &str = "themes";
 
 /// The least contrast between a theme's text and what it is on for them to
-/// be taken as meant: below what is readable, as the app raises it.
+/// be taken as meant: below what is readable, as the UI raises it.
 const MIN_CONTRAST: f64 = 1.5;
 
 /// The most theme files read, the longest name one gives and the most

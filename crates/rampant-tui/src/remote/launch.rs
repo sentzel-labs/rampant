@@ -222,8 +222,8 @@ pub fn start(
     submit(app, sent, out).map(Some)
 }
 
-/// Sends `submit`'s launch once its images and files are on the server, as
-/// the desktop app's go: the server refuses a prompt that names what it
+/// Sends `submit`'s launch once its images and files are on the server:
+/// the server refuses a prompt that names what it
 /// hasn't got. Returns its request, which the sidebar tracks it under.
 pub fn submit(app: &mut App, submit: Submit, out: &mut Out) -> Result<LaunchRequestId, String> {
     if submit
@@ -293,8 +293,7 @@ pub(super) fn attached(app: &mut App, out: &mut Out) {
 }
 
 /// Tries a launch on this worktree's files again: the transfer sheet
-/// checks the files are as they were and sends them by itself if so, as
-/// the desktop app's does.
+/// checks the files are as they were and sends them by itself if so.
 fn again(
     app: &mut App,
     server: &ServerId,

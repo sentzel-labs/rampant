@@ -19,7 +19,7 @@ use crate::spool::SpoolPos;
 /// The most images kept of one call's result.
 pub const MAX_TOOL_IMAGES: usize = 20;
 /// The longest side, and the most pixels, of an image a preview is offered
-/// of: what the app decodes at most.
+/// of: what the UI decodes at most.
 const MAX_SIDE: u32 = 16_384;
 const MAX_PIXELS: u64 = 24 * 1024 * 1024;
 /// Base64 characters decoded to look for an image's size. Headers fit it

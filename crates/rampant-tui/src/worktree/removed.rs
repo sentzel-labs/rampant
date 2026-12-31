@@ -1,4 +1,4 @@
-//! A project's recently removed worktrees, as the desktop app lists them:
+//! A project's recently removed worktrees:
 //! newest first, those already on the base folded into one last line,
 //! each restored by Enter (`RestoreWorktree`) as a new worktree.
 

@@ -1,4 +1,4 @@
-//! What stands in the app's status bar and in which order: the names in
+//! What stands in the UI's status bar and in which order: the names in
 //! `status_bar.left` and `status_bar.right`.
 
 use std::fmt;
@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 /// One of the things Rampant itself shows in the status bar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum BarPart {
-    /// `connection`: whether the app is connected to rampantd.
+    /// `connection`: whether the UI is connected to rampantd.
     Connection,
     /// `agents`: how many sessions there are, and which agents need the user.
     Agents,

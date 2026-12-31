@@ -1,5 +1,5 @@
 //! Opening a worktree or a file in the user's editor as the `editor`
-//! config says, as the desktop app's `open_in.rs` does.
+//! config says.
 //!
 //! The editor is the config's `editor` command, else the first of
 //! `VISUAL` and `EDITOR`, else `vi`. A file opens with `editor.file`, a

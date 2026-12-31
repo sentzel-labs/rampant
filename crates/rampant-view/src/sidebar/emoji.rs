@@ -1,5 +1,4 @@
-//! The emoji offered as a project's icon, by the names they are found by,
-//! as the desktop app offers them.
+//! The emoji offered as a project's icon, by the names they are found by.
 
 use std::collections::HashSet;
 use std::sync::LazyLock;

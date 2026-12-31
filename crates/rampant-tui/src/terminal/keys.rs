@@ -12,8 +12,8 @@
 //! - An Alt chord of a character is Meta: the key with Alt, typing the
 //!   character without it. The host terminal decides whether Option is
 //!   Meta; what it composes instead arrives as the composed character.
-//! - A symbol carries its own Shift (`!`, not Shift-1), as the desktop
-//!   names keys by what they type.
+//! - A symbol carries its own Shift (`!`, not Shift-1): keys are
+//!   named by what they type.
 //! - An upper case letter without Shift was shifted (German Shift-ö
 //!   arrives as `Ö`), unless Caps Lock is on, which types it upper case
 //!   without Shift.

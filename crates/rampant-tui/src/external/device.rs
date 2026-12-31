@@ -1,9 +1,8 @@
-//! A worktree's iOS simulator, where the desktop app showed it in a pane
-//! beside the chats: here a card of what rampantd says of it (its kind,
+//! A worktree's iOS simulator: a card of what rampantd says of it (its kind,
 //! phase and who asked for it) from which it starts, stops, or shows in
 //! Simulator.app (macOS), with Rampant's device set and the device chosen.
-//! Touches and keys go to Simulator.app; the look-back and the inspector
-//! are the desktop app's alone.
+//! Touches and keys go to Simulator.app; there is no look-back or
+//! inspector.
 //!
 //! `toggle-device` opens the card, `choose-device` the list of the kinds
 //! there are to start one of, `close-device` stops the device.
@@ -59,7 +58,7 @@ pub fn devices<'a>(ctx: &Ctx<'a>) -> Option<&'a DevicesSnapshot> {
     }
 }
 
-/// The worktree's device, as the desktop app's `lease::row_of` finds it.
+/// The worktree's device.
 pub fn row_of<'a>(all: &'a DevicesSnapshot, worktree: &WorktreeRef) -> Option<&'a DeviceRow> {
     all.devices
         .iter()
@@ -304,8 +303,8 @@ impl View for Card {
     }
 }
 
-/// The kinds of devices there are, to start one of for a worktree, as the
-/// desktop app's palette lists them: the bases prepared, then the systems
+/// The kinds of devices there are, to start one of for a worktree: the
+/// bases prepared, then the systems
 /// installed to prepare one with.
 pub struct Kinds {
     worktree: WorktreeRef,

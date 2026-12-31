@@ -1,5 +1,4 @@
-//! What is typed while a chat or terminal asked for isn't there yet, as the
-//! desktop app's opening placeholders take it: a new agent tab or shell
+//! What is typed while a chat or terminal asked for isn't there yet: a new agent tab or shell
 //! tab takes a moment to be placed, and the keys and pastes that would
 //! have gone to the main area meanwhile are kept, in order, and go to it
 //! once it shows (the launch sheet over a new agent, a new shell's pane).

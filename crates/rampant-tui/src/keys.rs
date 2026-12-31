@@ -1,5 +1,5 @@
 //! Keys: crossterm's key events as the keymap's [`Pressed`] keys, and the
-//! prefix, as the desktop app has it: the prefix key arms it, the next key
+//! prefix: the prefix key arms it, the next key
 //! runs one command of the keymap ([`Keymap::step`]) or leads a sequence,
 //! and `?` opens the card of every key. Direct keys
 //! ([`Keymap::direct_command`]) run theirs without it.

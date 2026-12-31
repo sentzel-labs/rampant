@@ -1,6 +1,6 @@
 //! The model and effort the user last picked, which a new chat starts with.
 //!
-//! A pick is one the user makes in the app ([`Action::SetModel`] and
+//! A pick is one the user makes in the UI ([`Action::SetModel`] and
 //! [`Action::SetEffort`] with `picked`), in any chat, running or not. What
 //! the CLI, an agent or a preset chooses isn't one, nor a switch the agent
 //! makes itself. Picks are kept per profile and harness, as each profile may

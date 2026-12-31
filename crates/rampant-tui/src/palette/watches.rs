@@ -1,4 +1,4 @@
-//! "Watches…" from the palette, as the desktop app's palette lists them:
+//! "Watches…" from the palette:
 //! the profile's watches, paused ones too, each with how it is doing and
 //! the chat it checks for, to open that chat.
 

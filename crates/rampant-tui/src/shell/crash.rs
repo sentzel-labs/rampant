@@ -1,6 +1,5 @@
-//! The banner about crash reports written since the user last saw one,
-//! as the desktop app's `shell/crash_banner.rs` shows it: panics of any of
-//! Rampant's binaries on this channel ([`rampant_core::crash`]). Showing
+//! The banner about crash reports written since the user last saw one:
+//! panics of any of Rampant's binaries on this channel ([`rampant_core::crash`]). Showing
 //! the report (Shift+C) or dismissing the banner (Shift+D) marks it and
 //! every older report seen; one written later shows at the next launch.
 

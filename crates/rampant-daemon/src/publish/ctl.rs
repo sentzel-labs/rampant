@@ -19,10 +19,10 @@ use super::{Disconnect, submit_reply};
 use crate::ctl::{Request, Response, TimelinePage};
 use crate::{Shared, launch, live, now_ms, resume, stop};
 
-/// How long `rampant browser open` waits for the app to say that it took the
+/// How long `rampant browser open` waits for the UI to say that it took the
 /// request, which it does before it loads anything.
 const OPEN_WAIT: Duration = Duration::from_secs(3);
-/// The connection to the app closed with a request unanswered.
+/// The connection to the UI closed with a request unanswered.
 const APP_GONE: &str = "the connection to the Rampant app broke before it answered. The command may \
                         still have run: once the app is back, check the page before you repeat it";
 /// How long a browser request waits for the actor to say whose page it is.
@@ -263,7 +263,7 @@ fn browser_store(shared: &Shared, session: SessionId) -> Result<rampant_browser:
 }
 
 /// Does `request` on the session's page in rampantd's headless browser, for
-/// `caller`, whose leaving ends a wait. The app isn't asked: the page it
+/// `caller`, whose leaving ends a wait. The UI isn't asked: the page it
 /// shows, if any, is the user's.
 fn browser(shared: &Shared, request: rampant_protocol::BrowserCall, caller: Arc<Conn>) -> Response {
     let session = request.session;

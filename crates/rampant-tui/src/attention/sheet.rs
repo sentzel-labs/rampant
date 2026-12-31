@@ -1,6 +1,6 @@
 //! A card over everything that lists lines, some of which do something:
-//! what the desktop app shows on hover (a peek, a pull request's checks,
-//! a worktree's processes, the status bar's cards), here opened by a key
+//! a peek, a pull request's checks, a worktree's processes, the status
+//! bar's cards, opened by a key
 //! and read with the keyboard. ↑ ↓ (or j k) move between the lines that do
 //! something, Enter does it, Esc closes.
 //!

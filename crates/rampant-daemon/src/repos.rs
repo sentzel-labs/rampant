@@ -1,4 +1,4 @@
-//! The repositories the app offers to open ([`FetchReq::Repos`]): the
+//! The repositories the UI offers to open ([`FetchReq::Repos`]): the
 //! registered projects whose root is still there, folder projects among
 //! them, the git repositories directly under the roots, and Home, each
 //! with the latest harness session found in it, and the profile it is in.

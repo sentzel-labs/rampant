@@ -12,7 +12,7 @@
 //! one ← → pick: `y` allows, `a` allows always, `n` denies, `f` writes
 //! feedback, digits pick options, Space toggles the option under the
 //! cursor, Enter answers. The prefix's approve and deny commands answer the
-//! first approval from anywhere. As in the desktop app, a key answers an
+//! first approval from anywhere. A key answers an
 //! approval only once its card has shown for [`SETTLE`].
 
 pub mod asked;

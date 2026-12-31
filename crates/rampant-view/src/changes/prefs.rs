@@ -1,5 +1,4 @@
-//! How the changes panel shows a diff, as picked in its toolbar (the
-//! desktop app's) or with its keys (the TUI's): one file
+//! How the changes panel shows a diff, as picked with its keys: one file
 //! or all in one scroll, side by side, wrapped, whitespace and test files
 //! hidden. Kept under the `changes` key of the `Workspace` topic's
 //! `display` blob, the same for every project and profile.

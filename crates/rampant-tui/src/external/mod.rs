@@ -1,5 +1,4 @@
-//! What a terminal can't show, handed to the programs that can, as the
-//! desktop app's panes showed it in the window:
+//! What a terminal can't show, handed to the programs that can:
 //!
 //! - [`browser`]: local pages, an agent's or the user's, open in the
 //!   system browser (`open` on macOS, `xdg-open` elsewhere). An agent's

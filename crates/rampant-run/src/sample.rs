@@ -104,7 +104,7 @@ pub fn resident(pid: i32) -> Option<u64> {
 pub struct OwnMemory {
     /// The physical footprint, as [`Usage::footprint`] reads it.
     pub footprint: u64,
-    /// Purgeable memory kept non-volatile, compressed or not: in a GPUI
+    /// Purgeable memory kept non-volatile, compressed or not: in a GUI
     /// app chiefly the IOSurfaces its windows draw into.
     pub surfaces: u64,
     /// Memory the GPU driver tags as graphics, compressed or not: textures

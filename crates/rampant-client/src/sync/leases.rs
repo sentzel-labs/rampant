@@ -1,4 +1,4 @@
-//! Reference-counted topic subscriptions with a linger time, without GPUI.
+//! Reference-counted topic subscriptions with a linger time.
 //!
 //! Holders of the same [`Topic`] share one subscription. When the last
 //! holder lets go, the subscription lingers for [`LINGER`] so a view that

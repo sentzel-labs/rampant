@@ -1,12 +1,11 @@
-//! Local pages in the system browser, where the desktop app showed them
-//! in a pane beside the chat: an agent's `rampant browser open` (rampantd's
+//! Local pages in the system browser: an agent's `rampant browser open` (rampantd's
 //! [`OpenBrowser`]), and the page of the selected chat (`toggle-browser`).
 //!
 //! A request with a page opens it and is remembered as the agent's; one
-//! without, as the pane revealed its page or its server picker, opens the
+//! without opens the
 //! agent's page again, else the one server listening for the agent, else
-//! lists them ([`Servers`]). An agent's request is answered at once, as
-//! the desktop app answers it before anything loads.
+//! lists them ([`Servers`]). An agent's request is answered at once,
+//! before anything loads.
 
 use std::collections::{HashMap, HashSet};
 
@@ -90,7 +89,7 @@ pub fn show(url: String, out: &mut Out) {
 }
 
 /// The servers listening in the agent's worktree or started by it, each
-/// once, as the desktop app's server picker lists them: web pages first.
+/// once: web pages first.
 pub fn servers(app: &App, session: SessionId) -> Vec<Server> {
     let Some(jobs) = crate::status::bar::jobs(&app.sync) else {
         return Vec::new();

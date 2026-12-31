@@ -70,7 +70,7 @@ use crate::status_bar::Msg as StatusBarMsg;
 /// The lock an app holds for as long as it is connected.
 pub const UI_LOCK: &str = "ui.lock";
 
-/// How long an app's hello waits for another app's lock to go.
+/// How long a UI's hello waits for another UI's lock to go.
 const UI_LOCK_WAIT: Duration = Duration::from_millis(500);
 /// Characters of a draft an index row previews.
 const DRAFT_PREVIEW: usize = 80;
@@ -1324,7 +1324,7 @@ fn handle(
             sessions,
             terminals,
         } => crate::merge_removal::showing(&shared, conn.id, worktrees, sessions, terminals),
-        // Only the app has a window the user is in.
+        // Only the UI has a window the user is in.
         ClientMsg::StatusFocus { focus } => {
             if conn.is_app() {
                 shared.status_bar().tell(StatusBarMsg::Focus(focus));
@@ -1336,7 +1336,7 @@ fn handle(
 
 /// How a connection's `Hello` went.
 enum Hello {
-    /// An app's connection holds the UI lock.
+    /// A UI's connection holds the UI lock.
     Accepted {
         ui_lock: Option<File>,
         build_seq: u64,
@@ -2151,7 +2151,7 @@ fn ui_lock(shared: &Shared) -> Option<File> {
         .inspect_err(|e| eprintln!("rampantd: cannot open {UI_LOCK}: {e}"))
         .ok()?;
     // The lock of an app that just disconnected goes once its connection
-    // is torn down, which may trail the app's reconnect.
+    // is torn down, which may trail the UI's reconnect.
     let deadline = Instant::now() + UI_LOCK_WAIT;
     loop {
         if file.try_lock().is_ok() {

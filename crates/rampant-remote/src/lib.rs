@@ -1,4 +1,4 @@
-//! Agents on other machines, without GPUI.
+//! Agents on other machines.
 //!
 //! - [`ServerId`]: a registered server's stable local identifier.
 //! - [`files`]: a server's files as a frontend shows them, and the copies

@@ -1,5 +1,5 @@
-//! The sidebar's view-model, built from the `Index` topic's rows without
-//! GPUI: projects, their worktrees, and one row per live agent and per
+//! The sidebar's view-model, built from the `Index` topic's rows:
+//! projects, their worktrees, and one row per live agent and per
 //! shell in each.
 
 #[cfg(any(test, feature = "test-support"))]
@@ -994,7 +994,7 @@ impl SidebarModel {
         Self::build(&rows)
     }
 
-    /// Whether there are profiles to tell apart: the app names none with
+    /// Whether there are profiles to tell apart: the UI names none with
     /// fewer than two.
     pub fn multi(&self) -> bool {
         self.profiles.len() > 1

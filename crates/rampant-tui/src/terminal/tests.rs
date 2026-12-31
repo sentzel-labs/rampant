@@ -129,8 +129,8 @@ fn new_shell_tab_starts_a_shell_in_the_selected_worktree() {
         project: rampant_protocol::ProjectId("p1".into()),
         path: "/a".into(),
     };
-    // Placed in a new tab of the worktree's layout, as the desktop app
-    // does; the pane opens once rampantd lays it out.
+    // Placed in a new tab of the worktree's layout; the pane opens once
+    // rampantd lays it out.
     assert!(
         effects.iter().any(|e| matches!(
             e,

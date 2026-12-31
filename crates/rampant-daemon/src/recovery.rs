@@ -1138,7 +1138,7 @@ impl Shared {
 
     /// Hands the global actor metadata of a PTY run.
     /// Hands a notification a program in a PTY run asked for to the global
-    /// actor, which tells the app if the run is its terminal's current one.
+    /// actor, which tells the UI if the run is its terminal's current one.
     fn publish_notice(&self, terminal: &str, run: &str, title: String, body: String) {
         let publisher = &self.publisher;
         if publisher.meta.push_notice(terminal, run, title, body) {

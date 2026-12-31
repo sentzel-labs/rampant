@@ -783,7 +783,8 @@ pub fn parse_key(key: &str) -> Result<Canonical, String> {
             "{key:?} cannot match on Linux; write the typed symbol without shift"
         ));
     }
-    // GPUI reads a single uppercase ASCII letter as Shift plus the letter.
+    // A single uppercase ASCII letter is Shift plus the letter, as a terminal
+    // sends it.
     if last.len() == 1 && last.as_bytes()[0].is_ascii_uppercase() {
         out.shift = true;
     }

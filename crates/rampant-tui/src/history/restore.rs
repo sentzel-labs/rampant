@@ -1,5 +1,5 @@
-//! The archived sessions, to restore one (`restore-session`, the
-//! sidebar's "Archived" in the desktop app): the latest archived first,
+//! The archived sessions, to restore one (`restore-session`): the
+//! latest archived first,
 //! matched by title and project as typed. Enter restores the session and
 //! shows it; ⌃O reads its transcript without restoring it. The last entry
 //! opens History on every archived session, those rampantd no longer

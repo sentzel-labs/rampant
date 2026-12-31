@@ -1,14 +1,12 @@
-//! The settings page (`show-settings`) in the main pane, as the desktop
-//! app's `settings.rs`: the config file's settings a section at a time.
+//! The settings page (`show-settings`) in the main pane: the config file's settings a section at a time.
 //!
-//! The file stays the only place a setting lives. The page draws what
-//! rampantd publishes of it (`AppConfig::settings`): each row's value in
-//! force and where it comes from. A change asks rampantd to write that one
-//! key (`Action::SetConfig`) and shows as pending until rampantd has read
-//! the file back, so the desktop app and the TUI always show the same
-//! file. A row is read-only while rampantd can't write it: the channel's
-//! entry sets it, the file spells it in a form rampantd doesn't edit, the
-//! file doesn't read, or rampantd is away.
+//! The file stays the only place a setting lives. The page draws what rampantd
+//! publishes of it (`AppConfig::settings`): each row's value in force and where
+//! it comes from. A change asks rampantd to write that one key
+//! (`Action::SetConfig`) and shows as pending until rampantd has read the file
+//! back, so the TUI always shows the file as it is. A row is read-only while
+//! rampantd can't write it: the channel's entry sets it, the file spells it in
+//! a form rampantd doesn't edit, the file doesn't read, or rampantd is away.
 //!
 //! The rows are `rampant_view::settings`'. Sections of lists and mappings (profiles, keys,
 //! scripts, every setting) are listed as they are in force, to be edited in
@@ -41,8 +39,8 @@ use crate::pickers::input::Input;
 use crate::status::Tone;
 use crate::views::{Ctx, Key, Out, Ui, View};
 
-/// The sections the TUI offers, in order: the desktop app's, but for
-/// Devices off macOS.
+/// The sections the TUI offers, in order: all of them, but for Devices
+/// off macOS.
 pub fn sections() -> Vec<Section> {
     (Section::ORDINARY.into_iter())
         .chain(Section::ADVANCED)

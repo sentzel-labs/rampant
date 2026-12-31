@@ -1,4 +1,4 @@
-//! Removing a worktree, as the desktop app's remove sheet does: it looks
+//! Removing a worktree: it looks
 //! at what exists only there (`InspectWorktree`) and removes it straight
 //! away when nothing would be lost; otherwise it shows what goes, what
 //! runs and what can't be kept, and removes on Enter. It can merge the

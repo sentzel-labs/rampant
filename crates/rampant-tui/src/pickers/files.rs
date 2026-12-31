@@ -1,13 +1,11 @@
 //! The file picker (`open-file`, ⌃F f): a worktree's files by name and
 //! path, git's tracked and untracked ones it doesn't ignore, as the
-//! desktop app lists them for its picker and `@` mentions
-//! ([`rampant_core::files::list`], on a thread of its own). Matched
+//! `@` mentions list them ([`rampant_core::files::list`], on a thread of its own). Matched
 //! fuzzily, a match on a file's name over one in its folders; `name:12`
 //! opens it at line 12. The selected file's first lines show beside the
 //! list; Enter opens it in the main pane ([`FileView`]).
 //!
-//! The desktop app also lists a server's worktree through `rampant
-//! bridge`; the TUI lists local worktrees only, for now.
+//! It lists local worktrees only, for now, not a server's.
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -195,8 +193,7 @@ impl FilePicker {
             return;
         };
         let (words, _) = query(self.list.query());
-        // The files opened lately first, as the desktop app's picker lists
-        // them; a match ranked as well as another goes to the recent one.
+        // The files opened lately first; a match ranked as well as another goes to the recent one.
         let listed = (self.recent.iter()).filter(|p| files.contains(p));
         let rest = (files.iter()).filter(|p| !self.recent.contains(p));
         let entries: Vec<Entry<String>> = (listed.chain(rest))
@@ -251,7 +248,7 @@ impl View for FilePicker {
 
     fn key(&mut self, ctx: &Ctx, key: &Key, out: &mut Out) -> bool {
         // open-in-editor's key, or Alt+Enter, opens it in the editor, as
-        // the desktop app's picker does with that command's key.
+        // that command's key does elsewhere.
         let edit = crate::keys::is(key.pressed, "alt-enter")
             || ctx.keymap.direct_command(key.pressed) == Some(rampant_keymap::Cmd::OpenInEditor);
         if edit && self.server.is_none() {

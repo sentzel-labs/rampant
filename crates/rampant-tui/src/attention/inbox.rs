@@ -1,8 +1,7 @@
-//! A project's GitHub inbox, as the desktop app's popover has it: the
+//! A project's GitHub inbox: the
 //! repository's open issues and pull requests rampantd last read, those
 //! new since the user last looked first (`i` on the project). Each can be
-//! marked seen, or its link copied; "Mark all seen" marks what it lists,
-//! as closing the desktop app's popover does.
+//! marked seen, or its link copied; "Mark all seen" marks what it lists.
 
 use rampant_protocol::{
     Action, Checks, FetchBody, FetchError, FetchId, FetchReq, GithubItem, Involves, ProjectId,
@@ -121,7 +120,7 @@ impl Inbox {
 }
 
 /// The configured actions for a pull request, or an issue; without any,
-/// Review or Look into, as the desktop app offers.
+/// Review or Look into.
 fn actions(ctx: &Ctx, pr: bool) -> Vec<GithubAction> {
     let config = ctx.sync.workspace().and_then(|w| w.config.as_ref());
     let configured = config.map(|c| match pr {

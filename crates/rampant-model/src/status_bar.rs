@@ -1,5 +1,5 @@
 //! A status bar item as a picture: what one of the user's programs prints,
-//! one line of JSON for each change, read into the pieces the app draws.
+//! one line of JSON for each change, read into the pieces the UI draws.
 //!
 //! [`read`] takes a line as a person or an agent writes it and forgives
 //! what it can: a piece it doesn't know, or an attribute of the wrong
@@ -12,8 +12,8 @@
 //!  "values": {"cpu": 81}}
 //! ```
 //!
-//! Lengths are points at the app's default text size, and grow with it.
-//! `None` leaves a measure to the app, which knows what suits the bar and
+//! Lengths are points at the UI's default text size, and grow with it.
+//! `None` leaves a measure to the UI, which knows what suits the bar and
 //! a card.
 
 use std::collections::BTreeMap;

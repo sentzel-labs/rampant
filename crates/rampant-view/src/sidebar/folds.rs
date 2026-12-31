@@ -1,6 +1,6 @@
 //! Which projects the Focus sidebar folds, which show all their quiet
 //! worktrees, the order of each project's worktrees, and whether it lists
-//! only the current project: the app's own presentation, kept under the `focus` key of
+//! only the current project: the UI's own presentation, kept under the `focus` key of
 //! the `Workspace` topic's `ui_state` blob, beside whatever else is in it.
 //!
 //! Which projects the sidebar lists, and in what order, is rampantd's: the
@@ -12,7 +12,7 @@ use rampant_model::SessionId;
 use rampant_protocol::{ProjectId, SidebarPlace};
 use serde_json::{Map, Value};
 
-/// The blob's version when the app starts one; an existing blob keeps
+/// The blob's version when the UI starts one; an existing blob keeps
 /// its own, as rampantd reads its older versions' other keys.
 const VERSION: u32 = 3;
 const KEY: &str = "focus";

@@ -1,4 +1,4 @@
-//! The chat pane's rows, without GPUI.
+//! The chat pane's rows.
 //!
 //! [`ChatModel::project`] turns the shown timeline scopes into a flat list
 //! of keyed [`Row`]s: one per item, consecutive tool calls and thoughts
@@ -9,7 +9,7 @@
 //! questions with their context, notices and final reply. A skill's instructions take
 //! no row: they are a member of the row of the skill call or prompt they
 //! belong to. [`diff`]
-//! compares two projections by key and says how to update the GPUI list:
+//! compares two projections by key and says how to update a drawn list:
 //! splices only for rows that came or went, and remeasures for rows that
 //! stayed but changed. A row that stays is never spliced, so the row at the
 //! top of the viewport keeps its place and offset when a page of older rows

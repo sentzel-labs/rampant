@@ -1,4 +1,4 @@
-//! A terminal view's model of a PTY shim's screen, without GPUI: what any
+//! A terminal view's model of a PTY shim's screen: what any
 //! front end that shows a terminal needs, whatever paints it.
 //!
 //! [`viewport`] says which rows are shown, the live screen or a place in

@@ -1,5 +1,4 @@
-//! A pasted text's whole contents over everything, as the desktop app's
-//! pasted text view shows an attachment's: opened from its chip in the
+//! A pasted text's whole contents over everything: opened from its chip in the
 //! composer (Enter on a picked chip) or from its line in the chat. ↑↓ (j
 //! k) and the page keys scroll, `g` `G` go to its start and end, `y`
 //! copies it, Esc or `q` closes it.

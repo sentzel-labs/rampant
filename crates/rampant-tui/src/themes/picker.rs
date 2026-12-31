@@ -1,5 +1,4 @@
-//! The theme picker (`select-theme`), as the desktop app's
-//! `theme_picker.rs`: the themes for a setting ([`Target`]), the kinds
+//! The theme picker (`select-theme`): the themes for a setting ([`Target`]), the kinds
 //! offered first ([`Kinds`], Tab for the next), each shown on the whole
 //! TUI as it is highlighted and in a sample beside the list. Enter keeps
 //! it ([`super::keep`]); Escape goes back to the theme there was.

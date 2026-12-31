@@ -1,4 +1,4 @@
-//! The changes panel without GPUI: a file's diff as rows, the files' tree,
+//! The changes panel: a file's diff as rows, the files' tree,
 //! the commit timeline's rows, review comments and the one being written,
 //! following lines across reads, conflicts' sides, what the panel says
 //! of the writes it asks rampantd for, and how it shows a diff ([`prefs`]).

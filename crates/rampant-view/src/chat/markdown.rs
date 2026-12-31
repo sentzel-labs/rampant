@@ -1,5 +1,5 @@
 //! Parsed markdown of the chat's items, cached by block so a streaming
-//! message reparses only its last block, without GPUI.
+//! message reparses only its last block.
 //!
 //! An item's text is cut into top-level chunks at blank lines where a new
 //! block surely starts (see [`chunks`]); each chunk parses on its own and is
@@ -28,7 +28,7 @@ pub struct MarkdownCache {
     items: HashMap<ItemId, Entry>,
     clock: u64,
     pins: Pins,
-    /// Chunks parsed, which tests count; the app's tests read it too.
+    /// Chunks parsed, which tests count; the UI's tests read it too.
     pub parses: usize,
 }
 

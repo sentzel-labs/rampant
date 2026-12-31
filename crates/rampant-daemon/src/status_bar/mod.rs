@@ -87,7 +87,7 @@ pub enum Msg {
         file: String,
         reply: Sender<Result<(), String>>,
     },
-    /// Where the user is in the app.
+    /// Where the user is in the UI.
     Focus(Focus),
     /// End every program. `done` is dropped once they are gone.
     Shutdown {

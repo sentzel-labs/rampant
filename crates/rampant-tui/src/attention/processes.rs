@@ -1,5 +1,4 @@
-//! Rampant's processes, as the desktop app's Processes popover and
-//! worktree hover card list them, from rampantd's `Jobs` topic: each
+//! Rampant's processes, from rampantd's `Jobs` topic: each
 //! worktree's jobs by who started them, with their memory, CPU, the ports
 //! they listen on and whether they run away; processes Rampant didn't
 //! start that work in a worktree; those left in removed worktrees.

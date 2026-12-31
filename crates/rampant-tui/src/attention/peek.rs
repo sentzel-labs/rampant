@@ -1,4 +1,4 @@
-//! An agent's peek, as the desktop app shows it resting on a sidebar line:
+//! An agent's peek:
 //! its last prompt, the start of its last reply, and what holds it up,
 //! from rampantd's `Peek` (`p` on the line).
 

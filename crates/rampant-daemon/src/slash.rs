@@ -633,7 +633,7 @@ const MAX_MODELS: usize = 2000;
 const MAX_DESCRIPTION: usize = 1024;
 
 /// Cuts `commands` to [`MAX_COMMANDS`] and their descriptions to
-/// [`MAX_DESCRIPTION`], so a list always fits a message to the app.
+/// [`MAX_DESCRIPTION`], so a list always fits a message to the UI.
 fn bound(commands: &mut Vec<AgentCommand>) {
     commands.truncate(MAX_COMMANDS);
     for command in commands {

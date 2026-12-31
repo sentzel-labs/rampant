@@ -5,7 +5,7 @@
 //!
 //! The workers are the sessions the `Index` names this one the parent of,
 //! as the sidebar nests them. What a request asks is fetched once, whole.
-//! As in the desktop app, a key answers a row only once it has shown for
+//! A key answers a row only once it has shown for
 //! [`SETTLE`](super::SETTLE).
 
 use std::cell::Cell;

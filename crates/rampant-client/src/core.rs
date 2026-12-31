@@ -241,7 +241,7 @@ pub enum Event {
     /// A connection attempt failed; told once per distinct error in a row,
     /// and again after a welcome, a refusal or a retry.
     ConnectFailed(String),
-    /// Another app's connection holds the UI lock, which may be this
+    /// Another UI's connection holds the UI lock, which may be this
     /// client's own last one: the client tries again until it is let go or
     /// the refusal stands. Told at each such attempt, before it ends.
     Locked,
@@ -826,7 +826,7 @@ impl ClientCore {
         fx
     }
 
-    /// The number the app knows rampantd's browser call `call` by, which no
+    /// The number the UI knows rampantd's browser call `call` by, which no
     /// other call has, on any connection.
     fn browser_call(&mut self, call: u64) -> u64 {
         self.next_browser_call += 1;
@@ -864,7 +864,7 @@ impl ClientCore {
         fx
     }
 
-    /// Tells rampantd what the app shows, on this connection and those after
+    /// Tells rampantd what the UI shows, on this connection and those after
     /// it, until the next call.
     pub fn showing(&mut self, showing: Showing) -> Effects {
         let mut fx = Effects::default();

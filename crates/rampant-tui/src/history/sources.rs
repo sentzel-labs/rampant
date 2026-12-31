@@ -1,5 +1,4 @@
-//! The machines History lists the sessions of, as the desktop app's
-//! `history/source.rs` has them: this one and every server connected.
+//! The machines History lists the sessions of: this one and every server connected.
 //! Each is asked the same question, its filter made of its own projects,
 //! and answers a page at a time; [`merged`](rampant_view::history::merge)
 //! puts their rows in one order. A server's fetches and actions go to its

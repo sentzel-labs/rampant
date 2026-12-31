@@ -1,8 +1,7 @@
 //! The changes panel: a worktree's changed files as a tree, the diff of the
 //! one selected, the branch's commits to choose what is shown, review
 //! comments on lines sent to an agent as one prompt, and the git writes
-//! the desktop app's panel offers. A port of `rampant-app`'s
-//! `changes` on `rampant_view::changes`, asking rampantd the same.
+//! the panel offers, on `rampant_view::changes`.
 //!
 //! What it shows ([`ChangeScope`]) is chosen in the timeline: everything
 //! since the base, the uncommitted changes, a commit, a range of them, the

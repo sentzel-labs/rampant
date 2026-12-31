@@ -1,5 +1,5 @@
 //! Snoozing, waking, archiving and restoring sessions, marking them read
-//! or unread, and undoing a snooze or archive, without GPUI.
+//! or unread, and undoing a snooze or archive.
 //!
 //! A session has at most one of these on its way. A snooze or archive waits
 //! until rampantd has the session's draft as the composer shows it, so what

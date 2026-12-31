@@ -1,7 +1,6 @@
 //! Bringing back a former checkout: a worktree removed, or a folder gone
-//! or no longer listed, that conversations were left in, as the desktop
-//! app's card in the composer's place offers (`rampant-app`'s
-//! `shell/former.rs`): recreate it from its branch, restore it from its
+//! or no longer listed, that conversations were left in, as the card in the composer's place
+//! offers: recreate it from its branch, restore it from its
 //! snapshot, or archive the sessions left there.
 
 use rampant_model::SessionId;
@@ -48,8 +47,7 @@ impl Recovery {
     }
 }
 
-/// Why rampantd would refuse to archive the session now, as the desktop
-/// app's menu says.
+/// Why rampantd would refuse to archive the session now.
 pub fn archive_blocker(row: &AgentRow) -> Option<&'static str> {
     if row.open_request.is_some() || row.status == (SessionStatus::Blocked {}) {
         Some("waiting for you")

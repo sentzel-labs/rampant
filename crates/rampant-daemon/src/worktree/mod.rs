@@ -63,7 +63,7 @@
 //! until its turn. If a CLI waiter's connection closes, its merge leaves
 //! the queue, or is stopped where it is unless the target is about to move:
 //! from there it completes, and the agent that asked is told ahead of its
-//! next prompt ([`crate::report::landed`]). A merge the app asked for isn't
+//! next prompt ([`crate::report::landed`]). A merge the UI asked for isn't
 //! tied to its connection. The [`board`] publishes where each merge is on the Index, waiting ones
 //! included, and how it ended.
 //!

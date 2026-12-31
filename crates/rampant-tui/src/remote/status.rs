@@ -1,6 +1,5 @@
 //! What a host's status says: a few words beside its name, their tone,
-//! and a sentence about what to do, as the desktop app's Settings rows
-//! and host headers say it.
+//! and a sentence about what to do, for Settings rows and host headers.
 
 use rampant_client::sync::state::refusal_text;
 use rampant_remote::hosts::{HostStatus, in_use_text};

@@ -48,7 +48,7 @@ pub struct State {
     pub next_check_ms: Option<i64>,
     /// The version the user put off with Later: still offered, but quietly.
     pub seen_version: Option<String>,
-    /// The newest version whose What's New the app has shown or skipped.
+    /// The newest version whose What's New the UI has shown or skipped.
     pub last_seen_version: Option<String>,
     /// A previous installation an update replaced, to delete once the new
     /// one runs.

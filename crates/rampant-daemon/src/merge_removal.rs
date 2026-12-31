@@ -71,7 +71,7 @@ struct Shown {
 const SHOWN: &str = "you have it open";
 /// A hold that lapses once each app says what it shows.
 const UNSAID: &str = "an app hasn't said what it shows";
-/// How long after an app's connection closes it may still show anything:
+/// How long after a UI's connection closes it may still show anything:
 /// it may be reconnecting.
 const RECONNECT: Duration = Duration::from_secs(30);
 
@@ -87,7 +87,7 @@ pub(crate) struct State {
 #[derive(Default)]
 struct Showing {
     apps: HashMap<ConnId, Option<Shown>>,
-    /// When an app's connection last closed.
+    /// When a UI's connection last closed.
     closed: Option<Instant>,
 }
 
@@ -132,7 +132,7 @@ pub(crate) fn connected(shared: &Shared, conn: ConnId) {
     lock(&shared.merge_removals.showing).apps.insert(conn, None);
 }
 
-/// An app's connection closed.
+/// A UI's connection closed.
 pub(crate) fn closed(shared: &Shared, conn: ConnId) {
     let mut showing = lock(&shared.merge_removals.showing);
     if showing.apps.remove(&conn).is_some() {

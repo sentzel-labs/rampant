@@ -1,8 +1,8 @@
-//! Where the channel keeps what a bug report needs, as the desktop app's
-//! `shell/support.rs`: its logs, data folder and crash reports, shown in
-//! the file manager (`open` on macOS, `xdg-open` elsewhere), the daemon
-//! log in `$PAGER` on the terminal, and support info to paste into a
-//! report ([`super::Mode::SupportInfo`]). Nothing is sent anywhere.
+//! Where the channel keeps what a bug report needs: its logs, data folder and
+//! crash reports, shown in the file manager (`open` on macOS, `xdg-open`
+//! elsewhere), the daemon log in `$PAGER` on the terminal, and support info to
+//! paste into a report ([`super::Mode::SupportInfo`]). Nothing is sent
+//! anywhere.
 
 use std::path::{Path, PathBuf};
 

@@ -1,4 +1,4 @@
-//! What the composer completes as the user types, without GPUI: a
+//! What the composer completes as the user types: a
 //! command after a `/` that starts the prompt, a file of the session's
 //! worktree, a chat or a worktree after an `@` that starts a word, or a
 //! pull request or issue after a `#` that does.

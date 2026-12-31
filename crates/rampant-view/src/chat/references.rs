@@ -1,4 +1,4 @@
-//! What a prompt can refer to besides files, without GPUI: the chats and
+//! What a prompt can refer to besides files: the chats and
 //! worktrees an `@` completes ([`Known::chats`]), and the pull requests and
 //! issues a `#` does ([`Known::items`]). [`Known::of`] reads them from the
 //! `Index` as the mark is typed, and they are filtered as typing goes on,
@@ -401,9 +401,9 @@ impl Known {
     }
 
     /// The pull requests and issues for `query`, under a heading for each
-    /// group, the one whose number is typed before them. An empty one lists
-    /// the open ones. Typing finds the others by the start of their number, by title, or as GitHub found
-    /// them.
+    /// group, the one whose number is typed before them. An empty one lists the
+    /// open ones. Typing finds the others by the start of their number, by
+    /// title, or as GitHub found them.
     pub fn items(&self, query: &str) -> Vec<Entry> {
         if names_nothing(query) {
             return Vec::new();

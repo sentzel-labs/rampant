@@ -1177,7 +1177,7 @@ impl SessionPub {
         }
     }
 
-    /// Whether the app has a `Live` subscription open, which shows the
+    /// Whether the UI has a `Live` subscription open, which shows the
     /// commands a prompt can name.
     pub fn app_watches_live(&self) -> bool {
         (self.subs.iter()).any(|s| matches!(s.kind, SubKind::Live) && s.conn.is_app())

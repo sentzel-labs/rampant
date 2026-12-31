@@ -1,10 +1,10 @@
 //! The sidebar: rampant-view's model of what rampantd lists
 //! ([`SidebarModel`], scoped to the active profile) and its Focus view
-//! ([`FocusModel`]), the same the desktop app shows, laid out a row each
+//! ([`FocusModel`]), laid out a row each
 //! ([`rows`]), with the keyboard's cursor and the rows chosen together.
 //!
 //! The folds (projects folded, quiet worktrees and the Snoozed group shown,
-//! focus mode, folded workers) are the desktop app's [`Folds`], kept under
+//! focus mode, folded workers) are [`Folds`], kept under
 //! the `focus` key of the `Workspace` topic's `ui_state` blob and patched
 //! into it, so the rest of the blob, which the TUI doesn't read, stays as
 //! it is. Drawing is [`render`].
@@ -462,7 +462,7 @@ impl Sidebar {
         self.ui_dirty = true;
     }
 
-    /// Unfolds `project`, as the desktop app does for what it opens in it.
+    /// Unfolds `project`, as for what is opened in it.
     pub fn unfold(&mut self, project: &ProjectId) {
         self.fold(project, false);
     }

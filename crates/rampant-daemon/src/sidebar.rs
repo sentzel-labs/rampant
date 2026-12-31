@@ -1,4 +1,4 @@
-//! The projects the app's sidebar lists, in the user's order.
+//! The projects the UI's sidebar lists, in the user's order.
 //!
 //! The list is one table for every profile, since a project belongs to one
 //! profile and the lists of two profiles share no project. A move
