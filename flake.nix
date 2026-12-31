@@ -1,5 +1,5 @@
 {
-  description = "Rampant: a native GPU-accelerated coding agent workspace";
+  description = "Rampant: a terminal coding agent workspace";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
