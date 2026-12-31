@@ -26,14 +26,24 @@ rc = module_from_spec(spec_from_loader("release_checks", loader))
 loader.exec_module(rc)
 ci_runs = rc.ci_runs
 
-FULL, LINUX = "Full checks", "Desktop app (Linux)"
-SHELL, APP = "Public shell fixtures (macos-latest)", "Desktop app"
+FULL, SHELL, APP = "Full checks", "Public shell fixtures (macos-latest)", "macOS"
 UBUNTU, WINDOWS = "Public shell fixtures (ubuntu-latest)", "Windows workspace"
 CI_YML = (SCRIPTS.parent / ".github/workflows/ci.yml").read_text()
 
 
 def fixture(run_id):
     return json.loads((FIXTURES / f"{run_id}.json").read_text())
+
+
+# The fixtures' run predates the desktop app's removal from CI: its
+# "Desktop app" job is now "macOS", and "Desktop app (Linux)" is gone.
+RENAMED = {"Desktop app": APP, "Desktop app (Linux)": None}
+
+
+def as_now(jobs):
+    """A fixture attempt's jobs under CI's current names."""
+    return [job | {"name": RENAMED.get(job["name"], job["name"])}
+            for job in jobs if RENAMED.get(job["name"], job["name"])]
 
 
 def stamp(seconds):
@@ -59,7 +69,7 @@ def raw(name, state="passed", queued=5, runner=None):
 
 def attempt(**states):
     """CI's jobs, all passed except those given as KEY=(state, queued)."""
-    keys = {"full": FULL, "linux": LINUX, "shell": SHELL, "app": APP,
+    keys = {"full": FULL, "shell": SHELL, "app": APP,
             "ubuntu": UBUNTU, "windows": WINDOWS}
     return [raw(name, *states.get(key, ("passed", 5))) for key, name in keys.items()]
 
@@ -70,7 +80,7 @@ def run_of(*attempts, completed=False, run_id=1):
 
 
 def report(runs, **local):
-    names = {"full": FULL, "linux": LINUX, "shell": SHELL, "app": APP}
+    names = {"full": FULL, "shell": SHELL, "app": APP}
     locals_ = {n: {"state": "none", "log": None, "note": None} for n in rc.CHECKS}
     for key, state in local.items():
         locals_[names[key]]["state"] = state
@@ -89,8 +99,9 @@ class Reader(unittest.TestCase):
 
     def test_ci_run(self):
         first, second = self.jobs(51188853684, 1), self.jobs(51188853684, 2)
-        self.assertEqual((first[APP]["state"], first[APP]["queued_s"]), ("never_ran", 902))
-        self.assertEqual((second[APP]["state"], second[APP]["queued_s"]), ("passed", 3))
+        app = "Desktop app"
+        self.assertEqual((first[app]["state"], first[app]["queued_s"]), ("never_ran", 902))
+        self.assertEqual((second[app]["state"], second[app]["queued_s"]), ("passed", 3))
         self.assertEqual((second[SHELL]["state"], second[SHELL]["queued_s"]), ("never_ran", 902))
         # Copied into attempt 2 with a creation time after its start.
         self.assertEqual((second[FULL]["attempt"], second[FULL]["queued_s"]), (1, 8))
@@ -156,7 +167,7 @@ class Verdict(unittest.TestCase):
         self.check(report(runs, shell="failed"), "fail", SHELL, None, "local run failed")
 
     def test_the_real_run(self):
-        attempts = fixture(51188853684)["attempts"]
+        attempts = {n: as_now(jobs) for n, jobs in fixture(51188853684)["attempts"].items()}
         first = [run_of(attempts["1"], completed=True)]
         self.assertEqual(report(first)["start"], [SHELL, APP])
         both = [run_of(attempts["1"], attempts["2"], completed=True)]
@@ -174,7 +185,7 @@ class Verdict(unittest.TestCase):
                 self.check(report(runs, shell="failed"), "wait")
 
     def test_the_worker_starts_with_ci(self):
-        runs = [run_of(attempt(full=("queued", 1), linux=("running", 1), app=("queued", 1)))]
+        runs = [run_of(attempt(full=("queued", 1), shell=("running", 1), app=("queued", 1)))]
         self.assertEqual(report(runs)["start"], [FULL])
         self.assertEqual(report(runs, full="running")["start"], [])
 
@@ -197,7 +208,7 @@ class Verdict(unittest.TestCase):
         for state, verdict in (("queued", "wait"), ("running", "wait"), ("never_ran", "fail"),
                                ("cancelled", "fail"), ("failed", "fail"), ("passed", "pass")):
             again = attempt(shell=(state, 1000))
-            again[2]["runner_id"] = 7 if again[2]["runner_name"] else 0
+            again[1]["runner_id"] = 7 if again[1]["runner_name"] else 0
             result = report([run_of(failed, again)], shell="passed")
             with self.subTest(state=state):
                 self.check(result, verdict)
@@ -465,7 +476,7 @@ class EndToEnd(unittest.TestCase):
 
     def test_a_renamed_job(self):
         jobs = attempt()
-        jobs[3]["name"] = "macOS app"
+        jobs[2]["name"] = "macOS app"
         self.hosted(jobs)
         done = self.cli("status", "--json")
         self.assertEqual((done.returncode, done.stdout), (2, ""))

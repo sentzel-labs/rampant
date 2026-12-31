@@ -32,7 +32,7 @@ When a local pass counts
 
     {"sha": "...", "verdict": "pass | wait | fail",
      "runs": [{"id": 1, "attempt": 2, "url": "..."}],
-     "jobs": [{"name": "Desktop app",
+     "jobs": [{"name": "macOS",
                "hosted": {"state": "...", "queued_s": 0, "url": "..."},
                "local": {"state": "none | running | passed | failed",
                          "log": "..."},
@@ -84,12 +84,9 @@ def on_worker(recipe):
 
 
 # CI's jobs and their local equivalents, None for a job without one. Each
-# place runs one check at a time, in this order. `lint_by` names the checks
-# whose clippy-darwin does the job's lint step, which must have passed too.
+# place runs one check at a time, in this order.
 CHECKS = {
     "Full checks": on_worker("check-all"),
-    # Lints and tests nothing since the GPUI app went.
-    "Desktop app (Linux)": None,
     "Public shell fixtures (macos-latest)": {
         "where": MAC, "env": MAC_ENV,
         "commands": [["just", "shellcheck"],
@@ -98,7 +95,7 @@ CHECKS = {
                      ["python3", "-I", "scripts/test-linux-install"]],
         # Without these the file picker's test skips itself and passes.
         "tools": ["fd", "fzf"]},
-    "Desktop app": {
+    "macOS": {
         "where": MAC, "env": MAC_ENV,
         "commands": [NEXTEST]},
     "Public shell fixtures (ubuntu-latest)": None,
@@ -299,9 +296,8 @@ def minutes(seconds):
     return f"{int(seconds // 60)} min {int(seconds % 60)} s"
 
 
-def judge(name, hosted, local, lint):
-    """(`hosted`, `local`, None or "fail", and the reason) for one job.
-    `lint` names the job's lint checks that haven't passed locally."""
+def judge(name, hosted, local):
+    """(`hosted`, `local`, None or "fail", and the reason) for one job."""
     if hosted is None:
         return None, "GitHub doesn't list the job yet"
     state, waited = hosted["state"], minutes(hosted["queued_s"])
@@ -342,9 +338,6 @@ def judge(name, hosted, local, lint):
         rerun = "rerun it on GitHub" if given_up else "wait for it"
         return None, f"{text} and no local equivalent; {rerun}"
     if local["state"] == "passed":
-        if lint:
-            return None, (f"{text}; passed locally, but its lint step needs a local "
-                          f"pass of {' and '.join(lint)}")
         return "local", f"{text}; the same commands passed locally on this commit"
     if local["state"] == "failed":
         text += "; the local run failed (start --retry-local repeats it)"
@@ -356,10 +349,8 @@ def judge(name, hosted, local, lint):
 
 def make_report(sha, runs, hosted, local):
     jobs, failed = [], False
-    for name, check in CHECKS.items():
-        lint = [n for n in (check or {}).get("lint_by", ())
-                if local[n]["state"] != "passed"]
-        decided, reason = judge(name, hosted[name], local[name], lint)
+    for name in CHECKS:
+        decided, reason = judge(name, hosted[name], local[name])
         failed |= decided == "fail"
         job = hosted[name] or {"state": "queued", "queued_s": 0, "url": None}
         jobs.append({
@@ -389,11 +380,10 @@ def called_for(hosted, local):
 
     wanted = {name for name, check in CHECKS.items()
               if check and check["where"] == MAC and lacks_runner(hosted[name])}
-    lint = {n for name in wanted for n in CHECKS[name].get("lint_by", ())}
     for name, check in CHECKS.items():
         if check and check["where"] == WORKER:
             job = hosted[name]
-            if name in lint or lacks_runner(job) or (
+            if lacks_runner(job) or (
                     may_count(job) and job["state"] in ("queued", "running")):
                 wanted.add(name)
     # Any record keeps a check from starting again; `start` removes those

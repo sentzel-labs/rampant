@@ -185,7 +185,7 @@ class Workflow(unittest.TestCase):
             if steps:
                 tested.append(job.partition(":")[0])
                 self.assertGreater(job.find("scripts/flaky-tests"), steps[-1], tested[-1])
-        self.assertEqual(tested, ["checks", "desktop"])
+        self.assertEqual(tested, ["checks", "macos"])
 
 
 if __name__ == "__main__":
