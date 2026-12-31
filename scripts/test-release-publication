@@ -135,8 +135,7 @@ done(release)
 
 FILES = {
     "macos": ["macos-aarch64", "macos-aarch64-dsym"],
-    "linux": ["linux-x86_64", "linux-x86_64-headless", "linux-aarch64-headless"],
-    "windows": ["windows-x86_64"],
+    "linux": ["linux-x86_64-headless", "linux-aarch64-headless"],
 }
 
 
@@ -283,7 +282,7 @@ class Release(unittest.TestCase):
     def check_one_release(self, content="built"):
         releases = self.state()["releases"]
         self.assertEqual([(r["tag_name"], r["draft"]) for r in releases], [(TAG, False)])
-        self.assertEqual(len(releases[0]["assets"]), 25)
+        self.assertEqual(len(releases[0]["assets"]), 17)
         self.assertEqual(self.state()["latest"], releases[0]["id"])
         for platform in FILES:
             for name, data in self.archives(platform, content).items():
@@ -309,10 +308,9 @@ class Release(unittest.TestCase):
                 self.assertNotIn("Old.", self.published()[0]["notes"])
 
     def test_two_at_once(self):
-        self.add_run("macos")
         end = [{}, {}, {"status": "completed", "conclusion": "success"}]
+        self.starting("macos", then=end)
         self.starting("linux", then=end)
-        self.starting("windows", then=end)
         # Both see everything succeed. The release jobs then run in turn.
         self.assertEqual([self.gate(), self.gate()], ["ready", "ready"])
         first, second = self.build(), self.build()
@@ -327,7 +325,6 @@ class Release(unittest.TestCase):
     def test_signed_before_the_tag_was_pushed(self):
         """The macOS run then skips its signing job."""
         self.add_run("linux")
-        self.add_run("windows")
         self.add_run("macos", status="in_progress",
                      jobs=[job("build"), job("sign", conclusion="skipped"), job("start-publication", "in_progress")],
                      then=[{}, {"status": "completed", "conclusion": "success"}])
@@ -337,15 +334,13 @@ class Release(unittest.TestCase):
     def test_other_platform_yet_to_start_publication(self):
         self.env["RELEASE_POLL_LIMIT"] = "0.2"
         self.add_run("macos")
-        self.add_run("linux")
-        self.starting("windows", "queued")
+        self.starting("linux", "queued")
         self.assertEqual(self.gate(), "waiting")
 
     def test_run_that_never_ends(self):
         self.env["RELEASE_POLL_LIMIT"] = "0.2"
         self.add_run("macos")
-        self.add_run("linux")
-        self.starting("windows")
+        self.starting("linux")
         self.gate(ok=False)
         self.assertIn("doesn't finish", self.said)
 
@@ -353,9 +348,8 @@ class Release(unittest.TestCase):
         for conclusion in ("failure", "cancelled", "timed_out"):
             with self.subTest(conclusion=conclusion):
                 self.setUp()
-                self.add_run("linux")
                 mac = self.add_run("macos", conclusion=conclusion)
-                self.building("windows")
+                self.building("linux")
                 self.assertEqual(self.gate(), "waiting")
                 self.assertIn(f"gh run rerun {mac} --failed", self.said)
                 self.change_run(mac, run_attempt=2, status="in_progress", conclusion=None,
@@ -363,8 +357,8 @@ class Release(unittest.TestCase):
                 self.assertEqual(self.gate(), "waiting")
                 self.change_run(mac, status="completed", conclusion="success")
                 self.assertEqual(self.gate(), "waiting")
-                windows = self.runs + 100
-                self.change_run(windows, status="completed", conclusion="success")
+                linux = self.runs + 100
+                self.change_run(linux, status="completed", conclusion="success")
                 self.assertEqual(self.workflow(), "ready")
                 self.check_one_release()
 
@@ -388,10 +382,9 @@ class Release(unittest.TestCase):
                     self.setUp()
                     self.change(ignore_filters=ignore)
                     self.add_run("macos")
-                    self.add_run("linux")
-                    self.add_run("windows", **wrong)
+                    self.add_run("linux", **wrong)
                     self.gate(ok=False)
-                    self.assertIn("release-windows.yml has no run for", self.said)
+                    self.assertIn("release-linux.yml has no run for", self.said)
 
     def test_run_that_turns_out_another(self):
         for wrong in ({"head_sha": OTHER}, {"head_branch": "main"}, {"event": "workflow_dispatch"},
@@ -400,11 +393,10 @@ class Release(unittest.TestCase):
             with self.subTest(wrong=wrong):
                 self.setUp()
                 self.add_run("macos")
-                self.add_run("linux")
                 # The list shows the right run; the run read by itself doesn't.
                 right = {"head_sha": SHA, "head_branch": TAG, "event": "push",
-                         "path": ".github/workflows/release-windows.yml"}
-                run = self.add_run("windows", listed=right)
+                         "path": ".github/workflows/release-linux.yml"}
+                run = self.add_run("linux", listed=right)
                 self.change_run(run, **wrong)
                 self.gate(ok=False)
                 self.assertRegex(self.said, rf"run {run} has ")
@@ -434,12 +426,12 @@ class Release(unittest.TestCase):
                                               created="2026-12-23T11:00:00Z"))
         self.assertLess(run["artifacts"][-1]["id"], run["artifacts"][0]["id"])
         self.save(state)
-        name = f"rampant-{VERSION}-linux-x86_64.tar.gz"
+        name = f"rampant-{VERSION}-linux-x86_64-headless.tar.gz"
         self.assertIn(b"again", (self.build() / name).read_bytes())
 
     def test_bad_artifacts(self):
-        good = self.archives("windows")
-        name = f"rampant-{VERSION}-windows-x86_64.tar.gz"
+        good = self.archives("macos")
+        name = f"rampant-{VERSION}-macos-aarch64.tar.gz"
         cases = {
             "holds": lambda a: self.artifact(a["workflow_run"]["id"], a["name"], good | {"extra": b""}),
             "has expired": lambda a: a | {"expired": True},
@@ -454,7 +446,7 @@ class Release(unittest.TestCase):
                 self.setUp()
                 self.add_all()
                 state = self.state()
-                state["runs"][2]["artifacts"] = [spoil(state["runs"][2]["artifacts"][0])]
+                state["runs"][0]["artifacts"] = [spoil(state["runs"][0]["artifacts"][0])]
                 self.save(state)
                 self.step("fetch", "platforms", "--version", VERSION, ok=False)
                 self.assertIn(words.strip(), self.said)
@@ -463,7 +455,7 @@ class Release(unittest.TestCase):
         self.add_all()
         state = self.state()
         spoiled = good | {f"{name}.sha256": f"{'0' * 64}  {name}\n".encode()}
-        state["runs"][2]["artifacts"] = [self.artifact(state["runs"][2]["id"], "release-windows", spoiled)]
+        state["runs"][0]["artifacts"] = [self.artifact(state["runs"][0]["id"], "release-macos", spoiled)]
         self.save(state)
         (self.dir / "CHANGELOG.md").write_text(self.changelog())
         self.step("fetch", "platforms", "--version", VERSION)
@@ -875,7 +867,7 @@ class Workflows(unittest.TestCase):
             for job_name, body in self.jobs(name).items():
                 with self.subTest(workflow=name, job=job_name):
                     secret = "secrets." in body or "environment:" in body
-                    if re.search(r"\bcargo (build|install)\b|release-windows\.py|release-linux build|macos-release-build build", body):
+                    if re.search(r"\bcargo (build|install)\b|release-linux build|macos-release-build build", body):
                         self.assertFalse(secret, "a job that compiles has secrets")
                         self.assertNotIn(": write", body)
                     if "actions: write" in body and "uses: ./" not in body:

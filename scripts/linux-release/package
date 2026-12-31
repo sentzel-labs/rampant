@@ -1,57 +1,35 @@
 #!/usr/bin/env bash
-# Runs inside the builder. Writes the archive of the binaries (the terminal
-# UI's included) and, from the same binaries, the headless server archive,
-# and cross-compiles the arm64 server archive; --headless writes only the
-# server archives.
+# Runs inside the builder. Writes the x86-64 headless server archive and
+# cross-compiles the arm64 one. Linux releases are for servers alone: they
+# hold no terminal UI.
 set -euo pipefail
 umask 022
 export LC_ALL=C
 export CARGO_PROFILE_RELEASE_DEBUG=0
 
-headless=0
-while (($#)); do
-  case "$1" in
-    --headless)
-      headless=1
-      shift
-      ;;
-    *)
-      echo "usage: $0 [--headless]" >&2
-      exit 2
-      ;;
-  esac
-done
+(($# == 0)) || { echo "usage: $0" >&2; exit 2; }
 
 arm64=aarch64-unknown-linux-gnu
-server=(-p rampant -p rampant-daemon -p rampant-shim -p rampant-tui)
+server=(-p rampant -p rampant-daemon -p rampant-shim)
 cargo build --locked --release "${server[@]}"
 CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
   cargo build --locked --release --target "$arm64" "${server[@]}"
-if ((!headless)); then
-  cargo build --locked --release -p rampant-fake --bin fake-claude
-fi
+# For scripts/release-linux check, which runs an agent across the upgrade.
+cargo build --locked --release -p rampant-fake --bin fake-claude
 
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 
-# Packs the tree for KIND (full or headless) and ARCH, with the binaries
-# in BIN, into /out with its .sha256.
+# Packs the server tree for ARCH, with the binaries in BIN, into /out
+# with its .sha256.
 pack() {
-  local kind=$1 arch=$2 bin=$3 dir="$stage/$1-$2" tree archive name
+  local arch=$1 bin=$2 dir="$stage/$1" tree archive name
   tree=$dir/rampant-linux
   mkdir -p "$tree"
-  if [[ $kind == headless ]]; then
-    for name in rampant rampantd rampant-shim; do
-      install -m755 "$bin/$name" "$tree/"
-    done
-    archive="rampant-$RAMPANT_BUILD_ID-linux-$arch-headless.tar.gz"
-  else
-    scripts/bundle-files "$bin" >"$dir/files"
-    while IFS= read -r file; do
-      install -m755 "$file" "$tree/"
-    done <"$dir/files"
-    archive="rampant-$RAMPANT_BUILD_ID-linux-$arch.tar.gz"
-  fi
+  for name in rampant rampantd rampant-shim; do
+    install -m755 "$bin/$name" "$tree/"
+  done
+  archive="rampant-$RAMPANT_BUILD_ID-linux-$arch-headless.tar.gz"
   install -m755 scripts/install-linux "$tree/install"
   # scripts/release-linux generates THIRD_PARTY_LICENSES outside the builder.
   install -m644 LICENSE /notices/THIRD_PARTY_LICENSES "$tree/"
@@ -61,14 +39,11 @@ pack() {
     -C "$dir" -cf - rampant-linux | gzip -n >"$dir/$archive"
   mv "$dir/$archive" /out/
   (cd /out && sha256sum "$archive" >"$archive.sha256")
-  if [[ $kind == full ]]; then
+  if [[ $arch == x86_64 ]]; then
     install -m755 "$bin/fake-claude" "/out/$archive.fake-claude"
   fi
   echo "target/linux-release/$archive"
 }
 
-if ((!headless)); then
-  pack full x86_64 /target/release
-fi
-pack headless x86_64 /target/release
-pack headless aarch64 "/target/$arm64/release"
+pack x86_64 /target/release
+pack aarch64 "/target/$arm64/release"

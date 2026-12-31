@@ -10,29 +10,18 @@
 class Rampant < Formula
   desc "Your coding agents and terminals, side by side, in the terminal"
   homepage "https://github.com/sentzel-labs/rampant"
+  url "https://github.com/sentzel-labs/rampant/releases/download/v@VERSION@/rampant-@VERSION@-macos-aarch64.tar.gz"
   version "@VERSION@"
+  sha256 "@MACOS_AARCH64_SHA256@"
   license "MIT"
 
-  on_macos do
-    on_arm do
-      url "https://github.com/sentzel-labs/rampant/releases/download/v@VERSION@/rampant-@VERSION@-macos-aarch64.tar.gz"
-      sha256 "@MACOS_AARCH64_SHA256@"
-    end
-  end
-
-  on_linux do
-    on_intel do
-      url "https://github.com/sentzel-labs/rampant/releases/download/v@VERSION@/rampant-@VERSION@-linux-x86_64.tar.gz"
-      sha256 "@LINUX_X86_64_SHA256@"
-    end
-  end
+  depends_on arch: :arm64
+  depends_on :macos
 
   def install
     # The release's own list of its files; Homebrew checks the archive.
     rm "SHA256SUMS"
-    programs = %w[rampant rampantd rampant-shim rampant-tui rampant-file-picker]
-    programs << "rampant-device-shim" if OS.mac?
-    bin.install programs
+    bin.install %w[rampant rampantd rampant-shim rampant-tui rampant-file-picker rampant-device-shim]
     prefix.install "LICENSE", "THIRD_PARTY_LICENSES"
   end
 

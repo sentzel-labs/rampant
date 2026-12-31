@@ -1,7 +1,7 @@
 """Run only inside the disposable Jammy image: installs the previous
-release, starts an agent and a terminal, upgrades to the new archive, which
-holds the binaries and no desktop app, and checks they keep running. No
-host session or network."""
+release's x86-64 server archive, starts an agent and a terminal, upgrades
+to the new server archive, and checks they keep running. No host session
+or network."""
 import json
 import os
 from pathlib import Path
@@ -37,7 +37,7 @@ def audit(binary):
     print(binary.name, "glibc", ".".join(map(str, glibc)), *needed)
     # Test tools in the image can mask an undocumented dependency.
     allowed = {"libc.so.6", "libgcc_s.so.1", "ld-linux-x86-64.so.2"}
-    if binary.name in ("rampant", "rampantd", "rampant-tui"):
+    if binary.name in ("rampant", "rampantd"):
         allowed.add("libm.so.6")
     assert set(needed) <= allowed, set(needed) - allowed
     assert glibc <= (2, 35) and "GLIBC_PRIVATE" not in versions
@@ -50,12 +50,8 @@ data = home / "data"
 channel = "release-test"
 app = home / "lib" / f"rampant-{channel}"
 cli = home / "bin" / app.name
-entry = data / f"applications/com.sentzel.rampant.{channel}.desktop"
-# The scalable icon of releases before the PNG-only icon.
-svg = data / f"icons/hicolor/scalable/apps/com.sentzel.rampant.{channel}.svg"
-pngs = {data / f"icons/hicolor/{size}x{size}/apps/com.sentzel.rampant.{channel}.png": f"rampant-{size}.png"
-        for size in (32, 48, 64, 128, 256, 512)}
-options = ["--channel", channel, "--dest", app.parent, "--bin-dir", cli.parent]
+unit = home / f".config/systemd/user/rampantd-{channel}.service"
+options = ["--headless", "--channel", channel, "--dest", app.parent, "--bin-dir", cli.parent]
 
 
 def extract(which):
@@ -66,15 +62,12 @@ def extract(which):
     tree = dest / "rampant-linux"
     assert list(dest.iterdir()) == [tree] and not tree.is_symlink()
     names = {p.name for p in tree.iterdir()}
-    binaries = {"rampantd", "rampant-shim", "rampant", "rampant-tui"}
+    binaries = {"rampantd", "rampant-shim", "rampant"}
+    expected = {"install", "README.md", "SHA256SUMS", "LICENSE", "THIRD_PARTY_LICENSES"}
     if which == "new":
-        expected = {"install", "README.md", "SHA256SUMS", "rampant-file-picker", "LICENSE",
-                    "THIRD_PARTY_LICENSES"}
         assert names == expected | binaries, names
     else:
-        # The previous release, which may hold the desktop app.
-        binaries &= names
-        assert {"install", "SHA256SUMS", "rampant", "rampantd", "rampant-shim"} <= names, names
+        assert {"install", "SHA256SUMS", *binaries} <= names, names
     assert all(p.is_file() and not p.is_symlink() for p in tree.iterdir())
     run("sha256sum", "--check", "SHA256SUMS", cwd=tree)
     assert (tree / "README.md").stat().st_size
@@ -98,11 +91,9 @@ def install(which):
     print(setup(tree))
     assert cli.samefile(app / "rampant")
     if which == "new":
-        # Only the CLI link; the desktop app's entry and icons are gone.
-        assert json.loads((app / ".rampant-links").read_text()) == [str(cli)]
-        assert not any(os.path.lexists(p) for p in (entry, svg, *pngs))
-        assert not (app / "rampant-app").exists()
-        assert run(app / "rampant-tui", "--version").split()[0] == "rampant-tui"
+        assert json.loads((app / ".rampant-links").read_text()) == [str(cli), str(unit)]
+        assert (app / ".rampant-headless").is_file() and unit.is_file()
+        assert not (app / "rampant-tui").exists()
     for notice in {"LICENSE", "THIRD_PARTY_LICENSES"} & {p.name for p in tree.iterdir()}:
         assert (app / notice).read_bytes() == (tree / notice).read_bytes(), notice
     assert f"channel={channel}" in run(cli, "ctl", "channel").splitlines()
@@ -175,7 +166,7 @@ def upgrade():
     assert current[fresh][:2] == ("agent", new)
     run(cli, "ctl", "stop")
     print(run(home / "new/rampant-linux/install", *options, "--uninstall"))
-    assert not any(os.path.lexists(p) for p in (app, entry, svg, cli, *pngs))
+    assert not any(os.path.lexists(p) for p in (app, cli, unit))
     for db in ("rampant.sqlite", "history.sqlite"):
         assert (data / "rampant" / channel / db).stat().st_size
 

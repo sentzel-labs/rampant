@@ -3,9 +3,11 @@
 Rampant updates itself from GitHub releases on `sentzel-labs/rampant`
 (`crates/rampant-update`). When a `vX.Y.Z` tag is pushed, one GitHub workflow
 per platform builds it and `.github/workflows/release.yml` signs the
-manifest and publishes. Every platform's release is a tarball of the
-binaries: `rampant`, `rampantd`, `rampant-shim`, `rampant-tui` and, on
-macOS, `rampant-device-shim`. The macOS one can be built on a Mac
+manifest and publishes. Rampant runs on macOS, whose release is a tarball
+of the binaries: `rampant`, `rampantd`, `rampant-shim`, `rampant-tui` and
+`rampant-device-shim`. Linux has only server releases, headless tarballs of
+`rampant`, `rampantd` and `rampant-shim` that a Mac installs on its remote
+servers. The macOS one can be built on a Mac
 beforehand, and otherwise is built on GitHub. This page covers the one-time
 setup, cutting a release, what the workflow does, what a release contains, and
 how to test the updater against a local feed.
@@ -185,8 +187,8 @@ git worktree remove ../rampant__worktrees/release-vX.Y.Z
 On a `main` checkout nothing else is merging into, `just release` prints
 `git push --atomic origin main vX.Y.Z` instead.
 
-To be woken when one of `release-macos.yml`, `release-linux.yml` and
-`release-windows.yml` fails, or all have passed:
+To be woken when `release-macos.yml` or `release-linux.yml` fails, or both
+have passed:
 
 ```sh
 rampant agent ci watch --tag vX.Y.Z --success
@@ -199,7 +201,7 @@ timed out), retry it at once, whatever the others are doing:
 gh run rerun RUN --failed
 ```
 
-Nothing else is needed: publication starts by itself once all three have
+Nothing else is needed: publication starts by itself once both have
 succeeded. Fix any other failure on `main` and release the next patch
 version.
 
@@ -254,8 +256,7 @@ decides.
 A local pass doesn't override a job that ran and failed, even one that fails
 later: rerun a failure that looks transient once with `gh run rerun RUN
 --failed`, and fix anything else. If its rerun gets no runner, the failure
-stands. The ubuntu shell fixtures and the Windows workspace have no local
-equivalent; wait for them.
+stands. The ubuntu shell fixtures have no local equivalent; wait for them.
 
 A local result is worth nothing if the checkout moved or had uncommitted
 changes while the check ran, or if the check was interrupted. `start` runs
@@ -348,17 +349,16 @@ commit alone, so every platform gets the same.
    Gatekeeper looks it up online.
 
 **`release-linux.yml`** (ubuntu-22.04, no secrets) runs `scripts/release-linux
-build` in the pinned Ubuntu 22.04 container. It builds the archive and,
-from the same binaries, the headless server archive
-(`rampant-X.Y.Z-linux-x86_64-headless.tar.gz`: `rampant`, `rampantd` and
-`rampant-shim`), which Rampant installs on remote servers. It checks that each
-binary in both prints `NAME X.Y.Z` for `--version` and lacks the `update-test`
-feature, and runs `rampant-release verify-archive` on both (extraction,
-`SHA256SUMS`, `--version`; `--headless` also refuses an archive with
-`rampant-tui`). The container also cross-compiles the arm64 server archive,
-`rampant-X.Y.Z-linux-aarch64-headless.tar.gz`. Only servers have an arm64 Linux build.
-When an earlier release exists, `scripts/release-linux check` upgrades its Linux
-archive to the new one with live sessions. It also hands `release.yml` its build of `rampant-release`.
+build` in the pinned Ubuntu 22.04 container. It builds the headless server
+archive (`rampant-X.Y.Z-linux-x86_64-headless.tar.gz`: `rampant`, `rampantd`
+and `rampant-shim`), which Rampant installs on remote servers. It checks that
+each binary prints `NAME X.Y.Z` for `--version` and lacks the `update-test`
+feature, and runs `rampant-release verify-archive --headless` on it
+(extraction, `SHA256SUMS`, `--version`, and no `rampant-tui`). The container
+also cross-compiles the arm64 server archive,
+`rampant-X.Y.Z-linux-aarch64-headless.tar.gz`. When an earlier release exists,
+`scripts/release-linux check` upgrades its x86-64 server archive to the new
+one with live sessions. It also hands `release.yml` its build of `rampant-release`.
 
 Its **check-arm64** job (ubuntu-22.04-arm, no secrets) runs `scripts/release-linux
 check-arm64` on the arm64 archive in an arm64 Ubuntu 22.04 container: the files
@@ -366,13 +366,6 @@ and `--version`, the libraries and glibc the binaries need, and an installed
 rampantd that answers `rampant bridge` and runs a terminal. Publication waits for
 it. To run it on an x86-64 machine, see
 [linux-install.md](linux-install.md#building-and-checking-archives-from-source).
-
-**`release-windows.yml`** (windows-2025, no secrets) runs `python
-scripts/release-windows.py`. It checks that the four executables are console
-programs, and their versions with the
-updater's extractor, then tests installation and removal under Windows
-PowerShell. The archive is covered by the signed manifest. The executables
-have no Authenticode signature.
 
 Each ends with **start-publication**, which starts `release.yml` at the tag.
 It may start workflows, so it has no secrets and checks nothing out.
@@ -393,8 +386,7 @@ It may start workflows, so it has no secrets and checks nothing out.
    one release job runs at a time in the repository; others queue.
 3. **update-tap** runs after publication. It fills in
    `packaging/homebrew/rampant.rb` with `scripts/homebrew-formula` and the
-   latest stable macOS and Linux x86-64 archives' version and SHA-256
-   digests, and pushes it as `Formula/rampant.rb` to
+   latest stable macOS archive's version and SHA-256 digest, and pushes it as `Formula/rampant.rb` to
    `sentzel-labs/homebrew-rampant`, removing the cask the tap had before
    the formula.
    Dry runs and prerelease tags skip this job.
@@ -473,10 +465,8 @@ A release `vX.Y.Z` has these assets:
 | --- | --- |
 | `rampant-X.Y.Z-macos-aarch64.tar.gz` | `rampant-macos/` at the root: the binaries, signed ad hoc (or with the Developer ID), `rampant-file-picker`, license notices and `SHA256SUMS` |
 | `rampant-X.Y.Z-macos-aarch64-dsym.tar.gz` | The macOS binaries' debug symbols (`NAME.dSYM`), to symbolicate crash reports |
-| `rampant-X.Y.Z-linux-x86_64.tar.gz` | `rampant-linux/` from `scripts/release-linux` |
 | `rampant-X.Y.Z-linux-x86_64-headless.tar.gz`, `rampant-X.Y.Z-linux-aarch64-headless.tar.gz` | `rampant-linux/` with only the server: `rampant`, `rampantd` and `rampant-shim` |
-| `rampant-X.Y.Z-windows-x86_64.tar.gz` | `rampant-windows/` with the CLI, TUI, daemon, shim, version marker and licenses |
-| `rampant-macos-aarch64.tar.gz`, `rampant-linux-x86_64.tar.gz`, `rampant-linux-x86_64-headless.tar.gz`, `rampant-linux-aarch64-headless.tar.gz`, `rampant-windows-x86_64.tar.gz` | Copies for `releases/latest/download/NAME`. The manifest and the updater use only the versioned names |
+| `rampant-macos-aarch64.tar.gz`, `rampant-linux-x86_64-headless.tar.gz`, `rampant-linux-aarch64-headless.tar.gz` | Copies for `releases/latest/download/NAME`. The manifest and the updater use only the versioned names |
 | `*.sha256` | Each archive's checksum, in `shasum -a 256` format, naming the file beside it |
 | `CHANGELOG.md` | The repository's changelog at the tag |
 | `manifest.json`, `manifest.json.sig` | From `rampant-release manifest` |
@@ -533,10 +523,10 @@ with `.rampant-channel` and `.rampant-links`) in a writable directory updates
 itself. The release is extracted next to it, checked (`SHA256SUMS`, each
 binary's `--version`), and swapped in with `renamex_np(RENAME_SWAP)`. The
 previous tree waits in `.rampant-update-previous/` until the new build next
-runs. A Homebrew install updates with `brew upgrade rampant` instead. On Linux the
-release's own `install` reinstalls the tree with the options recorded in
-`.rampant-channel` and `.rampant-links`. Then the new build's `rampant ctl upgrade`
-replaces rampantd. Shims keep running.
+runs. A Homebrew install updates with `brew upgrade rampant` instead. Then the new
+build's `rampant ctl upgrade` replaces rampantd. Shims keep running. A Linux
+server doesn't update itself: the Mac that connects to it installs its own
+release's server archive there.
 
 ## Testing against a local feed
 

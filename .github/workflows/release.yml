@@ -1,8 +1,8 @@
 # Publishes a release; see dev/releasing.md.
 #
-# At a tag, where the platform workflows (release-macos.yml,
-# release-linux.yml and release-windows.yml) start it as each succeeds: it
-# publishes once all three runs have succeeded for the tag's commit, and
+# At a tag, where the platform workflows (release-macos.yml and
+# release-linux.yml) start it as each succeeds: it publishes once both
+# runs have succeeded for the tag's commit, and
 # otherwise ends without doing anything. A vX.Y.Z tag publishes the GitHub
 # release, marked latest. A tag with a `-` (v0.3.0-rc.1) only gets its
 # assets and manifest, as workflow artifacts. Starting it again is safe.
@@ -39,12 +39,6 @@ jobs:
     permissions:
       contents: read
       actions: write
-  windows:
-    if: github.ref_type != 'tag'
-    uses: ./.github/workflows/release-windows.yml
-    permissions:
-      contents: read
-      actions: write
 
   # Whether every platform's run has succeeded, without the environment.
   gate:
@@ -70,11 +64,10 @@ jobs:
         run: scripts/release-publication gate
 
   release:
-    needs: [gate, macos, linux, windows]
+    needs: [gate, macos, linux]
     if: >-
       !cancelled() && (needs.gate.outputs.state == 'ready' ||
-      (needs.macos.result == 'success' && needs.linux.result == 'success' &&
-      needs.windows.result == 'success'))
+      (needs.macos.result == 'success' && needs.linux.result == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: release
@@ -204,9 +197,8 @@ jobs:
               | capture("^sha256:(?<sha>[0-9a-f]{64})$").sha' <<<"$release"
           }
           macos=$(sha macos-aarch64)
-          linux=$(sha linux-x86_64)
           mkdir -p tap/Formula
-          src/scripts/homebrew-formula "$version" "$macos" "$linux" >tap/Formula/rampant.rb
+          src/scripts/homebrew-formula "$version" "$macos" >tap/Formula/rampant.rb
           cd tap
           ruby -c Formula/rampant.rb
           git add Formula/rampant.rb

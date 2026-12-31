@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Local builds on x86-64 and checks of them. See dev/linux-install.md.
+# Local builds of the server archives on x86-64 and checks of them. See
+# dev/linux-install.md.
 # RAMPANT_RELEASE=1 makes the build a release build (dev/releasing.md).
 set -euo pipefail
 

@@ -2,19 +2,16 @@ FROM docker.io/library/ubuntu:22.04@sha256:b682e31336cc8e0a73ed91ab32b7a95e32591
 
 FROM base AS builder
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    build-essential ca-certificates git pkg-config cmake perl libssl-dev \
-    libfontconfig-dev libfreetype-dev libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev \
-    libwebkit2gtk-4.1-dev libgtk-3-dev gcc-aarch64-linux-gnu libc6-dev-arm64-cross \
+    build-essential ca-certificates git pkg-config cmake perl \
+    gcc-aarch64-linux-gnu libc6-dev-arm64-cross \
     && rm -rf /var/lib/apt/lists/*
 ENV PATH=/rust/bin:$PATH CARGO_HOME=/cargo CARGO_TARGET_DIR=/target
 WORKDIR /src
 
-# Where the release installs and upgrades. The desktop app's libraries are
-# for the installer of a previous release, which probes its rampant-app.
+# Where the x86-64 server archive installs and upgrades.
 FROM base AS runtime
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    python3 ca-certificates gpg libfontconfig1 libfreetype6 libwayland-client0 \
-    libwayland-cursor0 libx11-xcb1 libxkbcommon-x11-0 libvulkan1 libegl1 binutils \
+    python3 ca-certificates gpg binutils \
     && useradd -m -s /bin/bash tester
 # Jammy's Git lacks worktree list --porcelain -z. Trust only the Git
 # maintainers' key for this repository.
