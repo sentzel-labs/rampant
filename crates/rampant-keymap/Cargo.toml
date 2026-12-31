@@ -6,8 +6,8 @@ publish.workspace = true
 license.workspace = true
 
 # The window's commands and what keys run them: the prefix, its sequences
-# and the direct keys, resolved from the config's key tables. No UI, so the
-# desktop app and a terminal UI share it, each feeding it its own key events.
+# and the direct keys, resolved from the config's key tables. No UI: the
+# terminal UI feeds it its own key events.
 [dependencies]
 rampant-model = { path = "../rampant-model" }
 rampant-protocol = { path = "../rampant-protocol" }

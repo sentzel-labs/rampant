@@ -5,7 +5,7 @@ edition.workspace = true
 publish.workspace = true
 license.workspace = true
 
-# What rampantd, the app and the CLI share with a device shim. Portable, and
+# What rampantd, the UI and the CLI share with a device shim. Portable, and
 # free of every platform's device frameworks.
 [dependencies]
 rampant-core = { path = "../rampant-core" }

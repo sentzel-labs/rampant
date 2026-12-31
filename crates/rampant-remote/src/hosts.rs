@@ -412,7 +412,7 @@ impl ServersFile {
             }
             Err(err) => {
                 let msg = format!("couldn't read {}: {err}", self.path.display());
-                eprintln!("rampant-app: {msg}");
+                eprintln!("rampant-tui: {msg}");
                 self.corrupt_error = Some(msg);
                 return Vec::new();
             }
@@ -424,7 +424,7 @@ impl ServersFile {
             }
             Err(err) => {
                 let msg = format!("couldn't parse {}: {err}", self.path.display());
-                eprintln!("rampant-app: {msg}");
+                eprintln!("rampant-tui: {msg}");
                 self.corrupt_error = Some(msg);
                 Vec::new()
             }

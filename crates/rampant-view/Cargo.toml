@@ -5,12 +5,12 @@ edition.workspace = true
 publish.workspace = true
 license.workspace = true
 
-# What the app's views show, without a UI toolkit: the sidebar's model and
+# What the UI's views show, without a UI toolkit: the sidebar's model and
 # its folds, the workspace's tabs and the layout actions on their way, the
-# drafts and prompts sent, the ui_state blobs the app keeps, the changes
+# drafts and prompts sent, the ui_state blobs the UI keeps, the changes
 # panel's rows and review comments, history's filters, usage figures,
-# notifications, the status bar and the settings page's rows. The desktop
-# app and a terminal UI both draw from it.
+# notifications, the status bar and the settings page's rows. The terminal
+# UI draws from it.
 [features]
 # The sidebar model's row builders and `resources::fixtures`, for other
 # crates' tests.

@@ -7,7 +7,7 @@ license.workspace = true
 
 # rampant's settings file, `config.yaml`: where it is, its keys, and parsing it
 # into the effective settings of one channel with a diagnostic per problem.
-# rampantd and the CLI read the file; the app gets what rampantd publishes.
+# rampantd and the CLI read the file; the UI gets what rampantd publishes.
 [dependencies]
 rampant-core = { path = "../rampant-core" }
 rampant-model = { path = "../rampant-model" }

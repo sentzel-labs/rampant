@@ -6,7 +6,7 @@ publish.workspace = true
 license.workspace = true
 
 # The shim outlives rampantd and the UI, so it stays small and synchronous: no
-# tokio, SQLite or GPUI.
+# tokio or SQLite.
 [dependencies]
 # Exact, so the vendored copy patched in at the workspace root always applies.
 alacritty_terminal = { version = "=0.26.0", default-features = false }

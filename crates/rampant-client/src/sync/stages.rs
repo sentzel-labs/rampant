@@ -100,7 +100,7 @@ impl Stages {
 
     fn write(&mut self, what: &str) {
         let since = STARTED.get_or_init(Instant::now).elapsed().as_millis();
-        eprintln!("rampant-app: launch: {what} +{since} ms");
+        eprintln!("rampant-tui: launch: {what} +{since} ms");
         if let Some(log) = &mut self.log {
             let at = SystemTime::now()
                 .duration_since(UNIX_EPOCH)

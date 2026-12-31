@@ -5,8 +5,8 @@ edition.workspace = true
 publish.workspace = true
 license.workspace = true
 
-# Finding, verifying and installing rampant releases, without GPUI: the app
-# and the CLI are frontends over the same blocking calls.
+# Finding, verifying and installing rampant releases: the terminal UI and the
+# CLI are frontends over the same blocking calls.
 [features]
 # Lets RAMPANT_UPDATE_PUBKEY replace the
 # compiled-in trust roots, for end-to-end tests of local feeds. Never part

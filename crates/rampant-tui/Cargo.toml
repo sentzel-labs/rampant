@@ -5,8 +5,8 @@ edition.workspace = true
 publish.workspace = true
 license.workspace = true
 
-# The terminal UI, `rampant tui`: a client of rampantd like the desktop app,
-# drawn with ratatui on crossterm. No GPUI.
+# The terminal UI, `rampant tui`: rampantd's UI client, drawn with ratatui on
+# crossterm.
 [dependencies]
 anyhow.workspace = true
 # History's days and the usage page's calendar, where the user is.
