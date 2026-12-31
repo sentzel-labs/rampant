@@ -65,11 +65,6 @@ out.
 Use the same options for installation, upgrades and removal.
 The installer refuses to replace another file at these paths.
 
-Installations made with the desktop app also linked a desktop entry and
-icons into `$XDG_DATA_HOME` (by default `~/.local/share`). Upgrading or
-removing them, with the data home they were installed with, removes the app,
-its entry and icons, and refreshes an existing desktop entry cache and icon
-theme cache with `update-desktop-database` and `gtk-update-icon-cache`.
 Keep the application directory separate from other installs. Paths must
 be printable without colons, and the installation path cannot contain `=`.
 
@@ -150,8 +145,7 @@ test executable alongside it. Keep this fixture out of the distribution.
 The check uses a fresh compiler-free Jammy container with networking
 disabled. It checks ELF dependencies, installs the newer build, upgrades to
 it from the older one with a live agent and terminal, reads history and
-uninstalls. The older archive may be one with the desktop app; upgrading
-from it removes the app. This is separate from the merge gate.
+uninstalls. This is separate from the merge gate.
 
 Check the arm64 server archive on an arm64 Linux machine with Podman:
 

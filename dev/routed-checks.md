@@ -1,6 +1,6 @@
 # Routed checks
 
-`just check`, `just check-all`, `just check-app` and `just check-pkg` use
+`just check`, `just check-all` and `just check-pkg` use
 the installed `rroute` client. On macOS, direct calls of `scripts/nextest`,
 `scripts/clippy` and `scripts/clippy-darwin` route too, from any directory
 of their checkout, with the same arguments, output and exit code. So do
@@ -39,8 +39,7 @@ back. Clippy ignores `RAMPANT_BLESS`.
 Run doctests with
 `scripts/route-check exec --exclude history -- cargo test --doc -p PACKAGE`.
 `just check-ci` never routes: it is CI's own entry point. Neither do
-builds of binaries the Mac needs, such as `just install`, `just dev-app`
-and the benchmark, soak, upgrade and update tests.
+builds of binaries the Mac needs, such as `just install` and the benchmark, soak, upgrade and update tests.
 
 Every gate also type-checks the workspace for Windows on the worker. To run
 that alone:
@@ -51,13 +50,9 @@ that checkout's tests run there.
 
 ### The merge gate
 
-The gate runs one checkle group, picked by what the branch changes:
-
-| Changes | Group |
-| --- | --- |
-| Only GPUI crates (`scripts/lib/gpui-packages`) | `gate-app`: the read-only checks, and the GPUI crates' lints and tests |
-| Nothing that a GPUI crate depends on or that both halves share | `check`, as `just check` |
-| Anything else | `gate`: `check` and `app` at once |
+A branch that changes only Markdown outside `crates/` and `vendor/` (Rust
+embeds Markdown there) needs no checks. Any other runs the checkle group
+`check`, as `just check`.
 
 The gate clears `RAMPANT_BLESS` so checks always compare fixtures. When a branch
 needs checks, it probes the worker and, if that fails to connect, calls
@@ -74,141 +69,15 @@ waiting included, and doesn't merge then.
 Checkle logs are written to `target/check-logs/` in the client checkout,
 including on remote check failures.
 
-## Offscreen UI batches
+## Terminal UI scenarios
 
-Run `just ui` on macOS with Vision and Xcode's Swift available. This opt-in
-command forces one Linux route even if `RROUTE=0`. It never retries locally.
-The worker needs the demo tools (including zsh and ImageMagick), fonts, a
-working headless WGPU adapter and, for `browser`, WebKitGTK 4.1 with GTK 3's
-`broadwayd`. It builds once, then takes a per-user GPU lock
-for up to 180 seconds of waiting. Each scenario gets a fresh frozen, paused
-showcase with 150 seconds for startup, actions and fixture scanning. Cleanup
-has a separate 60-second command deadline.
-
-```sh
-just ui --scenario showcase
-just ui --repeat 10
-python3 scripts/ui_test.py
-```
-
-By default all scenarios run in filename order. Repeat accepts 1 through 10
-passes and stops on failure. Look under the printed `target/ui-runs/<id>/`
-for per-pass PNGs, `worker.json` (step seconds and hashes) and `results.json`
-(client timings and final status). Timings include nested steps. Only trust
-captures after the command succeeds, including the local Vision scan.
-Keep them private. See [UI testing](ui.md#offscreen-regression-tests-on-cachy)
-for scenario coverage and differences from macOS.
-
-Each invocation occupies one rroute command slot during the remote job,
-including the GPU wait. A long repeat can block another checkout. The
-message `no free command slot: slot wait expired` means the worker never
-launched the suite. Allow other checks to finish. The worker's
-`RROUTE_SLOT_WAIT` defaults to 600 seconds; setting it on the Mac has no
-effect. Change the worker's job limit with
-`RROUTE_HOST=cachy-remote rroute machine slots COUNT`. The
-separate `GPU lock timed out` happens after both builds. A failed
-scenario stops the batch at that case. Check the last printed step and
-the failed entries in `worker.json` if pulled. A top-level
-`"failure": "publish"` means the worker failed to publish the report
-and captures together, even if all cases passed. A missing report alone
-cannot distinguish a prelaunch failure from a broken connection.
-
-On cancellation or lost transport, rroute can kill the entire worker job
-before cleanup runs. Run `just ui --scenario terminal` in the **same
-checkout** once the route is free. After building and acquiring the GPU
-lock, the worker calls `scripts/demo-app down` for interrupted fixtures
-and clears private `target/ui-runs/.staging` before starting a fresh case.
-Recovery can fail if ownership cannot be verified. Preserve that state
-for diagnosis. Don't remove shared locks or stop another checkout's jobs.
-Completed run directories remain on both sides. A failed or interrupted
-client run may have partial files even when the worker finished.
-
-Add a module such as `scripts/ui_scenarios/navigation.py` with a lowercase
-name starting with a letter. Select it with `just ui --scenario navigation`.
-No registration is needed. See `showcase.py` for the six standard scenes.
-
-```python
-def run(ui):
-    with ui.step("open history"):
-        ui.demo("click-id", "history")
-        ui.wait_id("history-close")
-        ui.check("visible=false" in ui.demo("front"), "expected a hidden frame")
-        ui.shot("history")
-```
-
-`ui.demo(command, *args)` supplies the state, returns stripped stdout and
-fails on nonzero exit or timeout. Use hidden demo-app controls only.
-`ui.wait_id(target)` uses the three-second painted target check and
-returns its `Bounds` in points. `ui.shot(name, until=check)` captures
-again until `check(image)` holds and returns the decoded image, whose
-`at(x, y)` reads a point's colour for `ui.near(colour, expected)`.
-`ui.check(condition, message)` fails the case on false. Keep step names and
-messages free of private data. Take at least one native 1360×860-point
-capture per case with `ui.shot(name)` using unique lowercase names without
-extensions. The suite handles scanning and teardown.
-
-## Routed demos
-
-A routed demo runs `scripts/demo-app` on the Linux worker, so the Mac
-builds nothing. Use it for behaviour checks. It takes the same scenarios
-and stories as a local demo, such as the default lab or `--scenario agents
---story three`, and runs hidden, headless and isolated in the same way.
-
-```sh
-state=$(mktemp -d)/demo
-scripts/demo-app up --control --state "$state"
-scripts/demo-app front --state "$state" --size 1360x860
-scripts/demo-app click-id --state "$state" history
-scripts/demo-app keys --state "$state" escape
-scripts/demo-app trigger --state "$state" done
-scripts/demo-app shot --state "$state" "$state.png"
-scripts/demo-app down --state "$state"
-```
-
-On macOS, `up --control --state DIR` and `up --headless --state DIR` route to
-the Linux worker by default (as do `--remote` and `RROUTE=1`). Pass `--local`
-(or `RROUTE=0`) to run on the Mac instead. On the Mac, `DIR` holds only
-`routed.env`, a handle naming the worker and the fixture there,
-`/tmp/rampant-routed-<id>/fixture`. Every command given the same `--state DIR`
-runs on the worker. `shot` writes its PNG on the Mac, and `paste`, `drop` and
-`pick` copy their files to the worker. `scan` looks for the worker user's strings in
-the fixture there, and reads `SHOTS_DIR` with Vision on the Mac, looking for
-the Mac user's. `up` builds on the worker and returns once the app is ready
-(local `up --control --state DIR` also detaches and returns once ready). The
-demo keeps running until `down --state DIR`, which removes the fixture and its
-processes on the worker and then `DIR`.
-
-Each command holds an rroute slot only while it runs, so an idle demo
-doesn't block other checks. A demo still uses worker memory, so bring it
-down when you're done. `scripts/demo-app reap` also reaps this
-checkout's routed demos. On the worker, `reap` from any checkout removes
-routed demos whose checkout mirror rroute has deleted.
-
-`up` never falls back from a configured worker to the Mac. It waits for a
-busy worker as checks do, and fails with `NOT STARTED` and the reason when
-the worker can't be reached. `--local` or `RROUTE=0` runs the demo on the
-Mac; agents use them for that only when the user asks. On a machine without
-a worker, default routing and `--remote` run the demo there and say so, and
-`RROUTE=1` fails.
-
-Linux key bindings differ: press `ctrl` where macOS has `cmd`; the
-prefix is `ctrl-f` on both. `front --visible` is refused
-on Linux. Names of files you paste, drop or pick must be distinct and free
-of spaces.
-
-Use a local Mac demo (`--local`) instead for:
-
-- macOS-only features, such as the memory breakdown, Quick Look posters
-  and AppKit windows, menus and focus.
-- `shoot`, which captures and scans the showcase's scenes in one run on
-  the Mac.
-- Pixel-level review and screenshots shared with the user (native 2×,
-  omit `--scale`). Linux fonts and spacing differ.
-
-A Mac demo has its own clipboard: copy and paste work inside it, but it can't
-check copying to or from other apps. Pages in the browser pane, and programs
-such as `pbcopy` run in a demo's terminal, still use the user's clipboard, so
-don't copy or paste with those.
+`python3 scripts/tui_test.py` runs the terminal UI's scenarios on this
+machine, each against a headless `rampant-tui` on a throwaway channel
+(`scripts/demo-tui`). It doesn't route: the TUI draws into ratatui's
+`TestBackend`, so it needs no display or GPU on either machine. Run it on
+the worker with
+`scripts/route-check exec --exclude history -- python3 scripts/tui_test.py`.
+See [the terminal UI](ui.md#scenarios) for the scenarios and how to add one.
 
 ## Temporary checkouts
 

@@ -3,19 +3,19 @@
 What each Rampant process does when it meets one from another build. An
 upgrade replaces processes at different times:
 
-- **rampant-app** restarts itself when a newer rampantd refuses it, and otherwise
-  runs the old build until the user restarts it.
+- **rampant-tui**, the terminal UI, restarts itself when a newer rampantd
+  refuses it, and otherwise runs the old build until the user restarts it.
 - **rampantd** can restart at any time; a newer client replaces an older one.
 - **rampant-shim**, one per agent run or terminal, is never replaced: it runs
   the build that started it until its run ends. After an upgrade an older
-  shim routinely talks to a newer rampantd and app.
+  shim routinely talks to a newer rampantd and UI.
 - **rampant-device-shim**, one per device run, is never replaced either. Only
-  the macOS bundle carries it.
+  the macOS release carries it.
 - **rampant**, the CLI, is one process per command.
 
-Wire rules are in the rustdoc of `rampant-protocol` (app and CLI to rampantd),
-`rampant-shim-protocol` (rampantd and app to a shim) and `rampant-device-protocol`
-(rampantd and app to a device shim).
+Wire rules are in the rustdoc of `rampant-protocol` (UI and CLI to rampantd),
+`rampant-shim-protocol` (rampantd and UI to a shim) and `rampant-device-protocol`
+(rampantd and UI to a device shim).
 
 | Version | Where | Role |
 | --- | --- | --- |
@@ -27,16 +27,16 @@ Wire rules are in the rustdoc of `rampant-protocol` (app and CLI to rampantd),
 | Device journal | `rampant_device_protocol::journal::FORMAT` | Kept at 1; readers pass over kinds of records they don't know. |
 | Database schema | `PRAGMA user_version` | Migrations only go forward. |
 
-## App or CLI and rampantd
+## UI or CLI and rampantd
 
 rampantd speaks one protocol and refuses a `Hello` whose range lacks it with
 `Refused { Protocol { .. } }`. The client then:
 
 | Client | Build vs rampantd | What happens |
 | --- | --- | --- |
-| App | Same or newer | Sends `ShutdownForUpgrade`; rampantd exits leaving every shim running, and the app starts its own rampantd. Once per retry, so a stale rampantd beside the app can't loop. |
-| App | Older | [Restarts itself](#the-app-restarting-itself) as the build installed at its path. Never stops a newer rampantd. |
-| `rampant ctl start`, `stop`, `restart` | Same or newer | As the app: rampantd is asked to exit, and `start` starts this build's. |
+| `rampant-tui` | Same or newer | Sends `ShutdownForUpgrade`; rampantd exits leaving every shim running, and the TUI starts its own rampantd. Once per retry, so a stale rampantd beside the TUI can't loop. |
+| `rampant-tui` | Older | [Restarts itself](#the-terminal-ui-restarting-itself) as the build installed at its path. Never stops a newer rampantd. |
+| `rampant ctl start`, `stop`, `restart` | Same or newer | As the TUI: rampantd is asked to exit, and `start` starts this build's. |
 | `rampant ctl start`, `stop`, `restart` | Older | rampantd refuses with `OlderBuild` and keeps running. |
 | `rampant ctl upgrade` | Newer, any protocol | Sends `ShutdownForUpgrade` (on the welcomed connection when the protocol matches), then starts this build's rampantd. Run by `rampant update` from the new installation. |
 | `rampant ctl upgrade` | Same or older | Leaves rampantd running. |
@@ -55,31 +55,31 @@ output of ended runs is one: rampantd compresses `out.bin` to `out.bin.zst`
 once the run's end is recorded and no shim holds the run's lock, so a shim
 of any build only ever sees the `out.bin` it writes.
 
-### The app restarting itself
+### The terminal UI restarting itself
 
-A refused app can do nothing, so `crate::relaunch` in rampant-app starts the
-installed app in its place, in front only if the refused one was. It first
-waits for the app at its path to report another build, since an install may
-still be replacing it. `relaunch.json` in the channel's data directory records
-the rampantd build it restarted for: each is tried once, and an app refused again
-dims its window and leaves Restart Rampant (⌘R) to the user. A refusal by an
-older rampantd, for another channel or for `UiLocked` never restarts the app.
-Windows can't restart itself and asks the user to reopen Rampant.
+A refused TUI can do nothing, so it starts again as the build installed at
+its path (`crates/rampant-tui/src/updates/relaunch.rs`): once the binary on
+disk says it is another build (`--version`), waiting up to 15 s for an
+install still replacing it, the TUI restores the terminal and executes the
+new binary in its place, on the same terminal with the same arguments.
+`tui-relaunch.json` in the channel's data directory records the rampantd
+build it restarted for: each is tried once, and a TUI refused again says so
+and waits for the user. A refusal by an older rampantd, for another channel
+or for `UiLocked` never restarts it. Windows can't execute in place, so
+there the TUI runs the new binary on the same console and exits with it.
 
-rampantd takes no save from an app it refused, so what is typed waits in
-`unsaved.json` beside it (`crate::kept`), readable only by the user: unsaved
-drafts, actions rampantd hasn't acknowledged, answers to an agent's questions and
-comments on changes. The new app sends the actions again under their IDs and
-saves each draft against the revision it was edited from, so a draft changed
-elsewhere meanwhile shows as a conflict. Entries leave the file as they are
-taken up. An image being marked up, notes on a page, a name being typed or a
-folder being added can't be kept, and hold the automatic restart until they
-are done with. Answers to private agent forms are never written to disk.
+rampantd takes no save from a UI it refused. Drafts are rampantd's already;
+what else is typed and isn't with rampantd waits in `tui-unsaved.json` beside
+it (`crates/rampant-tui/src/kept.rs`), readable only by the user: answers
+being written to an agent's requests, review comments on changes, and a
+launch sheet's new worktree fields. The new TUI takes each up as its view
+opens. Answers to private agent forms and secrets are never written to disk.
 
-When the protocol still matches, the old app keeps working and is never
-restarted: its status bar offers "New version ready · Restart".
+When the protocol still matches, the old TUI keeps working and is never
+restarted without being asked: its status bar offers to restart into the new
+version.
 
-## rampantd or app and a shim
+## rampantd or UI and a shim
 
 On start, rampantd recovers every run: it finds each live shim by its lock and
 attaches with a new epoch. New runs use the `rampant-shim` beside the running
@@ -91,9 +91,9 @@ rampantd. `rampant ctl status` shows each run's shim `build_id=`.
   protocol it doesn't speak (`rampant_shim_protocol::speaks`). rampantd shows a
   run whose shim it can't attach as blocked; the child keeps running and is
   never killed to make way.
-- A shim protocol 2 must ship with a rampantd and app that still speak 1.
+- A shim protocol 2 must ship with a rampantd and UI that still speak 1.
 
-## rampantd or app and a device shim
+## rampantd or UI and a device shim
 
 `rampant-device-shim` owns one device for one run and keeps the build that
 started it, like `rampant-shim`. The same rules hold: epochs, refusals of
@@ -113,28 +113,22 @@ differs:
 - An action has an ID and is performed at most once. A rampantd that lost its
   connection sends it again to get the result.
 
-## Channels and the bundle
+## Channels and installations
 
 Binaries on different channels never talk; `rampant_core::channel` says how a
-process picks its channel. `RAMPANT_CHANNEL` comes first for the CLI and
-rampantd, so a `rampant` run in a rampant terminal talks to the rampant it runs in.
+process picks its channel. `RAMPANT_CHANNEL` comes first for every
+binary, so a `rampant` or `rampant-tui` run in a rampant terminal talks to the
+rampant it runs in. Then comes the `.rampant-channel` of the installed tree
+the executable runs from, so every binary of an installation agrees on its
+channel, then the build's default.
 
-An installed app goes by its installation instead, however it is opened.
-macOS's `open` and Linux launchers pass on the environment of the terminal
-they run in, so `launch_env` in rampant-app drops what names the rampant, session
-or binaries of that terminal before anything reads it. On Linux it also moves
-the pinned directories to its own channel's beside them, and starts itself
-again in a new session, so closing the terminal doesn't end it. An app under
-dev control, or outside an installation, obeys the variables.
-
-On Linux, see [desktop installation](linux-install.md). The installed
-tree names its channel in `.rampant-channel`. The app, CLI and daemon save
+See [Linux installation](linux-install.md). The TUI, CLI and daemon save
 their executable paths at startup because Linux follows a running
 executable into the old tree during replacement.
 
 Run `rampant ctl channel` to print the channel and both directories. Set XDG
-variables for the whole login session. The desktop launcher and shell
-need the same data home. On Linux, rampantd records its runtime directory in
+variables for the whole login session: every shell that runs `rampant`
+needs the same data home. On Linux, rampantd records its runtime directory in
 the data directory's `rampantd.lock`. A client with a different runtime
 environment reuses that directory when it passes the ownership, path and
 channel checks and still contains a daemon or shim socket. The runtime
@@ -148,18 +142,10 @@ and agents so their own XDG settings can differ.
 | Linux | `$XDG_DATA_HOME/rampant/<channel>` | `$XDG_RUNTIME_DIR/rampant/<channel>` |
 | macOS | `~/Library/Application Support/rampant/<channel>` | `/tmp/rampant-<uid>/<channel>` |
 
-The browser pane's cookies and site data are kept per project ID in
-`browser/<project>/` of the channel's data directory. On macOS, WebKit
-keeps the store itself in
-`~/Library/WebKit/<bundle id>/WebsiteDataStore/<id>`, or
-`~/Library/WebKit/rampant-app/…` for an app outside a bundle, with the random
-ID that `browser/<project>/store.json` names. Deleting a data directory by
-hand leaves those behind. `store.json` also has the identity of the
-project's folder, so a repository put where another one was doesn't get
-its data. WebKit doesn't write cookies without an expiry date, so Rampant
-keeps them in `session-cookies`. Before macOS 14 a store is in memory.
-Stores need one process: on Linux one `rampant-webkit` shows all of a
-project's pages.
+The headless browser that answers agents' `rampant browser` calls keeps
+cookies and site data per project ID in `headless-browser/<project>/` of
+the channel's data directory, apart from the user's own browser, where the
+pages they look at open.
 
 On Linux, unset, empty or relative `XDG_DATA_HOME` means
 `~/.local/share`. Keep data outside the runtime tree. Rampant rejects unsafe
@@ -175,26 +161,25 @@ be an existing directory owned by your effective uid with mode `0700`.
 All socket names, including rampantd's temporary socket, must fit in 107
 bytes including the path. Rampant creates its own runtime directories with
 mode `0700` and refuses existing ones with the wrong owner or mode.
-The isolated Linux showcase leaves `XDG_RUNTIME_DIR` unset so its cleanup
-tool can find fixtures in the private fallback directory.
 
-Stop the app, rampantd and shims before clearing runtime files. Removing
+Quit the TUI, and stop rampantd and the shims, before clearing runtime files. Removing
 the sockets and other runtime state or uninstalling the binaries leaves
 `rampant.sqlite`, `history.sqlite`, logs and `sessions/<id>/runs/` in the
 data directory. Linux does not move or remove data from earlier builds
 under `~/Library/Application Support/rampant`.
 
-### macOS bundle
+### macOS installations
 
-- Replace an installed bundle in one rename (`scripts/assemble-bundle` uses
-  `renamex_np(RENAME_SWAP)`). Never copy over a binary inside a signed
-  bundle: macOS kills the next launch of an executable whose signed pages
-  changed. Running processes keep the old files.
+- Replace an installed tree of binaries in one rename, as the updater does
+  (`renamex_np(RENAME_SWAP)`).
+  Never copy over a signed binary in place: macOS kills the next launch of an
+  executable whose signed pages changed. Running processes keep the old
+  files.
 - The LaunchAgent restarts rampantd after a crash but leaves it stopped after a
   clean exit, including `ShutdownForUpgrade`. While it's loaded, clients
   start the replacement with `launchctl kickstart`, so it stays supervised.
   `rampant ctl launch-agent install` holds `rampantd.lock` while it swaps the
-  job, so an open app of any version starts no rampantd of its own meanwhile.
+  job, so an open TUI of any version starts no rampantd of its own meanwhile.
 - `just install`, `just signing-identity` and `just upgrade-test` document
   themselves (`--help`). `scripts/upgrade-test` upgrades from the commit
   before the latest change to `rampant_protocol::PROTOCOL` by default.

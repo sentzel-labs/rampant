@@ -249,8 +249,8 @@ Starting a local check doesn't mean its result counts. A local pass of the
 same commands on the same commit stands in only for a hosted job that never
 ran: GitHub cancelled it for want of a runner, or it has waited in the queue
 for more than 15 minutes. If the job gets a runner after all, its own result
-decides. For the desktop app, the Linux worker's checks must have passed too,
-as their `clippy-darwin` covers the job's lint step.
+decides. For a job whose lint step the Linux worker's `clippy-darwin` covers
+(`lint_by` in `CHECKS`), the worker's checks must have passed too.
 
 A local pass doesn't override a job that ran and failed, even one that fails
 later: rerun a failure that looks transient once with `gh run rerun RUN
@@ -396,8 +396,8 @@ It may start workflows, so it has no secrets and checks nothing out.
    `packaging/homebrew/rampant.rb` with `scripts/homebrew-formula` and the
    latest stable macOS and Linux x86-64 archives' version and SHA-256
    digests, and pushes it as `Formula/rampant.rb` to
-   `sentzel-labs/homebrew-rampant`, removing the cask that installed
-   Rampant.app.
+   `sentzel-labs/homebrew-rampant`, removing the cask the tap had before
+   the formula.
    Dry runs and prerelease tags skip this job.
 
 ### How publication is gated
@@ -560,13 +560,11 @@ RAMPANT_UPDATE_PUBKEY=<public key line>
 
 `RAMPANT_UPDATE_FEED` works in every build, since the signature still applies.
 `RAMPANT_UPDATE_PUBKEY` only works with `update-test`. Use a throwaway `RAMPANT_CHANNEL`
-and installation path, never the installed Rampant. An installed app obeys
-`RAMPANT_CHANNEL` only under dev control (`RAMPANT_DEV_CONTROL=1` in a build with
-the `dev-control` feature).
+and installation path, never the installed Rampant: every binary takes
+`RAMPANT_CHANNEL` before its installation's `.rampant-channel`.
 
 `crates/rampant-update/tests/update.rs` does this in-process with a loopback
 server, stub executables and temporary installations. `just update-test`
 does it end to end with packaged releases: it installs 0.2.0 on a throwaway
-channel, updates it to 0.2.1 through the offscreen app and through `rampant
-update`, and checks rampantd's handover, live sessions and the relaunch
+channel, updates it to 0.2.1 through `rampant update`, and checks rampantd's handover, live sessions and the relaunch
 (`--help`).
