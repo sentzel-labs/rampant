@@ -55,7 +55,7 @@ fn invalid_channel_keeps_independent_checks_and_masks_input() {
         rows.iter()
             .any(|r| r["check"] == "status" && r["severity"] == "skipped")
     );
-    assert!(rows.iter().any(|r| r["check"] == "app"));
+    assert!(rows.iter().any(|r| r["check"] == "tui"));
     assert!(rows.iter().any(|r| r["check"] == "build"
         && r["label"] == "Running CLI version"
         && r["value"] == env!("CARGO_PKG_VERSION")));
