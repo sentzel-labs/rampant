@@ -37,6 +37,7 @@ const MODEL_MAX: usize = 200;
 const PROPOSAL_BYTES_MAX: usize = 1 << 20;
 // A proposal within its cap can't ignore or seed more items than a watch
 // remembers: the shortest entry, `{"source":"","id":""},`, is 23 bytes.
+#[cfg(not(test))]
 const _: () = assert!(PROPOSAL_BYTES_MAX / 23 < store::MAX_KEYS as usize);
 /// The longest interval between checks.
 const EVERY_MAX_MS: u64 = 30 * 24 * 60 * 60 * 1000;

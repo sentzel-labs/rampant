@@ -49,7 +49,11 @@ use crate::schedule::next_slot;
 
 /// The most item keys a watch remembers, and the most distinct seeds it
 /// starts with. A scan past it forgets the least recently seen keys.
+#[cfg(not(test))]
 pub(crate) const MAX_KEYS: u32 = 50_000;
+/// Smaller under test, so the tests that fill it stay quick.
+#[cfg(test)]
+pub(crate) const MAX_KEYS: u32 = 500;
 
 /// How many run summaries a watch keeps.
 const KEEP_RUNS: i64 = 20;

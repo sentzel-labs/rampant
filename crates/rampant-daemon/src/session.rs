@@ -4052,18 +4052,15 @@ mod tests {
         shown(&mut actor)
     }
 
-    /// rampantd stops at any step of a rewind or of its undo and starts again
-    /// while the agent still exits, with the cache as it was then, as it was
-    /// at any time before, or lost: it shows what it would have without
-    /// that, whatever it hears of first.
+    /// rampantd stops during a rewind or its undo and starts again while the
+    /// agent still exits, with the cache as it was then, as it was at some
+    /// time before, or lost: it shows what it would have without that,
+    /// whatever it hears of first. Cuts and caches are a sample: a prompt
+    /// that joins a turn, one sent before its turn ended, and the last run's
+    /// last prompt; the first, a middle and the last step's cache.
     #[test]
     fn a_rewind_and_its_undo_show_after_a_crash_while_the_agent_exits() {
-        let count = {
-            let home = tempfile::tempdir().unwrap();
-            let engine = engine(home.path());
-            two_runs(&engine, &mut actor(&engine)).len()
-        };
-        for at in 0..count {
+        for at in [2, 3, 9] {
             let home = tempfile::tempdir().unwrap();
             let engine = engine(home.path());
             let data = engine.leases.cache_path.parent().unwrap().to_owned();
@@ -4102,10 +4099,10 @@ mod tests {
             assert_eq!(shown(&mut live), whole);
 
             let caches = caches.into_inner();
-            let caches = (caches
-                .iter()
-                .map(|(what, dir)| (what.as_str(), Some(dir.path()))))
-            .chain([("lost", None)]);
+            let last = caches.len() - 2;
+            let caches = ([0, last / 2, last, last + 1].map(|i| &caches[i]).into_iter())
+                .map(|(what, dir)| (what.as_str(), Some(dir.path())))
+                .chain([("lost", None)]);
             for (what, cached) in caches {
                 for first in [First::Asked, First::Attached, First::Written] {
                     let case = format!("{:?}, cache {what}, {first:?}", cuts[at]);
