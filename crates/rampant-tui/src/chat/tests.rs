@@ -1067,7 +1067,7 @@ fn copied(w: &World) -> Vec<String> {
 }
 
 #[test]
-fn copy_last_command_copies_the_last_shell_block_of_the_replies() {
+fn copy_last_command_copies_the_last_shell_block_or_says_there_is_none() {
     let rows = vec![
         prompt(1, "how do I test it?"),
         reply(2, "Run:\n\n```sh\ncargo test\n```\n"),
@@ -1083,10 +1083,7 @@ fn copy_last_command_copies_the_last_shell_block_of_the_replies() {
     assert!(w.command(Cmd::CopyLastCommand));
     assert_eq!(copied(&w), ["mdbook build"]);
     assert_eq!(w.messages(), ["Copied mdbook build"]);
-}
-
-#[test]
-fn copy_last_command_says_when_there_is_none() {
+    // A chat without one says so.
     let mut w = World::new(live(), vec![prompt(1, "hi"), reply(2, "Run `ls`.")]);
     assert!(w.command(Cmd::CopyLastCommand));
     assert!(copied(&w).is_empty());
@@ -1313,34 +1310,29 @@ fn a_follow_up_answers_a_lone_question_in_its_own_words() {
 }
 
 #[test]
-fn a_draft_begun_before_a_request_came_goes_as_a_prompt() {
-    let mut w = World::new(running(live()), Vec::new());
-    w.typed("also check the docs");
-    let mut l = running(live());
-    l.state.open_requests = vec![request("a", bash("ls"))];
-    w.serve(l);
-    w.wait(SETTLE);
-    w.code(KeyCode::Enter);
-    let acts = w.acts();
-    assert_eq!(sent(&acts), ["also check the docs"], "{acts:?}");
-    assert!(
-        !acts.iter().any(|a| matches!(a, Action::Deny { .. })),
-        "{acts:?}"
-    );
-}
-
-#[test]
-fn a_follow_up_begun_before_the_request_settled_goes_as_a_prompt() {
-    let mut w = World::new(running(live()), Vec::new());
-    let mut l = running(live());
-    l.state.open_requests = vec![request("a", bash("ls"))];
-    w.serve(l);
-    // Typed at once, before the card could be read.
-    w.typed("x");
-    w.wait(SETTLE);
-    w.code(KeyCode::Enter);
-    let acts = w.acts();
-    assert_eq!(sent(&acts), ["x"], "{acts:?}");
+fn a_draft_begun_before_a_request_settled_goes_as_a_prompt() {
+    // Typed before the request came, or at once after, before the card
+    // could be read.
+    for before in [true, false] {
+        let mut w = World::new(running(live()), Vec::new());
+        if before {
+            w.typed("also check the docs");
+        }
+        let mut l = running(live());
+        l.state.open_requests = vec![request("a", bash("ls"))];
+        w.serve(l);
+        if !before {
+            w.typed("also check the docs");
+        }
+        w.wait(SETTLE);
+        w.code(KeyCode::Enter);
+        let acts = w.acts();
+        assert_eq!(sent(&acts), ["also check the docs"], "{before} {acts:?}");
+        assert!(
+            !acts.iter().any(|a| matches!(a, Action::Deny { .. })),
+            "{acts:?}"
+        );
+    }
 }
 
 // ---- The composer's footer and rule.

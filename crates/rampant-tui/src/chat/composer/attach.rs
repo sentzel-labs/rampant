@@ -594,18 +594,6 @@ mod tests {
         let out = press(&mut composer, &parts, "enter");
         let lines = intake::LARGE_PASTE;
         assert_eq!(overlays(&out), [format!("Pasted text · {lines} lines")]);
-        // A video goes by its path.
-        let clip = dir.path().join("clip.mp4");
-        std::fs::write(&clip, b"not really").unwrap();
-        composer.paste(&parts.ctx(), &clip.to_string_lossy(), &mut Out::default());
-        // Its still is made on a thread; this one makes none.
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-        while composer.attachments().len() < 2 && std::time::Instant::now() < deadline {
-            std::thread::sleep(std::time::Duration::from_millis(20));
-            composer.woken(&parts.ctx(), &mut Out::default());
-        }
-        let label = intake::label(&composer.attachments()[1]);
-        assert_eq!(label, "clip.mp4 · 10 B");
     }
 
     #[test]

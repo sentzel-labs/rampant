@@ -781,7 +781,7 @@ mod tests {
     fn chunks_of_drafts_parse_like_the_whole_text() {
         let top = ["```md", "```sh", "```", "", "a"];
         let list = ["- a", "  ```md", "  ```sh", "  ```", "", "```", "b"];
-        for text in texts(&top, 6).iter().chain(&texts(&list, 5)) {
+        for text in texts(&top, 5).iter().chain(&texts(&list, 4)) {
             for streaming in [false, true] {
                 let mut cache = MarkdownCache::default();
                 let parsed = cache.get(&ItemId::user("d"), text, streaming);

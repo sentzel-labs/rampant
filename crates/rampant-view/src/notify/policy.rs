@@ -488,10 +488,7 @@ mod tests {
         let is_muted = |n| muted(&muted_rows, Selection::Agent(id(n)));
         assert_eq!([1, 2, 3].map(is_muted), [true, false, false]);
         assert_eq!(muted_projects(&muted_rows), [ProjectId("p".into())].into());
-    }
-
-    #[test]
-    fn muting_leaves_the_dock_count() {
+        // Muting leaves the dock count.
         let muted = with_muted(rows([row(id(1), Some(("a", approval())))]), true);
         assert_eq!(Badge::default().count(muted.values(), HIDDEN), 1);
     }
