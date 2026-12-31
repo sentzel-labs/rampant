@@ -61,6 +61,12 @@ third-party-licenses *args:
 install *args:
     scripts/install "$@"
 
+# Keep a dev install (`rampant-dev`) up to date as you edit: rebuilds and
+# reinstalls on every change, and its TUI restarts into each new build
+# (see scripts/dev --help)
+dev *args:
+    scripts/dev "$@"
+
 # Remove the installation and its links, keeping channel data
 uninstall *args:
     scripts/install --uninstall "$@"

@@ -240,6 +240,7 @@ pub(crate) fn run_tty(
     driver.app.notifier.osc = crate::notify::Osc::detect(var);
     let waker = driver.events.waker();
     (driver.app.env.updates).start(crate::updates::Setup::for_process(&data_dir), waker);
+    crate::updates::relaunch::watch_for_dev_builds(&driver.app.env.updates);
     driver.events.read_terminal();
     drive(&mut driver, &mut guard.terminal, cap, hook)
 }

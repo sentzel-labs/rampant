@@ -11,7 +11,10 @@
 //! says so and waits for the user.
 //!
 //! A TUI rampantd still serves is never restarted without being asked: see
-//! [Restart to update](super::Updates::restart).
+//! [Restart to update](super::Updates::restart). The exception is a dev
+//! install (`scripts/dev`), whose tree holds [`DEV_RELOAD`]: there the TUI
+//! watches its own binary and starts each new build as soon as it lands
+//! ([`watch_for_dev_builds`]).
 
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -31,6 +34,13 @@ const INSTALL_WAIT: Duration = Duration::from_secs(15);
 
 /// How often the binary on disk is asked.
 const POLL: Duration = Duration::from_millis(500);
+
+/// The file `scripts/install --dev` puts beside the binaries: a TUI run
+/// from that tree starts every new build installed over it.
+pub const DEV_RELOAD: &str = ".rampant-dev-reload";
+
+/// How often a dev install's TUI asks its binary on disk what it is.
+const DEV_POLL: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -89,6 +99,16 @@ pub fn another_build(printed: Option<&str>) -> bool {
 /// start it.
 pub fn poll(app: &mut App, out: &mut Out) {
     let updates = app.env.updates.clone();
+    {
+        let mut inner = updates.lock();
+        if inner.relaunch.ready {
+            inner.relaunch.ready = false;
+            drop(inner);
+            out.message(Tone::Busy, "Rampant was updated; starting the new build…");
+            out.ui(Ui::Relaunch);
+            return;
+        }
+    }
     let Some(newer) = app.sync.state().newer_daemon() else {
         return;
     };
@@ -97,13 +117,6 @@ pub fn poll(app: &mut App, out: &mut Out) {
     };
     let mut inner = updates.lock();
     let state = &mut inner.relaunch;
-    if state.ready {
-        state.ready = false;
-        drop(inner);
-        out.message(Tone::Busy, "Rampant was updated; starting the new build…");
-        out.ui(Ui::Relaunch);
-        return;
-    }
     if state.key.as_deref() == Some(newer.key.as_str()) {
         return;
     }
@@ -138,6 +151,36 @@ pub fn poll(app: &mut App, out: &mut Out) {
         }
         inner.waker.wake();
     });
+}
+
+/// In a dev install (its tree holds [`DEV_RELOAD`]), watches the TUI's own
+/// binary on a thread and has [`poll`] start each new build that lands
+/// there. Does nothing elsewhere.
+pub fn watch_for_dev_builds(updates: &super::Updates) {
+    let Ok(exe) = rampant_core::executable() else {
+        return;
+    };
+    if !exe
+        .parent()
+        .is_some_and(|tree| tree.join(DEV_RELOAD).exists())
+    {
+        return;
+    }
+    let updates = updates.clone();
+    std::thread::Builder::new()
+        .name("rampant-tui-dev-reload".into())
+        .spawn(move || {
+            loop {
+                std::thread::sleep(DEV_POLL);
+                if another_build(build_of(&exe).as_deref()) {
+                    let mut inner = updates.lock();
+                    inner.relaunch.ready = true;
+                    inner.waker.wake();
+                    return;
+                }
+            }
+        })
+        .ok();
 }
 
 /// Waits up to `wait` for the binary at `exe` to be another build.

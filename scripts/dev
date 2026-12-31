@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""Keeps a dev install of this checkout up to date as you edit it.
+
+usage: scripts/dev [--channel CHANNEL]
+
+Installs the debug build on CHANNEL (default dev) with `scripts/install
+--dev`, then watches the sources and installs again after every change:
+`rampant-CHANNEL` in any terminal opens its TUI, which starts each new
+build by itself once it lands (where you were, drafts and the reading
+place come back), and rampantd is replaced by the new build with agents
+and terminals running on. A build that fails leaves the last good one
+running and says why here (and in a notification on macOS).
+
+Run it in a terminal of its own and leave it there; ⌃C stops watching.
+"""
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+# What a build depends on; the rest of the checkout doesn't change one.
+WATCHED = ["crates", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml",
+           "scripts/bundle-files", "scripts/rampant-file-picker"]
+SKIPPED = {"target", ".git", "node_modules", "__pycache__"}
+# How long the sources must stay still before a build starts, so a save
+# of several files makes one build.
+SETTLE = 0.4
+POLL = 0.5
+
+
+def stamp():
+    """The newest change time among the watched sources, and their count."""
+    newest, count = 0.0, 0
+    for name in WATCHED:
+        path = ROOT / name
+        if path.is_file():
+            newest, count = max(newest, path.stat().st_mtime), count + 1
+            continue
+        for dirpath, dirnames, filenames in os.walk(path):
+            dirnames[:] = [d for d in dirnames if d not in SKIPPED]
+            # A removed file changes its directory's time.
+            newest = max(newest, os.stat(dirpath).st_mtime)
+            for file in filenames:
+                try:
+                    newest = max(newest, os.stat(os.path.join(dirpath, file)).st_mtime)
+                except FileNotFoundError:
+                    pass
+                count += 1
+    return newest, count
+
+
+def notify(title, text):
+    if sys.platform == "darwin" and shutil.which("osascript"):
+        script = f"display notification {quote(text)} with title {quote(title)}"
+        subprocess.run(["osascript", "-e", script], check=False,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def quote(text):
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def install(channel, log):
+    """Builds and installs; returns whether it worked."""
+    started = time.monotonic()
+    print(f"{time.strftime('%H:%M:%S')}  building…", flush=True)
+    with open(log, "w") as out:
+        done = subprocess.run([ROOT / "scripts/install", "--channel", channel, "--dev"],
+                              cwd=ROOT, stdout=out, stderr=subprocess.STDOUT, check=False)
+    took = time.monotonic() - started
+    if done.returncode == 0:
+        print(f"{time.strftime('%H:%M:%S')}  ✓ installed in {took:.0f}s", flush=True)
+        return True
+    lines = log.read_text(errors="replace").splitlines()
+    errors = [line for line in lines if line.startswith("error")]
+    print(f"{time.strftime('%H:%M:%S')}  ✗ failed after {took:.0f}s; the last good build "
+          f"keeps running. Full output: {log}", flush=True)
+    for line in (errors or lines)[-12:]:
+        print(f"    {line}")
+    notify("Rampant dev build failed", errors[0] if errors else "see the scripts/dev terminal")
+    return False
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--channel", default="dev")
+    args = parser.parse_args()
+    if sys.platform != "darwin":
+        sys.exit("scripts/dev: macOS only for now (scripts/install --dev is)")
+    log = ROOT / "target" / f"dev-{args.channel}.log"
+    log.parent.mkdir(exist_ok=True)
+    name = f"rampant-{args.channel}" if args.channel != "stable" else "rampant"
+    print(f"scripts/dev: installing channel {args.channel}; open it with `{name}`.")
+    seen = stamp()
+    install(args.channel, log)
+    print(f"watching {seen[1]} files for changes (⌃C stops)", flush=True)
+    try:
+        while True:
+            time.sleep(POLL)
+            now = stamp()
+            if now == seen:
+                continue
+            # Wait for the edits to settle.
+            while True:
+                time.sleep(SETTLE)
+                later = stamp()
+                if later == now:
+                    break
+                now = later
+            seen = now
+            install(args.channel, log)
+            # Edits made during the build start another one.
+    except KeyboardInterrupt:
+        print("\nscripts/dev: stopped watching; the dev install stays "
+              f"(remove it with scripts/install --uninstall --channel {args.channel}).")
+
+
+if __name__ == "__main__":
+    main()

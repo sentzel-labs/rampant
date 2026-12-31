@@ -10,7 +10,7 @@ usage() {
   fi
   cat <<'USAGE'
 Usage: scripts/install [--channel CHANNEL] [--dest DIR] [--bin-dir DIR]
-                       [--no-build]
+                       [--no-build] [--dev]
        scripts/install --uninstall [--channel CHANNEL] [--dest DIR]
                        [--bin-dir DIR]
 
@@ -38,6 +38,10 @@ channel's data (`rampant ctl channel` prints where) stays.
   --dest DIR         default ~/.local/lib
   --bin-dir DIR      default ~/.local/bin
   --no-build         use the binaries already in target/release
+  --dev              build and install the debug binaries instead, each
+                     stamped with its own build time, and mark the tree
+                     so its TUI starts every new build installed over it
+                     (macOS; `scripts/dev` reinstalls on every change)
 USAGE
 }
 
@@ -52,6 +56,7 @@ dest=""
 bin_dir="$HOME/.local/bin"
 build=true
 uninstall=false
+dev=false
 while (($#)); do
   case "$1" in
     --channel | --dest | --bin-dir)
@@ -64,6 +69,7 @@ while (($#)); do
       shift
       ;;
     --no-build) build=false ;;
+    --dev) dev=true ;;
     --uninstall) uninstall=true ;;
     -h | --help) usage; exit 0 ;;
     *) usage >&2; exit 2 ;;
@@ -72,6 +78,7 @@ while (($#)); do
 done
 if [[ $(uname -s) == Linux ]]; then
   if $uninstall && ! $build; then usage >&2; exit 2; fi
+  if $dev; then die "--dev is macOS only for now"; fi
   args=(--channel "$channel" --bin-dir "$bin_dir")
   [[ -z "$dest" ]] || args+=(--dest "$dest")
   if $uninstall; then
@@ -153,7 +160,14 @@ if $uninstall; then
 fi
 
 export CARGO_TARGET_DIR="$root/target"
-if $build; then
+profile=release
+$dev && profile=debug
+if $build && $dev; then
+  # Each build stamps its own time, so a build of edits not committed yet
+  # is newer than the one before it.
+  env -u RAMPANT_BUILD_SEQ -u RAMPANT_BUILD_ID cargo build --manifest-path "$root/Cargo.toml" --locked \
+    -p rampant -p rampant-daemon -p rampant-shim -p rampant-tui -p rampant-device-shim
+elif $build; then
   RAMPANT_BUILD_SEQ="${RAMPANT_BUILD_SEQ:-$(git -C "$root" log -1 --format=%ct)}"
   export RAMPANT_BUILD_SEQ
   cargo build --manifest-path "$root/Cargo.toml" --release --locked \
@@ -171,11 +185,13 @@ mkdir "$stage/$name"
 while IFS= read -r file; do
   [[ -f "$file" ]] || die "$file is missing; build without --no-build"
   install -m755 "$file" "$stage/$name/"
-done < <("$root/scripts/bundle-files" "$CARGO_TARGET_DIR/release")
+done < <("$root/scripts/bundle-files" "$CARGO_TARGET_DIR/$profile")
 while IFS= read -r file; do
   install -m644 "$file" "$stage/$name/"
 done < <("$root/scripts/bundle-files" --notice-files)
 echo "$channel" >"$stage/$name/.rampant-channel"
+# Read by rampant-tui (`updates::relaunch::DEV_RELOAD`).
+! $dev || : >"$stage/$name/.rampant-dev-reload"
 python3 -I -c 'import json, sys; print(json.dumps([sys.argv[1]]))' "$link" >"$stage/$name/.rampant-links"
 env -u RAMPANT_CHANNEL "$stage/$name/rampant" --version >/dev/null || die "the new rampant doesn't run"
 if [[ -d "$tree" ]]; then
