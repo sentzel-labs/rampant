@@ -249,8 +249,7 @@ Starting a local check doesn't mean its result counts. A local pass of the
 same commands on the same commit stands in only for a hosted job that never
 ran: GitHub cancelled it for want of a runner, or it has waited in the queue
 for more than 15 minutes. If the job gets a runner after all, its own result
-decides. For a job whose lint step the Linux worker's `clippy-darwin` covers
-(`lint_by` in `CHECKS`), the worker's checks must have passed too.
+decides.
 
 A local pass doesn't override a job that ran and failed, even one that fails
 later: rerun a failure that looks transient once with `gh run rerun RUN
@@ -457,8 +456,8 @@ executables have no entitlements. The updater doesn't check the Developer ID:
 it trusts what the signed manifest names.
 
 To test the signing script without the certificate, sign a `rampant-macos/`
-tree from `scripts/macos-release-build build` with a local identity
-(`scripts/signing-identity` creates "rampant local signing"):
+tree from `scripts/macos-release-build build` with a code signing identity
+of your own in the keychain, such as a self-signed "rampant local signing":
 
 ```sh
 scripts/sign-macos-release --identity "rampant local signing" TREE
@@ -566,5 +565,6 @@ and installation path, never the installed Rampant: every binary takes
 `crates/rampant-update/tests/update.rs` does this in-process with a loopback
 server, stub executables and temporary installations. `just update-test`
 does it end to end with packaged releases: it installs 0.2.0 on a throwaway
-channel, updates it to 0.2.1 through `rampant update`, and checks rampantd's handover, live sessions and the relaunch
-(`--help`).
+channel, updates it to 0.2.1 through `rampant update`, and checks rampantd's
+handover and live sessions (`--help`). A macOS run needs Xcode with the iOS
+simulator SDK, as every macOS release build does.

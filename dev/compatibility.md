@@ -180,6 +180,6 @@ under `~/Library/Application Support/rampant`.
   start the replacement with `launchctl kickstart`, so it stays supervised.
   `rampant ctl launch-agent install` holds `rampantd.lock` while it swaps the
   job, so an open TUI of any version starts no rampantd of its own meanwhile.
-- `just install`, `just signing-identity` and `just upgrade-test` document
+- `just install` and `just upgrade-test` document
   themselves (`--help`). `scripts/upgrade-test` upgrades from the commit
   before the latest change to `rampant_protocol::PROTOCOL` by default.
