@@ -63,8 +63,8 @@ use rampant_shim_protocol::{
 };
 
 use crate::common::{
-    self, BUILD_ID, Hello, MAX_EVENTS, SOCKET_WRITE_TIMEOUT, Service,
-    Startup, close_behind, now_us, refused,
+    self, BUILD_ID, Hello, MAX_EVENTS, SOCKET_WRITE_TIMEOUT, Service, Startup, close_behind,
+    now_us, refused,
 };
 use crate::common::{signal_group, wait_exited};
 use rampant_run::fence::Fence;

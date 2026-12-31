@@ -719,7 +719,10 @@ mod tests {
     #[test]
     fn a_configuration_keeps_only_the_instructions() {
         for (instructions, config_out) in [
-            (Some("Be brief."), serde_json::json!({"developer_instructions": "Be brief."})),
+            (
+                Some("Be brief."),
+                serde_json::json!({"developer_instructions": "Be brief."}),
+            ),
             // Without instructions it keeps its place.
             (None, serde_json::json!({})),
         ] {

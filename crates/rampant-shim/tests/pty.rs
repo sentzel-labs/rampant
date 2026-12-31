@@ -18,7 +18,6 @@ use rampant_shim_protocol::{
 };
 use serde::{Deserialize, Serialize};
 
-
 /// Shortens the shim's wait for clients that stop reading, for a test that
 /// would otherwise sit through all of it.
 fn short_client_grace() {

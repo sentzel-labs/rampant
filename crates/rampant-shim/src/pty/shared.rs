@@ -77,8 +77,8 @@ use rampant_shim_protocol::{
 };
 
 use crate::common::{
-    self, BUILD_ID, Hello, MAX_EVENTS, SOCKET_WRITE_TIMEOUT, Service, Startup,
-    close_behind, refused,
+    self, BUILD_ID, Hello, MAX_EVENTS, SOCKET_WRITE_TIMEOUT, Service, Startup, close_behind,
+    refused,
 };
 use crate::encode::encode;
 use crate::find;
@@ -201,7 +201,12 @@ pub fn run(dir: &Path) -> Result<(), String> {
         let status = child
             .wait()
             .map_err(|e| format!("cannot reap the child: {e}"))?;
-        drain_reader(read_done, &shim.stop_reading, stop, crate::common::drain_grace());
+        drain_reader(
+            read_done,
+            &shim.stop_reading,
+            stop,
+            crate::common::drain_grace(),
+        );
         status
     };
     shim.finish(status, ran)?;
