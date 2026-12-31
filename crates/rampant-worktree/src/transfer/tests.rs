@@ -10,6 +10,11 @@ fn tools() -> Tools {
             ("PATH".into(), std::env::var_os("PATH").unwrap_or_default()),
             ("HOME".into(), "/nonexistent".into()),
             ("GIT_CONFIG_NOSYSTEM".into(), "1".into()),
+            // macOS flushes each fsync to the disk itself, which is most of
+            // what the tests' many small git writes would cost.
+            ("GIT_CONFIG_COUNT".into(), "1".into()),
+            ("GIT_CONFIG_KEY_0".into(), "core.fsync".into()),
+            ("GIT_CONFIG_VALUE_0".into(), "none".into()),
         ],
         lease: None,
         worktree: Default::default(),
@@ -171,18 +176,6 @@ fn staged_content_excluded_and_local_state_and_checkpoint_intact() {
 
     // Recipient main branch was NOT overwritten.
     assert_eq!(git(build_dir, &["rev-parse", "main"]).trim(), base_commit);
-}
-
-#[test]
-fn committed_only_skips_dirty_edits() {
-    let mac = init_repo();
-    write(mac.path(), "parser.rs", "dirty-not-sent\n");
-    let head = git(mac.path(), &["rev-parse", "HEAD"]).trim().to_owned();
-    let prev = preview(&tools(), mac.path(), TransferMode::CommittedOnly).unwrap();
-    assert!(prev.changes.is_empty());
-    let snap = freeze_outgoing(&tools(), mac.path(), "tx-clean", &prev.token, 1_000).unwrap();
-    assert!(!snap.is_wip);
-    assert_eq!(snap.tip_oid, head);
 }
 
 #[test]

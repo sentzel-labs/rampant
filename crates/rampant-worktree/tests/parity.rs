@@ -264,6 +264,11 @@ impl Side {
             ("RAMPANT_PARITY_GIT".into(), real_git().into()),
             ("RAMPANT_PARITY_FORGE".into(), forge.into()),
             ("GIT_CONFIG_NOSYSTEM".into(), "1".into()),
+            // macOS flushes each fsync to the disk itself, which is most of
+            // what the tests' many small git writes would cost.
+            ("GIT_CONFIG_COUNT".into(), "1".into()),
+            ("GIT_CONFIG_KEY_0".into(), "core.fsync".into()),
+            ("GIT_CONFIG_VALUE_0".into(), "none".into()),
             ("GIT_CONFIG_GLOBAL".into(), "/dev/null".into()),
             ("GIT_TERMINAL_PROMPT".into(), "0".into()),
             ("GIT_ALLOW_PROTOCOL".into(), "file".into()),

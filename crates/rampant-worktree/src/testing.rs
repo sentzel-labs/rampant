@@ -12,6 +12,11 @@ pub(crate) fn tools() -> Tools {
             ("PATH".into(), std::env::var_os("PATH").unwrap_or_default()),
             ("HOME".into(), "/nonexistent".into()),
             ("GIT_CONFIG_NOSYSTEM".into(), "1".into()),
+            // macOS flushes each fsync to the disk itself, which is most of
+            // what the tests' many small git writes would cost.
+            ("GIT_CONFIG_COUNT".into(), "1".into()),
+            ("GIT_CONFIG_KEY_0".into(), "core.fsync".into()),
+            ("GIT_CONFIG_VALUE_0".into(), "none".into()),
             ("GIT_AUTHOR_NAME".into(), "t".into()),
             ("GIT_AUTHOR_EMAIL".into(), "t@t".into()),
             ("GIT_COMMITTER_NAME".into(), "t".into()),

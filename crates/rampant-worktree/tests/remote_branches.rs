@@ -31,6 +31,11 @@ impl Repo {
                 ("GIT_COMMITTER_NAME".into(), "Test".into()),
                 ("GIT_COMMITTER_EMAIL".into(), "test@example.org".into()),
                 ("GIT_CONFIG_NOSYSTEM".into(), "1".into()),
+                // macOS flushes each fsync to the disk itself, which is most of
+                // what the tests' many small git writes would cost.
+                ("GIT_CONFIG_COUNT".into(), "1".into()),
+                ("GIT_CONFIG_KEY_0".into(), "core.fsync".into()),
+                ("GIT_CONFIG_VALUE_0".into(), "none".into()),
                 ("GIT_CONFIG_GLOBAL".into(), "/dev/null".into()),
                 (
                     "HOME".into(),

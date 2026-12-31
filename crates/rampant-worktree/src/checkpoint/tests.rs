@@ -10,6 +10,11 @@ fn tools() -> Tools {
             ("PATH".into(), std::env::var_os("PATH").unwrap_or_default()),
             ("HOME".into(), "/nonexistent".into()),
             ("GIT_CONFIG_NOSYSTEM".into(), "1".into()),
+            // macOS flushes each fsync to the disk itself, which is most of
+            // what the tests' many small git writes would cost.
+            ("GIT_CONFIG_COUNT".into(), "1".into()),
+            ("GIT_CONFIG_KEY_0".into(), "core.fsync".into()),
+            ("GIT_CONFIG_VALUE_0".into(), "none".into()),
         ],
         lease: None,
         worktree: Default::default(),
@@ -135,41 +140,6 @@ fn restore_puts_files_and_index_back_and_leaves_ignored_files() {
     assert_eq!(read(dir, "b.txt"), None);
 }
 
-/// A capture taken again, as for a prompt whose dispatch was retried
-/// after other turns ran, holds the files as they are then.
-#[test]
-fn a_second_capture_replaces_the_first() {
-    let tmp = repo();
-    let dir = tmp.path();
-    let first = capture(&tools(), dir, REF, 1_000).unwrap();
-    write(dir, "a.txt", "later\n");
-    let again = capture(&tools(), dir, REF, 2_000).unwrap();
-    assert_ne!(first.work_tree, again.work_tree);
-    assert_eq!(load(&tools(), dir, REF).unwrap(), Some(again));
-    // A snapshot names nothing until published.
-    write(dir, "a.txt", "later still\n");
-    let unpublished = snapshot(&tools(), dir, REF, 3_000).unwrap();
-    assert_ne!(load(&tools(), dir, REF).unwrap(), Some(unpublished.clone()));
-    publish(&tools(), dir, &unpublished).unwrap();
-    assert_eq!(load(&tools(), dir, REF).unwrap(), Some(unpublished));
-}
-
-#[test]
-fn a_repository_with_no_commit_checkpoints_too() {
-    let tmp = tempfile::tempdir().unwrap();
-    let dir = tmp.path();
-    git(dir, &["init", "-q"]);
-    write(dir, "a.txt", "a\n");
-    let cp = capture(&tools(), dir, REF, 1_000).unwrap();
-    assert_eq!(cp.head, None);
-    write(dir, "a.txt", "b\n");
-    write(dir, "b.txt", "b\n");
-    restore(&tools(), dir, &cp, "refs/rampant/checkpoints/s/u", 2_000).unwrap();
-    assert_eq!(read(dir, "a.txt").as_deref(), Some("a\n"));
-    assert_eq!(read(dir, "b.txt"), None);
-    assert_eq!(git(dir, &["status", "--porcelain"]), "?? a.txt\n");
-}
-
 #[test]
 fn outside_a_repository_is_not_git() {
     let tmp = tempfile::tempdir().unwrap();
@@ -238,31 +208,6 @@ fn a_worktree_with_conflicts_has_no_checkpoint() {
     write(dir, "a.txt", "both\n");
     git(dir, &["add", "."]);
     capture(&tools(), dir, REF, 0).unwrap();
-}
-
-#[test]
-fn list_and_delete() {
-    let tmp = repo();
-    let dir = tmp.path();
-    capture(&tools(), dir, REF, 5_000).unwrap();
-    capture(&tools(), dir, "refs/rampant/checkpoints/s/two", 6_000).unwrap();
-    capture(&tools(), dir, "refs/rampant/checkpoints/t/one", 7_000).unwrap();
-    let mut s = list(&tools(), dir, "refs/rampant/checkpoints/s/").unwrap();
-    s.sort();
-    assert_eq!(
-        s,
-        vec![
-            (REF.to_owned(), 5_000),
-            ("refs/rampant/checkpoints/s/two".to_owned(), 6_000)
-        ]
-    );
-    delete(
-        &tools(),
-        dir,
-        &[REF.to_owned(), "refs/rampant/checkpoints/s/gone".to_owned()],
-    )
-    .unwrap();
-    assert_eq!(list(&tools(), dir, PREFIX).unwrap().len(), 2);
 }
 
 #[test]

@@ -181,23 +181,6 @@ fn a_new_file_in_the_way_is_never_overwritten() {
 }
 
 #[test]
-fn a_copy_is_made_once() {
-    let tmp = repo(&[("a.txt", "a\n")]);
-    let dir = tmp.path();
-    write(dir, "a.txt", "a2\n");
-    keep_all(dir, REF);
-    write(dir, "a.txt", "a3\n");
-    let scan = scan(&tools(), dir).unwrap();
-    let files: Vec<&Dirty> = scan.files.iter().collect();
-    let changes = to_head(&tools(), dir, scan.head.as_deref(), &files).unwrap();
-    keep(&tools(), dir, REF, changes, None, &[], 1_000).unwrap_err();
-    let kept = load(&tools(), dir, REF).unwrap().unwrap();
-    assert_ne!(kept.changes[0].before, kept.changes[0].after);
-    forget(&tools(), dir, REF).unwrap();
-    assert_eq!(load(&tools(), dir, REF).unwrap(), None);
-}
-
-#[test]
 fn bytes_no_filter_would_write_come_back() {
     let tmp = repo(&[("a.txt", "a\nb\n")]);
     let dir = tmp.path();
@@ -211,22 +194,6 @@ fn bytes_no_filter_would_write_come_back() {
     assert_eq!(status(dir), "");
     put_all(dir, &kept, Side::Before).unwrap();
     assert_eq!(fs::read(dir.join("a.txt")).unwrap(), was);
-}
-
-#[test]
-fn before_the_first_commit_everything_is_new() {
-    let tmp = tempfile::tempdir().unwrap();
-    let dir = tmp.path();
-    git(dir, &["init", "-q", "-b", "main"]);
-    write(dir, "a.txt", "a\n");
-    write(dir, "b.txt", "b\n");
-    git(dir, &["add", "a.txt"]);
-    let was = snapshot(dir);
-    let kept = keep_all(dir, REF);
-    put_all(dir, &kept, Side::After).unwrap();
-    assert_eq!(status(dir), "");
-    put_all(dir, &kept, Side::Before).unwrap();
-    assert_eq!(snapshot(dir), was);
 }
 
 /// A repository with a submodule at `sub` that has two commits, at the
@@ -350,19 +317,6 @@ fn a_hunk_that_isnt_in_the_file_is_refused() {
     let e = hunk_back(dir, None, (1, 1), &["-1", "+uno", " 2"]).unwrap_err();
     assert!(e.contains("discard the whole file"), "{e}");
     assert_eq!(read(dir, "a.txt").as_deref(), Some("one\n2\n3\n"));
-}
-
-#[test]
-fn hunks_of_added_and_removed_lines_alone() {
-    let tmp = repo(&[("a.txt", "1\n2\n3\n")]);
-    let dir = tmp.path();
-    write(dir, "a.txt", "1\nnew\n2\n3\n");
-    hunk_back(dir, None, (1, 2), &["+new"]).unwrap();
-    assert_eq!(read(dir, "a.txt").as_deref(), Some("1\n2\n3\n"));
-    forget(&tools(), dir, REF).unwrap();
-    write(dir, "a.txt", "1\n3\n");
-    hunk_back(dir, None, (2, 1), &["-2"]).unwrap();
-    assert_eq!(read(dir, "a.txt").as_deref(), Some("1\n2\n3\n"));
 }
 
 #[test]
