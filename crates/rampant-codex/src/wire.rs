@@ -397,59 +397,57 @@ mod tests {
     }
 
     #[test]
-    fn a_turn_names_its_action_and_inlines_images() {
-        let action: ActionId = "01ARZ3NDEKTSV4RRFFQ69G5FAV".parse().unwrap();
-        let msg = turn(
-            "t",
-            "T",
-            action,
-            input(&[Input::Text("hi"), Input::Image("image/png", "AAAA")]),
-            AgentMode::Default,
-        );
-        assert_eq!(turn_action(&msg), Some(action));
-        assert_eq!(
-            msg["params"]["input"],
-            json!([{"type": "text", "text": "hi"}, {"type": "image", "url": "data:image/png;base64,AAAA"}])
-        );
-    }
-
-    #[test]
-    fn a_turn_takes_its_mode_s_policy_sandbox_and_reviewer() {
-        let action: ActionId = "01ARZ3NDEKTSV4RRFFQ69G5FAV".parse().unwrap();
-        for (mode, policy, sandbox, reviewer) in [
-            (AgentMode::Default, "on-request", "readOnly", "user"),
-            (
-                AgentMode::AcceptEdits,
-                "on-request",
-                "workspaceWrite",
-                "user",
-            ),
-            (
-                AgentMode::Auto,
-                "on-request",
-                "workspaceWrite",
-                "auto_review",
-            ),
-            (AgentMode::Bypass, "never", "dangerFullAccess", "user"),
-        ] {
-            let params = &turn("t", "T", action, Vec::new(), mode)["params"];
-            assert_eq!(params["approvalPolicy"], policy, "{mode:?}");
-            assert_eq!(params["sandboxPolicy"]["type"], sandbox, "{mode:?}");
-            assert_eq!(params["approvalsReviewer"], reviewer, "{mode:?}");
-            assert_eq!(crate::launch::turn_mode(params), Some(mode));
+    fn turns_carry_their_action_images_and_policy() {
+        {
+            let action: ActionId = "01ARZ3NDEKTSV4RRFFQ69G5FAV".parse().unwrap();
+            let msg = turn(
+                "t",
+                "T",
+                action,
+                input(&[Input::Text("hi"), Input::Image("image/png", "AAAA")]),
+                AgentMode::Default,
+            );
+            assert_eq!(turn_action(&msg), Some(action));
+            assert_eq!(
+                msg["params"]["input"],
+                json!([{"type": "text", "text": "hi"}, {"type": "image", "url": "data:image/png;base64,AAAA"}])
+            );
         }
-        // A mode Codex lacks asks.
-        let plan = &turn("t", "T", action, Vec::new(), AgentMode::Plan)["params"];
-        assert_eq!(crate::launch::turn_mode(plan), Some(AgentMode::Default));
-    }
-
-    #[test]
-    fn codex_s_request_ids_round_trip() {
-        for id in [json!(0), json!(17), json!("abc")] {
-            assert_eq!(request_id(&provider_id(&id)), Some(id));
+        {
+            let action: ActionId = "01ARZ3NDEKTSV4RRFFQ69G5FAV".parse().unwrap();
+            for (mode, policy, sandbox, reviewer) in [
+                (AgentMode::Default, "on-request", "readOnly", "user"),
+                (
+                    AgentMode::AcceptEdits,
+                    "on-request",
+                    "workspaceWrite",
+                    "user",
+                ),
+                (
+                    AgentMode::Auto,
+                    "on-request",
+                    "workspaceWrite",
+                    "auto_review",
+                ),
+                (AgentMode::Bypass, "never", "dangerFullAccess", "user"),
+            ] {
+                let params = &turn("t", "T", action, Vec::new(), mode)["params"];
+                assert_eq!(params["approvalPolicy"], policy, "{mode:?}");
+                assert_eq!(params["sandboxPolicy"]["type"], sandbox, "{mode:?}");
+                assert_eq!(params["approvalsReviewer"], reviewer, "{mode:?}");
+                assert_eq!(crate::launch::turn_mode(params), Some(mode));
+            }
+            // A mode Codex lacks asks.
+            let plan = &turn("t", "T", action, Vec::new(), AgentMode::Plan)["params"];
+            assert_eq!(crate::launch::turn_mode(plan), Some(AgentMode::Default));
         }
-        assert_eq!(request_id("{}"), None);
-        assert_eq!(request_id("nope"), None);
+        {
+            for id in [json!(0), json!(17), json!("abc")] {
+                assert_eq!(request_id(&provider_id(&id)), Some(id));
+            }
+            assert_eq!(request_id("{}"), None);
+            assert_eq!(request_id("nope"), None);
+        }
     }
 
     fn lines(bytes: Vec<u8>) -> Vec<Value> {
@@ -461,64 +459,72 @@ mod tests {
     }
 
     #[test]
-    fn the_handshake_gives_codex_rampant_s_skills_and_reads_its_configuration() {
-        let configure = lines(configure("o", Some("/d/skills"), "/w"));
-        let methods: Vec<_> = configure.iter().map(|m| m["method"].clone()).collect();
-        assert_eq!(
-            methods,
-            [
-                "initialized",
-                "skills/extraRoots/set",
-                "model/list",
-                "config/read"
-            ]
-        );
-        assert_eq!(configure[1]["params"]["extraRoots"], json!(["/d/skills"]));
-        assert_eq!(configure[3]["params"], json!({"cwd": "/w"}));
-        assert_eq!(lines(super::configure("o", None, "/w")).len(), 3);
-    }
-
-    #[test]
-    fn the_handshake_starts_or_resumes_the_thread() {
-        let start = lines(open("o", "/w", Open::Start, true, Some("hint")));
-        assert_eq!(start.len(), 1);
-        assert_eq!(start[0]["method"], "thread/start");
-        assert_eq!(start[0]["id"], "o");
-        assert_eq!(start[0]["params"]["developerInstructions"], "hint");
-        // Without instructions of rampant's, the thread keeps the user's.
-        let bare = lines(open("o", "/w", Open::Start, true, None));
-        assert!(bare[0]["params"]["developerInstructions"].is_null());
-        let resume = lines(open("o", "/w", Open::Resume("T"), false, Some("hint")));
-        assert_eq!(
-            resume[0]["params"],
-            json!({
-                "threadId": "T",
-                "cwd": "/w",
-                "excludeTurns": true,
-                "approvalPolicy": "never",
-                "sandbox": "danger-full-access",
-                "serviceTier": null,
-                "developerInstructions": "hint",
-            })
-        );
-        let fork = |at| {
-            lines(open(
-                "o",
-                "/w",
-                Open::Fork { thread: "T", at },
-                false,
-                Some("hint"),
-            ))
-        };
-        let whole = fork(ForkAt::Whole);
-        assert_eq!(whole[0]["method"], "thread/fork");
-        assert_eq!(whole[0]["params"], resume[0]["params"]);
-        let through = fork(ForkAt::Through("U"));
-        assert_eq!(through[0]["params"]["lastTurnId"], "U");
-        assert!(through[0]["params"].get("beforeTurnId").is_none());
-        let before = fork(ForkAt::Before("U"));
-        assert_eq!(before[0]["params"]["beforeTurnId"], "U");
-        assert!(before[0]["params"].get("lastTurnId").is_none());
+    fn the_handshake_sets_skills_threads_and_instructions() {
+        {
+            let configure = lines(configure("o", Some("/d/skills"), "/w"));
+            let methods: Vec<_> = configure.iter().map(|m| m["method"].clone()).collect();
+            assert_eq!(
+                methods,
+                [
+                    "initialized",
+                    "skills/extraRoots/set",
+                    "model/list",
+                    "config/read"
+                ]
+            );
+            assert_eq!(configure[1]["params"]["extraRoots"], json!(["/d/skills"]));
+            assert_eq!(configure[3]["params"], json!({"cwd": "/w"}));
+            assert_eq!(lines(super::configure("o", None, "/w")).len(), 3);
+        }
+        {
+            let start = lines(open("o", "/w", Open::Start, true, Some("hint")));
+            assert_eq!(start.len(), 1);
+            assert_eq!(start[0]["method"], "thread/start");
+            assert_eq!(start[0]["id"], "o");
+            assert_eq!(start[0]["params"]["developerInstructions"], "hint");
+            // Without instructions of rampant's, the thread keeps the user's.
+            let bare = lines(open("o", "/w", Open::Start, true, None));
+            assert!(bare[0]["params"]["developerInstructions"].is_null());
+            let resume = lines(open("o", "/w", Open::Resume("T"), false, Some("hint")));
+            assert_eq!(
+                resume[0]["params"],
+                json!({
+                    "threadId": "T",
+                    "cwd": "/w",
+                    "excludeTurns": true,
+                    "approvalPolicy": "never",
+                    "sandbox": "danger-full-access",
+                    "serviceTier": null,
+                    "developerInstructions": "hint",
+                })
+            );
+            let fork = |at| {
+                lines(open(
+                    "o",
+                    "/w",
+                    Open::Fork { thread: "T", at },
+                    false,
+                    Some("hint"),
+                ))
+            };
+            let whole = fork(ForkAt::Whole);
+            assert_eq!(whole[0]["method"], "thread/fork");
+            assert_eq!(whole[0]["params"], resume[0]["params"]);
+            let through = fork(ForkAt::Through("U"));
+            assert_eq!(through[0]["params"]["lastTurnId"], "U");
+            assert!(through[0]["params"].get("beforeTurnId").is_none());
+            let before = fork(ForkAt::Before("U"));
+            assert_eq!(before[0]["params"]["beforeTurnId"], "U");
+            assert!(before[0]["params"].get("lastTurnId").is_none());
+        }
+        {
+            assert_eq!(instructions(None, "hint"), "hint");
+            assert_eq!(instructions(Some("  "), "hint"), "hint");
+            assert_eq!(
+                instructions(Some("Be brief.\n"), "hint"),
+                "Be brief.\n\nhint"
+            );
+        }
     }
 
     #[test]
@@ -556,15 +562,5 @@ mod tests {
         assert_eq!(start[0]["id"], "o");
         assert_eq!(clear_action(&start[0]), None);
         assert_eq!(super::clear(action, &json!({"method": "turn/start"})), None);
-    }
-
-    #[test]
-    fn a_thread_s_instructions_replace_the_user_s_so_they_carry_them() {
-        assert_eq!(instructions(None, "hint"), "hint");
-        assert_eq!(instructions(Some("  "), "hint"), "hint");
-        assert_eq!(
-            instructions(Some("Be brief.\n"), "hint"),
-            "Be brief.\n\nhint"
-        );
     }
 }

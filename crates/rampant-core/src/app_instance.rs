@@ -450,14 +450,26 @@ mod tests {
     }
 
     #[test]
-    fn a_socket_left_by_an_ended_app_is_taken_over() {
-        let tmp = tempfile::tempdir().unwrap();
-        let paths = paths(tmp.path());
-        drop(IpcListener::bind(socket(&paths).unwrap()).unwrap());
-        assert!(socket(&paths).unwrap().exists());
-        assert!(!running(&paths));
-        let _listener = bind(&paths, || {});
-        assert!(running(&paths));
+    fn a_stale_or_silent_lock_is_handled() {
+        {
+            let tmp = tempfile::tempdir().unwrap();
+            let paths = paths(tmp.path());
+            drop(IpcListener::bind(socket(&paths).unwrap()).unwrap());
+            assert!(socket(&paths).unwrap().exists());
+            assert!(!running(&paths));
+            let _listener = bind(&paths, || {});
+            assert!(running(&paths));
+        }
+        {
+            let tmp = tempfile::tempdir().unwrap();
+            let paths = paths(tmp.path());
+            let lock = File::create(paths.runtime_dir.join(LOCK)).unwrap();
+            lock.lock().unwrap();
+            let timeout = Duration::from_millis(200);
+            let started = Instant::now();
+            assert!(launch_within(&paths, &Request::Show, shows(|| {}), timeout).is_err());
+            assert!(started.elapsed() >= timeout);
+        }
     }
 
     #[test]
@@ -494,18 +506,6 @@ mod tests {
             seen.recv_timeout(Duration::from_secs(5)).unwrap();
         }
         assert!(show_running(&paths).unwrap());
-    }
-
-    #[test]
-    fn a_launch_fails_when_the_lock_holder_never_listens() {
-        let tmp = tempfile::tempdir().unwrap();
-        let paths = paths(tmp.path());
-        let lock = File::create(paths.runtime_dir.join(LOCK)).unwrap();
-        lock.lock().unwrap();
-        let timeout = Duration::from_millis(200);
-        let started = Instant::now();
-        assert!(launch_within(&paths, &Request::Show, shows(|| {}), timeout).is_err());
-        assert!(started.elapsed() >= timeout);
     }
 
     #[test]
@@ -557,26 +557,37 @@ mod tests {
     }
 
     #[test]
-    fn a_bad_request_is_refused_and_bounded() {
-        let tmp = tempfile::tempdir().unwrap();
-        let paths = paths(tmp.path());
-        let _listener = bind(&paths, || {});
-        let send = |text: &[u8]| {
-            let mut stream = connect(&paths).unwrap();
-            stream.write_all(text).unwrap();
-            stream.shutdown(std::net::Shutdown::Write).unwrap();
-            let mut answer = String::new();
-            let _ = BufReader::new(stream).read_line(&mut answer);
-            answer
-        };
-        assert!(send(b"open 2\nonly one\n").starts_with("refused"));
-        assert!(send(b"open 01\nx\n").starts_with("refused"));
-        assert!(send(b"open 65\n").starts_with("refused"));
-        assert!(send(b"open 1\nbad \\q escape\n").starts_with("refused"));
-        assert!(send(b"launch the missiles\n").starts_with("refused"));
-        let long = [b"open 1\n".as_slice(), &vec![b'a'; MAX_LINE + 10], b"\n"].concat();
-        assert!(send(&long).starts_with("refused"));
-        assert_eq!(send(b"show\n"), "shown\n");
+    fn requests_are_bounded_and_escaped() {
+        {
+            let tmp = tempfile::tempdir().unwrap();
+            let paths = paths(tmp.path());
+            let _listener = bind(&paths, || {});
+            let send = |text: &[u8]| {
+                let mut stream = connect(&paths).unwrap();
+                stream.write_all(text).unwrap();
+                stream.shutdown(std::net::Shutdown::Write).unwrap();
+                let mut answer = String::new();
+                let _ = BufReader::new(stream).read_line(&mut answer);
+                answer
+            };
+            assert!(send(b"open 2\nonly one\n").starts_with("refused"));
+            assert!(send(b"open 01\nx\n").starts_with("refused"));
+            assert!(send(b"open 65\n").starts_with("refused"));
+            assert!(send(b"open 1\nbad \\q escape\n").starts_with("refused"));
+            assert!(send(b"launch the missiles\n").starts_with("refused"));
+            let long = [b"open 1\n".as_slice(), &vec![b'a'; MAX_LINE + 10], b"\n"].concat();
+            assert!(send(&long).starts_with("refused"));
+            assert_eq!(send(b"show\n"), "shown\n");
+        }
+        {
+            for link in ["plain", "a\\b", "\\n", "new\nline\r", "\\\\"] {
+                let line = escape(link);
+                assert!(!line.contains(['\n', '\r']));
+                assert_eq!(unescape(&line).as_deref(), Some(link));
+            }
+            assert_eq!(unescape("bad\\"), None);
+            assert_eq!(unescape("bad\\t"), None);
+        }
     }
 
     #[test]
@@ -611,16 +622,5 @@ mod tests {
         assert_eq!(err.kind(), io::ErrorKind::Unsupported, "{err}");
         assert!(show_running(&paths).unwrap());
         assert_eq!(reads.load(std::sync::atomic::Ordering::SeqCst), 3);
-    }
-
-    #[test]
-    fn escapes_round_trip() {
-        for link in ["plain", "a\\b", "\\n", "new\nline\r", "\\\\"] {
-            let line = escape(link);
-            assert!(!line.contains(['\n', '\r']));
-            assert_eq!(unescape(&line).as_deref(), Some(link));
-        }
-        assert_eq!(unescape("bad\\"), None);
-        assert_eq!(unescape("bad\\t"), None);
     }
 }

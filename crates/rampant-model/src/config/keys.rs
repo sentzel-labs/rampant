@@ -1031,15 +1031,50 @@ mod tests {
     use super::*;
 
     #[test]
-    fn keys_are_read_and_spelled_one_way() {
-        assert_eq!(canonical("cmd-shift-e"), canonical("shift-cmd-e"));
-        assert_eq!(canonical("ctrl-f"), "ctrl-f");
-        assert_eq!(canonical("ctrl-C"), "ctrl-shift-c");
-        assert_eq!(canonical("ctrl--"), "ctrl--");
-        assert!(parse_key("ctrl-").is_ok());
-        assert!(parse_key("hyper-f").is_err());
-        assert!(parse_key("").is_err());
-        assert!(parse_key("ctrl-f ").is_err());
+    fn keys_and_sequences_are_read_and_spelled_one_way() {
+        {
+            assert_eq!(canonical("cmd-shift-e"), canonical("shift-cmd-e"));
+            assert_eq!(canonical("ctrl-f"), "ctrl-f");
+            assert_eq!(canonical("ctrl-C"), "ctrl-shift-c");
+            assert_eq!(canonical("ctrl--"), "ctrl--");
+            assert!(parse_key("ctrl-").is_ok());
+            assert!(parse_key("hyper-f").is_err());
+            assert!(parse_key("").is_err());
+            assert!(parse_key("ctrl-f ").is_err());
+        }
+        {
+            assert_eq!(parse_sequence("a c").map(|k| k.len()), Ok(2));
+            assert_eq!(canonical("a cmd-shift-e"), "a shift-cmd-e");
+            assert_eq!(display_key("a c"), "a c");
+            assert_eq!(
+                display_key("ctrl-x shift-k"),
+                if cfg!(not(target_os = "macos")) {
+                    "Ctrl+X K"
+                } else {
+                    "⌃X K"
+                }
+            );
+            assert!(parse_sequence("a b c").is_err());
+            assert!(parse_sequence("a  c").is_err());
+            assert!(parse_sequence(" a").is_err());
+            assert!(parse_key("a c").is_err());
+        }
+        {
+            assert_eq!(parse_binding("none"), Ok(KeyBinding::None));
+            assert_eq!(
+                parse_binding("split-right"),
+                Ok(KeyBinding::Command("split-right".into()))
+            );
+            assert_eq!(
+                parse_binding("popup files  --zoxide -d"),
+                Ok(KeyBinding::Popup {
+                    name: "files".into(),
+                    args: "--zoxide -d".into()
+                })
+            );
+            assert!(parse_binding("popup").is_err());
+            assert!(parse_binding("nope").is_err());
+        }
     }
 
     #[test]
@@ -1063,36 +1098,35 @@ mod tests {
     }
 
     #[test]
-    fn the_prefix_key_must_be_usable() {
-        assert!(check_prefix_key("ctrl-f").is_ok());
-        assert!(check_prefix_key("ctrl-space").is_ok());
-        assert!(check_prefix_key("f").is_err());
-        assert!(check_prefix_key("shift-f").is_err());
-        for key in if cfg!(not(target_os = "macos")) {
-            &["ctrl-v", "ctrl-c", "ctrl-shift-c", "ctrl-shift-v"][..]
-        } else {
-            &["cmd-v", "cmd-q"]
-        } {
-            assert!(check_prefix_key(key).is_err());
+    fn the_prefix_key_is_usable_and_sends_itself() {
+        {
+            assert!(check_prefix_key("ctrl-f").is_ok());
+            assert!(check_prefix_key("ctrl-space").is_ok());
+            assert!(check_prefix_key("f").is_err());
+            assert!(check_prefix_key("shift-f").is_err());
+            for key in if cfg!(not(target_os = "macos")) {
+                &["ctrl-v", "ctrl-c", "ctrl-shift-c", "ctrl-shift-v"][..]
+            } else {
+                &["cmd-v", "cmd-q"]
+            } {
+                assert!(check_prefix_key(key).is_err());
+            }
         }
-    }
-
-    #[test]
-    fn bindings_read_each_form() {
-        assert_eq!(parse_binding("none"), Ok(KeyBinding::None));
-        assert_eq!(
-            parse_binding("split-right"),
-            Ok(KeyBinding::Command("split-right".into()))
-        );
-        assert_eq!(
-            parse_binding("popup files  --zoxide -d"),
-            Ok(KeyBinding::Popup {
-                name: "files".into(),
-                args: "--zoxide -d".into()
-            })
-        );
-        assert!(parse_binding("popup").is_err());
-        assert!(parse_binding("nope").is_err());
+        {
+            let send = KeyBinding::Command("send-prefix".into());
+            let keys = Keys::default();
+            assert!(
+                keys.prefix_bindings()
+                    .contains(&(DEFAULT_PREFIX_KEY.into(), send.clone()))
+            );
+            let keys = Keys {
+                prefix_key: Some("ctrl-space".into()),
+                ..Keys::default()
+            };
+            let bound = keys.prefix_bindings();
+            assert!(bound.contains(&("ctrl-space".into(), send)));
+            assert!(!bound.iter().any(|(k, _)| k == "ctrl-f"));
+        }
     }
 
     #[test]
@@ -1181,42 +1215,6 @@ mod tests {
         assert_eq!(bound.iter().filter(|(k, _)| k == "v").count(), 1);
         assert!(bound.contains(&("v".into(), KeyBinding::Command("toggle-zoom".into()))));
         assert!(bound.contains(&("c".into(), KeyBinding::Command("new-shell-tab".into()))));
-    }
-
-    #[test]
-    fn the_prefix_key_again_sends_it() {
-        let send = KeyBinding::Command("send-prefix".into());
-        let keys = Keys::default();
-        assert!(
-            keys.prefix_bindings()
-                .contains(&(DEFAULT_PREFIX_KEY.into(), send.clone()))
-        );
-        let keys = Keys {
-            prefix_key: Some("ctrl-space".into()),
-            ..Keys::default()
-        };
-        let bound = keys.prefix_bindings();
-        assert!(bound.contains(&("ctrl-space".into(), send)));
-        assert!(!bound.iter().any(|(k, _)| k == "ctrl-f"));
-    }
-
-    #[test]
-    fn sequences_are_read_and_spelled_one_way() {
-        assert_eq!(parse_sequence("a c").map(|k| k.len()), Ok(2));
-        assert_eq!(canonical("a cmd-shift-e"), "a shift-cmd-e");
-        assert_eq!(display_key("a c"), "a c");
-        assert_eq!(
-            display_key("ctrl-x shift-k"),
-            if cfg!(not(target_os = "macos")) {
-                "Ctrl+X K"
-            } else {
-                "⌃X K"
-            }
-        );
-        assert!(parse_sequence("a b c").is_err());
-        assert!(parse_sequence("a  c").is_err());
-        assert!(parse_sequence(" a").is_err());
-        assert!(parse_key("a c").is_err());
     }
 
     #[test]

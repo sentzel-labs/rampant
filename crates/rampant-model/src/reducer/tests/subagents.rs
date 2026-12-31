@@ -412,84 +412,123 @@ fn a_launch_into_the_background_never_acknowledged_ends_with_its_turn() {
 }
 
 #[test]
-fn what_is_told_after_its_end_fills_the_one_report_in_place() {
-    let (mut f, sub, task) = background_running();
-    f.ev(progress("a1", "Editing", 4, 900));
-    f.ev(ended(&task, TaskStatus::Completed));
-    let report_id = ItemId::subagent_report(RunSeq(1), &task_id("a1"));
-    let seq = f.view.0[&report_id].0;
-    let later = ItemId::message_block(RunSeq(1), "m1", 0);
-    f.ev(completed(&later, main(), None, text("later")));
+fn what_is_told_fills_the_one_report() {
+    {
+        let (mut f, sub, task) = background_running();
+        f.ev(progress("a1", "Editing", 4, 900));
+        f.ev(ended(&task, TaskStatus::Completed));
+        let report_id = ItemId::subagent_report(RunSeq(1), &task_id("a1"));
+        let seq = f.view.0[&report_id].0;
+        let later = ItemId::message_block(RunSeq(1), "m1", 0);
+        f.ev(completed(&later, main(), None, text("later")));
 
-    // The notification tells more than the status did.
-    let told = SubagentStats {
-        duration_ms: Some(42_000),
-        steps: None,
-        tokens: Some(5_000),
-        files: vec![file("src/dock.rs", 12, 3), file("src/rows.rs", 1, 0)],
-        ..SubagentStats::default()
-    };
-    let changes = f.ev(reported("a1", Some("All done."), told.clone()));
-    // One upsert, of the same item at the same place: `Rows` would have
-    // refused another seq.
-    assert!(matches!(
-        &changes[..],
-        [ItemChange::Upsert { seq: s, item }] if *s == seq && item.id == report_id
-    ));
-    let report = one_report(&f);
-    let ItemBody::SubagentReport {
-        text,
-        stats,
-        outcome,
-        ..
-    } = &report.body
-    else {
-        unreachable!()
-    };
-    assert_eq!(text.as_deref(), Some("All done."));
-    assert_eq!(*outcome, SubagentOutcome::Finished);
-    // What the notification left out stays as progress had it.
-    assert_eq!(
-        *stats,
-        SubagentStats {
-            steps: Some(4),
-            ..told.clone()
-        }
-    );
-    assert_eq!(stats.lines(), Some((13, 3)));
-    let order: Vec<_> = f.view.in_order().into_iter().map(|i| &i.id).collect();
-    assert_eq!(order.last(), Some(&&later));
+        // The notification tells more than the status did.
+        let told = SubagentStats {
+            duration_ms: Some(42_000),
+            steps: None,
+            tokens: Some(5_000),
+            files: vec![file("src/dock.rs", 12, 3), file("src/rows.rs", 1, 0)],
+            ..SubagentStats::default()
+        };
+        let changes = f.ev(reported("a1", Some("All done."), told.clone()));
+        // One upsert, of the same item at the same place: `Rows` would have
+        // refused another seq.
+        assert!(matches!(
+            &changes[..],
+            [ItemChange::Upsert { seq: s, item }] if *s == seq && item.id == report_id
+        ));
+        let report = one_report(&f);
+        let ItemBody::SubagentReport {
+            text,
+            stats,
+            outcome,
+            ..
+        } = &report.body
+        else {
+            unreachable!()
+        };
+        assert_eq!(text.as_deref(), Some("All done."));
+        assert_eq!(*outcome, SubagentOutcome::Finished);
+        // What the notification left out stays as progress had it.
+        assert_eq!(
+            *stats,
+            SubagentStats {
+                steps: Some(4),
+                ..told.clone()
+            }
+        );
+        assert_eq!(stats.lines(), Some((13, 3)));
+        let order: Vec<_> = f.view.in_order().into_iter().map(|i| &i.id).collect();
+        assert_eq!(order.last(), Some(&&later));
 
-    // The same again changes nothing; less doesn't take anything away.
-    assert!(f.ev(reported("a1", Some("All done."), told)).is_empty());
-    assert!(
-        f.ev(reported("a1", None, SubagentStats::default()))
-            .is_empty()
-    );
-    assert_eq!(reports(&f.view).len(), 1);
-    // The launch item closed with its task: it isn't touched again.
-    assert_eq!(*agent_of(f.view.get(&sub)).stats, SubagentStats::default());
-}
+        // The same again changes nothing; less doesn't take anything away.
+        assert!(f.ev(reported("a1", Some("All done."), told)).is_empty());
+        assert!(
+            f.ev(reported("a1", None, SubagentStats::default()))
+                .is_empty()
+        );
+        assert_eq!(reports(&f.view).len(), 1);
+        // The launch item closed with its task: it isn't touched again.
+        assert_eq!(*agent_of(f.view.get(&sub)).stats, SubagentStats::default());
+    }
+    {
+        let (mut f, sub, task) = background_running();
+        let told = SubagentStats {
+            files: vec![file("a.rs", 2, 2)],
+            ..SubagentStats::default()
+        };
+        assert!(f.ev(reported("a1", Some("Found it."), told)).is_empty());
+        let changes = f.ev(ended(&task, TaskStatus::Failed));
+        assert_eq!(changes.len(), 2);
+        let report = one_report(&f);
+        assert!(matches!(
+            &report.body,
+            ItemBody::SubagentReport { text: Some(text), outcome: SubagentOutcome::Failed, stats, .. }
+                if text == "Found it." && stats.files.len() == 1
+        ));
+        let item = f.view.get(&sub);
+        assert_eq!(result_of(item).unwrap().outcome, ToolOutcome::Error);
+        assert_eq!(item.subagent_phase(f.live()), Some(SubagentPhase::Failed));
+    }
+    {
+        let (mut f, sub, task) = background_running();
+        f.ev(ended(&task, TaskStatus::Failed));
+        let report_id = ItemId::subagent_report(RunSeq(1), &task_id("a1"));
+        let seq = f.view.0[&report_id].0;
+        assert!(matches!(
+            &f.view.get(&report_id).body,
+            ItemBody::SubagentReport { model: Some(m), output_file: None, .. } if m == "haiku"
+        ));
 
-#[test]
-fn what_is_told_before_its_end_is_in_the_report_from_the_start() {
-    let (mut f, sub, task) = background_running();
-    let told = SubagentStats {
-        files: vec![file("a.rs", 2, 2)],
-        ..SubagentStats::default()
-    };
-    assert!(f.ev(reported("a1", Some("Found it."), told)).is_empty());
-    let changes = f.ev(ended(&task, TaskStatus::Failed));
-    assert_eq!(changes.len(), 2);
-    let report = one_report(&f);
-    assert!(matches!(
-        &report.body,
-        ItemBody::SubagentReport { text: Some(text), outcome: SubagentOutcome::Failed, stats, .. }
-            if text == "Found it." && stats.files.len() == 1
-    ));
-    let item = f.view.get(&sub);
-    assert_eq!(result_of(item).unwrap().outcome, ToolOutcome::Error);
-    assert_eq!(item.subagent_phase(f.live()), Some(SubagentPhase::Failed));
+        // The notification names the file; the model it ran is known late.
+        let info = AgentInfo {
+            model: Some("claude-haiku-5".into()),
+            output_file: Some("/tmp/agent-7.output".into()),
+            launch_ack: Some("dropped".into()),
+            ..AgentInfo::default()
+        };
+        let told = CanonicalEvent::SubagentInfo {
+            id: sub.clone(),
+            agent: info,
+        };
+        let changes = f.ev(told.clone());
+        assert_eq!(changes.len(), 1);
+        assert!(matches!(
+            &f.view.get(&report_id).body,
+            ItemBody::SubagentReport { model: Some(m), output_file: Some(file), .. }
+                if m == "claude-haiku-5" && file == "/tmp/agent-7.output"
+        ));
+        assert_eq!(f.view.0[&report_id].0, seq);
+        let task = f.live().task(&task_id("a1")).unwrap();
+        assert_eq!(task.model.as_deref(), Some("claude-haiku-5"));
+        // The model it was only asked to run tells nothing more.
+        assert!(f.ev(told).is_empty());
+        let asked = CanonicalEvent::SubagentInfo {
+            id: sub.clone(),
+            agent: background("sonnet"),
+        };
+        assert!(f.ev(asked).is_empty());
+    }
 }
 
 #[test]
@@ -729,92 +768,231 @@ fn a_subagents_own_task_is_neither_the_agents_nor_a_subagent() {
 }
 
 #[test]
-fn a_launch_item_that_comes_after_its_task_ended_ends_as_the_report_says() {
-    for streamed in [false, true] {
+fn a_late_launch_item_ends_as_its_report_says() {
+    {
+        for streamed in [false, true] {
+            let mut f = begun();
+            let sub = tool("toolu_a");
+            let task = background_task("a1", &sub);
+            f.ev(updated(&task));
+            f.ev(ended(&task, TaskStatus::Completed));
+            let report_id = ItemId::subagent_report(RunSeq(1), &task_id("a1"));
+            let seq = f.view.0[&report_id].0;
+            // The task named its launch item before the item came.
+            assert!(matches!(
+                &f.view.get(&report_id).body,
+                ItemBody::SubagentReport { launch: Some(l), title, .. } if *l == sub && title == "explore"
+            ));
+
+            if streamed {
+                // It has ended from its start, and streams on.
+                f.ev(started(&sub, ItemKind::Subagent {}, main(), None));
+                let item = f.view.get(&sub);
+                assert_eq!(agent_of(item).report, Some(report_id.clone()));
+                assert_eq!(ended_ms(item), Some(f.view.get(&report_id).at_ms));
+                assert_eq!(item.status, ItemStatus::Streaming);
+            }
+            f.ev(launch(&sub, "explore", background("haiku")));
+            let item = f.view.get(&sub);
+            assert_eq!(result_of(item).unwrap().outcome, ToolOutcome::Success);
+            assert_eq!(agent_of(item).report, Some(report_id.clone()));
+            assert!(ended_ms(item).is_some());
+            assert_eq!(item.subagent_phase(f.live()), Some(SubagentPhase::Finished));
+            assert!(f.state.open.is_empty(), "streamed: {streamed}");
+            // The report stays where it was put.
+            assert_eq!(f.view.0[&report_id].0, seq);
+            assert_eq!(reports(&f.view).len(), 1);
+        }
+    }
+    {
+        for completes in [false, true] {
+            let mut f = begun();
+            let sub = tool("toolu_a");
+            f.ev(started(&sub, ItemKind::Subagent {}, main(), None));
+            // Its task ends in the background before naming any launch item.
+            let task = TaskState {
+                item: None,
+                ..background_task("a1", &sub)
+            };
+            f.ev(updated(&task));
+            f.ev(ended(&task, TaskStatus::Completed));
+            let report_id = ItemId::subagent_report(RunSeq(1), &task_id("a1"));
+            // The item, not yet its task's, gets a result of its own.
+            f.ev(CanonicalEvent::ItemResult {
+                id: sub.clone(),
+                result: ok("done"),
+            });
+            // Then the task names it.
+            f.ev(updated(&subagent("a1", &sub)));
+            if completes {
+                // Even one whose completion names the task.
+                let mut ev = launch(&sub, "explore", background("haiku"));
+                if let CanonicalEvent::ItemCompleted { item } = &mut ev
+                    && let ItemBody::Subagent { task, .. } = &mut item.body
+                {
+                    *task = Some(task_id("a1"));
+                }
+                f.ev(ev);
+            }
+
+            // It told its own end, apart from the task and its report, as one
+            // that had closed by then would have.
+            let item = f.view.get(&sub);
+            assert_eq!(result_of(item).unwrap().preview, "done", "{completes}");
+            assert_eq!(agent_of(item).report, None, "{completes}");
+            assert!(
+                matches!(&item.body, ItemBody::Subagent { task: None, .. }),
+                "{completes}"
+            );
+            assert!(
+                matches!(
+                    &f.view.get(&report_id).body,
+                    ItemBody::SubagentReport { launch: None, .. }
+                ),
+                "{completes}: {:?}",
+                f.view.get(&report_id).body
+            );
+            assert_eq!(reports(&f.view).len(), 1);
+        }
+    }
+    {
+        for streamed in [false, true] {
+            let mut f = begun();
+            let sub = tool("toolu_a");
+            let task = background_task("a1", &sub);
+            if streamed {
+                f.ev(started(&sub, ItemKind::Subagent {}, main(), None));
+            }
+            f.ev(updated(&task));
+            f.ev(ended(&task, TaskStatus::Failed));
+            let report_id = ItemId::subagent_report(RunSeq(1), &task_id("a1"));
+            let at_ms = f.view.get(&report_id).at_ms;
+
+            f.ev(launch_with(&sub, ok("own"), background("haiku")));
+            let item = f.view.get(&sub);
+            let result = result_of(item).unwrap();
+            assert_eq!(result.outcome, ToolOutcome::Error, "{streamed}");
+            assert_eq!(result.preview, "", "{streamed}");
+            assert_eq!(agent_of(item).report, Some(report_id.clone()));
+            assert_eq!(ended_ms(item), Some(at_ms), "{streamed}");
+            assert!(f.state.open.is_empty());
+            assert_eq!(reports(&f.view).len(), 1);
+        }
+    }
+    {
         let mut f = begun();
         let sub = tool("toolu_a");
+        f.ev(started(&sub, ItemKind::Subagent {}, main(), None));
+        f.ev(CanonicalEvent::SubagentInfo {
+            id: sub.clone(),
+            agent: AgentInfo {
+                detached: true,
+                ..AgentInfo::default()
+            },
+        });
         let task = background_task("a1", &sub);
         f.ev(updated(&task));
         f.ev(ended(&task, TaskStatus::Completed));
         let report_id = ItemId::subagent_report(RunSeq(1), &task_id("a1"));
-        let seq = f.view.0[&report_id].0;
-        // The task named its launch item before the item came.
-        assert!(matches!(
-            &f.view.get(&report_id).body,
-            ItemBody::SubagentReport { launch: Some(l), title, .. } if *l == sub && title == "explore"
-        ));
+        let item = f.view.get(&sub);
+        assert_eq!(agent_of(item).report, Some(report_id.clone()));
+        assert_eq!(ended_ms(item), Some(f.view.get(&report_id).at_ms));
+    }
+    {
+        // Started before its task ended, after, or not at all before it
+        // completes.
+        for start in [Some(true), Some(false), None] {
+            let mut f = begun();
+            let sub = tool("toolu_a");
+            let task = background_task("a1", &sub);
+            if start == Some(true) {
+                f.ev(started(&sub, ItemKind::Subagent {}, main(), None));
+            }
+            f.ev(updated(&task));
+            f.ev(step("a1", "s1", StepKind::Read, StepState::Done));
+            f.ev(ended(&task, TaskStatus::Completed));
+            if start == Some(false) {
+                f.ev(started(&sub, ItemKind::Subagent {}, main(), None));
+            }
+            f.ev(launch(&sub, "explore", background("haiku")));
+            let stats = &agent_of(f.view.get(&sub)).stats;
+            assert!(stats.tape.steps.is_empty(), "{start:?}: {stats:?}");
+        }
+    }
+    {
+        for streamed in [false, true] {
+            let mut f = begun();
+            let sub = tool("toolu_a");
+            if streamed {
+                f.ev(started(&sub, ItemKind::Subagent {}, main(), None));
+            }
+            let task = TaskState {
+                description: String::new(),
+                ..background_task("a1", &sub)
+            };
+            f.ev(updated(&task));
+            f.ev(ended(&task, TaskStatus::Completed));
+            let report_id = ItemId::subagent_report(RunSeq(1), &task_id("a1"));
+            let (seq, at_ms) = (f.view.0[&report_id].0, f.view.get(&report_id).at_ms);
+            assert_eq!(at_ms, f.at_ms_of_last());
+            let reply = ItemId::message_block(RunSeq(1), "later", 0);
+            f.ev(completed(&reply, main(), None, text("meanwhile")));
 
-        if streamed {
-            // It has ended from its start, and streams on.
-            f.ev(started(&sub, ItemKind::Subagent {}, main(), None));
+            let info = AgentInfo {
+                model: Some("claude-haiku-5".into()),
+                agent_type: Some("Explore".into()),
+                ..background("haiku")
+            };
+            f.ev(launch(&sub, "audit auth", info));
+            // It ended when its task did, not when it was told of.
+            assert_eq!(ended_ms(f.view.get(&sub)), Some(at_ms), "{streamed}");
+            // Its report and its task tell what it does.
+            assert!(
+                matches!(
+                    &f.view.get(&report_id).body,
+                    ItemBody::SubagentReport { launch: Some(l), title, model: Some(m), agent_type: Some(t), .. }
+                        if *l == sub && title == "audit auth" && m == "claude-haiku-5" && t == "Explore"
+                ),
+                "{streamed}: {:?}",
+                f.view.get(&report_id).body
+            );
+            assert_eq!(f.view.0[&report_id].0, seq);
+            let task = f.live().task(&task_id("a1")).unwrap();
+            assert_eq!(task.model.as_deref(), Some("claude-haiku-5"));
+            assert_eq!(task.agent_type.as_deref(), Some("Explore"));
+            assert_eq!(task.description, "audit auth");
+            assert!(f.state.open.is_empty());
+        }
+    }
+    {
+        for streamed in [false, true] {
+            let mut f = begun();
+            let sub = tool("toolu_a");
+            // The task ends before it has named its launch item.
+            let unnamed = TaskState {
+                item: None,
+                ..background_task("a1", &sub)
+            };
+            f.ev(updated(&unnamed));
+            f.ev(ended(&unnamed, TaskStatus::Completed));
+            let report_id = ItemId::subagent_report(RunSeq(1), &task_id("a1"));
+            if streamed {
+                f.ev(started(&sub, ItemKind::Subagent {}, main(), None));
+            } else {
+                f.ev(launch(&sub, "explore", background("haiku")));
+            }
+            assert_eq!(agent_of(f.view.get(&sub)).report, None);
+
+            f.ev(ended(&background_task("a1", &sub), TaskStatus::Completed));
             let item = f.view.get(&sub);
             assert_eq!(agent_of(item).report, Some(report_id.clone()));
             assert_eq!(ended_ms(item), Some(f.view.get(&report_id).at_ms));
-            assert_eq!(item.status, ItemStatus::Streaming);
-        }
-        f.ev(launch(&sub, "explore", background("haiku")));
-        let item = f.view.get(&sub);
-        assert_eq!(result_of(item).unwrap().outcome, ToolOutcome::Success);
-        assert_eq!(agent_of(item).report, Some(report_id.clone()));
-        assert!(ended_ms(item).is_some());
-        assert_eq!(item.subagent_phase(f.live()), Some(SubagentPhase::Finished));
-        assert!(f.state.open.is_empty(), "streamed: {streamed}");
-        // The report stays where it was put.
-        assert_eq!(f.view.0[&report_id].0, seq);
-        assert_eq!(reports(&f.view).len(), 1);
-    }
-}
-
-#[test]
-fn a_launch_with_its_own_result_named_after_its_report_is_not_the_reports() {
-    for completes in [false, true] {
-        let mut f = begun();
-        let sub = tool("toolu_a");
-        f.ev(started(&sub, ItemKind::Subagent {}, main(), None));
-        // Its task ends in the background before naming any launch item.
-        let task = TaskState {
-            item: None,
-            ..background_task("a1", &sub)
-        };
-        f.ev(updated(&task));
-        f.ev(ended(&task, TaskStatus::Completed));
-        let report_id = ItemId::subagent_report(RunSeq(1), &task_id("a1"));
-        // The item, not yet its task's, gets a result of its own.
-        f.ev(CanonicalEvent::ItemResult {
-            id: sub.clone(),
-            result: ok("done"),
-        });
-        // Then the task names it.
-        f.ev(updated(&subagent("a1", &sub)));
-        if completes {
-            // Even one whose completion names the task.
-            let mut ev = launch(&sub, "explore", background("haiku"));
-            if let CanonicalEvent::ItemCompleted { item } = &mut ev
-                && let ItemBody::Subagent { task, .. } = &mut item.body
-            {
-                *task = Some(task_id("a1"));
-            }
-            f.ev(ev);
-        }
-
-        // It told its own end, apart from the task and its report, as one
-        // that had closed by then would have.
-        let item = f.view.get(&sub);
-        assert_eq!(result_of(item).unwrap().preview, "done", "{completes}");
-        assert_eq!(agent_of(item).report, None, "{completes}");
-        assert!(
-            matches!(&item.body, ItemBody::Subagent { task: None, .. }),
-            "{completes}"
-        );
-        assert!(
-            matches!(
+            assert!(matches!(
                 &f.view.get(&report_id).body,
-                ItemBody::SubagentReport { launch: None, .. }
-            ),
-            "{completes}: {:?}",
-            f.view.get(&report_id).body
-        );
-        assert_eq!(reports(&f.view).len(), 1);
+                ItemBody::SubagentReport { launch: Some(l), .. } if *l == sub
+            ));
+            assert_eq!(f.state.open.len(), usize::from(streamed));
+        }
     }
 }
 
@@ -830,122 +1008,148 @@ fn launch_with(id: &ItemId, result: ToolResult, agent: AgentInfo) -> CanonicalEv
 }
 
 #[test]
-fn a_launch_named_before_it_comes_ends_as_its_report_says_whatever_it_brings() {
-    for streamed in [false, true] {
+fn an_ended_subagent_stays_as_it_ended() {
+    {
         let mut f = begun();
         let sub = tool("toolu_a");
         let task = background_task("a1", &sub);
-        if streamed {
-            f.ev(started(&sub, ItemKind::Subagent {}, main(), None));
-        }
         f.ev(updated(&task));
         f.ev(ended(&task, TaskStatus::Failed));
         let report_id = ItemId::subagent_report(RunSeq(1), &task_id("a1"));
-        let at_ms = f.view.get(&report_id).at_ms;
+        f.ev(started(&sub, ItemKind::Subagent {}, main(), None));
+        f.ev(turn_ended(1, 1, TurnOutcome::Interrupted {}));
+        assert_eq!(f.view.get(&sub).status, ItemStatus::Interrupted);
 
-        f.ev(launch_with(&sub, ok("own"), background("haiku")));
+        let mut ev = launch(&sub, "explore", background("haiku"));
+        if let CanonicalEvent::ItemCompleted { item } = &mut ev {
+            item.turn = Some(turn(1, 1));
+        }
+        f.ev(ev);
         let item = f.view.get(&sub);
-        let result = result_of(item).unwrap();
-        assert_eq!(result.outcome, ToolOutcome::Error, "{streamed}");
-        assert_eq!(result.preview, "", "{streamed}");
+        assert_eq!(item.status, ItemStatus::Complete);
+        assert_eq!(result_of(item).unwrap().outcome, ToolOutcome::Error);
         assert_eq!(agent_of(item).report, Some(report_id.clone()));
-        assert_eq!(ended_ms(item), Some(at_ms), "{streamed}");
+        assert_eq!(ended_ms(item), Some(f.view.get(&report_id).at_ms));
+    }
+    {
+        let (mut f, sub, task) = background_running();
+        f.ev(progress("a1", "Reading dock.rs", 3, 300));
+        f.ev(ended(&task, TaskStatus::Stopped));
+        let last = f.live().task(&task_id("a1")).unwrap().clone();
+        assert_eq!(last.status, TaskStatus::Stopped);
+        let view = f.view.clone();
+
+        for status in [
+            TaskStatus::Completed,
+            TaskStatus::Failed,
+            TaskStatus::Running,
+        ] {
+            let mut late = TaskState {
+                status,
+                ..task.clone()
+            };
+            late.progress.activity = Some("late".into());
+            late.progress.steps = Some(9);
+            // What made its report stays what it was.
+            late.kind = TaskKind::Bash;
+            late.backgrounded = false;
+            assert!(f.ev(updated(&late)).is_empty(), "{status:?}");
+            f.ev(progress("a1", "later still", 10, 1_000));
+            assert_eq!(f.live().task(&task_id("a1")), Some(&last), "{status:?}");
+            assert_eq!(f.live().live_subagents().count(), 0, "{status:?}");
+            let item = f.view.get(&sub);
+            assert_eq!(item.subagent_phase(f.live()), Some(SubagentPhase::Stopped));
+        }
+        assert_eq!(f.view, view);
+    }
+    {
+        let mut f = begun();
+        let sub = tool("toolu_a");
+        // In the foreground: it gets no report.
+        f.ev(launch(&sub, "explore", AgentInfo::default()));
+        let mut task = subagent("f1", &sub);
+        task.progress.steps = Some(3);
+        f.ev(updated(&task));
+        f.ev(ended(&task, TaskStatus::Completed));
+        task.progress.steps = Some(9);
+        task.progress.activity = Some("late".into());
+        f.ev(ended(&task, TaskStatus::Completed));
+        let progress = &f.live().task(&task_id("f1")).unwrap().progress;
+        assert_eq!(
+            (progress.steps, progress.activity.as_deref()),
+            (Some(3), None)
+        );
+        // An update that leaves the description out keeps it.
+        task.description = String::new();
+        f.ev(ended(&task, TaskStatus::Completed));
+        assert_eq!(
+            f.live().task(&task_id("f1")).unwrap().description,
+            "explore"
+        );
+    }
+}
+
+#[test]
+fn a_launch_still_being_written_is_named_and_closed() {
+    {
+        let mut f = begun();
+        let sub = tool("toolu_a");
+        f.ev(started(&sub, ItemKind::Subagent {}, main(), None));
+        let task = background_task("a1", &sub);
+        f.ev(updated(&task));
+        f.ev(ended(&task, TaskStatus::Completed));
+        assert_eq!(reports(&f.view).len(), 1);
+        assert_eq!(f.view.get(&sub).status, ItemStatus::Streaming);
+        assert!(!f.state.at_watermark());
+
+        f.ev(launch(&sub, "explore", background("haiku")));
+        let item = f.view.get(&sub);
+        assert_eq!(item.status, ItemStatus::Complete);
+        assert_eq!(result_of(item).unwrap().outcome, ToolOutcome::Success);
+        assert_eq!(
+            agent_of(item).report,
+            Some(ItemId::subagent_report(RunSeq(1), &task_id("a1")))
+        );
+        assert_eq!(agent_of(item).requested_model.as_deref(), Some("haiku"));
         assert!(f.state.open.is_empty());
         assert_eq!(reports(&f.view).len(), 1);
     }
-}
-
-#[test]
-fn a_detached_launch_its_report_ends_has_ended() {
-    let mut f = begun();
-    let sub = tool("toolu_a");
-    f.ev(started(&sub, ItemKind::Subagent {}, main(), None));
-    f.ev(CanonicalEvent::SubagentInfo {
-        id: sub.clone(),
-        agent: AgentInfo {
-            detached: true,
-            ..AgentInfo::default()
-        },
-    });
-    let task = background_task("a1", &sub);
-    f.ev(updated(&task));
-    f.ev(ended(&task, TaskStatus::Completed));
-    let report_id = ItemId::subagent_report(RunSeq(1), &task_id("a1"));
-    let item = f.view.get(&sub);
-    assert_eq!(agent_of(item).report, Some(report_id.clone()));
-    assert_eq!(ended_ms(item), Some(f.view.get(&report_id).at_ms));
-}
-
-#[test]
-fn a_launch_its_report_ended_takes_no_copy_of_the_reports_tape() {
-    // Started before its task ended, after, or not at all before it
-    // completes.
-    for start in [Some(true), Some(false), None] {
+    {
         let mut f = begun();
         let sub = tool("toolu_a");
-        let task = background_task("a1", &sub);
-        if start == Some(true) {
-            f.ev(started(&sub, ItemKind::Subagent {}, main(), None));
-        }
-        f.ev(updated(&task));
-        f.ev(step("a1", "s1", StepKind::Read, StepState::Done));
-        f.ev(ended(&task, TaskStatus::Completed));
-        if start == Some(false) {
-            f.ev(started(&sub, ItemKind::Subagent {}, main(), None));
-        }
+        f.ev(started(&sub, ItemKind::Subagent {}, main(), None));
+        f.ev(CanonicalEvent::ItemResult {
+            id: sub.clone(),
+            result: ok("Its report."),
+        });
+        // The first that is told of its task is that it ended.
+        f.ev(ended(&background_task("a1", &sub), TaskStatus::Completed));
+        assert!(reports(&f.view).is_empty());
         f.ev(launch(&sub, "explore", background("haiku")));
-        let stats = &agent_of(f.view.get(&sub)).stats;
-        assert!(stats.tape.steps.is_empty(), "{start:?}: {stats:?}");
+        let item = f.view.get(&sub);
+        assert_eq!(result_of(item).unwrap().preview, "Its report.");
+        assert_eq!(agent_of(item).report, None);
+        assert!(f.state.open.is_empty());
     }
-}
-
-#[test]
-fn a_late_completion_of_an_interrupted_launch_keeps_its_report() {
-    let mut f = begun();
-    let sub = tool("toolu_a");
-    let task = background_task("a1", &sub);
-    f.ev(updated(&task));
-    f.ev(ended(&task, TaskStatus::Failed));
-    let report_id = ItemId::subagent_report(RunSeq(1), &task_id("a1"));
-    f.ev(started(&sub, ItemKind::Subagent {}, main(), None));
-    f.ev(turn_ended(1, 1, TurnOutcome::Interrupted {}));
-    assert_eq!(f.view.get(&sub).status, ItemStatus::Interrupted);
-
-    let mut ev = launch(&sub, "explore", background("haiku"));
-    if let CanonicalEvent::ItemCompleted { item } = &mut ev {
-        item.turn = Some(turn(1, 1));
+    {
+        let mut f = begun();
+        let sub = tool("toolu_a");
+        f.ev(updated(&background_task("a1", &sub)));
+        f.ev(CanonicalEvent::RequestOpened {
+            id: request(1, "r1"),
+            req: asked_by("a1"),
+        });
+        f.ev(started(&sub, ItemKind::Subagent {}, main(), None));
+        let item = f.view.get(&sub);
+        assert!(matches!(
+            &item.body,
+            ItemBody::Subagent { task: Some(t), .. } if *t == task_id("a1")
+        ));
+        assert_eq!(
+            item.subagent_phase(f.live()),
+            Some(SubagentPhase::NeedsApproval)
+        );
     }
-    f.ev(ev);
-    let item = f.view.get(&sub);
-    assert_eq!(item.status, ItemStatus::Complete);
-    assert_eq!(result_of(item).unwrap().outcome, ToolOutcome::Error);
-    assert_eq!(agent_of(item).report, Some(report_id.clone()));
-    assert_eq!(ended_ms(item), Some(f.view.get(&report_id).at_ms));
-}
-
-#[test]
-fn a_task_ending_while_its_launch_is_still_written_closes_it_on_completion() {
-    let mut f = begun();
-    let sub = tool("toolu_a");
-    f.ev(started(&sub, ItemKind::Subagent {}, main(), None));
-    let task = background_task("a1", &sub);
-    f.ev(updated(&task));
-    f.ev(ended(&task, TaskStatus::Completed));
-    assert_eq!(reports(&f.view).len(), 1);
-    assert_eq!(f.view.get(&sub).status, ItemStatus::Streaming);
-    assert!(!f.state.at_watermark());
-
-    f.ev(launch(&sub, "explore", background("haiku")));
-    let item = f.view.get(&sub);
-    assert_eq!(item.status, ItemStatus::Complete);
-    assert_eq!(result_of(item).unwrap().outcome, ToolOutcome::Success);
-    assert_eq!(
-        agent_of(item).report,
-        Some(ItemId::subagent_report(RunSeq(1), &task_id("a1")))
-    );
-    assert_eq!(agent_of(item).requested_model.as_deref(), Some("haiku"));
-    assert!(f.state.open.is_empty());
-    assert_eq!(reports(&f.view).len(), 1);
 }
 
 #[test]
@@ -1047,25 +1251,6 @@ fn replay_from_any_checkpoint_agrees_with_one_fold() {
     ));
 }
 
-#[test]
-fn a_launch_still_being_written_that_has_its_result_gets_no_report() {
-    let mut f = begun();
-    let sub = tool("toolu_a");
-    f.ev(started(&sub, ItemKind::Subagent {}, main(), None));
-    f.ev(CanonicalEvent::ItemResult {
-        id: sub.clone(),
-        result: ok("Its report."),
-    });
-    // The first that is told of its task is that it ended.
-    f.ev(ended(&background_task("a1", &sub), TaskStatus::Completed));
-    assert!(reports(&f.view).is_empty());
-    f.ev(launch(&sub, "explore", background("haiku")));
-    let item = f.view.get(&sub);
-    assert_eq!(result_of(item).unwrap().preview, "Its report.");
-    assert_eq!(agent_of(item).report, None);
-    assert!(f.state.open.is_empty());
-}
-
 /// An approval that subagent `task` asks.
 pub(super) fn asked_by(task: &str) -> Request {
     let mut req = approval();
@@ -1085,154 +1270,86 @@ pub(super) fn asked_for(task: &str, step: &str) -> Request {
 }
 
 #[test]
-fn a_reported_subagent_stays_ended_as_its_report_says() {
-    let (mut f, sub, task) = background_running();
-    f.ev(progress("a1", "Reading dock.rs", 3, 300));
-    f.ev(ended(&task, TaskStatus::Stopped));
-    let last = f.live().task(&task_id("a1")).unwrap().clone();
-    assert_eq!(last.status, TaskStatus::Stopped);
-    let view = f.view.clone();
-
-    for status in [
-        TaskStatus::Completed,
-        TaskStatus::Failed,
-        TaskStatus::Running,
-    ] {
-        let mut late = TaskState {
-            status,
-            ..task.clone()
-        };
-        late.progress.activity = Some("late".into());
-        late.progress.steps = Some(9);
-        // What made its report stays what it was.
-        late.kind = TaskKind::Bash;
-        late.backgrounded = false;
-        assert!(f.ev(updated(&late)).is_empty(), "{status:?}");
-        f.ev(progress("a1", "later still", 10, 1_000));
-        assert_eq!(f.live().task(&task_id("a1")), Some(&last), "{status:?}");
-        assert_eq!(f.live().live_subagents().count(), 0, "{status:?}");
-        let item = f.view.get(&sub);
-        assert_eq!(item.subagent_phase(f.live()), Some(SubagentPhase::Stopped));
-    }
-    assert_eq!(f.view, view);
-}
-
-#[test]
-fn an_ended_tasks_progress_is_its_last_whatever_a_later_update_tells() {
-    let mut f = begun();
-    let sub = tool("toolu_a");
-    // In the foreground: it gets no report.
-    f.ev(launch(&sub, "explore", AgentInfo::default()));
-    let mut task = subagent("f1", &sub);
-    task.progress.steps = Some(3);
-    f.ev(updated(&task));
-    f.ev(ended(&task, TaskStatus::Completed));
-    task.progress.steps = Some(9);
-    task.progress.activity = Some("late".into());
-    f.ev(ended(&task, TaskStatus::Completed));
-    let progress = &f.live().task(&task_id("f1")).unwrap().progress;
-    assert_eq!(
-        (progress.steps, progress.activity.as_deref()),
-        (Some(3), None)
-    );
-    // An update that leaves the description out keeps it.
-    task.description = String::new();
-    f.ev(ended(&task, TaskStatus::Completed));
-    assert_eq!(
-        f.live().task(&task_id("f1")).unwrap().description,
-        "explore"
-    );
-}
-
-#[test]
-fn a_late_launch_item_ends_when_its_report_did_and_names_it() {
-    for streamed in [false, true] {
+fn stats_reach_the_launch_item_whenever_told() {
+    {
         let mut f = begun();
         let sub = tool("toolu_a");
-        if streamed {
-            f.ev(started(&sub, ItemKind::Subagent {}, main(), None));
-        }
-        let task = TaskState {
-            description: String::new(),
-            ..background_task("a1", &sub)
+        f.ev(launch(&sub, "explore", AgentInfo::default()));
+        let told = SubagentStats {
+            steps: Some(4),
+            ..SubagentStats::default()
         };
+        f.ev(reported("f1", None, told.clone()));
+        let task = subagent("f1", &sub);
         f.ev(updated(&task));
         f.ev(ended(&task, TaskStatus::Completed));
-        let report_id = ItemId::subagent_report(RunSeq(1), &task_id("a1"));
-        let (seq, at_ms) = (f.view.0[&report_id].0, f.view.get(&report_id).at_ms);
-        assert_eq!(at_ms, f.at_ms_of_last());
-        let reply = ItemId::message_block(RunSeq(1), "later", 0);
-        f.ev(completed(&reply, main(), None, text("meanwhile")));
-
-        let info = AgentInfo {
-            model: Some("claude-haiku-5".into()),
-            agent_type: Some("Explore".into()),
-            ..background("haiku")
-        };
-        f.ev(launch(&sub, "audit auth", info));
-        // It ended when its task did, not when it was told of.
-        assert_eq!(ended_ms(f.view.get(&sub)), Some(at_ms), "{streamed}");
-        // Its report and its task tell what it does.
-        assert!(
-            matches!(
-                &f.view.get(&report_id).body,
-                ItemBody::SubagentReport { launch: Some(l), title, model: Some(m), agent_type: Some(t), .. }
-                    if *l == sub && title == "audit auth" && m == "claude-haiku-5" && t == "Explore"
-            ),
-            "{streamed}: {:?}",
-            f.view.get(&report_id).body
-        );
-        assert_eq!(f.view.0[&report_id].0, seq);
-        let task = f.live().task(&task_id("a1")).unwrap();
-        assert_eq!(task.model.as_deref(), Some("claude-haiku-5"));
-        assert_eq!(task.agent_type.as_deref(), Some("Explore"));
-        assert_eq!(task.description, "audit auth");
-        assert!(f.state.open.is_empty());
+        assert_eq!(*agent_of(f.view.get(&sub)).stats, told);
+        f.ev(CanonicalEvent::ItemResult {
+            id: sub.clone(),
+            result: ok("final report"),
+        });
+        assert_eq!(*agent_of(f.view.get(&sub)).stats, told);
+        assert!(reports(&f.view).is_empty());
+        assert!(f.state.reported.is_empty());
     }
-}
-
-#[test]
-fn a_launch_still_written_names_its_task_from_the_start() {
-    let mut f = begun();
-    let sub = tool("toolu_a");
-    f.ev(updated(&background_task("a1", &sub)));
-    f.ev(CanonicalEvent::RequestOpened {
-        id: request(1, "r1"),
-        req: asked_by("a1"),
-    });
-    f.ev(started(&sub, ItemKind::Subagent {}, main(), None));
-    let item = f.view.get(&sub);
-    assert!(matches!(
-        &item.body,
-        ItemBody::Subagent { task: Some(t), .. } if *t == task_id("a1")
-    ));
-    assert_eq!(
-        item.subagent_phase(f.live()),
-        Some(SubagentPhase::NeedsApproval)
-    );
-}
-
-#[test]
-fn stats_told_before_a_foreground_task_is_known_reach_its_launch_item() {
-    let mut f = begun();
-    let sub = tool("toolu_a");
-    f.ev(launch(&sub, "explore", AgentInfo::default()));
-    let told = SubagentStats {
-        steps: Some(4),
-        ..SubagentStats::default()
-    };
-    f.ev(reported("f1", None, told.clone()));
-    let task = subagent("f1", &sub);
-    f.ev(updated(&task));
-    f.ev(ended(&task, TaskStatus::Completed));
-    assert_eq!(*agent_of(f.view.get(&sub)).stats, told);
-    f.ev(CanonicalEvent::ItemResult {
-        id: sub.clone(),
-        result: ok("final report"),
-    });
-    assert_eq!(*agent_of(f.view.get(&sub)).stats, told);
-    assert!(reports(&f.view).is_empty());
-    assert!(f.state.reported.is_empty());
+    {
+        let mut f = begun();
+        let sub = tool("toolu_a");
+        let tokens = |n| SubagentStats {
+            tokens: Some(n),
+            ..SubagentStats::default()
+        };
+        f.ev(reported("f1", None, tokens(100)));
+        f.ev(launch(&sub, "explore", AgentInfo::default()));
+        let task = subagent("f1", &sub);
+        f.ev(updated(&task));
+        f.ev(reported("f1", None, tokens(200)));
+        f.ev(ended(&task, TaskStatus::Completed));
+        assert_eq!(agent_of(f.view.get(&sub)).stats.tokens, Some(200));
+    }
+    {
+        let mut f = begun();
+        let sub = tool("toolu_a");
+        let body = ItemBody::Subagent {
+            task: Some(task_id("f1")),
+            description: "explore".into(),
+            prompt: "go".into(),
+            result: None,
+            ended_ms: None,
+            agent: AgentInfo::default(),
+        };
+        f.ev(completed(&sub, main(), None, body));
+        let told = SubagentStats {
+            tokens: Some(7),
+            ..SubagentStats::default()
+        };
+        f.ev(reported("f1", None, told.clone()));
+        f.ev(CanonicalEvent::ItemResult {
+            id: sub.clone(),
+            result: ok("final report"),
+        });
+        assert_eq!(*agent_of(f.view.get(&sub)).stats, told);
+        assert!(f.state.reported.is_empty());
+    }
+    {
+        let mut f = begun();
+        let sub = tool("toolu_a");
+        let task = subagent("f1", &sub);
+        f.ev(updated(&task));
+        f.ev(step("f1", "t1", StepKind::Read, StepState::Done));
+        let told = SubagentStats {
+            tokens: Some(7),
+            ..SubagentStats::default()
+        };
+        f.ev(reported("f1", None, told));
+        f.ev(ended(&task, TaskStatus::Completed));
+        f.ev(launch(&sub, "explore", AgentInfo::default()));
+        let stats = &agent_of(f.view.get(&sub)).stats;
+        assert_eq!(stats.tokens, Some(7));
+        assert_eq!(stats.tape.total(), 1);
+        assert!(f.state.reported.is_empty());
+        assert!(reports(&f.view).is_empty());
+    }
 }
 
 #[test]
@@ -1309,47 +1426,6 @@ pub(super) fn step(task: &str, step: &str, kind: StepKind, state: StepState) -> 
 
 fn tape_of<'a>(f: &'a Fold, task: &str) -> &'a StepTape {
     &f.live().task(&task_id(task)).unwrap().tape
-}
-
-#[test]
-fn what_is_learned_of_an_ended_launch_item_reaches_its_report() {
-    let (mut f, sub, task) = background_running();
-    f.ev(ended(&task, TaskStatus::Failed));
-    let report_id = ItemId::subagent_report(RunSeq(1), &task_id("a1"));
-    let seq = f.view.0[&report_id].0;
-    assert!(matches!(
-        &f.view.get(&report_id).body,
-        ItemBody::SubagentReport { model: Some(m), output_file: None, .. } if m == "haiku"
-    ));
-
-    // The notification names the file; the model it ran is known late.
-    let info = AgentInfo {
-        model: Some("claude-haiku-5".into()),
-        output_file: Some("/tmp/agent-7.output".into()),
-        launch_ack: Some("dropped".into()),
-        ..AgentInfo::default()
-    };
-    let told = CanonicalEvent::SubagentInfo {
-        id: sub.clone(),
-        agent: info,
-    };
-    let changes = f.ev(told.clone());
-    assert_eq!(changes.len(), 1);
-    assert!(matches!(
-        &f.view.get(&report_id).body,
-        ItemBody::SubagentReport { model: Some(m), output_file: Some(file), .. }
-            if m == "claude-haiku-5" && file == "/tmp/agent-7.output"
-    ));
-    assert_eq!(f.view.0[&report_id].0, seq);
-    let task = f.live().task(&task_id("a1")).unwrap();
-    assert_eq!(task.model.as_deref(), Some("claude-haiku-5"));
-    // The model it was only asked to run tells nothing more.
-    assert!(f.ev(told).is_empty());
-    let asked = CanonicalEvent::SubagentInfo {
-        id: sub.clone(),
-        agent: background("sonnet"),
-    };
-    assert!(f.ev(asked).is_empty());
 }
 
 #[test]
@@ -1432,80 +1508,211 @@ fn steps_are_taken_in_order_and_settled_by_name() {
 }
 
 #[test]
-fn a_tape_keeps_its_latest_steps_and_counts_them_all() {
-    let mut f = begun();
-    let sub = tool("toolu_a");
-    f.ev(launch(&sub, "explore", background("haiku")));
-    f.ev(updated(&background_task("a1", &sub)));
-    f.ev(step("a1", "first", StepKind::Command, StepState::Running));
-    let kinds = [StepKind::Read, StepKind::Search, StepKind::Edit];
-    for n in 0..STEP_TAPE_MAX + 5 {
-        f.ev(step(
-            "a1",
-            &format!("t{n}"),
-            kinds[n % 3],
-            StepState::Running,
-        ));
-        f.ev(step("a1", &format!("t{n}"), kinds[n % 3], StepState::Done));
+fn a_tape_keeps_its_latest_steps_and_ends_with_its_task() {
+    {
+        let mut f = begun();
+        let sub = tool("toolu_a");
+        f.ev(launch(&sub, "explore", background("haiku")));
+        f.ev(updated(&background_task("a1", &sub)));
+        f.ev(step("a1", "first", StepKind::Command, StepState::Running));
+        let kinds = [StepKind::Read, StepKind::Search, StepKind::Edit];
+        for n in 0..STEP_TAPE_MAX + 5 {
+            f.ev(step(
+                "a1",
+                &format!("t{n}"),
+                kinds[n % 3],
+                StepState::Running,
+            ));
+            f.ev(step("a1", &format!("t{n}"), kinds[n % 3], StepState::Done));
+        }
+        let tape = tape_of(&f, "a1");
+        assert_eq!(tape.steps.len(), STEP_TAPE_MAX);
+        assert_eq!(tape.total() as usize, STEP_TAPE_MAX + 6);
+        assert_eq!(tape.dropped(), 6);
+        assert_eq!(tape.counts.command, 1);
+        assert_eq!(
+            (tape.counts.read, tape.counts.search, tape.counts.edit),
+            (102, 102, 101)
+        );
+        assert!(tape.steps.iter().all(|s| s.state == StepState::Done));
+        // The end of a step the tape dropped changes nothing of it.
+        let before = tape.clone();
+        f.ev(step("a1", "first", StepKind::Command, StepState::Failed));
+        assert_eq!(tape_of(&f, "a1"), &before);
+        assert!(f.state.steps.is_empty());
     }
-    let tape = tape_of(&f, "a1");
-    assert_eq!(tape.steps.len(), STEP_TAPE_MAX);
-    assert_eq!(tape.total() as usize, STEP_TAPE_MAX + 6);
-    assert_eq!(tape.dropped(), 6);
-    assert_eq!(tape.counts.command, 1);
-    assert_eq!(
-        (tape.counts.read, tape.counts.search, tape.counts.edit),
-        (102, 102, 101)
-    );
-    assert!(tape.steps.iter().all(|s| s.state == StepState::Done));
-    // The end of a step the tape dropped changes nothing of it.
-    let before = tape.clone();
-    f.ev(step("a1", "first", StepKind::Command, StepState::Failed));
-    assert_eq!(tape_of(&f, "a1"), &before);
-    assert!(f.state.steps.is_empty());
-}
+    {
+        // In the background: on its report, and no step is taken after.
+        let (mut f, sub, task) = background_running();
+        f.ev(step("a1", "t1", StepKind::Read, StepState::Done));
+        f.ev(step("a1", "t2", StepKind::Edit, StepState::Running));
+        f.ev(ended(&task, TaskStatus::Stopped));
+        f.ev(step("a1", "t2", StepKind::Edit, StepState::Done));
+        f.ev(step("a1", "t3", StepKind::Read, StepState::Done));
+        let tape = tape_of(&f, "a1").clone();
+        assert_eq!(tape.total(), 2);
+        let report = one_report(&f);
+        let ItemBody::SubagentReport { stats, .. } = &report.body else {
+            unreachable!()
+        };
+        assert_eq!(stats.tape, tape);
+        assert_eq!(stats.step_count(), Some(2));
+        // Nothing of an ended subagent is under way.
+        let marks: Vec<_> = stats.tape.marks(false, false).map(|(_, m)| m).collect();
+        assert_eq!(marks, [StepMark::Done, StepMark::Done]);
+        let task_now = f.live().task(&task_id("a1")).unwrap();
+        assert!(
+            task_now
+                .step_marks(f.live())
+                .all(|(_, m)| m == StepMark::Done)
+        );
+        assert!(f.state.steps.is_empty());
 
-#[test]
-fn a_subagents_tape_ends_with_it_on_its_report_or_its_launch_item() {
-    // In the background: on its report, and no step is taken after.
-    let (mut f, sub, task) = background_running();
-    f.ev(step("a1", "t1", StepKind::Read, StepState::Done));
-    f.ev(step("a1", "t2", StepKind::Edit, StepState::Running));
-    f.ev(ended(&task, TaskStatus::Stopped));
-    f.ev(step("a1", "t2", StepKind::Edit, StepState::Done));
-    f.ev(step("a1", "t3", StepKind::Read, StepState::Done));
-    let tape = tape_of(&f, "a1").clone();
-    assert_eq!(tape.total(), 2);
-    let report = one_report(&f);
-    let ItemBody::SubagentReport { stats, .. } = &report.body else {
-        unreachable!()
-    };
-    assert_eq!(stats.tape, tape);
-    assert_eq!(stats.step_count(), Some(2));
-    // Nothing of an ended subagent is under way.
-    let marks: Vec<_> = stats.tape.marks(false, false).map(|(_, m)| m).collect();
-    assert_eq!(marks, [StepMark::Done, StepMark::Done]);
-    let task_now = f.live().task(&task_id("a1")).unwrap();
-    assert!(
-        task_now
-            .step_marks(f.live())
-            .all(|(_, m)| m == StepMark::Done)
-    );
-    assert!(f.state.steps.is_empty());
+        // In the foreground: on its launch item, with its result.
+        let mut f = begun();
+        f.ev(launch(&sub, "explore", AgentInfo::default()));
+        let task = subagent("f1", &sub);
+        f.ev(updated(&task));
+        f.ev(step("f1", "t1", StepKind::Command, StepState::Failed));
+        f.ev(ended(&task, TaskStatus::Completed));
+        f.ev(CanonicalEvent::ItemResult {
+            id: sub.clone(),
+            result: ok("final report"),
+        });
+        assert_eq!(agent_of(f.view.get(&sub)).stats.tape.total(), 1);
+        assert!(reports(&f.view).is_empty());
+    }
+    {
+        let (mut f, _, task) = background_running();
+        f.ev(step("a1", "t1", StepKind::Read, StepState::Done));
+        f.ev(step("a1", "t2", StepKind::Edit, StepState::Done));
+        f.ev(ended(&task, TaskStatus::Completed));
+        let mut forged = StepTape::default();
+        forged.push(Step {
+            kind: StepKind::Other,
+            state: StepState::Done,
+        });
+        f.ev(reported(
+            "a1",
+            Some("done"),
+            SubagentStats {
+                tape: forged,
+                ..SubagentStats::default()
+            },
+        ));
+        let report = f
+            .view
+            .get(&ItemId::subagent_report(RunSeq(1), &task_id("a1")));
+        let ItemBody::SubagentReport { stats, .. } = &report.body else {
+            panic!("not a report");
+        };
+        assert_eq!(stats.tape.total(), 2);
+    }
+    {
+        let mut f = begun();
+        let sub = tool("toolu_a");
+        f.ev(launch(&sub, "explore", AgentInfo::default()));
+        let task = subagent("f1", &sub);
+        f.ev(updated(&task));
+        f.ev(step("f1", "t1", StepKind::Read, StepState::Done));
+        f.ev(CanonicalEvent::ItemResult {
+            id: sub.clone(),
+            result: ToolResult {
+                outcome: ToolOutcome::Error,
+                ..ok("overloaded")
+            },
+        });
+        f.ev(ended(&task, TaskStatus::Failed));
+        assert_eq!(agent_of(f.view.get(&sub)).stats.tape.total(), 1);
+    }
+    {
+        let mut f = begun();
+        let sub = tool("toolu_a");
+        f.ev(launch(&sub, "explore", background("haiku")));
+        f.ev(updated(&background_task("a1", &sub)));
+        f.ev(CanonicalEvent::TaskStep {
+            task: task_id("a1"),
+            step: tool("first"),
+            kind: None,
+            state: StepState::Running,
+        });
+        for n in 0..STEP_TAPE_MAX {
+            f.ev(step(
+                "a1",
+                &format!("t{n}"),
+                StepKind::Read,
+                StepState::Done,
+            ));
+        }
+        assert_eq!(tape_of(&f, "a1").counts.other, 1);
+        f.ev(step("a1", "first", StepKind::Edit, StepState::Done));
+        let tape = tape_of(&f, "a1");
+        assert_eq!((tape.counts.other, tape.counts.edit), (0, 1));
+        assert_eq!(tape.total() as usize, STEP_TAPE_MAX + 1);
+        assert_eq!(tape.steps.len(), STEP_TAPE_MAX);
+    }
+    {
+        let many = STEP_TAPE_ENDED_MAX + 8;
+        let take = |f: &mut Fold, task: &str| {
+            for n in 0..many {
+                f.ev(step(
+                    task,
+                    &format!("t{n}"),
+                    StepKind::Read,
+                    StepState::Done,
+                ));
+            }
+        };
+        let kept = |f: &Fold, task: &str| {
+            let tape = tape_of(f, task);
+            (tape.steps.len(), tape.total() as usize)
+        };
+        let sub = tool("toolu_a");
 
-    // In the foreground: on its launch item, with its result.
-    let mut f = begun();
-    f.ev(launch(&sub, "explore", AgentInfo::default()));
-    let task = subagent("f1", &sub);
-    f.ev(updated(&task));
-    f.ev(step("f1", "t1", StepKind::Command, StepState::Failed));
-    f.ev(ended(&task, TaskStatus::Completed));
-    f.ev(CanonicalEvent::ItemResult {
-        id: sub.clone(),
-        result: ok("final report"),
-    });
-    assert_eq!(agent_of(f.view.get(&sub)).stats.tape.total(), 1);
-    assert!(reports(&f.view).is_empty());
+        // In the background: its report keeps them.
+        let mut f = begun();
+        f.ev(launch(&sub, "explore", background("haiku")));
+        let task = background_task("a1", &sub);
+        f.ev(updated(&task));
+        take(&mut f, "a1");
+        // Its own count tells more than a tape that began late.
+        f.ev(progress("a1", "Reading", 90, 900));
+        assert_eq!(
+            f.live().task(&task_id("a1")).unwrap().step_count(),
+            Some(90)
+        );
+        f.ev(ended(&task, TaskStatus::Completed));
+        assert_eq!(kept(&f, "a1"), (STEP_TAPE_ENDED_MAX, many));
+        let report = one_report(&f);
+        let ItemBody::SubagentReport { stats, .. } = &report.body else {
+            unreachable!()
+        };
+        assert_eq!(stats.tape.steps.len(), many);
+        assert_eq!(stats.step_count(), Some(90));
+
+        // In the foreground: its launch item does, however often its end
+        // is told.
+        let mut f = begun();
+        f.ev(launch(&sub, "explore", AgentInfo::default()));
+        let task = subagent("f1", &sub);
+        f.ev(updated(&task));
+        take(&mut f, "f1");
+        f.ev(ended(&task, TaskStatus::Completed));
+        f.ev(ended(&task, TaskStatus::Completed));
+        assert_eq!(kept(&f, "f1"), (STEP_TAPE_ENDED_MAX, many));
+        assert_eq!(agent_of(f.view.get(&sub)).stats.tape.steps.len(), many);
+
+        // Stopped by its run's end, which makes no report: its launch item.
+        let mut f = begun();
+        f.ev(launch(&sub, "explore", background("haiku")));
+        f.ev(acknowledged(&sub));
+        f.ev(updated(&background_task("a1", &sub)));
+        take(&mut f, "a1");
+        f.ev(run_ended());
+        assert_eq!(kept(&f, "a1"), (STEP_TAPE_ENDED_MAX, many));
+        assert_eq!(agent_of(f.view.get(&sub)).stats.tape.steps.len(), many);
+        assert!(reports(&f.view).is_empty());
+    }
 }
 
 #[test]
@@ -1525,38 +1732,6 @@ fn a_runs_end_leaves_nothing_held_for_its_subagents() {
 }
 
 #[test]
-fn a_launch_item_its_task_names_after_its_report_ends_as_the_report_says() {
-    for streamed in [false, true] {
-        let mut f = begun();
-        let sub = tool("toolu_a");
-        // The task ends before it has named its launch item.
-        let unnamed = TaskState {
-            item: None,
-            ..background_task("a1", &sub)
-        };
-        f.ev(updated(&unnamed));
-        f.ev(ended(&unnamed, TaskStatus::Completed));
-        let report_id = ItemId::subagent_report(RunSeq(1), &task_id("a1"));
-        if streamed {
-            f.ev(started(&sub, ItemKind::Subagent {}, main(), None));
-        } else {
-            f.ev(launch(&sub, "explore", background("haiku")));
-        }
-        assert_eq!(agent_of(f.view.get(&sub)).report, None);
-
-        f.ev(ended(&background_task("a1", &sub), TaskStatus::Completed));
-        let item = f.view.get(&sub);
-        assert_eq!(agent_of(item).report, Some(report_id.clone()));
-        assert_eq!(ended_ms(item), Some(f.view.get(&report_id).at_ms));
-        assert!(matches!(
-            &f.view.get(&report_id).body,
-            ItemBody::SubagentReport { launch: Some(l), .. } if *l == sub
-        ));
-        assert_eq!(f.state.open.len(), usize::from(streamed));
-    }
-}
-
-#[test]
 fn a_launch_naming_the_model_asked_for_leaves_the_one_its_task_ran() {
     let mut f = begun();
     let sub = tool("toolu_a");
@@ -1570,96 +1745,6 @@ fn a_launch_naming_the_model_asked_for_leaves_the_one_its_task_ran() {
         f.live().task(&task_id("a1")).unwrap().model.as_deref(),
         Some("claude-haiku-5")
     );
-}
-
-#[test]
-fn stats_held_are_older_than_those_told_since() {
-    let mut f = begun();
-    let sub = tool("toolu_a");
-    let tokens = |n| SubagentStats {
-        tokens: Some(n),
-        ..SubagentStats::default()
-    };
-    f.ev(reported("f1", None, tokens(100)));
-    f.ev(launch(&sub, "explore", AgentInfo::default()));
-    let task = subagent("f1", &sub);
-    f.ev(updated(&task));
-    f.ev(reported("f1", None, tokens(200)));
-    f.ev(ended(&task, TaskStatus::Completed));
-    assert_eq!(agent_of(f.view.get(&sub)).stats.tokens, Some(200));
-}
-
-#[test]
-fn a_report_keeps_the_tape_the_reducer_made() {
-    let (mut f, _, task) = background_running();
-    f.ev(step("a1", "t1", StepKind::Read, StepState::Done));
-    f.ev(step("a1", "t2", StepKind::Edit, StepState::Done));
-    f.ev(ended(&task, TaskStatus::Completed));
-    let mut forged = StepTape::default();
-    forged.push(Step {
-        kind: StepKind::Other,
-        state: StepState::Done,
-    });
-    f.ev(reported(
-        "a1",
-        Some("done"),
-        SubagentStats {
-            tape: forged,
-            ..SubagentStats::default()
-        },
-    ));
-    let report = f
-        .view
-        .get(&ItemId::subagent_report(RunSeq(1), &task_id("a1")));
-    let ItemBody::SubagentReport { stats, .. } = &report.body else {
-        panic!("not a report");
-    };
-    assert_eq!(stats.tape.total(), 2);
-}
-
-#[test]
-fn a_foreground_result_before_its_tasks_end_keeps_its_tape() {
-    let mut f = begun();
-    let sub = tool("toolu_a");
-    f.ev(launch(&sub, "explore", AgentInfo::default()));
-    let task = subagent("f1", &sub);
-    f.ev(updated(&task));
-    f.ev(step("f1", "t1", StepKind::Read, StepState::Done));
-    f.ev(CanonicalEvent::ItemResult {
-        id: sub.clone(),
-        result: ToolResult {
-            outcome: ToolOutcome::Error,
-            ..ok("overloaded")
-        },
-    });
-    f.ev(ended(&task, TaskStatus::Failed));
-    assert_eq!(agent_of(f.view.get(&sub)).stats.tape.total(), 1);
-}
-
-#[test]
-fn stats_of_a_launch_with_no_task_told_reach_it_with_its_result() {
-    let mut f = begun();
-    let sub = tool("toolu_a");
-    let body = ItemBody::Subagent {
-        task: Some(task_id("f1")),
-        description: "explore".into(),
-        prompt: "go".into(),
-        result: None,
-        ended_ms: None,
-        agent: AgentInfo::default(),
-    };
-    f.ev(completed(&sub, main(), None, body));
-    let told = SubagentStats {
-        tokens: Some(7),
-        ..SubagentStats::default()
-    };
-    f.ev(reported("f1", None, told.clone()));
-    f.ev(CanonicalEvent::ItemResult {
-        id: sub.clone(),
-        result: ok("final report"),
-    });
-    assert_eq!(*agent_of(f.view.get(&sub)).stats, told);
-    assert!(f.state.reported.is_empty());
 }
 
 #[test]
@@ -1729,117 +1814,4 @@ fn the_step_an_approval_names_is_the_one_waiting() {
     );
     assert_eq!(f.state.steps[&task_id("a1")].len(), 3);
     assert_eq!(tape_of(&f, "a1").total(), 4);
-}
-
-#[test]
-fn a_step_told_its_kind_late_counts_as_that_kind_though_no_longer_kept() {
-    let mut f = begun();
-    let sub = tool("toolu_a");
-    f.ev(launch(&sub, "explore", background("haiku")));
-    f.ev(updated(&background_task("a1", &sub)));
-    f.ev(CanonicalEvent::TaskStep {
-        task: task_id("a1"),
-        step: tool("first"),
-        kind: None,
-        state: StepState::Running,
-    });
-    for n in 0..STEP_TAPE_MAX {
-        f.ev(step(
-            "a1",
-            &format!("t{n}"),
-            StepKind::Read,
-            StepState::Done,
-        ));
-    }
-    assert_eq!(tape_of(&f, "a1").counts.other, 1);
-    f.ev(step("a1", "first", StepKind::Edit, StepState::Done));
-    let tape = tape_of(&f, "a1");
-    assert_eq!((tape.counts.other, tape.counts.edit), (0, 1));
-    assert_eq!(tape.total() as usize, STEP_TAPE_MAX + 1);
-    assert_eq!(tape.steps.len(), STEP_TAPE_MAX);
-}
-
-#[test]
-fn an_ended_task_keeps_its_latest_steps_and_what_tells_its_end_keeps_them_all() {
-    let many = STEP_TAPE_ENDED_MAX + 8;
-    let take = |f: &mut Fold, task: &str| {
-        for n in 0..many {
-            f.ev(step(
-                task,
-                &format!("t{n}"),
-                StepKind::Read,
-                StepState::Done,
-            ));
-        }
-    };
-    let kept = |f: &Fold, task: &str| {
-        let tape = tape_of(f, task);
-        (tape.steps.len(), tape.total() as usize)
-    };
-    let sub = tool("toolu_a");
-
-    // In the background: its report keeps them.
-    let mut f = begun();
-    f.ev(launch(&sub, "explore", background("haiku")));
-    let task = background_task("a1", &sub);
-    f.ev(updated(&task));
-    take(&mut f, "a1");
-    // Its own count tells more than a tape that began late.
-    f.ev(progress("a1", "Reading", 90, 900));
-    assert_eq!(
-        f.live().task(&task_id("a1")).unwrap().step_count(),
-        Some(90)
-    );
-    f.ev(ended(&task, TaskStatus::Completed));
-    assert_eq!(kept(&f, "a1"), (STEP_TAPE_ENDED_MAX, many));
-    let report = one_report(&f);
-    let ItemBody::SubagentReport { stats, .. } = &report.body else {
-        unreachable!()
-    };
-    assert_eq!(stats.tape.steps.len(), many);
-    assert_eq!(stats.step_count(), Some(90));
-
-    // In the foreground: its launch item does, however often its end
-    // is told.
-    let mut f = begun();
-    f.ev(launch(&sub, "explore", AgentInfo::default()));
-    let task = subagent("f1", &sub);
-    f.ev(updated(&task));
-    take(&mut f, "f1");
-    f.ev(ended(&task, TaskStatus::Completed));
-    f.ev(ended(&task, TaskStatus::Completed));
-    assert_eq!(kept(&f, "f1"), (STEP_TAPE_ENDED_MAX, many));
-    assert_eq!(agent_of(f.view.get(&sub)).stats.tape.steps.len(), many);
-
-    // Stopped by its run's end, which makes no report: its launch item.
-    let mut f = begun();
-    f.ev(launch(&sub, "explore", background("haiku")));
-    f.ev(acknowledged(&sub));
-    f.ev(updated(&background_task("a1", &sub)));
-    take(&mut f, "a1");
-    f.ev(run_ended());
-    assert_eq!(kept(&f, "a1"), (STEP_TAPE_ENDED_MAX, many));
-    assert_eq!(agent_of(f.view.get(&sub)).stats.tape.steps.len(), many);
-    assert!(reports(&f.view).is_empty());
-}
-
-#[test]
-fn what_a_foreground_task_came_to_reaches_a_launch_item_that_comes_after_its_end() {
-    let mut f = begun();
-    let sub = tool("toolu_a");
-    let task = subagent("f1", &sub);
-    f.ev(updated(&task));
-    f.ev(step("f1", "t1", StepKind::Read, StepState::Done));
-    let told = SubagentStats {
-        tokens: Some(7),
-        ..SubagentStats::default()
-    };
-    f.ev(reported("f1", None, told));
-    f.ev(ended(&task, TaskStatus::Completed));
-    f.ev(launch(&sub, "explore", AgentInfo::default()));
-    let stats = &agent_of(f.view.get(&sub)).stats;
-    assert_eq!(stats.tokens, Some(7));
-    assert_eq!(stats.tape.total(), 1);
-    assert!(f.state.reported.is_empty());
-    assert!(reports(&f.view).is_empty());
 }

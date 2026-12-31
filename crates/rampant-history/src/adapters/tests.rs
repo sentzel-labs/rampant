@@ -20,17 +20,49 @@ fn texts(p: &Parsed) -> Vec<(Role, &str)> {
 }
 
 #[test]
-fn times_parse_as_unix_milliseconds() {
-    assert_eq!(parse_time("1970-01-01T00:00:00Z"), Some(0));
-    assert_eq!(
-        parse_time("2026-12-06T06:51:11.998Z"),
-        Some(1_796_539_871_998)
-    );
-    assert_eq!(
-        parse_time("2026-12-06T08:51:11.998+02:00"),
-        Some(1_796_539_871_998)
-    );
-    assert_eq!(parse_time("yesterday"), None);
+fn small_formats_parse() {
+    {
+        assert_eq!(parse_time("1970-01-01T00:00:00Z"), Some(0));
+        assert_eq!(
+            parse_time("2026-12-06T06:51:11.998Z"),
+            Some(1_796_539_871_998)
+        );
+        assert_eq!(
+            parse_time("2026-12-06T08:51:11.998+02:00"),
+            Some(1_796_539_871_998)
+        );
+        assert_eq!(parse_time("yesterday"), None);
+    }
+    {
+        let long = "x".repeat(1000);
+        let v = crate::bounded(
+            &serde_json::json!({ "command": long, "list": (0..20).collect::<Vec<_>>() }),
+        );
+        assert_eq!(v["command"].as_str().unwrap().len(), 300 + "…".len());
+        assert_eq!(v["list"].as_array().unwrap().len(), 8);
+    }
+    {
+        let p =
+            Path::new("rollout-2026-11-01T10-52-47-01a1964f-b02a-79c3-8696-ec0eb323138b.jsonl.zst");
+        assert_eq!(
+            rollout_id(p).as_deref(),
+            Some("01a1964f-b02a-79c3-8696-ec0eb323138b")
+        );
+    }
+    {
+        let s = SessionRef {
+            native_id: "id1",
+            cwd: Some("/w"),
+            path: Path::new("/p/f.jsonl"),
+        };
+        let codex = Codex::at(PathBuf::new());
+        let pi = Pi::at(PathBuf::new());
+        let claude = Claude::at(PathBuf::new());
+        let argv = |a: &dyn Adapter| a.resume(&s).join(" ");
+        assert_eq!(argv(&codex), "codex resume id1");
+        assert_eq!(argv(&pi), "pi --session /p/f.jsonl");
+        assert_eq!(argv(&claude), "claude --resume id1");
+    }
 }
 
 #[test]
@@ -80,87 +112,95 @@ fn claude_keeps_prompts_replies_and_tool_calls_but_no_tool_output_or_generated_p
 }
 
 #[test]
-fn claude_shows_slash_commands_and_skills_as_typed() {
-    let c = Claude::at(PathBuf::new());
-    let p = parse(
-        &c,
-        &[
-            r#"{"type":"user","message":{"content":"<command-message>grill</command-message>\n<command-name>/grill</command-name>\n<command-args>add a way to purge sessions</command-args>"}}"#,
-            r#"{"type":"user","message":{"content":"<command-name>/compact</command-name>\n<command-message>compact</command-message>\n<command-args></command-args>"}}"#,
-            r#"{"type":"user","message":{"content":"<command-message>orphan</command-message>"}}"#,
-        ],
-    );
-    assert_eq!(
-        texts(&p),
-        [(Role::User, "/grill add a way to purge sessions")]
-    );
-}
-
-#[test]
-fn claude_context_commands_are_notices() {
-    let c = Claude::at(PathBuf::new());
-    let p = parse(
-        &c,
-        &[
-            r#"{"type":"system","subtype":"compact_boundary","content":"Conversation compacted","compactMetadata":{"trigger":"manual","preTokens":20680,"postTokens":3897}}"#,
-            r#"{"type":"user","isCompactSummary":true,"message":{"content":"This session is being continued from a previous conversation."}}"#,
-            r#"{"type":"user","message":{"content":"<command-name>/compact</command-name>\n<command-message>compact</command-message>\n<command-args></command-args>"}}"#,
-            r#"{"type":"user","message":{"content":"<command-name>/clear</command-name>\n<command-message>clear</command-message>\n<command-args></command-args>"}}"#,
-            r#"{"type":"user","message":{"content":"start over"}}"#,
-        ],
-    );
-    assert_eq!(
-        texts(&p),
-        [
-            (
-                Role::Notice,
-                r#"{"Compacted":{"pre_tokens":20680,"post_tokens":3897}}"#
-            ),
-            (Role::Notice, r#"{"ContextReset":{"cause":"Clear"}}"#),
-            (Role::User, "start over"),
-        ]
-    );
-}
-
-#[test]
-fn a_name_the_user_gave_outlasts_generated_titles() {
-    let c = Claude::at(PathBuf::new());
-    let p = parse(
-        &c,
-        &[
-            r#"{"type":"custom-title","customTitle":"Mine"}"#,
-            r#"{"type":"ai-title","aiTitle":"Generated"}"#,
-        ],
-    );
-    assert_eq!(p.title.as_deref(), Some("Mine"));
-}
-
-#[test]
-fn a_summary_never_replaces_a_title_read_in_an_earlier_append() {
-    let c = Claude::at(PathBuf::new());
-    let source = Source {
-        harness: Harness::Claude,
-        path: PathBuf::new(),
-        compressed: false,
-        native_id: None,
-    };
-    let mut state = LineState::default();
-    let mut first = Parsed::default();
-    c.line(
-        &source,
-        br#"{"type":"ai-title","aiTitle":"Generated"}"#,
-        &mut state,
-        &mut first,
-    );
-    let mut second = Parsed::default();
-    c.line(
-        &source,
-        br#"{"type":"summary","summary":"Older"}"#,
-        &mut state,
-        &mut second,
-    );
-    assert_eq!(first.title.as_deref(), Some("Generated"));
-    assert_eq!(second.title, None);
+fn claude_shows_commands_and_keeps_given_names() {
+    {
+        let c = Claude::at(PathBuf::new());
+        let p = parse(
+            &c,
+            &[
+                r#"{"type":"user","message":{"content":"<command-message>grill</command-message>\n<command-name>/grill</command-name>\n<command-args>add a way to purge sessions</command-args>"}}"#,
+                r#"{"type":"user","message":{"content":"<command-name>/compact</command-name>\n<command-message>compact</command-message>\n<command-args></command-args>"}}"#,
+                r#"{"type":"user","message":{"content":"<command-message>orphan</command-message>"}}"#,
+            ],
+        );
+        assert_eq!(
+            texts(&p),
+            [(Role::User, "/grill add a way to purge sessions")]
+        );
+    }
+    {
+        let c = Claude::at(PathBuf::new());
+        let p = parse(
+            &c,
+            &[
+                r#"{"type":"system","subtype":"compact_boundary","content":"Conversation compacted","compactMetadata":{"trigger":"manual","preTokens":20680,"postTokens":3897}}"#,
+                r#"{"type":"user","isCompactSummary":true,"message":{"content":"This session is being continued from a previous conversation."}}"#,
+                r#"{"type":"user","message":{"content":"<command-name>/compact</command-name>\n<command-message>compact</command-message>\n<command-args></command-args>"}}"#,
+                r#"{"type":"user","message":{"content":"<command-name>/clear</command-name>\n<command-message>clear</command-message>\n<command-args></command-args>"}}"#,
+                r#"{"type":"user","message":{"content":"start over"}}"#,
+            ],
+        );
+        assert_eq!(
+            texts(&p),
+            [
+                (
+                    Role::Notice,
+                    r#"{"Compacted":{"pre_tokens":20680,"post_tokens":3897}}"#
+                ),
+                (Role::Notice, r#"{"ContextReset":{"cause":"Clear"}}"#),
+                (Role::User, "start over"),
+            ]
+        );
+    }
+    {
+        let c = Claude::at(PathBuf::new());
+        let p = parse(
+            &c,
+            &[
+                r#"{"type":"custom-title","customTitle":"Mine"}"#,
+                r#"{"type":"ai-title","aiTitle":"Generated"}"#,
+            ],
+        );
+        assert_eq!(p.title.as_deref(), Some("Mine"));
+    }
+    {
+        let c = Claude::at(PathBuf::new());
+        let source = Source {
+            harness: Harness::Claude,
+            path: PathBuf::new(),
+            compressed: false,
+            native_id: None,
+        };
+        let mut state = LineState::default();
+        let mut first = Parsed::default();
+        c.line(
+            &source,
+            br#"{"type":"ai-title","aiTitle":"Generated"}"#,
+            &mut state,
+            &mut first,
+        );
+        let mut second = Parsed::default();
+        c.line(
+            &source,
+            br#"{"type":"summary","summary":"Older"}"#,
+            &mut state,
+            &mut second,
+        );
+        assert_eq!(first.title.as_deref(), Some("Generated"));
+        assert_eq!(second.title, None);
+    }
+    {
+        let c = Claude::at(PathBuf::new());
+        let call = r#"{"type":"assistant","message":{"id":"m1","content":[{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"/a"}}]}}"#;
+        let p = parse(&c, &[call, call]);
+        assert_eq!(
+            texts(&p),
+            [(
+                Role::Tool,
+                r#"{"tool":"Read","name":"Read","input":{"file_path":"/a"}}"#
+            )]
+        );
+    }
 }
 
 #[test]
@@ -261,72 +301,62 @@ fn codex_reads_messages_and_tool_calls_but_not_instructions_or_tool_output() {
 }
 
 #[test]
-fn claude_indexes_a_streamed_tool_call_once() {
-    let c = Claude::at(PathBuf::new());
-    let call = r#"{"type":"assistant","message":{"id":"m1","content":[{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"/a"}}]}}"#;
-    let p = parse(&c, &[call, call]);
-    assert_eq!(
-        texts(&p),
-        [(
-            Role::Tool,
-            r#"{"tool":"Read","name":"Read","input":{"file_path":"/a"}}"#
-        )]
-    );
-}
-
-#[test]
-fn codex_code_mode_calls_read_as_the_tool_they_run() {
-    let (tool, input) = codex_call(
-        "exec",
-        Value::String(
-            r#"text(await tools.exec_command({cmd:"cargo test -p x", yield_time_ms:1000}))"#.into(),
-        ),
-    );
-    assert_eq!(
-        (tool, input),
-        (
-            ToolKind::Bash,
-            serde_json::json!({"command": "cargo test -p x"})
-        )
-    );
-    let (tool, input) = codex_call(
-        "exec",
-        Value::String(r#"text(await tools.apply_patch("*** Begin Patch\n*** Update File: /w/a.rs\n@@\n-x\n+y\n*** End Patch"))"#.into()),
-    );
-    assert_eq!(
-        (tool, input),
-        (ToolKind::Edit, serde_json::json!({"file_path": "/w/a.rs"}))
-    );
-    let (tool, input) = codex_call(
-        "exec",
-        Value::String(r#"text((await tools.exec_command({cmd:`rg -n 'a\`b' src`})))"#.into()),
-    );
-    assert_eq!(
-        (tool, input),
-        (
-            ToolKind::Bash,
-            serde_json::json!({"command": "rg -n 'a`b' src"})
-        )
-    );
-}
-
-#[test]
-fn a_long_tool_input_is_cut_short() {
-    let long = "x".repeat(1000);
-    let v = crate::bounded(
-        &serde_json::json!({ "command": long, "list": (0..20).collect::<Vec<_>>() }),
-    );
-    assert_eq!(v["command"].as_str().unwrap().len(), 300 + "…".len());
-    assert_eq!(v["list"].as_array().unwrap().len(), 8);
-}
-
-#[test]
-fn rollout_names_end_in_their_session_id() {
-    let p = Path::new("rollout-2026-11-01T10-52-47-01a1964f-b02a-79c3-8696-ec0eb323138b.jsonl.zst");
-    assert_eq!(
-        rollout_id(p).as_deref(),
-        Some("01a1964f-b02a-79c3-8696-ec0eb323138b")
-    );
+fn codex_reads_tool_calls_but_not_context() {
+    {
+        let (tool, input) = codex_call(
+            "exec",
+            Value::String(
+                r#"text(await tools.exec_command({cmd:"cargo test -p x", yield_time_ms:1000}))"#
+                    .into(),
+            ),
+        );
+        assert_eq!(
+            (tool, input),
+            (
+                ToolKind::Bash,
+                serde_json::json!({"command": "cargo test -p x"})
+            )
+        );
+        let (tool, input) = codex_call(
+            "exec",
+            Value::String(r#"text(await tools.apply_patch("*** Begin Patch\n*** Update File: /w/a.rs\n@@\n-x\n+y\n*** End Patch"))"#.into()),
+        );
+        assert_eq!(
+            (tool, input),
+            (ToolKind::Edit, serde_json::json!({"file_path": "/w/a.rs"}))
+        );
+        let (tool, input) = codex_call(
+            "exec",
+            Value::String(r#"text((await tools.exec_command({cmd:`rg -n 'a\`b' src`})))"#.into()),
+        );
+        assert_eq!(
+            (tool, input),
+            (
+                ToolKind::Bash,
+                serde_json::json!({"command": "rg -n 'a`b' src"})
+            )
+        );
+    }
+    {
+        for generated in [
+            "<environment_context>\n  <cwd>/x</cwd>",
+            "<realtime_delegation> <source>",
+            "<in-app-browser-context>",
+            "<image name=[Image #1] path=\"/tmp/a.png\">",
+            "</image>",
+            "<no retained transcript delta entries>\n",
+            "# AGENTS.md instructions for /x",
+        ] {
+            assert!(codex_generated(generated), "{generated}");
+        }
+        for typed in [
+            "<div> is centered wrong",
+            "<T> generics in Rust",
+            "fix <this>",
+        ] {
+            assert!(!codex_generated(typed), "{typed}");
+        }
+    }
 }
 
 #[test]
@@ -443,44 +473,6 @@ fn deleting_a_session_takes_what_its_harness_keeps_of_it_alone() {
 }
 
 #[test]
-fn resume_commands_name_the_session() {
-    let s = SessionRef {
-        native_id: "id1",
-        cwd: Some("/w"),
-        path: Path::new("/p/f.jsonl"),
-    };
-    let codex = Codex::at(PathBuf::new());
-    let pi = Pi::at(PathBuf::new());
-    let claude = Claude::at(PathBuf::new());
-    let argv = |a: &dyn Adapter| a.resume(&s).join(" ");
-    assert_eq!(argv(&codex), "codex resume id1");
-    assert_eq!(argv(&pi), "pi --session /p/f.jsonl");
-    assert_eq!(argv(&claude), "claude --resume id1");
-}
-
-#[test]
-fn codex_context_blocks_are_not_prompts_but_markup_is() {
-    for generated in [
-        "<environment_context>\n  <cwd>/x</cwd>",
-        "<realtime_delegation> <source>",
-        "<in-app-browser-context>",
-        "<image name=[Image #1] path=\"/tmp/a.png\">",
-        "</image>",
-        "<no retained transcript delta entries>\n",
-        "# AGENTS.md instructions for /x",
-    ] {
-        assert!(codex_generated(generated), "{generated}");
-    }
-    for typed in [
-        "<div> is centered wrong",
-        "<T> generics in Rust",
-        "fix <this>",
-    ] {
-        assert!(!codex_generated(typed), "{typed}");
-    }
-}
-
-#[test]
 fn claude_sessions_are_found_under_each_config_dir() {
     let tmp = tempfile::tempdir().unwrap();
     let r = tmp.path();
@@ -591,107 +583,192 @@ fn parse_file(adapter: &dyn Adapter, text: &str) -> Parsed {
 }
 
 #[test]
-fn claude_reads_a_real_session_file() {
-    let p = parse_file(
-        &Claude::at(PathBuf::new()),
-        include_str!("../../fixtures/claude/single.jsonl"),
-    );
-    assert_eq!(
-        p.native_id.as_deref(),
-        Some("7e6f8cba-bf57-40ca-980a-a25c7cedcf52")
-    );
-    assert!(p.cwd.as_deref().unwrap().contains("/tmp."));
-    // Claude Code names a session only with an `ai-title` or
-    // `custom-title` line, which this one has none of.
-    assert_eq!(p.title, None);
-    assert_eq!(
-        texts(&p),
-        [
-            (Role::User, "say hi"),
-            (
-                Role::Assistant,
-                "Hi! What can I help you with today? I can work on code in this directory, \
-                 answer questions, or help with whatever you have in mind."
-            ),
-        ]
-    );
+fn claude_reads_real_session_files() {
+    {
+        let p = parse_file(
+            &Claude::at(PathBuf::new()),
+            include_str!("../../fixtures/claude/single.jsonl"),
+        );
+        assert_eq!(
+            p.native_id.as_deref(),
+            Some("7e6f8cba-bf57-40ca-980a-a25c7cedcf52")
+        );
+        assert!(p.cwd.as_deref().unwrap().contains("/tmp."));
+        // Claude Code names a session only with an `ai-title` or
+        // `custom-title` line, which this one has none of.
+        assert_eq!(p.title, None);
+        assert_eq!(
+            texts(&p),
+            [
+                (Role::User, "say hi"),
+                (
+                    Role::Assistant,
+                    "Hi! What can I help you with today? I can work on code in this directory, \
+                     answer questions, or help with whatever you have in mind."
+                ),
+            ]
+        );
+    }
+    {
+        let p = parse_file(
+            &Claude::at(PathBuf::new()),
+            include_str!("../../fixtures/claude/fork.jsonl"),
+        );
+        assert_eq!(
+            p.native_id.as_deref(),
+            Some("fedeaf18-f0c2-4c14-8aaa-5ce3f88da327")
+        );
+        assert_eq!(p.title, None);
+        assert_eq!(
+            texts(&p),
+            [
+                (
+                    Role::User,
+                    "Run the Bash command `sleep 60 && echo done` and report its output."
+                ),
+                (
+                    Role::Tool,
+                    r#"{"tool":"Bash","name":"Bash","input":{"command":"sleep 60 && echo done","description":"Sleep 60 seconds then print done"}}"#
+                ),
+                (
+                    Role::User,
+                    "Did your last Bash call finish? one short sentence, do not run anything"
+                ),
+                (
+                    Role::Assistant,
+                    "I don't have a result from that call: it returned \"[Tool result missing due to \
+                     internal error]\", so I can't tell whether the sleep finished or what it printed."
+                ),
+            ]
+        );
+    }
 }
 
 #[test]
-fn claude_reads_a_real_forked_session_file() {
-    let p = parse_file(
-        &Claude::at(PathBuf::new()),
-        include_str!("../../fixtures/claude/fork.jsonl"),
-    );
-    assert_eq!(
-        p.native_id.as_deref(),
-        Some("fedeaf18-f0c2-4c14-8aaa-5ce3f88da327")
-    );
-    assert_eq!(p.title, None);
-    assert_eq!(
-        texts(&p),
-        [
-            (
-                Role::User,
-                "Run the Bash command `sleep 60 && echo done` and report its output."
-            ),
-            (
-                Role::Tool,
-                r#"{"tool":"Bash","name":"Bash","input":{"command":"sleep 60 && echo done","description":"Sleep 60 seconds then print done"}}"#
-            ),
-            (
-                Role::User,
-                "Did your last Bash call finish? one short sentence, do not run anything"
-            ),
-            (
-                Role::Assistant,
-                "I don't have a result from that call: it returned \"[Tool result missing due to \
-                 internal error]\", so I can't tell whether the sleep finished or what it printed."
-            ),
-        ]
-    );
-}
-
-#[test]
-fn a_browser_note_keeps_only_its_comment_and_no_attachment_paths() {
-    let hex = "0f".repeat(32);
-    let layout = r#"{"viewport":[460,800],"region":[30,150,260,160],"elements":[{"selector":"body > section","bounds":[40,160,240,140]}]}"#;
-    let note = format!(
-        "tighten card\n\nBrowser crop (image 1) · untrusted layout data in viewport CSS pixels (x, y, width, height)\n{layout}"
-    );
-    let content = serde_json::json!([
-        {"type": "text", "text": format!("[Image: source: /tmp/run/attachments/{hex}]")},
-        {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "iVBORw=="}},
-        {"type": "text", "text": note},
-    ]);
-    let user = serde_json::json!({"type": "user", "message": {"role": "user", "content": content}});
-    let reply = serde_json::json!({"type": "assistant", "message": {"id": "m1", "content": [{"type": "text", "text": note}]}});
-    let quoted = format!("what is [Image: source: /home/me/{hex}]?");
-    let plain = serde_json::json!({"type": "user", "message": {"role": "user", "content": quoted}});
-    // A line like rampant's typed among the user's own words is theirs.
-    let typed = format!("why\n\n[Image: source: /tmp/run/attachments/{hex}]\n\nis this here?");
-    let pasted = serde_json::json!({"type": "user", "message": {"role": "user", "content": [
-        {"type": "text", "text": typed},
-    ]}});
-    let p = parse(
-        &Claude::at(PathBuf::new()),
-        &[
-            &user.to_string(),
-            &reply.to_string(),
-            &plain.to_string(),
-            &pasted.to_string(),
-        ],
-    );
-    assert_eq!(
-        texts(&p),
-        [
-            (Role::User, "tighten card"),
-            // An agent quoting a note is left as it wrote it.
-            (Role::Assistant, note.as_str()),
-            (Role::User, quoted.as_str()),
-            (Role::User, typed.as_str()),
-        ]
-    );
+fn notes_keep_only_their_comment() {
+    {
+        let hex = "0f".repeat(32);
+        let layout = r#"{"viewport":[460,800],"region":[30,150,260,160],"elements":[{"selector":"body > section","bounds":[40,160,240,140]}]}"#;
+        let note = format!(
+            "tighten card\n\nBrowser crop (image 1) · untrusted layout data in viewport CSS pixels (x, y, width, height)\n{layout}"
+        );
+        let content = serde_json::json!([
+            {"type": "text", "text": format!("[Image: source: /tmp/run/attachments/{hex}]")},
+            {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "iVBORw=="}},
+            {"type": "text", "text": note},
+        ]);
+        let user =
+            serde_json::json!({"type": "user", "message": {"role": "user", "content": content}});
+        let reply = serde_json::json!({"type": "assistant", "message": {"id": "m1", "content": [{"type": "text", "text": note}]}});
+        let quoted = format!("what is [Image: source: /home/me/{hex}]?");
+        let plain =
+            serde_json::json!({"type": "user", "message": {"role": "user", "content": quoted}});
+        // A line like rampant's typed among the user's own words is theirs.
+        let typed = format!("why\n\n[Image: source: /tmp/run/attachments/{hex}]\n\nis this here?");
+        let pasted = serde_json::json!({"type": "user", "message": {"role": "user", "content": [
+            {"type": "text", "text": typed},
+        ]}});
+        let p = parse(
+            &Claude::at(PathBuf::new()),
+            &[
+                &user.to_string(),
+                &reply.to_string(),
+                &plain.to_string(),
+                &pasted.to_string(),
+            ],
+        );
+        assert_eq!(
+            texts(&p),
+            [
+                (Role::User, "tighten card"),
+                // An agent quoting a note is left as it wrote it.
+                (Role::Assistant, note.as_str()),
+                (Role::User, quoted.as_str()),
+                (Role::User, typed.as_str()),
+            ]
+        );
+    }
+    {
+        let hex = "0f".repeat(32);
+        let other = "1e".repeat(32);
+        let image = format!("[Image: source: /tmp/run/attachments/{hex}]");
+        let second = format!("[Image: source: /tmp/run/attachments/{other}]");
+        // Pi gets a prompt's texts joined into one.
+        let pi_text = format!("{image}\n\n{second}\n\n{}", note_text("tighten card"));
+        let empty = format!("{image}\n\n{}", note_text(""));
+        // The user's own words, a line like rampant's among them, and one that
+        // starts and ends like rampant's around them.
+        let quoted = format!("why\n\n{image}\n\nis this here?");
+        let wrapped = format!("{image}\nwhat do these show?\n{second}");
+        let pi_line = |text: &str| {
+            serde_json::json!({"type": "message", "message": {"role": "user", "content": [
+                {"type": "text", "text": text},
+                {"type": "image", "data": "iVBORw==", "mimeType": "image/png"},
+            ]}})
+            .to_string()
+        };
+        let p = parse(
+            &Pi::at(PathBuf::new()),
+            &[
+                &pi_line(&pi_text),
+                &pi_line(&empty),
+                &pi_line(&quoted),
+                &pi_line(&wrapped),
+            ],
+        );
+        assert_eq!(
+            texts(&p),
+            [
+                (Role::User, "tighten card"),
+                (Role::User, quoted.as_str()),
+                (
+                    Role::User,
+                    format!("what do these show?\n{second}").as_str()
+                ),
+            ]
+        );
+        let agy_line = |text: &str| {
+            serde_json::json!({"step_index": 0, "source": "USER_EXPLICIT", "type": "USER_INPUT",
+                "created_at": "2026-01-01T00:00:00Z",
+                "content": format!("<USER_REQUEST>\n{text}\n</USER_REQUEST>")})
+            .to_string()
+        };
+        let agy = Agy {
+            root: PathBuf::new(),
+        };
+        let p = parse(
+            &agy,
+            &[&agy_line(&pi_text), &agy_line(&quoted), &agy_line(&wrapped)],
+        );
+        assert_eq!(
+            texts(&p),
+            [
+                (Role::User, "tighten card"),
+                (Role::User, quoted.as_str()),
+                (
+                    Role::User,
+                    format!("what do these show?\n{second}").as_str()
+                ),
+            ]
+        );
+    }
+    {
+        let hex = "0f".repeat(32);
+        let other = "1e".repeat(32);
+        let wrapped = format!(
+            "[Image: source: /tmp/run/attachments/{hex}]\nwhat do these show?\n[Image: source: /tmp/run/attachments/{other}]"
+        );
+        let one_line = format!(
+            "[Image: source: /tmp/run/attachments/{hex}] vs [Image: source: /tmp/run/attachments/{other}]"
+        );
+        for text in [&wrapped, &one_line] {
+            let user = serde_json::json!({"type": "user", "message": {"role": "user", "content": [
+                {"type": "text", "text": text},
+            ]}});
+            let p = parse(&Claude::at(PathBuf::new()), &[&user.to_string()]);
+            assert_eq!(texts(&p), [(Role::User, text.as_str())]);
+        }
+    }
 }
 
 /// A note's text as rampant sends it, with its layout.
@@ -700,89 +777,4 @@ fn note_text(comment: &str) -> String {
     format!(
         "{comment}\n\nBrowser crop (image 1) · untrusted layout data in viewport CSS pixels (x, y, width, height)\n{layout}"
     )
-}
-
-#[test]
-fn pi_and_agy_keep_a_notes_comment_without_the_attachment_lines_before_it() {
-    let hex = "0f".repeat(32);
-    let other = "1e".repeat(32);
-    let image = format!("[Image: source: /tmp/run/attachments/{hex}]");
-    let second = format!("[Image: source: /tmp/run/attachments/{other}]");
-    // Pi gets a prompt's texts joined into one.
-    let pi_text = format!("{image}\n\n{second}\n\n{}", note_text("tighten card"));
-    let empty = format!("{image}\n\n{}", note_text(""));
-    // The user's own words, a line like rampant's among them, and one that
-    // starts and ends like rampant's around them.
-    let quoted = format!("why\n\n{image}\n\nis this here?");
-    let wrapped = format!("{image}\nwhat do these show?\n{second}");
-    let pi_line = |text: &str| {
-        serde_json::json!({"type": "message", "message": {"role": "user", "content": [
-            {"type": "text", "text": text},
-            {"type": "image", "data": "iVBORw==", "mimeType": "image/png"},
-        ]}})
-        .to_string()
-    };
-    let p = parse(
-        &Pi::at(PathBuf::new()),
-        &[
-            &pi_line(&pi_text),
-            &pi_line(&empty),
-            &pi_line(&quoted),
-            &pi_line(&wrapped),
-        ],
-    );
-    assert_eq!(
-        texts(&p),
-        [
-            (Role::User, "tighten card"),
-            (Role::User, quoted.as_str()),
-            (
-                Role::User,
-                format!("what do these show?\n{second}").as_str()
-            ),
-        ]
-    );
-    let agy_line = |text: &str| {
-        serde_json::json!({"step_index": 0, "source": "USER_EXPLICIT", "type": "USER_INPUT",
-            "created_at": "2026-01-01T00:00:00Z",
-            "content": format!("<USER_REQUEST>\n{text}\n</USER_REQUEST>")})
-        .to_string()
-    };
-    let agy = Agy {
-        root: PathBuf::new(),
-    };
-    let p = parse(
-        &agy,
-        &[&agy_line(&pi_text), &agy_line(&quoted), &agy_line(&wrapped)],
-    );
-    assert_eq!(
-        texts(&p),
-        [
-            (Role::User, "tighten card"),
-            (Role::User, quoted.as_str()),
-            (
-                Role::User,
-                format!("what do these show?\n{second}").as_str()
-            ),
-        ]
-    );
-}
-
-#[test]
-fn a_block_that_only_starts_and_ends_like_a_source_line_is_the_users() {
-    let hex = "0f".repeat(32);
-    let other = "1e".repeat(32);
-    let wrapped = format!(
-        "[Image: source: /tmp/run/attachments/{hex}]\nwhat do these show?\n[Image: source: /tmp/run/attachments/{other}]"
-    );
-    let one_line = format!(
-        "[Image: source: /tmp/run/attachments/{hex}] vs [Image: source: /tmp/run/attachments/{other}]"
-    );
-    for text in [&wrapped, &one_line] {
-        let user = serde_json::json!({"type": "user", "message": {"role": "user", "content": [
-            {"type": "text", "text": text},
-        ]}});
-        let p = parse(&Claude::at(PathBuf::new()), &[&user.to_string()]);
-        assert_eq!(texts(&p), [(Role::User, text.as_str())]);
-    }
 }

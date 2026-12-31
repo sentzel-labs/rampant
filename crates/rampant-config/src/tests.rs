@@ -24,13 +24,19 @@ fn rendered(parsed: &Parsed) -> Vec<String> {
 
 #[cfg(not(target_os = "macos"))]
 #[test]
-fn linux_quit_is_reserved() {
-    for yaml in [
-        "keys: {prefix_key: ctrl-shift-q}",
-        "keys: {direct: {shift-ctrl-q: search}}",
-        "keys: {composer: {ctrl-Q: send}}",
-    ] {
-        assert!(parse(yaml).has_errors(), "{yaml}");
+fn linux_reserved_keys_are_refused() {
+    {
+        for yaml in [
+            "keys: {prefix_key: ctrl-shift-q}",
+            "keys: {direct: {shift-ctrl-q: search}}",
+            "keys: {composer: {ctrl-Q: send}}",
+        ] {
+            assert!(parse(yaml).has_errors(), "{yaml}");
+        }
+    }
+    {
+        let parsed = parse("keys: {direct: {ctrl-shift-c: search}}");
+        assert!(rendered(&parsed)[0].contains("while a terminal has focus"));
     }
 }
 
@@ -42,12 +48,6 @@ fn linux_shifted_symbols_need_the_typed_symbol() {
 }
 
 #[cfg(not(target_os = "macos"))]
-#[test]
-fn linux_clipboard_overrides_explain_terminal_scope() {
-    let parsed = parse("keys: {direct: {ctrl-shift-c: search}}");
-    assert!(rendered(&parsed)[0].contains("while a terminal has focus"));
-}
-
 #[test]
 fn no_text_is_every_default() {
     assert_eq!(parse(""), Parsed::defaults());
@@ -317,13 +317,43 @@ fn project_roots_are_absolute_directories() {
 }
 
 #[test]
-fn a_null_value_is_no_value() {
-    let parsed = parse("editor:\nretention: ~\n");
-    let defaults = Parsed::defaults();
-    assert_eq!(
-        (parsed.config, parsed.sources, parsed.diagnostics),
-        (defaults.config, defaults.sources, defaults.diagnostics)
-    );
+fn a_malformed_file_or_null_value_applies_nothing() {
+    {
+        let parsed = parse("editor:\nretention: ~\n");
+        let defaults = Parsed::defaults();
+        assert_eq!(
+            (parsed.config, parsed.sources, parsed.diagnostics),
+            (defaults.config, defaults.sources, defaults.diagnostics)
+        );
+    }
+    {
+        let parsed = parse("editor: zed\nretention: [1d\n");
+        assert_eq!(parsed.config, None);
+        assert_eq!(parsed.diagnostics.len(), 1);
+        let d = &parsed.diagnostics[0];
+        assert_eq!(d.severity, Severity::Error);
+        assert_eq!(d.key, None);
+        assert!(d.line.is_some(), "{d:?}");
+    }
+    {
+        let parsed = parse("- editor\n");
+        assert_eq!(parsed.config, None);
+        assert_eq!(
+            rendered(&parsed),
+            ["config.yaml:1: expected a mapping of keys, not a list"]
+        );
+    }
+    {
+        let parsed = parse("editor: zed\n---\neditor: code\n");
+        assert_eq!(
+            parsed.config.unwrap().editor.command.as_deref(),
+            Some("zed")
+        );
+        assert_eq!(
+            rendered(&parse("editor: zed\n---\neditor: code\n")),
+            ["config.yaml: warning: only the first YAML document is read"]
+        );
+    }
 }
 
 #[test]
@@ -344,69 +374,46 @@ fn unknown_keys_warn_and_apply_the_rest() {
 }
 
 #[test]
-fn a_syntax_error_applies_nothing() {
-    let parsed = parse("editor: zed\nretention: [1d\n");
-    assert_eq!(parsed.config, None);
-    assert_eq!(parsed.diagnostics.len(), 1);
-    let d = &parsed.diagnostics[0];
-    assert_eq!(d.severity, Severity::Error);
-    assert_eq!(d.key, None);
-    assert!(d.line.is_some(), "{d:?}");
-}
-
-#[test]
-fn a_top_that_is_not_a_mapping_applies_nothing() {
-    let parsed = parse("- editor\n");
-    assert_eq!(parsed.config, None);
-    assert_eq!(
-        rendered(&parsed),
-        ["config.yaml:1: expected a mapping of keys, not a list"]
-    );
-}
-
-#[test]
-fn the_channel_entry_overrides_the_top_level() {
-    let parsed = parse(
-        "channels:\n  dev-x:\n    retention: { keep: 1h }\n  stable:\n    editor: code\n\
-         retention:\n  keep: 3d\n  prune_every: 5m\neditor: zed\n",
-    );
-    let c = parsed.config.as_ref().unwrap();
-    assert_eq!(c.retention.keep, Duration::from_secs(3600));
-    assert_eq!(c.retention.prune_every, Duration::from_secs(300));
-    assert_eq!(c.editor.command.as_deref(), Some("zed"));
-    assert_eq!(parsed.source("retention.keep"), Source::Channel);
-    assert_eq!(parsed.source("retention.prune_every"), Source::File);
-    assert_eq!(parsed.source("terminal.shell"), Source::Default);
-    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
-}
-
-#[test]
-fn a_bad_channel_value_keeps_the_top_level_one() {
-    let parsed =
-        parse("retention: { keep: 3d }\nchannels:\n  dev-x:\n    retention: { keep: x }\n");
-    assert_eq!(
-        parsed.config.unwrap().retention.keep,
-        Duration::from_secs(3 * 86_400)
-    );
-    assert_eq!(parsed.diagnostics.len(), 1);
-    assert_eq!(
-        parsed.diagnostics[0].key.as_deref(),
-        Some("channels.dev-x.retention.keep")
-    );
-    assert_eq!(parsed.diagnostics[0].line, Some(4));
-}
-
-#[test]
-fn only_the_running_channel_entry_is_checked() {
-    let parsed = parse("channels:\n  stable:\n    bogus: 1\n  dev-x:\n    channels: {}\n");
-    assert_eq!(
-        rendered(&parsed),
-        ["config.yaml:5: warning: channels.dev-x.channels: channels can't be set per channel"]
-    );
-    assert_eq!(
-        rendered(&parse("channels: 3\n")),
-        ["config.yaml:1: channels: expected a mapping of channel names, not a scalar"]
-    );
+fn a_channel_entry_overrides_and_is_checked_alone() {
+    {
+        let parsed = parse(
+            "channels:\n  dev-x:\n    retention: { keep: 1h }\n  stable:\n    editor: code\n\
+             retention:\n  keep: 3d\n  prune_every: 5m\neditor: zed\n",
+        );
+        let c = parsed.config.as_ref().unwrap();
+        assert_eq!(c.retention.keep, Duration::from_secs(3600));
+        assert_eq!(c.retention.prune_every, Duration::from_secs(300));
+        assert_eq!(c.editor.command.as_deref(), Some("zed"));
+        assert_eq!(parsed.source("retention.keep"), Source::Channel);
+        assert_eq!(parsed.source("retention.prune_every"), Source::File);
+        assert_eq!(parsed.source("terminal.shell"), Source::Default);
+        assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+    }
+    {
+        let parsed =
+            parse("retention: { keep: 3d }\nchannels:\n  dev-x:\n    retention: { keep: x }\n");
+        assert_eq!(
+            parsed.config.unwrap().retention.keep,
+            Duration::from_secs(3 * 86_400)
+        );
+        assert_eq!(parsed.diagnostics.len(), 1);
+        assert_eq!(
+            parsed.diagnostics[0].key.as_deref(),
+            Some("channels.dev-x.retention.keep")
+        );
+        assert_eq!(parsed.diagnostics[0].line, Some(4));
+    }
+    {
+        let parsed = parse("channels:\n  stable:\n    bogus: 1\n  dev-x:\n    channels: {}\n");
+        assert_eq!(
+            rendered(&parsed),
+            ["config.yaml:5: warning: channels.dev-x.channels: channels can't be set per channel"]
+        );
+        assert_eq!(
+            rendered(&parse("channels: 3\n")),
+            ["config.yaml:1: channels: expected a mapping of channel names, not a scalar"]
+        );
+    }
 }
 
 #[test]
@@ -423,19 +430,6 @@ fn paths_expand_home() {
     fs::set_permissions(&shell, fs::Permissions::from_mode(0o755)).unwrap();
     let parsed = super::parse("terminal: { shell: ~/sh }", "x", home.path());
     assert_eq!(parsed.config.unwrap().terminal.shell, Some(shell));
-}
-
-#[test]
-fn later_documents_warn() {
-    let parsed = parse("editor: zed\n---\neditor: code\n");
-    assert_eq!(
-        parsed.config.unwrap().editor.command.as_deref(),
-        Some("zed")
-    );
-    assert_eq!(
-        rendered(&parse("editor: zed\n---\neditor: code\n")),
-        ["config.yaml: warning: only the first YAML document is read"]
-    );
 }
 
 #[test]
@@ -489,76 +483,104 @@ fn a_missing_file_is_every_default() {
 }
 
 #[test]
-fn a_default_mode_is_one_of_its_harness_s_modes() {
-    let parsed = parse(
-        "agents:\n  default_mode:\n    claude: bypassPermissions\n    agy: plan\n    \
-         codex: plan\n    pi: default\n",
-    );
-    let c = parsed.config.as_ref().unwrap();
-    assert_eq!(
-        c.agents.default_mode,
-        BTreeMap::from([
-            (Harness::Claude, AgentMode::Bypass),
-            (Harness::Agy, AgentMode::Plan),
-        ])
-    );
-    assert_eq!(
-        rendered(&parsed),
-        [
-            "config.yaml:5: agents.default_mode.codex: expected one of default, \
-             acceptEdits, auto, bypassPermissions, not \"plan\"",
-            "config.yaml:6: warning: agents.default_mode.pi: unknown key",
-        ]
-    );
+fn default_harness_and_mode_are_checked() {
+    {
+        let parsed = parse(
+            "agents:\n  default_mode:\n    claude: bypassPermissions\n    agy: plan\n    \
+             codex: plan\n    pi: default\n",
+        );
+        let c = parsed.config.as_ref().unwrap();
+        assert_eq!(
+            c.agents.default_mode,
+            BTreeMap::from([
+                (Harness::Claude, AgentMode::Bypass),
+                (Harness::Agy, AgentMode::Plan),
+            ])
+        );
+        assert_eq!(
+            rendered(&parsed),
+            [
+                "config.yaml:5: agents.default_mode.codex: expected one of default, \
+                 acceptEdits, auto, bypassPermissions, not \"plan\"",
+                "config.yaml:6: warning: agents.default_mode.pi: unknown key",
+            ]
+        );
+    }
+    {
+        let agents =
+            config("agents: { default_harness: opencode, default_mode: { opencode: plan } }")
+                .agents;
+        assert_eq!(agents.default_harness, Some(Harness::OpenCode));
+        assert_eq!(agents.default_mode[&Harness::OpenCode], AgentMode::Plan);
+    }
+    {
+        assert_eq!(config("").agents.default_harness, None);
+        assert_eq!(
+            config("agents: { default_harness: codex }\n")
+                .agents
+                .default_harness,
+            Some(Harness::Codex)
+        );
+        let parsed = parse("agents: { default_harness: gpt }\n");
+        assert_eq!(parsed.config.unwrap().agents.default_harness, None);
+        assert!(
+            rendered(&parse("agents: { default_harness: gpt }\n"))
+                .iter()
+                .any(|d| d.contains("agents.default_harness")
+                    && d.contains("claude, agy, pi, codex or opencode")),
+            "{:?}",
+            rendered(&parse("agents: { default_harness: gpt }\n"))
+        );
+    }
 }
 
 #[test]
-fn hiding_older_codex_models_is_opt_in_and_overridable_per_channel() {
-    let enabled = "agents:\n  hide_older_models:\n    codex: true\n";
-    assert!(!config("").agents.hide_older_codex_models);
-    assert!(config(enabled).agents.hide_older_codex_models);
-    let overridden = format!(
-        "{enabled}channels:\n  dev-x:\n    agents: {{ hide_older_models: {{ codex: false }} }}\n"
-    );
-    assert!(!config(&overridden).agents.hide_older_codex_models);
-    let bad = parse("agents: { hide_older_models: { codex: sometimes, pi: true } }");
-    assert!(!bad.config.as_ref().unwrap().agents.hide_older_codex_models);
-    assert_eq!(
-        rendered(&bad),
-        [
-            "config.yaml:1: agents.hide_older_models.codex: expected true or false, not \"sometimes\"",
-            "config.yaml:1: warning: agents.hide_older_models.pi: unknown key",
-        ]
-    );
-}
-
-#[test]
-fn hiding_older_claude_models_is_opt_in_and_apart_from_codexs() {
-    let hidden = |yaml: &str| {
-        let agents = config(yaml).agents;
-        (
-            agents.hide_older_claude_models,
-            agents.hide_older_codex_models,
-        )
-    };
-    let enabled = "agents:\n  hide_older_models:\n    claude: true\n";
-    assert_eq!(hidden(""), (false, false));
-    assert_eq!(hidden(enabled), (true, false));
-    assert_eq!(
-        hidden("agents: { hide_older_models: { codex: true } }"),
-        (false, true)
-    );
-    let overridden = format!(
-        "{enabled}channels:\n  dev-x:\n    agents: {{ hide_older_models: {{ claude: false }} }}\n"
-    );
-    assert_eq!(hidden(&overridden), (false, false));
-    let bad = parse("agents: { hide_older_models: { claude: sometimes } }");
-    assert_eq!(
-        rendered(&bad),
-        [
-            "config.yaml:1: agents.hide_older_models.claude: expected true or false, not \"sometimes\"",
-        ]
-    );
+fn hiding_older_models_is_opt_in_per_harness() {
+    {
+        let enabled = "agents:\n  hide_older_models:\n    codex: true\n";
+        assert!(!config("").agents.hide_older_codex_models);
+        assert!(config(enabled).agents.hide_older_codex_models);
+        let overridden = format!(
+            "{enabled}channels:\n  dev-x:\n    agents: {{ hide_older_models: {{ codex: false }} }}\n"
+        );
+        assert!(!config(&overridden).agents.hide_older_codex_models);
+        let bad = parse("agents: { hide_older_models: { codex: sometimes, pi: true } }");
+        assert!(!bad.config.as_ref().unwrap().agents.hide_older_codex_models);
+        assert_eq!(
+            rendered(&bad),
+            [
+                "config.yaml:1: agents.hide_older_models.codex: expected true or false, not \"sometimes\"",
+                "config.yaml:1: warning: agents.hide_older_models.pi: unknown key",
+            ]
+        );
+    }
+    {
+        let hidden = |yaml: &str| {
+            let agents = config(yaml).agents;
+            (
+                agents.hide_older_claude_models,
+                agents.hide_older_codex_models,
+            )
+        };
+        let enabled = "agents:\n  hide_older_models:\n    claude: true\n";
+        assert_eq!(hidden(""), (false, false));
+        assert_eq!(hidden(enabled), (true, false));
+        assert_eq!(
+            hidden("agents: { hide_older_models: { codex: true } }"),
+            (false, true)
+        );
+        let overridden = format!(
+            "{enabled}channels:\n  dev-x:\n    agents: {{ hide_older_models: {{ claude: false }} }}\n"
+        );
+        assert_eq!(hidden(&overridden), (false, false));
+        let bad = parse("agents: { hide_older_models: { claude: sometimes } }");
+        assert_eq!(
+            rendered(&bad),
+            [
+                "config.yaml:1: agents.hide_older_models.claude: expected true or false, not \"sometimes\"",
+            ]
+        );
+    }
 }
 
 #[test]
@@ -840,62 +862,59 @@ fn keys_popups_and_sizes_are_read() {
 }
 
 #[test]
-fn the_popup_shell_size_takes_a_popups_size() {
-    assert_eq!(
-        config("").terminal.popup_size,
-        SizeSpec::Preset(POPUP_SHELL_PRESET.into())
-    );
-    assert_eq!(
-        config("terminal:\n  popup_size: large\n")
-            .terminal
-            .popup_size,
-        SizeSpec::Preset("large".into())
-    );
-    assert_eq!(
-        config("terminal: { popup_size: 90% }").terminal.popup_size,
-        SizeSpec::Dims(Dims::percent(90))
-    );
-    assert_eq!(
-        config("terminal: { popup_size: { width: 200, height: 85% } }")
-            .terminal
-            .popup_size,
-        SizeSpec::Dims(Dims {
-            width: Dim::Cells(200),
-            height: Dim::Percent(85)
-        })
-    );
-    // A channel's own size replaces the file's.
-    let text =
-        "terminal: { popup_size: 90% }\nchannels:\n  dev-x:\n    terminal: { popup_size: small }\n";
-    assert_eq!(
-        config(text).terminal.popup_size,
-        SizeSpec::Preset("small".into())
-    );
-}
-
-#[test]
-fn the_popup_shell_is_the_worktrees_or_global() {
-    assert_eq!(config("").terminal.popup_scope, PopupScope::Worktree);
-    assert_eq!(
-        config("terminal: { popup_scope: global }")
-            .terminal
-            .popup_scope,
-        PopupScope::Global
-    );
-    // A channel's own scope replaces the file's.
-    let text = "terminal: { popup_scope: global }\nchannels:\n  dev-x:\n    terminal: { popup_scope: worktree }\n";
-    assert_eq!(config(text).terminal.popup_scope, PopupScope::Worktree);
-}
-
-#[test]
-fn a_channel_overrides_single_keys_and_popups() {
-    let c = config(
-        "popups:\n  p: { command: a }\nkeys:\n  prefix:\n    ctrl-f: popup p\n    ctrl-y: popup p\n\
-         channels:\n  dev-x:\n    popups:\n      p: { command: b }\n    keys:\n      prefix:\n        ctrl-f: none\n",
-    );
-    assert_eq!(c.popups["p"].command, "b");
-    assert_eq!(c.keys.prefix["ctrl-f"], KeyBinding::None);
-    assert!(c.keys.prefix.contains_key("ctrl-y"));
+fn the_popup_shell_is_the_worktrees_or_globals_with_its_size() {
+    {
+        assert_eq!(
+            config("").terminal.popup_size,
+            SizeSpec::Preset(POPUP_SHELL_PRESET.into())
+        );
+        assert_eq!(
+            config("terminal:\n  popup_size: large\n")
+                .terminal
+                .popup_size,
+            SizeSpec::Preset("large".into())
+        );
+        assert_eq!(
+            config("terminal: { popup_size: 90% }").terminal.popup_size,
+            SizeSpec::Dims(Dims::percent(90))
+        );
+        assert_eq!(
+            config("terminal: { popup_size: { width: 200, height: 85% } }")
+                .terminal
+                .popup_size,
+            SizeSpec::Dims(Dims {
+                width: Dim::Cells(200),
+                height: Dim::Percent(85)
+            })
+        );
+        // A channel's own size replaces the file's.
+        let text = "terminal: { popup_size: 90% }\nchannels:\n  dev-x:\n    terminal: { popup_size: small }\n";
+        assert_eq!(
+            config(text).terminal.popup_size,
+            SizeSpec::Preset("small".into())
+        );
+    }
+    {
+        assert_eq!(config("").terminal.popup_scope, PopupScope::Worktree);
+        assert_eq!(
+            config("terminal: { popup_scope: global }")
+                .terminal
+                .popup_scope,
+            PopupScope::Global
+        );
+        // A channel's own scope replaces the file's.
+        let text = "terminal: { popup_scope: global }\nchannels:\n  dev-x:\n    terminal: { popup_scope: worktree }\n";
+        assert_eq!(config(text).terminal.popup_scope, PopupScope::Worktree);
+    }
+    {
+        let c = config(
+            "popups:\n  p: { command: a }\nkeys:\n  prefix:\n    ctrl-f: popup p\n    ctrl-y: popup p\n\
+             channels:\n  dev-x:\n    popups:\n      p: { command: b }\n    keys:\n      prefix:\n        ctrl-f: none\n",
+        );
+        assert_eq!(c.popups["p"].command, "b");
+        assert_eq!(c.keys.prefix["ctrl-f"], KeyBinding::None);
+        assert!(c.keys.prefix.contains_key("ctrl-y"));
+    }
 }
 
 #[test]
@@ -979,29 +998,29 @@ fn a_pane_key_warns_but_rebinding_a_built_in_is_quiet() {
 }
 
 #[test]
-fn keys_carry_the_line_they_were_written_on() {
-    let parsed = parse(
-        "keys:\n  prefix:\n    y: choose-window\n    w: none\n  direct:\n    shift-cmd-e: toggle-changes\n",
-    );
-    let keys = parsed.config.unwrap().keys;
-    assert_eq!(keys.line_of(false, "y"), Some(3));
-    assert_eq!(keys.line_of(false, "w"), Some(4));
-    // However the key is spelled.
-    assert_eq!(keys.line_of(true, "cmd-shift-e"), Some(6));
-    assert_eq!(keys.line_of(true, "cmd-d"), None);
-    assert_eq!(keys.line_of(false, "n"), None);
-}
-
-#[test]
-fn an_unknown_command_suggests_the_nearest() {
-    let parsed = parse("keys:\n  prefix:\n    b: toggle-chnages\n");
-    assert_eq!(
-        rendered(&parsed),
-        [
-            "config.yaml:3: keys.prefix.b: expected a command, `popup <name>` or `none`, \
-             not \"toggle-chnages\"; did you mean toggle-changes?"
-        ]
-    );
+fn keys_report_lines_and_suggest_commands() {
+    {
+        let parsed = parse(
+            "keys:\n  prefix:\n    y: choose-window\n    w: none\n  direct:\n    shift-cmd-e: toggle-changes\n",
+        );
+        let keys = parsed.config.unwrap().keys;
+        assert_eq!(keys.line_of(false, "y"), Some(3));
+        assert_eq!(keys.line_of(false, "w"), Some(4));
+        // However the key is spelled.
+        assert_eq!(keys.line_of(true, "cmd-shift-e"), Some(6));
+        assert_eq!(keys.line_of(true, "cmd-d"), None);
+        assert_eq!(keys.line_of(false, "n"), None);
+    }
+    {
+        let parsed = parse("keys:\n  prefix:\n    b: toggle-chnages\n");
+        assert_eq!(
+            rendered(&parsed),
+            [
+                "config.yaml:3: keys.prefix.b: expected a command, `popup <name>` or `none`, \
+                 not \"toggle-chnages\"; did you mean toggle-changes?"
+            ]
+        );
+    }
 }
 
 #[test]
@@ -1116,60 +1135,47 @@ fn from_home(home: &Path) -> Parsed {
 }
 
 #[test]
-fn updates_are_checked_for_unless_turned_off() {
-    assert!(Config::default().updates.check);
-    assert!(!config("updates: { check: false }\n").updates.check);
-    assert!(config("updates: { check: true }\n").updates.check);
-}
-
-#[test]
-fn titles_are_generated_with_haiku_unless_set_otherwise() {
-    let c = Config::default();
-    assert!(c.titles.generate);
-    assert_eq!(c.titles.harness, None);
-    assert_eq!(c.titles.candidates(), Titles::HARNESSES);
-    assert_eq!(c.titles.model(Harness::Claude), Some("haiku"));
-    assert_eq!(c.titles.model(Harness::Pi), None);
-    let c = config("titles: { generate: false, model: claude-haiku-5-5 }\n");
-    assert!(!c.titles.generate);
-    assert_eq!(c.titles.model(Harness::Claude), Some("claude-haiku-5-5"));
-    assert_eq!(
-        config("titles: { model: '  ' }\n")
-            .titles
-            .model(Harness::Claude),
-        Some("haiku")
-    );
-    assert_eq!(
-        config("titles: { model: '--help' }\n")
-            .titles
-            .model(Harness::Claude),
-        Some("haiku")
-    );
-}
-
-#[test]
-fn titles_can_come_from_codex_or_pi_with_their_own_model() {
-    let c = config("titles: { harness: codex }\n");
-    assert_eq!(c.titles.harness, Some(Harness::Codex));
-    assert_eq!(c.titles.candidates(), [Harness::Codex]);
-    assert_eq!(c.titles.model(Harness::Codex), None);
-    let c = config("titles: { harness: codex, model: gpt-6-luna }\n");
-    assert_eq!(c.titles.model(Harness::Codex), Some("gpt-6-luna"));
-    let c = config("titles: { harness: pi }\n");
-    assert_eq!(c.titles.harness, Some(Harness::Pi));
-    assert_eq!(c.titles.model(Harness::Pi), None);
-    let parsed = parse("titles: { harness: agy }\n");
-    assert_eq!(parsed.config.as_ref().unwrap().titles.harness, None);
-    assert_eq!(
-        rendered(&parsed),
-        ["config.yaml:1: titles.harness: expected claude, codex or pi, not \"agy\""]
-    );
-}
-
-#[test]
-fn direnv_is_on_unless_turned_off() {
-    assert!(config("").agents.direnv);
-    assert!(!config("agents: { direnv: false }\n").agents.direnv);
+fn titles_default_to_haiku_or_take_a_harness_and_model() {
+    {
+        let c = Config::default();
+        assert!(c.titles.generate);
+        assert_eq!(c.titles.harness, None);
+        assert_eq!(c.titles.candidates(), Titles::HARNESSES);
+        assert_eq!(c.titles.model(Harness::Claude), Some("haiku"));
+        assert_eq!(c.titles.model(Harness::Pi), None);
+        let c = config("titles: { generate: false, model: claude-haiku-5-5 }\n");
+        assert!(!c.titles.generate);
+        assert_eq!(c.titles.model(Harness::Claude), Some("claude-haiku-5-5"));
+        assert_eq!(
+            config("titles: { model: '  ' }\n")
+                .titles
+                .model(Harness::Claude),
+            Some("haiku")
+        );
+        assert_eq!(
+            config("titles: { model: '--help' }\n")
+                .titles
+                .model(Harness::Claude),
+            Some("haiku")
+        );
+    }
+    {
+        let c = config("titles: { harness: codex }\n");
+        assert_eq!(c.titles.harness, Some(Harness::Codex));
+        assert_eq!(c.titles.candidates(), [Harness::Codex]);
+        assert_eq!(c.titles.model(Harness::Codex), None);
+        let c = config("titles: { harness: codex, model: gpt-6-luna }\n");
+        assert_eq!(c.titles.model(Harness::Codex), Some("gpt-6-luna"));
+        let c = config("titles: { harness: pi }\n");
+        assert_eq!(c.titles.harness, Some(Harness::Pi));
+        assert_eq!(c.titles.model(Harness::Pi), None);
+        let parsed = parse("titles: { harness: agy }\n");
+        assert_eq!(parsed.config.as_ref().unwrap().titles.harness, None);
+        assert_eq!(
+            rendered(&parsed),
+            ["config.yaml:1: titles.harness: expected claude, codex or pi, not \"agy\""]
+        );
+    }
 }
 
 #[test]
@@ -1227,12 +1233,6 @@ fn the_sidebar_lists_no_outside_processes_by_default() {
 }
 
 #[test]
-fn projects_have_icons_unless_turned_off() {
-    assert!(config("").ui.project_icons);
-    assert!(!config("ui: { project_icons: false }\n").ui.project_icons);
-}
-
-#[test]
 fn project_icons_have_a_size_within_bounds() {
     let size = |value: &str| {
         let parsed = parse(&format!("ui: {{ project_icon_size: {value} }}\n"));
@@ -1274,13 +1274,6 @@ fn an_undocumented_key_is_shown_only_where_the_file_sets_it() {
     };
     assert_eq!(lists(""), (false, false));
     assert_eq!(lists("ui: { project_icon_size: 22 }\n"), (true, false));
-}
-
-#[test]
-fn hiding_project_chevrons_is_opt_in() {
-    assert!(!config("").sidebar.hide_project_chevrons);
-    let hidden = config("sidebar: { hide_project_chevrons: true }\n");
-    assert!(hidden.sidebar.hide_project_chevrons);
 }
 
 #[test]
@@ -1506,34 +1499,43 @@ fn a_lone_profile_is_the_default_and_several_need_one() {
 }
 
 #[test]
-fn a_profile_with_an_error_is_left_out() {
-    let parsed = parse(
-        "profiles:\n  good: { default: true }\n  bad:\n    claude_dir: relative\n  env:\n    env: { CLAUDE_CONFIG_DIR: /x, OK: y }\n  rampant:\n    env: { RAMPANT_PROFILE: x }\n  'no way': {}\n  typo:\n    claud_dir: /x\n  nul:\n    env: { K: \"a\\0b\" }\n  good: {}\n",
-    );
-    let c = parsed.config.clone().unwrap();
-    assert_eq!(ids(&c), ["good"]);
-    let shown = rendered(&parsed);
-    for expected in [
-        "profiles.bad.claude_dir: expected an absolute directory",
-        "profiles.bad: this profile isn't applied until its errors are fixed",
-        "profiles.env.env.CLAUDE_CONFIG_DIR: is set with the profile's claude_dir",
-        "profiles.rampant.env.RAMPANT_PROFILE: is rampant's own",
-        "a profile's id is letters",
-        "profiles.typo.claud_dir: unknown key",
-        "profiles.nul.env.K: a variable can't hold a NUL",
-        "profiles.good: is a profile already",
-    ] {
-        assert!(
-            shown.iter().any(|d| d.contains(expected)),
-            "{expected}: {shown:?}"
+fn profiles_in_error_or_replaced_are_left_out() {
+    {
+        let parsed = parse(
+            "profiles:\n  good: { default: true }\n  bad:\n    claude_dir: relative\n  env:\n    env: { CLAUDE_CONFIG_DIR: /x, OK: y }\n  rampant:\n    env: { RAMPANT_PROFILE: x }\n  'no way': {}\n  typo:\n    claud_dir: /x\n  nul:\n    env: { K: \"a\\0b\" }\n  good: {}\n",
         );
+        let c = parsed.config.clone().unwrap();
+        assert_eq!(ids(&c), ["good"]);
+        let shown = rendered(&parsed);
+        for expected in [
+            "profiles.bad.claude_dir: expected an absolute directory",
+            "profiles.bad: this profile isn't applied until its errors are fixed",
+            "profiles.env.env.CLAUDE_CONFIG_DIR: is set with the profile's claude_dir",
+            "profiles.rampant.env.RAMPANT_PROFILE: is rampant's own",
+            "a profile's id is letters",
+            "profiles.typo.claud_dir: unknown key",
+            "profiles.nul.env.K: a variable can't hold a NUL",
+            "profiles.good: is a profile already",
+        ] {
+            assert!(
+                shown.iter().any(|d| d.contains(expected)),
+                "{expected}: {shown:?}"
+            );
+        }
     }
-}
-
-#[test]
-fn profiles_all_in_error_are_none_not_the_implicit_one() {
-    let c = config("profiles:\n  bad:\n    claude_dir: relative\n");
-    assert_eq!(c.profiles, Some(Vec::new()));
+    {
+        let c = config("profiles:\n  bad:\n    claude_dir: relative\n");
+        assert_eq!(c.profiles, Some(Vec::new()));
+    }
+    {
+        let parsed = parse(
+            "profiles:\n  a: { claude_dir: ~/nope }\n  b: { default: true }\nchannels:\n  dev-x:\n    profiles:\n      c: {}\n",
+        );
+        let c = parsed.config.clone().unwrap();
+        assert_eq!(ids(&c), ["c"]);
+        // The replaced profiles' directories aren't checked.
+        assert!(parsed.diagnostics.is_empty(), "{:?}", rendered(&parsed));
+    }
 }
 
 #[test]
@@ -1552,88 +1554,77 @@ fn profiles_can_share_default_and_explicit_directories_without_warnings() {
 }
 
 #[test]
-fn a_channel_s_profiles_replace_the_top_level_ones() {
-    let parsed = parse(
-        "profiles:\n  a: { claude_dir: ~/nope }\n  b: { default: true }\nchannels:\n  dev-x:\n    profiles:\n      c: {}\n",
-    );
-    let c = parsed.config.clone().unwrap();
-    assert_eq!(ids(&c), ["c"]);
-    // The replaced profiles' directories aren't checked.
-    assert!(parsed.diagnostics.is_empty(), "{:?}", rendered(&parsed));
+fn prefix_sequences_are_checked_and_replaced() {
+    {
+        let parsed =
+            parse("keys:\n  prefix:\n    g d: toggle-zoom\n  direct:\n    cmd-g d: split-down\n");
+        assert_eq!(
+            rendered(&parsed),
+            [
+                "config.yaml:5: keys.direct.cmd-g d: a direct key is one key; sequences go under keys.prefix"
+            ]
+        );
+        let keys = parsed.config.unwrap().keys;
+        assert!(keys.prefix.contains_key("g d"));
+        assert_eq!(keys.line_of(false, "g d"), Some(3));
+        let parsed = parse("keys:\n  prefix:\n    g d x: toggle-zoom\n");
+        assert_eq!(
+            rendered(&parsed),
+            ["config.yaml:3: keys.prefix.g d x: expected one key or two, like a c, not \"g d x\""]
+        );
+    }
+    {
+        let parsed =
+            parse("keys:\n  prefix:\n    g: toggle-zoom\n    g d: split-down\n    g x: none\n");
+        assert_eq!(
+            rendered(&parsed),
+            [
+                "config.yaml:4: keys.prefix.g d: never runs: g is bound alone (line 3), \
+                 so it runs before a key can follow"
+            ]
+        );
+        let keys = parsed.config.unwrap().keys;
+        assert!(!keys.prefix.contains_key("g d"));
+        assert!(keys.prefix.contains_key("g"));
+        // A key dropped for another error leaves its sequences be.
+        let parsed = parse("keys:\n  prefix:\n    g: popup nope\n    g d: split-down\n");
+        assert_eq!(
+            rendered(&parsed),
+            ["config.yaml:3: keys.prefix.g: no popup named \"nope\""]
+        );
+        assert!(parsed.config.unwrap().keys.prefix.contains_key("g d"));
+    }
+    {
+        let c = config(
+            "keys:\n  prefix:\n    g d: split-down\n    h: split-right\n\
+             channels:\n  dev-x:\n    keys:\n      prefix:\n        g: toggle-zoom\n        h x: split-down\n",
+        );
+        let keys: Vec<&str> = c.keys.prefix.keys().map(String::as_str).collect();
+        assert_eq!(keys, ["g", "h x"]);
+    }
 }
 
 #[test]
-fn sequences_are_bound_after_the_prefix_only() {
-    let parsed =
-        parse("keys:\n  prefix:\n    g d: toggle-zoom\n  direct:\n    cmd-g d: split-down\n");
-    assert_eq!(
-        rendered(&parsed),
-        [
-            "config.yaml:5: keys.direct.cmd-g d: a direct key is one key; sequences go under keys.prefix"
-        ]
-    );
-    let keys = parsed.config.unwrap().keys;
-    assert!(keys.prefix.contains_key("g d"));
-    assert_eq!(keys.line_of(false, "g d"), Some(3));
-    let parsed = parse("keys:\n  prefix:\n    g d x: toggle-zoom\n");
-    assert_eq!(
-        rendered(&parsed),
-        ["config.yaml:3: keys.prefix.g d x: expected one key or two, like a c, not \"g d x\""]
-    );
-}
-
-#[test]
-fn a_sequence_after_a_key_bound_alone_is_dropped() {
-    let parsed =
-        parse("keys:\n  prefix:\n    g: toggle-zoom\n    g d: split-down\n    g x: none\n");
-    assert_eq!(
-        rendered(&parsed),
-        [
-            "config.yaml:4: keys.prefix.g d: never runs: g is bound alone (line 3), \
-             so it runs before a key can follow"
-        ]
-    );
-    let keys = parsed.config.unwrap().keys;
-    assert!(!keys.prefix.contains_key("g d"));
-    assert!(keys.prefix.contains_key("g"));
-    // A key dropped for another error leaves its sequences be.
-    let parsed = parse("keys:\n  prefix:\n    g: popup nope\n    g d: split-down\n");
-    assert_eq!(
-        rendered(&parsed),
-        ["config.yaml:3: keys.prefix.g: no popup named \"nope\""]
-    );
-    assert!(parsed.config.unwrap().keys.prefix.contains_key("g d"));
-}
-
-#[test]
-fn a_channel_key_replaces_the_sequences_it_overlaps() {
-    let c = config(
-        "keys:\n  prefix:\n    g d: split-down\n    h: split-right\n\
-         channels:\n  dev-x:\n    keys:\n      prefix:\n        g: toggle-zoom\n        h x: split-down\n",
-    );
-    let keys: Vec<&str> = c.keys.prefix.keys().map(String::as_str).collect();
-    assert_eq!(keys, ["g", "h x"]);
-}
-
-#[test]
-fn prefix_entries_warn_while_the_prefix_key_is_none() {
-    let parsed = parse("keys:\n  prefix_key: none\n  prefix:\n    f: toggle-zoom\n");
-    assert!(!parsed.has_errors());
-    assert_eq!(
-        rendered(&parsed),
-        ["config.yaml:4: warning: keys.prefix.f: has no effect while prefix_key is none"]
-    );
-}
-
-#[test]
-fn without_a_prefix_the_prefix_keys_are_unbound_but_kept() {
-    let parsed = parse("keys:\n  prefix_key: none\n  prefix:\n    x: toggle-zoom\n");
-    let keys = parsed.config.unwrap().keys;
-    assert_eq!(keys.prefix_key, None);
-    assert!(keys.prefix_bindings().is_empty());
-    assert!(keys.prefix.contains_key("x"));
-    // A direct ctrl-f is free: nothing is armed by it.
-    assert!(!parse("keys:\n  prefix_key: none\n  direct:\n    ctrl-f: split-right\n").has_errors());
+fn a_prefix_key_of_none_unbinds_but_keeps_prefix_entries() {
+    {
+        let parsed = parse("keys:\n  prefix_key: none\n  prefix:\n    f: toggle-zoom\n");
+        assert!(!parsed.has_errors());
+        assert_eq!(
+            rendered(&parsed),
+            ["config.yaml:4: warning: keys.prefix.f: has no effect while prefix_key is none"]
+        );
+    }
+    {
+        let parsed = parse("keys:\n  prefix_key: none\n  prefix:\n    x: toggle-zoom\n");
+        let keys = parsed.config.unwrap().keys;
+        assert_eq!(keys.prefix_key, None);
+        assert!(keys.prefix_bindings().is_empty());
+        assert!(keys.prefix.contains_key("x"));
+        // A direct ctrl-f is free: nothing is armed by it.
+        assert!(
+            !parse("keys:\n  prefix_key: none\n  direct:\n    ctrl-f: split-right\n").has_errors()
+        );
+    }
 }
 
 #[test]
@@ -1679,35 +1670,6 @@ fn composer_keys_are_read_and_checked() {
     ] {
         assert_eq!(rendered(&parse(text)), [message], "{text}");
     }
-}
-
-#[test]
-fn opencode_can_start_in_plan_mode() {
-    let agents =
-        config("agents: { default_harness: opencode, default_mode: { opencode: plan } }").agents;
-    assert_eq!(agents.default_harness, Some(Harness::OpenCode));
-    assert_eq!(agents.default_mode[&Harness::OpenCode], AgentMode::Plan);
-}
-
-#[test]
-fn default_harness_names_a_harness_or_is_left_unset() {
-    assert_eq!(config("").agents.default_harness, None);
-    assert_eq!(
-        config("agents: { default_harness: codex }\n")
-            .agents
-            .default_harness,
-        Some(Harness::Codex)
-    );
-    let parsed = parse("agents: { default_harness: gpt }\n");
-    assert_eq!(parsed.config.unwrap().agents.default_harness, None);
-    assert!(
-        rendered(&parse("agents: { default_harness: gpt }\n"))
-            .iter()
-            .any(|d| d.contains("agents.default_harness")
-                && d.contains("claude, agy, pi, codex or opencode")),
-        "{:?}",
-        rendered(&parse("agents: { default_harness: gpt }\n"))
-    );
 }
 
 #[test]
@@ -2342,35 +2304,37 @@ fn settings_of_the_desktop_app_are_unknown_keys() {
 }
 
 #[test]
-fn github_defaults_to_auto_with_no_actions() {
-    let parsed = parse("");
-    let config = parsed.config.as_ref().unwrap();
-    assert_eq!(config.github, crate::Github::default());
-    let shown = show(config, &parsed);
-    let level = shown.iter().find(|s| s.key == "github.show_new").unwrap();
-    assert_eq!(
-        (level.value.as_str(), level.source),
-        ("auto", Source::Default)
-    );
-}
-
-#[test]
-fn github_takes_each_level() {
-    for (text, level) in [
-        ("auto", None),
-        ("everything", Some(GithubLevel::Everything)),
-        ("for_me", Some(GithubLevel::ForMe)),
-        ("off", Some(GithubLevel::Off)),
-    ] {
-        let parsed = parse(&format!("github: {{ show_new: {text} }}"));
-        assert_eq!(parsed.diagnostics, [], "{text}");
-        assert_eq!(parsed.config.unwrap().github.show_new, level, "{text}");
+fn github_levels_default_to_auto_and_are_read() {
+    {
+        let parsed = parse("");
+        let config = parsed.config.as_ref().unwrap();
+        assert_eq!(config.github, crate::Github::default());
+        let shown = show(config, &parsed);
+        let level = shown.iter().find(|s| s.key == "github.show_new").unwrap();
+        assert_eq!(
+            (level.value.as_str(), level.source),
+            ("auto", Source::Default)
+        );
     }
-    let bad = parse("github: { show_new: mine }");
-    assert_eq!(
-        rendered(&bad),
-        ["config.yaml:1: github.show_new: expected auto, everything, for_me or off, not \"mine\""]
-    );
+    {
+        for (text, level) in [
+            ("auto", None),
+            ("everything", Some(GithubLevel::Everything)),
+            ("for_me", Some(GithubLevel::ForMe)),
+            ("off", Some(GithubLevel::Off)),
+        ] {
+            let parsed = parse(&format!("github: {{ show_new: {text} }}"));
+            assert_eq!(parsed.diagnostics, [], "{text}");
+            assert_eq!(parsed.config.unwrap().github.show_new, level, "{text}");
+        }
+        let bad = parse("github: { show_new: mine }");
+        assert_eq!(
+            rendered(&bad),
+            [
+                "config.yaml:1: github.show_new: expected auto, everything, for_me or off, not \"mine\""
+            ]
+        );
+    }
 }
 
 #[test]
@@ -2428,42 +2392,41 @@ fn a_bad_github_action_is_dropped_alone() {
 }
 
 #[test]
-fn a_channels_github_actions_replace_the_files() {
-    let parsed = parse(
-        "github:\n  issue_actions: [{ name: a, prompt: a }]\n  \
-         pr_actions: [{ name: p, prompt: p }]\n\
-         channels:\n  dev-x:\n    github:\n      issue_actions: [{ name: b, prompt: b }]\n",
-    );
-    assert_eq!(parsed.diagnostics, []);
-    let github = parsed.config.unwrap().github;
-    assert_eq!(github.issue_actions.len(), 1);
-    assert_eq!(github.issue_actions[0].name, "b");
-    assert_eq!(github.pr_actions[0].name, "p");
-}
-
-#[test]
-fn a_github_prompt_takes_the_items_url_and_number() {
-    let parsed = parse("github: { pr_actions: [{ name: r, prompt: '{number}: {url} {title}' }] }");
-    let action = &parsed.config.unwrap().github.pr_actions[0];
-    assert_eq!(
-        action.prompt_for("https://github.com/o/r/pull/7", 7),
-        "7: https://github.com/o/r/pull/7 {title}"
-    );
-}
-
-#[test]
-fn a_channels_github_actions_that_are_no_list_leave_the_files() {
-    let parsed = parse(
-        "github:\n  issue_actions: [{ name: a, prompt: a }]\n\
-         channels:\n  dev-x:\n    github:\n      issue_actions: nope\n",
-    );
-    assert_eq!(
-        rendered(&parsed),
-        ["config.yaml:6: channels.dev-x.github.issue_actions: expected a list, not a scalar"]
-    );
-    let github = parsed.config.unwrap().github;
-    assert_eq!(github.issue_actions.len(), 1);
-    assert_eq!(github.issue_actions[0].name, "a");
+fn a_channels_github_actions_replace_or_leave_the_files() {
+    {
+        let parsed = parse(
+            "github:\n  issue_actions: [{ name: a, prompt: a }]\n  \
+             pr_actions: [{ name: p, prompt: p }]\n\
+             channels:\n  dev-x:\n    github:\n      issue_actions: [{ name: b, prompt: b }]\n",
+        );
+        assert_eq!(parsed.diagnostics, []);
+        let github = parsed.config.unwrap().github;
+        assert_eq!(github.issue_actions.len(), 1);
+        assert_eq!(github.issue_actions[0].name, "b");
+        assert_eq!(github.pr_actions[0].name, "p");
+    }
+    {
+        let parsed = parse(
+            "github:\n  issue_actions: [{ name: a, prompt: a }]\n\
+             channels:\n  dev-x:\n    github:\n      issue_actions: nope\n",
+        );
+        assert_eq!(
+            rendered(&parsed),
+            ["config.yaml:6: channels.dev-x.github.issue_actions: expected a list, not a scalar"]
+        );
+        let github = parsed.config.unwrap().github;
+        assert_eq!(github.issue_actions.len(), 1);
+        assert_eq!(github.issue_actions[0].name, "a");
+    }
+    {
+        let parsed =
+            parse("github: { pr_actions: [{ name: r, prompt: '{number}: {url} {title}' }] }");
+        let action = &parsed.config.unwrap().github.pr_actions[0];
+        assert_eq!(
+            action.prompt_for("https://github.com/o/r/pull/7", 7),
+            "7: https://github.com/o/r/pull/7 {title}"
+        );
+    }
 }
 
 #[test]
@@ -2557,4 +2520,23 @@ fn a_project_keeps_features_of_its_devices_or_turns_slimming_off() {
     let unknown = project("devices: { keep: [pusch] }").unwrap_err();
     assert!(unknown.contains("pusch") && unknown.contains("universal-links"));
     assert!(project("devices: { slim: 'no' }").is_err());
+}
+
+#[test]
+fn switches_keep_their_default_until_set() {
+    type Get = fn(&Config) -> bool;
+    let cases: [(&str, Get, bool); 4] = [
+        ("updates: { check: false }", |c| c.updates.check, true),
+        ("agents: { direnv: false }", |c| c.agents.direnv, true),
+        ("ui: { project_icons: false }", |c| c.ui.project_icons, true),
+        (
+            "sidebar: { hide_project_chevrons: true }",
+            |c| c.sidebar.hide_project_chevrons,
+            false,
+        ),
+    ];
+    for (yaml, get, default) in cases {
+        assert_eq!(get(&config("")), default, "{yaml}");
+        assert_eq!(get(&config(yaml)), !default, "{yaml}");
+    }
 }

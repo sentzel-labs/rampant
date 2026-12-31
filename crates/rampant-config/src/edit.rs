@@ -1013,143 +1013,179 @@ mod tests {
     }
 
     #[test]
-    fn a_value_is_changed_on_its_line_keeping_its_comment() {
-        let text = "# mine\nagents:\n  default_mode:\n    claude: plan  # why\n    agy: plan\n";
-        assert_eq!(
-            set(text).unwrap(),
-            "# mine\nagents:\n  default_mode:\n    claude: bypassPermissions  # why\n    agy: plan\n"
-        );
+    fn values_are_edited_in_place_keeping_the_file() {
+        {
+            let text = "# mine\nagents:\n  default_mode:\n    claude: plan  # why\n    agy: plan\n";
+            assert_eq!(
+                set(text).unwrap(),
+                "# mine\nagents:\n  default_mode:\n    claude: bypassPermissions  # why\n    agy: plan\n"
+            );
+        }
+        {
+            // Indented as the section already is, before what follows it.
+            let text = "agents:\n    idle_stop: 1h\n\n    # done\nui:\n  project_icons: true\n";
+            assert_eq!(
+                set(text).unwrap(),
+                "agents:\n    idle_stop: 1h\n    default_mode:\n      claude: bypassPermissions\n\n    # done\nui:\n  project_icons: true\n"
+            );
+            // No section: at the end, after a last line without its newline.
+            assert_eq!(
+                set("# only a comment\nui:\n  project_icons: true").unwrap(),
+                "# only a comment\nui:\n  project_icons: true\nagents:\n  default_mode:\n    claude: bypassPermissions\n"
+            );
+            assert_eq!(
+                set("").unwrap(),
+                "agents:\n  default_mode:\n    claude: bypassPermissions\n"
+            );
+            // An empty section is filled.
+            assert_eq!(
+                set("agents:\n  default_mode: ~\n").unwrap(),
+                "agents:\n  default_mode:\n    claude: bypassPermissions\n"
+            );
+        }
+        {
+            assert_eq!(
+                set("---\nui:\n  project_icons: true\n...\n").unwrap(),
+                "---\nui:\n  project_icons: true\nagents:\n  default_mode:\n    claude: bypassPermissions\n...\n"
+            );
+            assert_eq!(
+                set("agents:\n  default_mode: Null  # none yet\n").unwrap(),
+                "agents:\n  default_mode: # none yet\n    claude: bypassPermissions\n"
+            );
+        }
+        {
+            assert!(set("agents: {default_mode: {claude: plan}}\n").is_err());
+            assert!(set("agents:\n  default_mode:\n    claude: \"plan\"\n").is_err());
+        }
+        {
+            let size = |text: &str| set_scalar(text, &["ui", "project_icons"], "false").unwrap();
+            assert_eq!(
+                size("ui:\r\n  project_icons: true      # big\r\n"),
+                "ui:\r\n  project_icons: false      # big\r\n"
+            );
+            assert_eq!(
+                size("agents:\r\n  idle_stop: 1h"),
+                "agents:\r\n  idle_stop: 1h\r\nui:\r\n  project_icons: false\r\n"
+            );
+            assert_eq!(
+                size("ui:\n  project_icons: # none\n"),
+                "ui:\n  project_icons: false # none\n"
+            );
+        }
     }
 
     #[test]
-    fn missing_keys_go_at_the_end_of_their_section() {
-        // Indented as the section already is, before what follows it.
-        let text = "agents:\n    idle_stop: 1h\n\n    # done\nui:\n  project_icons: true\n";
-        assert_eq!(
-            set(text).unwrap(),
-            "agents:\n    idle_stop: 1h\n    default_mode:\n      claude: bypassPermissions\n\n    # done\nui:\n  project_icons: true\n"
-        );
-        // No section: at the end, after a last line without its newline.
-        assert_eq!(
-            set("# only a comment\nui:\n  project_icons: true").unwrap(),
-            "# only a comment\nui:\n  project_icons: true\nagents:\n  default_mode:\n    claude: bypassPermissions\n"
-        );
-        assert_eq!(
-            set("").unwrap(),
-            "agents:\n  default_mode:\n    claude: bypassPermissions\n"
-        );
-        // An empty section is filled.
-        assert_eq!(
-            set("agents:\n  default_mode: ~\n").unwrap(),
-            "agents:\n  default_mode:\n    claude: bypassPermissions\n"
-        );
+    fn values_are_taken_out_with_what_they_leave_empty() {
+        {
+            let left = ["status_bar", "left"];
+            let list = "status_bar:\n  left:\n    # mine\n    - a.sh  # first\n    - b.sh\n";
+            assert!(set_scalar(list, &left, "x").is_err());
+            assert_eq!(unset_scalar(list, &left).unwrap().unwrap(), "");
+            let more = format!("{list}  # the other end\n  right: [usage]\nui:\n  theme: nord\n");
+            assert_eq!(
+                unset_scalar(&more, &left).unwrap().unwrap(),
+                "status_bar:\n  # the other end\n  right: [usage]\nui:\n  theme: nord\n"
+            );
+            // Its items may stand as far in as the key.
+            let flush = "project_roots:\n- ~/code\n- ~/src\nui:\n  theme: nord\n";
+            assert_eq!(
+                unset_scalar(flush, &["project_roots"]).unwrap().unwrap(),
+                "ui:\n  theme: nord\n"
+            );
+            let maps = "a:\n  - b: 1\n    c: 2\n";
+            assert!(unset_scalar(maps, &["a"]).is_err());
+        }
+        {
+            let unset = |text: &str| unset_scalar(text, &["agents", "default_mode", "claude"]);
+            let text = "# mine\nagents:\n  default_mode:\n    claude: plan  # why\nui:\n  project_icons: true";
+            assert_eq!(
+                unset(text).unwrap(),
+                Some("# mine\nui:\n  project_icons: true\n".to_owned())
+            );
+            // A section with another key stays.
+            let text =
+                "agents:\n  idle_stop: 1h\n  default_mode:\n    claude: plan\n    agy: plan\n";
+            assert_eq!(
+                unset(text).unwrap().unwrap(),
+                "agents:\n  idle_stop: 1h\n  default_mode:\n    agy: plan\n"
+            );
+            // A key the file doesn't set leaves it as it is.
+            assert_eq!(unset("ui:\n  project_icons: true").unwrap(), None);
+            assert!(unset("agents: {default_mode: {claude: plan}}\n").is_err());
+            assert!(unset("agents:\n  default_mode:\n    claude: \"plan\"\n").is_err());
+        }
+        {
+            let unset = |text: &str| {
+                unset_scalar(text, &["ui", "project_icons"])
+                    .unwrap()
+                    .unwrap()
+            };
+            assert_eq!(
+                unset("ui:\n  project_icons: true\n  # theme: system\nagents:\n  idle_stop: 1h\n"),
+                "ui:\n  # theme: system\nagents:\n  idle_stop: 1h\n"
+            );
+            assert_eq!(
+                unset("ui: # appearance\n  project_icons: true\n"),
+                "ui: # appearance\n"
+            );
+            // A key with no value is a line to take out like any other.
+            assert_eq!(unset("ui:\n  project_icons:\n"), "");
+            let home = Path::new("/home/u");
+            let text = "ui: # appearance\n  project_icons: true\n";
+            assert_eq!(
+                with_setting(text, "stable", home, &[], "ui.project_icons", None).unwrap(),
+                "ui: # appearance\n"
+            );
+        }
     }
 
     #[test]
-    fn document_markers_and_commented_nulls_are_kept() {
-        assert_eq!(
-            set("---\nui:\n  project_icons: true\n...\n").unwrap(),
-            "---\nui:\n  project_icons: true\nagents:\n  default_mode:\n    claude: bypassPermissions\n...\n"
-        );
-        assert_eq!(
-            set("agents:\n  default_mode: Null  # none yet\n").unwrap(),
-            "agents:\n  default_mode: # none yet\n    claude: bypassPermissions\n"
-        );
-    }
-
-    #[test]
-    fn forms_it_cant_edit_are_refused() {
-        assert!(set("agents: {default_mode: {claude: plan}}\n").is_err());
-        assert!(set("agents:\n  default_mode:\n    claude: \"plan\"\n").is_err());
-    }
-
-    #[test]
-    fn a_list_under_the_key_is_taken_out_but_not_written_over() {
-        let left = ["status_bar", "left"];
-        let list = "status_bar:\n  left:\n    # mine\n    - a.sh  # first\n    - b.sh\n";
-        assert!(set_scalar(list, &left, "x").is_err());
-        assert_eq!(unset_scalar(list, &left).unwrap().unwrap(), "");
-        let more = format!("{list}  # the other end\n  right: [usage]\nui:\n  theme: nord\n");
-        assert_eq!(
-            unset_scalar(&more, &left).unwrap().unwrap(),
-            "status_bar:\n  # the other end\n  right: [usage]\nui:\n  theme: nord\n"
-        );
-        // Its items may stand as far in as the key.
-        let flush = "project_roots:\n- ~/code\n- ~/src\nui:\n  theme: nord\n";
-        assert_eq!(
-            unset_scalar(flush, &["project_roots"]).unwrap().unwrap(),
-            "ui:\n  theme: nord\n"
-        );
-        let maps = "a:\n  - b: 1\n    c: 2\n";
-        assert!(unset_scalar(maps, &["a"]).is_err());
-    }
-
-    #[test]
-    fn a_value_is_taken_out_with_the_sections_it_leaves_empty() {
-        let unset = |text: &str| unset_scalar(text, &["agents", "default_mode", "claude"]);
-        let text =
-            "# mine\nagents:\n  default_mode:\n    claude: plan  # why\nui:\n  project_icons: true";
-        assert_eq!(
-            unset(text).unwrap(),
-            Some("# mine\nui:\n  project_icons: true\n".to_owned())
-        );
-        // A section with another key stays.
-        let text = "agents:\n  idle_stop: 1h\n  default_mode:\n    claude: plan\n    agy: plan\n";
-        assert_eq!(
-            unset(text).unwrap().unwrap(),
-            "agents:\n  idle_stop: 1h\n  default_mode:\n    agy: plan\n"
-        );
-        // A key the file doesn't set leaves it as it is.
-        assert_eq!(unset("ui:\n  project_icons: true").unwrap(), None);
-        assert!(unset("agents: {default_mode: {claude: plan}}\n").is_err());
-        assert!(unset("agents:\n  default_mode:\n    claude: \"plan\"\n").is_err());
-    }
-
-    #[test]
-    fn the_agent_order_is_written_as_a_list_on_one_line() {
-        let home = Path::new("/home/u");
-        let with =
-            |text: &str, value| with_setting(text, "stable", home, &[], "agents.order", value);
-        assert_eq!(
-            with("", Some("[codex, claude]")).unwrap(),
-            "agents:\n  order: [codex, claude]\n"
-        );
-        // A list on the key's line is replaced, its comment kept.
-        let text = "agents:\n  order: [claude,pi]  # mine\n  idle_stop: 1h\n";
-        assert_eq!(
-            with(text, Some("[pi]")).unwrap(),
-            "agents:\n  order: [pi]  # mine\n  idle_stop: 1h\n"
-        );
-        assert_eq!(with(text, None).unwrap(), "agents:\n  idle_stop: 1h\n");
-        // Checked as the file would be read.
-        assert!(with("", Some("[]")).is_err());
-        assert!(with("", Some("[claude, claude]")).is_err());
-        assert!(with("", Some("[claude, nope]")).is_err());
-        assert!(with("", Some("[claude, [pi]]")).is_err());
-        // A block list, or a flow list over lines, is the file's to edit.
-        assert!(with("agents:\n  order:\n    - claude\n", Some("[pi]")).is_err());
-        assert!(with("agents:\n  order: [claude,\n    pi]\n", Some("[pi]")).is_err());
-        // A list isn't a scalar setting's value.
-        assert!(with_setting("", "stable", home, &[], "ui.project_icons", Some("[14]")).is_err());
-    }
-
-    #[test]
-    fn a_one_line_agent_order_is_writable() {
-        let home = Path::new("/home/u");
-        let lock = |text: &str| {
-            let parsed = crate::parse(text, "stable", home);
-            let settings = crate::settings(parsed.config.as_ref().unwrap(), &parsed);
-            settings
-                .into_iter()
-                .find(|s| s.key == "agents.order")
-                .unwrap()
-                .lock
-        };
-        assert_eq!(lock("agents:\n  order: [codex, claude]\n"), None);
-        assert_eq!(
-            lock("agents:\n  order:\n    - codex\n"),
-            Some(crate::Lock::Form)
-        );
+    fn the_agent_order_is_written_on_one_line() {
+        {
+            let home = Path::new("/home/u");
+            let with =
+                |text: &str, value| with_setting(text, "stable", home, &[], "agents.order", value);
+            assert_eq!(
+                with("", Some("[codex, claude]")).unwrap(),
+                "agents:\n  order: [codex, claude]\n"
+            );
+            // A list on the key's line is replaced, its comment kept.
+            let text = "agents:\n  order: [claude,pi]  # mine\n  idle_stop: 1h\n";
+            assert_eq!(
+                with(text, Some("[pi]")).unwrap(),
+                "agents:\n  order: [pi]  # mine\n  idle_stop: 1h\n"
+            );
+            assert_eq!(with(text, None).unwrap(), "agents:\n  idle_stop: 1h\n");
+            // Checked as the file would be read.
+            assert!(with("", Some("[]")).is_err());
+            assert!(with("", Some("[claude, claude]")).is_err());
+            assert!(with("", Some("[claude, nope]")).is_err());
+            assert!(with("", Some("[claude, [pi]]")).is_err());
+            // A block list, or a flow list over lines, is the file's to edit.
+            assert!(with("agents:\n  order:\n    - claude\n", Some("[pi]")).is_err());
+            assert!(with("agents:\n  order: [claude,\n    pi]\n", Some("[pi]")).is_err());
+            // A list isn't a scalar setting's value.
+            assert!(
+                with_setting("", "stable", home, &[], "ui.project_icons", Some("[14]")).is_err()
+            );
+        }
+        {
+            let home = Path::new("/home/u");
+            let lock = |text: &str| {
+                let parsed = crate::parse(text, "stable", home);
+                let settings = crate::settings(parsed.config.as_ref().unwrap(), &parsed);
+                settings
+                    .into_iter()
+                    .find(|s| s.key == "agents.order")
+                    .unwrap()
+                    .lock
+            };
+            assert_eq!(lock("agents:\n  order: [codex, claude]\n"), None);
+            assert_eq!(
+                lock("agents:\n  order:\n    - codex\n"),
+                Some(crate::Lock::Form)
+            );
+        }
     }
 
     #[test]
@@ -1314,48 +1350,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_reset_keeps_a_section_s_comments() {
-        let unset = |text: &str| {
-            unset_scalar(text, &["ui", "project_icons"])
-                .unwrap()
-                .unwrap()
-        };
-        assert_eq!(
-            unset("ui:\n  project_icons: true\n  # theme: system\nagents:\n  idle_stop: 1h\n"),
-            "ui:\n  # theme: system\nagents:\n  idle_stop: 1h\n"
-        );
-        assert_eq!(
-            unset("ui: # appearance\n  project_icons: true\n"),
-            "ui: # appearance\n"
-        );
-        // A key with no value is a line to take out like any other.
-        assert_eq!(unset("ui:\n  project_icons:\n"), "");
-        let home = Path::new("/home/u");
-        let text = "ui: # appearance\n  project_icons: true\n";
-        assert_eq!(
-            with_setting(text, "stable", home, &[], "ui.project_icons", None).unwrap(),
-            "ui: # appearance\n"
-        );
-    }
-
-    #[test]
-    fn line_endings_and_comment_columns_are_kept() {
-        let size = |text: &str| set_scalar(text, &["ui", "project_icons"], "false").unwrap();
-        assert_eq!(
-            size("ui:\r\n  project_icons: true      # big\r\n"),
-            "ui:\r\n  project_icons: false      # big\r\n"
-        );
-        assert_eq!(
-            size("agents:\r\n  idle_stop: 1h"),
-            "agents:\r\n  idle_stop: 1h\r\nui:\r\n  project_icons: false\r\n"
-        );
-        assert_eq!(
-            size("ui:\n  project_icons: # none\n"),
-            "ui:\n  project_icons: false # none\n"
-        );
-    }
-
     fn add(text: &str, path: &str) -> Result<String, String> {
         let home = Path::new(crate::tests::HOME);
         with_project_root(text, "stable", home, &crate::expand_home(path, home), true)
@@ -1367,104 +1361,98 @@ mod tests {
     }
 
     #[test]
-    fn a_root_starts_a_block_list_at_the_end_of_the_file() {
-        assert_eq!(add("", "~/work").unwrap(), "project_roots:\n  - ~/work\n");
-        assert_eq!(
-            add("# mine\nui:\n  project_icons: true", "~/work").unwrap(),
-            "# mine\nui:\n  project_icons: true\nproject_roots:\n  - ~/work\n"
-        );
-        assert_eq!(
-            add("---\nui:\n  project_icons: true\n...\n", "~/work").unwrap(),
-            "---\nui:\n  project_icons: true\nproject_roots:\n  - ~/work\n...\n"
-        );
-        // A key with no value is filled, keeping its comment.
-        for (text, written) in [
-            ("project_roots:\n", "project_roots:\n  - ~/work\n"),
-            ("project_roots: ~\n", "project_roots:\n  - ~/work\n"),
-            (
-                "project_roots: null  # later\nui:\n  project_icons: true\n",
-                "project_roots: # later\n  - ~/work\nui:\n  project_icons: true\n",
-            ),
-        ] {
-            assert_eq!(add(text, "~/work").unwrap(), written, "{text:?}");
+    fn a_root_is_added_where_its_list_ends() {
+        {
+            assert_eq!(add("", "~/work").unwrap(), "project_roots:\n  - ~/work\n");
+            assert_eq!(
+                add("# mine\nui:\n  project_icons: true", "~/work").unwrap(),
+                "# mine\nui:\n  project_icons: true\nproject_roots:\n  - ~/work\n"
+            );
+            assert_eq!(
+                add("---\nui:\n  project_icons: true\n...\n", "~/work").unwrap(),
+                "---\nui:\n  project_icons: true\nproject_roots:\n  - ~/work\n...\n"
+            );
+            // A key with no value is filled, keeping its comment.
+            for (text, written) in [
+                ("project_roots:\n", "project_roots:\n  - ~/work\n"),
+                ("project_roots: ~\n", "project_roots:\n  - ~/work\n"),
+                (
+                    "project_roots: null  # later\nui:\n  project_icons: true\n",
+                    "project_roots: # later\n  - ~/work\nui:\n  project_icons: true\n",
+                ),
+            ] {
+                assert_eq!(add(text, "~/work").unwrap(), written, "{text:?}");
+            }
+            // An empty flow list stays one.
+            assert_eq!(
+                add("project_roots: [] # none yet\n", "~/work").unwrap(),
+                "project_roots: [~/work] # none yet\n"
+            );
         }
-        // An empty flow list stays one.
-        assert_eq!(
-            add("project_roots: [] # none yet\n", "~/work").unwrap(),
-            "project_roots: [~/work] # none yet\n"
-        );
-    }
-
-    #[test]
-    fn a_root_goes_after_the_last_item_of_a_block_list() {
-        let text = "project_roots:\n  - ~/code\n  # - ~/old\n\nui:\n  project_icons: true\n";
-        assert_eq!(
-            add(text, "~/srv/work").unwrap(),
-            "project_roots:\n  - ~/code\n  - ~/srv/work\n  # - ~/old\n\nui:\n  project_icons: true\n"
-        );
-        // Items at the key's own indent, and a list that ends the file.
-        assert_eq!(
-            add("project_roots:\n- ~/code # main\n- ~/a\n", "~/work").unwrap(),
-            "project_roots:\n- ~/code # main\n- ~/a\n- ~/work\n"
-        );
-        assert_eq!(
-            add("project_roots:\n    - \"~/a\"", "~/b").unwrap(),
-            "project_roots:\n    - \"~/a\"\n    - ~/b\n"
-        );
-    }
-
-    #[test]
-    fn a_root_goes_at_the_end_of_a_flow_list() {
-        assert_eq!(
-            add("project_roots: [~/code, ~/a]  # mine\n", "~/work").unwrap(),
-            "project_roots: [~/code, ~/a, ~/work]  # mine\n"
-        );
-        assert_eq!(
-            add("project_roots: [ \"~/a, b\" ]\n", "~/c").unwrap(),
-            "project_roots: [ \"~/a, b\", ~/c ]\n"
-        );
-    }
-
-    #[test]
-    fn a_root_the_list_holds_is_not_added_again() {
-        let absolute = format!("project_roots: [{}/work/]\n", crate::tests::HOME);
-        for text in [
-            "project_roots: [~/work]\n",
-            &absolute,
-            "project_roots:\n  - '~/work'\n",
-            "project_roots:\n  - \"~/work\"\n",
-        ] {
-            assert_eq!(add(text, "~/work").unwrap(), text, "{text:?}");
-            assert_eq!(add(text, "~/work/").unwrap(), text, "{text:?}");
+        {
+            let text = "project_roots:\n  - ~/code\n  # - ~/old\n\nui:\n  project_icons: true\n";
+            assert_eq!(
+                add(text, "~/srv/work").unwrap(),
+                "project_roots:\n  - ~/code\n  - ~/srv/work\n  # - ~/old\n\nui:\n  project_icons: true\n"
+            );
+            // Items at the key's own indent, and a list that ends the file.
+            assert_eq!(
+                add("project_roots:\n- ~/code # main\n- ~/a\n", "~/work").unwrap(),
+                "project_roots:\n- ~/code # main\n- ~/a\n- ~/work\n"
+            );
+            assert_eq!(
+                add("project_roots:\n    - \"~/a\"", "~/b").unwrap(),
+                "project_roots:\n    - \"~/a\"\n    - ~/b\n"
+            );
         }
-        // As is one not there taken out.
-        for text in [
-            "",
-            "ui:\n  project_icons: true\n",
-            "project_roots: []\n",
-            "project_roots:\n",
-        ] {
-            assert_eq!(remove(text, "~/work").unwrap(), text, "{text:?}");
+        {
+            assert_eq!(
+                add("project_roots: [~/code, ~/a]  # mine\n", "~/work").unwrap(),
+                "project_roots: [~/code, ~/a, ~/work]  # mine\n"
+            );
+            assert_eq!(
+                add("project_roots: [ \"~/a, b\" ]\n", "~/c").unwrap(),
+                "project_roots: [ \"~/a, b\", ~/c ]\n"
+            );
         }
-        assert_eq!(
-            remove("project_roots: [~/a]\n", "~/work").unwrap(),
-            "project_roots: [~/a]\n"
-        );
-    }
-
-    #[test]
-    fn roots_under_home_are_written_with_a_tilde() {
-        assert_eq!(add("", "~").unwrap(), "project_roots:\n  - \"~\"\n");
-        assert_eq!(add("", "~/a/b").unwrap(), "project_roots:\n  - ~/a/b\n");
-        let adjacent = format!("{}ser", crate::tests::HOME);
-        assert_eq!(
-            add("", &adjacent).unwrap(),
-            format!("project_roots:\n  - {adjacent}\n")
-        );
-        assert_eq!(
-            add("", "relative").unwrap_err(),
-            "expected an absolute directory, not \"relative\""
-        );
+        {
+            let absolute = format!("project_roots: [{}/work/]\n", crate::tests::HOME);
+            for text in [
+                "project_roots: [~/work]\n",
+                &absolute,
+                "project_roots:\n  - '~/work'\n",
+                "project_roots:\n  - \"~/work\"\n",
+            ] {
+                assert_eq!(add(text, "~/work").unwrap(), text, "{text:?}");
+                assert_eq!(add(text, "~/work/").unwrap(), text, "{text:?}");
+            }
+            // As is one not there taken out.
+            for text in [
+                "",
+                "ui:\n  project_icons: true\n",
+                "project_roots: []\n",
+                "project_roots:\n",
+            ] {
+                assert_eq!(remove(text, "~/work").unwrap(), text, "{text:?}");
+            }
+            assert_eq!(
+                remove("project_roots: [~/a]\n", "~/work").unwrap(),
+                "project_roots: [~/a]\n"
+            );
+        }
+        {
+            assert_eq!(add("", "~").unwrap(), "project_roots:\n  - \"~\"\n");
+            assert_eq!(add("", "~/a/b").unwrap(), "project_roots:\n  - ~/a/b\n");
+            let adjacent = format!("{}ser", crate::tests::HOME);
+            assert_eq!(
+                add("", &adjacent).unwrap(),
+                format!("project_roots:\n  - {adjacent}\n")
+            );
+            assert_eq!(
+                add("", "relative").unwrap_err(),
+                "expected an absolute directory, not \"relative\""
+            );
+        }
     }
 
     #[test]
@@ -1503,142 +1491,139 @@ mod tests {
     }
 
     #[test]
-    fn a_root_is_taken_out_of_its_list() {
-        let text =
-            "project_roots:\n  - ~/a\n  - ~/work # main\n  - \"~/b\"\nui:\n  project_icons: true\n";
-        assert_eq!(
-            remove(text, "~/work").unwrap(),
-            "project_roots:\n  - ~/a\n  - \"~/b\"\nui:\n  project_icons: true\n"
-        );
-        assert_eq!(
-            remove(text, "~/b").unwrap(),
-            "project_roots:\n  - ~/a\n  - ~/work # main\nui:\n  project_icons: true\n"
-        );
-        let flow = "project_roots: [~/a, ~/work, '~/b']  # mine\n";
-        assert_eq!(
-            remove(flow, "~/a").unwrap(),
-            "project_roots: [~/work, '~/b']  # mine\n"
-        );
-        assert_eq!(
-            remove(flow, "~/work/").unwrap(),
-            "project_roots: [~/a, '~/b']  # mine\n"
-        );
-        assert_eq!(
-            remove(flow, "~/b").unwrap(),
-            "project_roots: [~/a, ~/work]  # mine\n"
-        );
-    }
-
-    #[test]
-    fn taking_out_the_last_root_takes_out_the_key() {
-        assert_eq!(remove("project_roots: [~/work]\n", "~/work").unwrap(), "");
-        assert_eq!(
-            remove(
-                "ui:\n  project_icons: true\nproject_roots: [~/a] # one\n",
-                "~/a"
-            )
-            .unwrap(),
-            "ui:\n  project_icons: true\n"
-        );
-        assert_eq!(
-            remove(
-                "project_roots: # mine\n  # the one\n  - ~/a\n\n# after\nui:\n  project_icons: true\n",
-                "~/a"
-            )
-            .unwrap(),
-            "\n# after\nui:\n  project_icons: true\n"
-        );
-        assert_eq!(remove("project_roots:\n- ~/a\n", "~/a").unwrap(), "");
-        // Which reads as no roots.
-        let parsed = crate::parse("", "stable", Path::new(crate::tests::HOME));
-        assert_eq!(parsed.config.unwrap().project_roots, None);
-    }
-
-    #[test]
-    fn roots_keep_crlf_line_endings() {
-        assert_eq!(
-            add("ui:\r\n  project_icons: true", "~/a").unwrap(),
-            "ui:\r\n  project_icons: true\r\nproject_roots:\r\n  - ~/a\r\n"
-        );
-        assert_eq!(
-            add(
-                "project_roots:\r\n  - ~/a\r\nui:\r\n  project_icons: true\r\n",
-                "~/b"
-            )
-            .unwrap(),
-            "project_roots:\r\n  - ~/a\r\n  - ~/b\r\nui:\r\n  project_icons: true\r\n"
-        );
-        assert_eq!(
-            add("project_roots: [~/a] # x\r\n", "~/b").unwrap(),
-            "project_roots: [~/a, ~/b] # x\r\n"
-        );
-        assert_eq!(
-            add("project_roots: ~\r\n", "~/b").unwrap(),
-            "project_roots:\r\n  - ~/b\r\n"
-        );
-        assert_eq!(
-            remove("project_roots:\r\n  - ~/a\r\n  - ~/b\r\n", "~/a").unwrap(),
-            "project_roots:\r\n  - ~/b\r\n"
-        );
-    }
-
-    #[test]
-    fn roots_the_channel_sets_are_refused() {
-        let text = "project_roots: [~/a]\nchannels:\n  stable:\n    project_roots: [~/b]\n";
-        let channel = "project_roots is set elsewhere in the file, under channels.stable";
-        assert_eq!(add(text, "~/c").unwrap_err(), channel);
-        assert_eq!(remove(text, "~/a").unwrap_err(), channel);
-        // Another channel's entry doesn't apply.
-        let other = "project_roots: [~/a]\nchannels:\n  dev:\n    project_roots: [~/b]\n";
-        assert_eq!(
-            add(other, "~/c").unwrap(),
-            "project_roots: [~/a, ~/c]\nchannels:\n  dev:\n    project_roots: [~/b]\n"
-        );
-    }
-
-    #[test]
-    fn roots_in_forms_it_cant_edit_are_refused() {
-        let form = "project_roots is written in a form rampant doesn't edit";
-        for text in [
-            // A flow list over lines, and one with a comment inside.
-            "project_roots: [~/a,\n  ~/b]\n",
-            "project_roots: [\n  ~/a\n]\n",
-            // Anchors, aliases and tags.
-            "project_roots: &r [~/a]\n",
-            "base: &r ~/a\nproject_roots: [*r]\n",
-            "base: &r ~/a\nproject_roots:\n  - *r\n",
-            "project_roots:\n  - &r ~/a\n",
-            "project_roots: !!seq [~/a]\n",
-            "project_roots:\n  - !!str ~/a\n",
-            // An item over two lines, and one on the line after its dash.
-            "project_roots:\n  - ~/a\n    b\n",
-            "project_roots:\n  -\n    ~/a\n",
-            // Items at two indents.
-            "project_roots:\n  - ~/a\n   - ~/b\n",
-            // The key twice, spelled another way, and a later document.
-            "project_roots: [~/a]\nproject_roots: [~/b]\n",
-            "\"project_roots\": [~/a]\n",
-            "project_roots : [~/a]\n",
-            "project_roots: [~/a]\n---\nui:\n  project_icons: true\n",
-            // A mapping where the list goes.
-            "project_roots:\n  a: ~/a\n",
-        ] {
-            assert_eq!(add(text, "~/c").unwrap_err(), form, "{text:?}");
+    fn a_root_is_taken_out_with_its_key_when_last() {
+        {
+            let text = "project_roots:\n  - ~/a\n  - ~/work # main\n  - \"~/b\"\nui:\n  project_icons: true\n";
+            assert_eq!(
+                remove(text, "~/work").unwrap(),
+                "project_roots:\n  - ~/a\n  - \"~/b\"\nui:\n  project_icons: true\n"
+            );
+            assert_eq!(
+                remove(text, "~/b").unwrap(),
+                "project_roots:\n  - ~/a\n  - ~/work # main\nui:\n  project_icons: true\n"
+            );
+            let flow = "project_roots: [~/a, ~/work, '~/b']  # mine\n";
+            assert_eq!(
+                remove(flow, "~/a").unwrap(),
+                "project_roots: [~/work, '~/b']  # mine\n"
+            );
+            assert_eq!(
+                remove(flow, "~/work/").unwrap(),
+                "project_roots: [~/a, '~/b']  # mine\n"
+            );
+            assert_eq!(
+                remove(flow, "~/b").unwrap(),
+                "project_roots: [~/a, ~/work]  # mine\n"
+            );
         }
-        // A flow list over lines can't lose an item either.
-        assert_eq!(
-            remove("project_roots: [~/a,\n  ~/b]\n", "~/a").unwrap_err(),
-            form
-        );
-        // A list that doesn't read as directories, and a file that doesn't
-        // read.
-        assert!(add("project_roots: ~/code\n", "~/c").is_err());
-        assert!(add("project_roots: [code]\n", "~/c").is_err());
-        assert!(add("project_roots: |\n  ~/a\n", "~/c").is_err());
-        assert_eq!(
-            add("ui: [\n", "~/c").unwrap_err(),
-            "project_roots can't be written: the file doesn't read"
-        );
+        {
+            assert_eq!(remove("project_roots: [~/work]\n", "~/work").unwrap(), "");
+            assert_eq!(
+                remove(
+                    "ui:\n  project_icons: true\nproject_roots: [~/a] # one\n",
+                    "~/a"
+                )
+                .unwrap(),
+                "ui:\n  project_icons: true\n"
+            );
+            assert_eq!(
+                remove(
+                    "project_roots: # mine\n  # the one\n  - ~/a\n\n# after\nui:\n  project_icons: true\n",
+                    "~/a"
+                )
+                .unwrap(),
+                "\n# after\nui:\n  project_icons: true\n"
+            );
+            assert_eq!(remove("project_roots:\n- ~/a\n", "~/a").unwrap(), "");
+            // Which reads as no roots.
+            let parsed = crate::parse("", "stable", Path::new(crate::tests::HOME));
+            assert_eq!(parsed.config.unwrap().project_roots, None);
+        }
+        {
+            assert_eq!(
+                add("ui:\r\n  project_icons: true", "~/a").unwrap(),
+                "ui:\r\n  project_icons: true\r\nproject_roots:\r\n  - ~/a\r\n"
+            );
+            assert_eq!(
+                add(
+                    "project_roots:\r\n  - ~/a\r\nui:\r\n  project_icons: true\r\n",
+                    "~/b"
+                )
+                .unwrap(),
+                "project_roots:\r\n  - ~/a\r\n  - ~/b\r\nui:\r\n  project_icons: true\r\n"
+            );
+            assert_eq!(
+                add("project_roots: [~/a] # x\r\n", "~/b").unwrap(),
+                "project_roots: [~/a, ~/b] # x\r\n"
+            );
+            assert_eq!(
+                add("project_roots: ~\r\n", "~/b").unwrap(),
+                "project_roots:\r\n  - ~/b\r\n"
+            );
+            assert_eq!(
+                remove("project_roots:\r\n  - ~/a\r\n  - ~/b\r\n", "~/a").unwrap(),
+                "project_roots:\r\n  - ~/b\r\n"
+            );
+        }
+    }
+
+    #[test]
+    fn roots_it_cant_edit_are_refused() {
+        {
+            let text = "project_roots: [~/a]\nchannels:\n  stable:\n    project_roots: [~/b]\n";
+            let channel = "project_roots is set elsewhere in the file, under channels.stable";
+            assert_eq!(add(text, "~/c").unwrap_err(), channel);
+            assert_eq!(remove(text, "~/a").unwrap_err(), channel);
+            // Another channel's entry doesn't apply.
+            let other = "project_roots: [~/a]\nchannels:\n  dev:\n    project_roots: [~/b]\n";
+            assert_eq!(
+                add(other, "~/c").unwrap(),
+                "project_roots: [~/a, ~/c]\nchannels:\n  dev:\n    project_roots: [~/b]\n"
+            );
+        }
+        {
+            let form = "project_roots is written in a form rampant doesn't edit";
+            for text in [
+                // A flow list over lines, and one with a comment inside.
+                "project_roots: [~/a,\n  ~/b]\n",
+                "project_roots: [\n  ~/a\n]\n",
+                // Anchors, aliases and tags.
+                "project_roots: &r [~/a]\n",
+                "base: &r ~/a\nproject_roots: [*r]\n",
+                "base: &r ~/a\nproject_roots:\n  - *r\n",
+                "project_roots:\n  - &r ~/a\n",
+                "project_roots: !!seq [~/a]\n",
+                "project_roots:\n  - !!str ~/a\n",
+                // An item over two lines, and one on the line after its dash.
+                "project_roots:\n  - ~/a\n    b\n",
+                "project_roots:\n  -\n    ~/a\n",
+                // Items at two indents.
+                "project_roots:\n  - ~/a\n   - ~/b\n",
+                // The key twice, spelled another way, and a later document.
+                "project_roots: [~/a]\nproject_roots: [~/b]\n",
+                "\"project_roots\": [~/a]\n",
+                "project_roots : [~/a]\n",
+                "project_roots: [~/a]\n---\nui:\n  project_icons: true\n",
+                // A mapping where the list goes.
+                "project_roots:\n  a: ~/a\n",
+            ] {
+                assert_eq!(add(text, "~/c").unwrap_err(), form, "{text:?}");
+            }
+            // A flow list over lines can't lose an item either.
+            assert_eq!(
+                remove("project_roots: [~/a,\n  ~/b]\n", "~/a").unwrap_err(),
+                form
+            );
+            // A list that doesn't read as directories, and a file that doesn't
+            // read.
+            assert!(add("project_roots: ~/code\n", "~/c").is_err());
+            assert!(add("project_roots: [code]\n", "~/c").is_err());
+            assert!(add("project_roots: |\n  ~/a\n", "~/c").is_err());
+            assert_eq!(
+                add("ui: [\n", "~/c").unwrap_err(),
+                "project_roots can't be written: the file doesn't read"
+            );
+        }
     }
 
     #[test]

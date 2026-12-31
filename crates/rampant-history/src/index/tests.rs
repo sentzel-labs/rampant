@@ -97,34 +97,34 @@ fn opencode_tracks_the_root_projection_through_wal_updates_and_deletes() {
 }
 
 #[test]
-fn opencode_disabled_store_clears_index() {
-    let mut f = Fixture::new();
-    let path = f.path("oc/db");
-    let db = Connection::open(&path).unwrap();
-    db.execute_batch(include_str!("../../fixtures/opencode.sql"))
-        .unwrap();
-    f.index.adapters = vec![Box::new(crate::opencode::OpenCode(Some(path)))];
-    f.sync();
-    assert_eq!(f.search("").len(), 1);
-    f.index.adapters = vec![Box::new(crate::opencode::OpenCode(None))];
-    f.sync();
-    assert!(f.search("").is_empty());
-}
-
-#[test]
-fn opencode_side_chat_stays_hidden_after_purge() {
-    let mut f = Fixture::new();
-    let path = f.path("oc/db");
-    let db = Connection::open(&path).unwrap();
-    db.execute_batch(include_str!("../../fixtures/opencode.sql"))
-        .unwrap();
-    f.index.adapters = vec![Box::new(crate::opencode::OpenCode(Some(path)))];
-    f.index
-        .set_side_chats(&HashSet::from([(Harness::OpenCode, "ses_main".to_owned())]))
-        .unwrap();
-    f.sync();
-    f.index.set_side_chats(&HashSet::new()).unwrap();
-    assert!(f.search("").is_empty());
+fn opencode_disabled_or_side_chats_stay_out_of_the_index() {
+    {
+        let mut f = Fixture::new();
+        let path = f.path("oc/db");
+        let db = Connection::open(&path).unwrap();
+        db.execute_batch(include_str!("../../fixtures/opencode.sql"))
+            .unwrap();
+        f.index.adapters = vec![Box::new(crate::opencode::OpenCode(Some(path)))];
+        f.sync();
+        assert_eq!(f.search("").len(), 1);
+        f.index.adapters = vec![Box::new(crate::opencode::OpenCode(None))];
+        f.sync();
+        assert!(f.search("").is_empty());
+    }
+    {
+        let mut f = Fixture::new();
+        let path = f.path("oc/db");
+        let db = Connection::open(&path).unwrap();
+        db.execute_batch(include_str!("../../fixtures/opencode.sql"))
+            .unwrap();
+        f.index.adapters = vec![Box::new(crate::opencode::OpenCode(Some(path)))];
+        f.index
+            .set_side_chats(&HashSet::from([(Harness::OpenCode, "ses_main".to_owned())]))
+            .unwrap();
+        f.sync();
+        f.index.set_side_chats(&HashSet::new()).unwrap();
+        assert!(f.search("").is_empty());
+    }
 }
 
 fn claude_line(sid: &str, kind: &str, ts: &str, text: &str) -> String {
@@ -318,58 +318,128 @@ fn finds_sessions_by_message_title_and_place() {
 }
 
 #[test]
-fn session_text_skips_unsearchable_appends() {
-    let mut f = Fixture::new();
-    let rel = "claude/projects/-a/a1.jsonl";
-    let path = f.path(rel);
-    let tool = r#"{"type":"assistant","cwd":"/code/proj/wt","sessionId":"a1","message":{"content":[{"type":"tool_use","id":"u1","name":"Bash","input":{"command":"zebrafish"}}]}}"#;
-    let notice = r#"{"type":"system","subtype":"compact_boundary"}"#;
-    let title = r#"{"type":"custom-title","customTitle":"Starfish"}"#;
-    append(&path, "{}\n");
-    assert_eq!(f.sync_text(rel, 1).replaced, 1);
-    assert_eq!(f.text_count(), 1);
-    append(&path, &format!("{title}\n"));
-    assert_eq!(f.sync_text(rel, 1).appended, 1);
-    assert_eq!(ids(&f.browse("starfish")), ["a1"]);
-
-    for (line, items, writes) in [
-        (r#"{"cwd":"/code/proj/wt"}"#, 0, 1),
-        (tool, 1, 0),
-        (notice, 1, 0),
-        ("{}", 0, 0),
-        (title, 0, 0),
-        (r#"{"cwd":"/other/proj/wt"}"#, 0, 0),
-    ] {
-        append(&path, &format!("{line}\n"));
-        let stats = f.sync_text(rel, writes);
-        assert_eq!((stats.appended, stats.items), (1, items), "{line}");
-        assert_eq!(ids(&f.browse("starfish proj")), ["a1"]);
-    }
-    assert_eq!(f.browse("proj")[0].cwd, "/other/proj/wt");
-    assert!(f.browse("zebrafish").is_empty());
-    assert!(f.browse("compacted").is_empty());
-
-    append(&path, &format!("{}\n", title.replace("Starfish", "Coral")));
-    assert_eq!(f.sync_text(rel, 1).appended, 1);
-    assert!(f.browse("starfish").is_empty());
-    for (kind, word) in [("user", "alpha"), ("assistant", "beta")] {
-        append(
-            &path,
-            &claude_line("a1", kind, "2026-01-01T00:00:00Z", word),
-        );
+fn session_text_is_kept_and_titled_sparingly() {
+    {
+        let mut f = Fixture::new();
+        let rel = "claude/projects/-a/a1.jsonl";
+        let path = f.path(rel);
+        let tool = r#"{"type":"assistant","cwd":"/code/proj/wt","sessionId":"a1","message":{"content":[{"type":"tool_use","id":"u1","name":"Bash","input":{"command":"zebrafish"}}]}}"#;
+        let notice = r#"{"type":"system","subtype":"compact_boundary"}"#;
+        let title = r#"{"type":"custom-title","customTitle":"Starfish"}"#;
+        append(&path, "{}\n");
+        assert_eq!(f.sync_text(rel, 1).replaced, 1);
+        assert_eq!(f.text_count(), 1);
+        append(&path, &format!("{title}\n"));
         assert_eq!(f.sync_text(rel, 1).appended, 1);
-        assert_eq!(ids(&f.browse(word)), ["a1"]);
+        assert_eq!(ids(&f.browse("starfish")), ["a1"]);
+
+        for (line, items, writes) in [
+            (r#"{"cwd":"/code/proj/wt"}"#, 0, 1),
+            (tool, 1, 0),
+            (notice, 1, 0),
+            ("{}", 0, 0),
+            (title, 0, 0),
+            (r#"{"cwd":"/other/proj/wt"}"#, 0, 0),
+        ] {
+            append(&path, &format!("{line}\n"));
+            let stats = f.sync_text(rel, writes);
+            assert_eq!((stats.appended, stats.items), (1, items), "{line}");
+            assert_eq!(ids(&f.browse("starfish proj")), ["a1"]);
+        }
+        assert_eq!(f.browse("proj")[0].cwd, "/other/proj/wt");
+        assert!(f.browse("zebrafish").is_empty());
+        assert!(f.browse("compacted").is_empty());
+
+        append(&path, &format!("{}\n", title.replace("Starfish", "Coral")));
+        assert_eq!(f.sync_text(rel, 1).appended, 1);
+        assert!(f.browse("starfish").is_empty());
+        for (kind, word) in [("user", "alpha"), ("assistant", "beta")] {
+            append(
+                &path,
+                &claude_line("a1", kind, "2026-01-01T00:00:00Z", word),
+            );
+            assert_eq!(f.sync_text(rel, 1).appended, 1);
+            assert_eq!(ids(&f.browse(word)), ["a1"]);
+        }
+        assert_eq!(ids(&f.browse("alpha beta coral")), ["a1"]);
+        fs::write(&path, format!("{tool}\n")).unwrap();
+        assert_eq!(f.sync_text(rel, 1).replaced, 1);
+        assert!(f.browse("alpha").is_empty());
+        assert!(f.browse("beta").is_empty());
+        assert_eq!(ids(&f.browse("proj")), ["a1"]);
+        fs::remove_file(path).unwrap();
+        assert_eq!(f.sync_text(rel, 1).removed, 1);
+        assert_eq!(f.text_count(), 0);
+        assert!(f.browse("proj").is_empty());
     }
-    assert_eq!(ids(&f.browse("alpha beta coral")), ["a1"]);
-    fs::write(&path, format!("{tool}\n")).unwrap();
-    assert_eq!(f.sync_text(rel, 1).replaced, 1);
-    assert!(f.browse("alpha").is_empty());
-    assert!(f.browse("beta").is_empty());
-    assert_eq!(ids(&f.browse("proj")), ["a1"]);
-    fs::remove_file(path).unwrap();
-    assert_eq!(f.sync_text(rel, 1).removed, 1);
-    assert_eq!(f.text_count(), 0);
-    assert!(f.browse("proj").is_empty());
+    {
+        let mut f = Fixture::new();
+        let old = "claude/projects/-a/old.jsonl";
+        let new = "claude/projects/-a/new.jsonl";
+        fs::write(
+            f.path(old),
+            claude_line("s1", "user", "2026-01-01T00:00:00Z", "alpha"),
+        )
+        .unwrap();
+        fs::write(
+            f.path(new),
+            claude_line("s1", "user", "2026-02-01T00:00:00Z", "beta"),
+        )
+        .unwrap();
+        f.sync();
+        append(
+            &f.path(new),
+            "{\"type\":\"custom-title\",\"customTitle\":\"alpha\"}\n",
+        );
+        assert_eq!(f.sync_text(new, 0).appended, 1);
+        fs::remove_file(f.path(old)).unwrap();
+        f.sync_text(old, 1);
+        assert_eq!(f.browse("beta")[0].title, "alpha");
+        assert_eq!(ids(&f.browse("alpha")), ["s1"]);
+    }
+    {
+        let mut f = Fixture::new();
+        claude_session(&f, "s1", "/proj/wt", 1, "alpha", "beta");
+        let rel = "claude/projects/-p/notices.jsonl";
+        fs::write(
+            f.path(rel),
+            r#"{"type":"system","subtype":"compact_boundary","sessionId":"s1"}
+    "#,
+        )
+        .unwrap();
+        assert_eq!(f.sync().items, 3);
+        fs::remove_file(f.path(rel)).unwrap();
+        assert_eq!(f.sync_text(rel, 0).removed, 1);
+        assert_eq!(ids(&f.browse("beta")), ["s1"]);
+    }
+    {
+        let mut f = Fixture::new();
+        let old = "claude/projects/-a/old.jsonl";
+        let new = "claude/projects/-a/new.jsonl";
+        let line = |sid, word| claude_line(sid, "user", "2026-01-01T00:00:00Z", word);
+        fs::write(f.path(old), line("s1", "alpha")).unwrap();
+        f.sync_text(old, 1);
+        fs::write(
+            f.path(new),
+            claude_line("s1", "user", "2026-02-01T00:00:00Z", "beta"),
+        )
+        .unwrap();
+        f.sync_text(new, 1);
+        assert_eq!(f.browse("beta")[0].title, "alpha");
+        fs::write(f.path(old), line("s2", "gammafish")).unwrap();
+        assert_eq!(f.sync_text(old, 2).replaced, 1);
+        assert!(f.browse("alpha").is_empty());
+        assert_eq!(f.browse("beta")[0].title, "beta");
+        assert_eq!(ids(&f.browse("gammafish")), ["s2"]);
+
+        fs::write(f.path(old), line("s1", "alpha")).unwrap();
+        assert_eq!(f.sync_text(old, 2).replaced, 1);
+        assert_eq!(f.browse("beta")[0].title, "alpha");
+        fs::remove_file(f.path(old)).unwrap();
+        assert_eq!(f.sync_text(old, 1).removed, 1);
+        assert!(f.browse("alpha").is_empty());
+        assert_eq!(f.browse("beta")[0].title, "beta");
+    }
 }
 
 /// A long session's text stands a while before more messages write it
@@ -432,80 +502,6 @@ fn long_session_text_is_written_again_only_after_a_while() {
     f.index.place(&elsewhere).unwrap();
     assert_eq!(ids(&f.browse("epsilonfish zetafish")), ["a1"]);
     assert_eq!(f.index.owed_at(), None);
-}
-
-#[test]
-fn session_text_keeps_an_explicit_title_matching_the_first_prompt() {
-    let mut f = Fixture::new();
-    let old = "claude/projects/-a/old.jsonl";
-    let new = "claude/projects/-a/new.jsonl";
-    fs::write(
-        f.path(old),
-        claude_line("s1", "user", "2026-01-01T00:00:00Z", "alpha"),
-    )
-    .unwrap();
-    fs::write(
-        f.path(new),
-        claude_line("s1", "user", "2026-02-01T00:00:00Z", "beta"),
-    )
-    .unwrap();
-    f.sync();
-    append(
-        &f.path(new),
-        "{\"type\":\"custom-title\",\"customTitle\":\"alpha\"}\n",
-    );
-    assert_eq!(f.sync_text(new, 0).appended, 1);
-    fs::remove_file(f.path(old)).unwrap();
-    f.sync_text(old, 1);
-    assert_eq!(f.browse("beta")[0].title, "alpha");
-    assert_eq!(ids(&f.browse("alpha")), ["s1"]);
-}
-
-#[test]
-fn session_text_skips_detaching_a_notice_only_file() {
-    let mut f = Fixture::new();
-    claude_session(&f, "s1", "/proj/wt", 1, "alpha", "beta");
-    let rel = "claude/projects/-p/notices.jsonl";
-    fs::write(
-        f.path(rel),
-        r#"{"type":"system","subtype":"compact_boundary","sessionId":"s1"}
-"#,
-    )
-    .unwrap();
-    assert_eq!(f.sync().items, 3);
-    fs::remove_file(f.path(rel)).unwrap();
-    assert_eq!(f.sync_text(rel, 0).removed, 1);
-    assert_eq!(ids(&f.browse("beta")), ["s1"]);
-}
-
-#[test]
-fn session_text_retitles_after_a_file_changes_sessions() {
-    let mut f = Fixture::new();
-    let old = "claude/projects/-a/old.jsonl";
-    let new = "claude/projects/-a/new.jsonl";
-    let line = |sid, word| claude_line(sid, "user", "2026-01-01T00:00:00Z", word);
-    fs::write(f.path(old), line("s1", "alpha")).unwrap();
-    f.sync_text(old, 1);
-    fs::write(
-        f.path(new),
-        claude_line("s1", "user", "2026-02-01T00:00:00Z", "beta"),
-    )
-    .unwrap();
-    f.sync_text(new, 1);
-    assert_eq!(f.browse("beta")[0].title, "alpha");
-    fs::write(f.path(old), line("s2", "gammafish")).unwrap();
-    assert_eq!(f.sync_text(old, 2).replaced, 1);
-    assert!(f.browse("alpha").is_empty());
-    assert_eq!(f.browse("beta")[0].title, "beta");
-    assert_eq!(ids(&f.browse("gammafish")), ["s2"]);
-
-    fs::write(f.path(old), line("s1", "alpha")).unwrap();
-    assert_eq!(f.sync_text(old, 2).replaced, 1);
-    assert_eq!(f.browse("beta")[0].title, "alpha");
-    fs::remove_file(f.path(old)).unwrap();
-    assert_eq!(f.sync_text(old, 1).removed, 1);
-    assert!(f.browse("alpha").is_empty());
-    assert_eq!(f.browse("beta")[0].title, "beta");
 }
 
 #[test]
@@ -659,112 +655,111 @@ fn an_agy_change_looks_at_both_transcripts_of_its_conversation() {
 }
 
 #[test]
-fn an_index_of_another_version_is_rebuilt() {
-    let mut f = Fixture::new();
-    fs::write(
-        f.path("claude/projects/-a/a1.jsonl"),
-        claude_line("a1", "user", "2026-01-01T00:00:00Z", "alpha"),
-    )
-    .unwrap();
-    f.sync();
-    let db = f.tmp.path().join(INDEX_FILE);
-    Connection::open(&db)
-        .unwrap()
-        .pragma_update(None, "user_version", 0)
-        .unwrap();
-    let adapters: Vec<Box<dyn Adapter>> = vec![Box::new(Claude::at(f.tmp.path().join("claude")))];
-    drop(f.index);
-    f.index = Index::open(&db, adapters).unwrap();
-    assert!(f.search("").is_empty());
-    assert_eq!(f.sync().replaced, 1);
-    assert_eq!(ids(&f.search("alpha")), ["a1"]);
-}
-
-#[test]
-fn a_database_that_isnt_an_index_is_left_alone() {
-    let tmp = tempfile::tempdir().unwrap();
-    let db = tmp.path().join("other.sqlite");
-    let conn = Connection::open(&db).unwrap();
-    conn.execute_batch("CREATE TABLE keep (x); INSERT INTO keep VALUES (1);")
-        .unwrap();
-    drop(conn);
-    assert!(Index::open(&db, Vec::new()).is_err());
-    let kept: i64 = Connection::open(&db)
-        .unwrap()
-        .query_row("SELECT x FROM keep", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(kept, 1);
-}
-
-#[test]
-fn a_session_continues_from_its_newest_file_still_there() {
-    let mut f = Fixture::new();
-    let old = f.path("claude/projects/-a/old.jsonl");
-    let new = f.path("claude/projects/-b/new.jsonl");
-    fs::write(
-        &old,
-        claude_line("s1", "user", "2026-01-01T00:00:00Z", "alpha"),
-    )
-    .unwrap();
-    fs::write(
-        &new,
-        claude_line("s1", "user", "2026-02-01T00:00:00Z", "beta"),
-    )
-    .unwrap();
-    f.sync();
-    let hits = f.search("alpha");
-    assert_eq!(ids(&hits), ["s1"]);
-    assert_eq!(hits[0].path, new);
-    assert_eq!(hits[0].last_ms, 1_769_904_000_000);
-
-    fs::remove_file(&new).unwrap();
-    f.sync();
-    let hits = f.search("alpha");
-    assert_eq!(hits[0].path, old);
-    assert!(f.search("beta").is_empty());
-}
-
-#[test]
-fn a_session_whose_id_could_be_an_option_is_not_kept() {
-    let mut f = Fixture::new();
-    fs::write(
-        f.path("claude/projects/-a/x.jsonl"),
-        claude_line("--evil", "user", "2026-01-01T00:00:00Z", "alpha"),
-    )
-    .unwrap();
-    f.sync();
-    assert!(f.search("alpha").is_empty());
-}
-
-#[test]
-fn a_conversation_agy_cleaned_is_dropped_though_its_brain_stays() {
-    let mut f = Fixture::new();
-    let transcript = include_str!("../../fixtures/agy/transcript_full.jsonl");
-    for id in ["kept", "cleaned"] {
+fn a_foreign_or_old_database_is_rebuilt_or_left_alone() {
+    {
+        let mut f = Fixture::new();
         fs::write(
-            f.path(&format!(
-                "agy/brain/{id}/.system_generated/logs/transcript_full.jsonl"
-            )),
-            transcript,
+            f.path("claude/projects/-a/a1.jsonl"),
+            claude_line("a1", "user", "2026-01-01T00:00:00Z", "alpha"),
         )
         .unwrap();
-        fs::write(f.path(&format!("agy/conversations/{id}.db")), "").unwrap();
+        f.sync();
+        let db = f.tmp.path().join(INDEX_FILE);
+        Connection::open(&db)
+            .unwrap()
+            .pragma_update(None, "user_version", 0)
+            .unwrap();
+        let adapters: Vec<Box<dyn Adapter>> =
+            vec![Box::new(Claude::at(f.tmp.path().join("claude")))];
+        drop(f.index);
+        f.index = Index::open(&db, adapters).unwrap();
+        assert!(f.search("").is_empty());
+        assert_eq!(f.sync().replaced, 1);
+        assert_eq!(ids(&f.search("alpha")), ["a1"]);
     }
-    f.sync();
-    let mut found = ids(&f.search("uncommitted")).join(" ");
-    assert!(
-        found == "kept cleaned" || found == "cleaned kept",
-        "{found}"
-    );
+    {
+        let tmp = tempfile::tempdir().unwrap();
+        let db = tmp.path().join("other.sqlite");
+        let conn = Connection::open(&db).unwrap();
+        conn.execute_batch("CREATE TABLE keep (x); INSERT INTO keep VALUES (1);")
+            .unwrap();
+        drop(conn);
+        assert!(Index::open(&db, Vec::new()).is_err());
+        let kept: i64 = Connection::open(&db)
+            .unwrap()
+            .query_row("SELECT x FROM keep", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(kept, 1);
+    }
+}
 
-    // `agy conversations clean` deletes the database, not the brain.
-    fs::remove_file(f.path("agy/conversations/cleaned.db")).unwrap();
-    assert_eq!(f.sync().removed, 1);
-    assert_eq!(ids(&f.search("uncommitted")), ["kept"]);
-    // Not found again.
-    f.sync();
-    found = ids(&f.search("uncommitted")).join(" ");
-    assert_eq!(found, "kept");
+#[test]
+fn sessions_continue_from_files_that_remain() {
+    {
+        let mut f = Fixture::new();
+        let old = f.path("claude/projects/-a/old.jsonl");
+        let new = f.path("claude/projects/-b/new.jsonl");
+        fs::write(
+            &old,
+            claude_line("s1", "user", "2026-01-01T00:00:00Z", "alpha"),
+        )
+        .unwrap();
+        fs::write(
+            &new,
+            claude_line("s1", "user", "2026-02-01T00:00:00Z", "beta"),
+        )
+        .unwrap();
+        f.sync();
+        let hits = f.search("alpha");
+        assert_eq!(ids(&hits), ["s1"]);
+        assert_eq!(hits[0].path, new);
+        assert_eq!(hits[0].last_ms, 1_769_904_000_000);
+
+        fs::remove_file(&new).unwrap();
+        f.sync();
+        let hits = f.search("alpha");
+        assert_eq!(hits[0].path, old);
+        assert!(f.search("beta").is_empty());
+    }
+    {
+        let mut f = Fixture::new();
+        fs::write(
+            f.path("claude/projects/-a/x.jsonl"),
+            claude_line("--evil", "user", "2026-01-01T00:00:00Z", "alpha"),
+        )
+        .unwrap();
+        f.sync();
+        assert!(f.search("alpha").is_empty());
+    }
+    {
+        let mut f = Fixture::new();
+        let transcript = include_str!("../../fixtures/agy/transcript_full.jsonl");
+        for id in ["kept", "cleaned"] {
+            fs::write(
+                f.path(&format!(
+                    "agy/brain/{id}/.system_generated/logs/transcript_full.jsonl"
+                )),
+                transcript,
+            )
+            .unwrap();
+            fs::write(f.path(&format!("agy/conversations/{id}.db")), "").unwrap();
+        }
+        f.sync();
+        let mut found = ids(&f.search("uncommitted")).join(" ");
+        assert!(
+            found == "kept cleaned" || found == "cleaned kept",
+            "{found}"
+        );
+
+        // `agy conversations clean` deletes the database, not the brain.
+        fs::remove_file(f.path("agy/conversations/cleaned.db")).unwrap();
+        assert_eq!(f.sync().removed, 1);
+        assert_eq!(ids(&f.search("uncommitted")), ["kept"]);
+        // Not found again.
+        f.sync();
+        found = ids(&f.search("uncommitted")).join(" ");
+        assert_eq!(found, "kept");
+    }
 }
 
 #[test]
@@ -823,54 +818,173 @@ fn browse_all(f: &Fixture, q: &str, filter: &Filter, per_page: usize) -> Vec<Vec
 }
 
 #[test]
-fn browsing_pages_through_every_session_once_newest_first() {
-    let mut f = Fixture::new();
-    for (i, sid) in ["s0", "s1", "s2", "s3", "s4"].into_iter().enumerate() {
-        claude_session(&f, sid, "/code/a", i as u32, &format!("prompt {i}"), "ok");
+fn browses_rank_and_page_their_matches() {
+    {
+        let mut f = Fixture::new();
+        for (i, sid) in ["s0", "s1", "s2", "s3", "s4"].into_iter().enumerate() {
+            claude_session(&f, sid, "/code/a", i as u32, &format!("prompt {i}"), "ok");
+        }
+        // Two sessions active at the same moment still page apart.
+        claude_session(&f, "t4", "/code/a", 4, "prompt tie", "ok");
+        f.sync();
+        let pages = browse_all(&f, "", &Filter::default(), 2);
+        let flat: Vec<&str> = pages.iter().flatten().map(String::as_str).collect();
+        assert_eq!(pages.len(), 3);
+        assert_eq!(flat.len(), 6);
+        assert_eq!(&flat[2..], ["s3", "s2", "s1", "s0"]);
+        assert!(flat[..2].contains(&"s4") && flat[..2].contains(&"t4"));
+        // A last page that is exactly full says there is no other.
+        assert_eq!(browse_all(&f, "", &Filter::default(), 3).len(), 2);
     }
-    // Two sessions active at the same moment still page apart.
-    claude_session(&f, "t4", "/code/a", 4, "prompt tie", "ok");
-    f.sync();
-    let pages = browse_all(&f, "", &Filter::default(), 2);
-    let flat: Vec<&str> = pages.iter().flatten().map(String::as_str).collect();
-    assert_eq!(pages.len(), 3);
-    assert_eq!(flat.len(), 6);
-    assert_eq!(&flat[2..], ["s3", "s2", "s1", "s0"]);
-    assert!(flat[..2].contains(&"s4") && flat[..2].contains(&"t4"));
-    // A last page that is exactly full says there is no other.
-    assert_eq!(browse_all(&f, "", &Filter::default(), 3).len(), 2);
-}
-
-#[test]
-fn a_browse_finds_every_matching_session_with_its_newest_match() {
-    let mut f = Fixture::new();
-    claude_session(&f, "old", "/code/a", 1, "fix the parser", "parser fixed");
-    claude_session(&f, "mid", "/code/a", 2, "unrelated", "nothing");
-    claude_session(&f, "new", "/code/b", 3, "parse more", "done");
-    // Matched by its directory alone.
-    claude_session(&f, "dir", "/code/parsers", 4, "hello", "hi");
-    f.sync();
-    let searcher = Searcher::open(&f.tmp.path().join(INDEX_FILE)).unwrap();
-    let page = searcher
-        .browse("pars", &Filter::default(), None, 10)
-        .unwrap();
-    assert_eq!(ids(&page.hits), ["dir", "new", "old"]);
-    assert_eq!(page.next, None);
-    let old = &page.hits[2];
-    let snippet = old.snippet.as_ref().unwrap();
-    // The newest matching message: the reply.
-    assert_eq!(snippet.role, Role::Assistant);
-    assert_eq!(snippet.text, "parser fixed");
-    assert_eq!(old.title_matches, [(8, 12)]);
-    assert!(page.hits[0].snippet.is_none());
-    assert_eq!(
-        browse_all(&f, "pars", &Filter::default(), 1),
-        [vec!["dir"], vec!["new"], vec!["old"]]
-    );
-    assert_eq!(
-        browse_all(&f, "p", &Filter::default(), 2),
-        [vec!["dir", "new"], vec!["old"]]
-    );
+    {
+        let mut f = Fixture::new();
+        claude_session(&f, "old", "/code/a", 1, "fix the parser", "parser fixed");
+        claude_session(&f, "mid", "/code/a", 2, "unrelated", "nothing");
+        claude_session(&f, "new", "/code/b", 3, "parse more", "done");
+        // Matched by its directory alone.
+        claude_session(&f, "dir", "/code/parsers", 4, "hello", "hi");
+        f.sync();
+        let searcher = Searcher::open(&f.tmp.path().join(INDEX_FILE)).unwrap();
+        let page = searcher
+            .browse("pars", &Filter::default(), None, 10)
+            .unwrap();
+        assert_eq!(ids(&page.hits), ["dir", "new", "old"]);
+        assert_eq!(page.next, None);
+        let old = &page.hits[2];
+        let snippet = old.snippet.as_ref().unwrap();
+        // The newest matching message: the reply.
+        assert_eq!(snippet.role, Role::Assistant);
+        assert_eq!(snippet.text, "parser fixed");
+        assert_eq!(old.title_matches, [(8, 12)]);
+        assert!(page.hits[0].snippet.is_none());
+        assert_eq!(
+            browse_all(&f, "pars", &Filter::default(), 1),
+            [vec!["dir"], vec!["new"], vec!["old"]]
+        );
+        assert_eq!(
+            browse_all(&f, "p", &Filter::default(), 2),
+            [vec!["dir", "new"], vec!["old"]]
+        );
+    }
+    {
+        let mut f = Fixture::new();
+        filler(&f);
+        let passing = format!("{} the parser {}", "word ".repeat(400), "word ".repeat(400));
+        claude_session(&f, "topic", "/code/a", 1, "fix the parser", "parser fixed");
+        claude_session(
+            &f,
+            "reply",
+            "/code/a",
+            2,
+            "look around",
+            "the parser is odd",
+        );
+        claude_session(&f, "passing", "/code/a", 3, "look around", &passing);
+        f.sync();
+        let every = Filter::default();
+        let ranked = ["topic", "reply", "passing"];
+        for per_page in [1, 2, 10] {
+            assert_eq!(best(&f, "parser", &every, per_page), ranked);
+        }
+        // The same sessions by time.
+        let newest = browse_all(&f, "parser", &every, 1).concat();
+        assert_eq!(newest, ["passing", "reply", "topic"]);
+        // Another query between two pages leaves them as they were.
+        let searcher = Searcher::open(&f.tmp.path().join(INDEX_FILE)).unwrap();
+        let page = |q, after| {
+            (searcher.browse_with_titles(q, &every, Order::Best, after, 1, &[])).unwrap()
+        };
+        let first = page("parser", None);
+        page("hello", None);
+        let second = page("parser", first.next);
+        assert_eq!(ids(&second.hits), ["reply"]);
+    }
+    {
+        let mut f = Fixture::new();
+        filler(&f);
+        claude_session(
+            &f,
+            "review",
+            "/code/a",
+            9,
+            "review the parser security",
+            "ok",
+        );
+        claude_session(&f, "audit", "/code/a", 1, "audit the parser security", "ok");
+        // Holds one word of it, in passing.
+        let passing = format!("{} security {}", "word ".repeat(400), "word ".repeat(400));
+        claude_session(&f, "weak", "/code/a", 10, "look around", &passing);
+        f.sync();
+        let every = Filter::default();
+        let query = "parser security audit ";
+        assert_eq!(best(&f, query, &every, 1), ["audit", "review"]);
+        let searcher = Searcher::open(&f.tmp.path().join(INDEX_FILE)).unwrap();
+        let page = searcher
+            .browse_with_titles(query, &every, Order::Best, None, 10, &[])
+            .unwrap();
+        assert!(page.hits[0].missing.is_empty());
+        assert_eq!(page.hits[1].missing, ["audit"]);
+        assert_eq!(
+            page.hits[1].snippet.as_ref().unwrap().text,
+            "review the parser security"
+        );
+    }
+    {
+        let mut f = Fixture::new();
+        filler(&f);
+        claude_session(&f, "together", "/code/a", 1, "check browsermcp now", "ok");
+        claude_session(&f, "apart", "/code/a", 2, "check browser mcp now", "ok");
+        claude_session(&f, "far", "/code/a", 3, "mcp is on, a browser is not", "ok");
+        f.sync();
+        let every = Filter::default();
+        let found = |q: &str| {
+            let mut found = best(&f, q, &every, 10);
+            found.sort();
+            found
+        };
+        assert_eq!(found("browser mcp"), ["apart", "far", "together"]);
+        assert_eq!(found("browser mc"), ["apart", "far", "together"]);
+        // Split, the parts have to be next to each other.
+        assert_eq!(found("browsermcp"), ["apart", "together"]);
+        assert_eq!(found("browsermc"), ["apart", "together"]);
+        let mut hits = f.search("browser mcp");
+        hits.sort_by(|a, b| a.native_id.cmp(&b.native_id));
+        assert_eq!(ids(&hits), ["apart", "far", "together"]);
+        let marked = |hit: &Hit| {
+            let s = hit.snippet.as_ref().unwrap();
+            let marked: Vec<_> = s
+                .matches
+                .iter()
+                .map(|&(a, b)| s.text[a..b].to_owned())
+                .collect();
+            marked
+        };
+        assert_eq!(marked(&hits[2]), ["browsermcp"]);
+        assert_eq!(marked(&hits[0]), ["browser", "mcp"]);
+    }
+    {
+        let mut f = Fixture::new();
+        for i in 0..9 {
+            claude_session(&f, &format!("s{i}"), "/code/a", i, "prompt", "ok");
+        }
+        f.sync();
+        let only = |ids: &[&str], harness| Filter {
+            only: Some(ids.iter().map(|id| (harness, (*id).to_owned())).collect()),
+            ..Filter::default()
+        };
+        let old = only(&["s0", "s1", "s4", "gone"], Harness::Claude);
+        let pages = [vec!["s4", "s1"], vec!["s0"]];
+        assert_eq!(browse_all(&f, "", &old, 2), pages);
+        assert_eq!(browse_all(&f, "prompt", &old, 2), pages);
+        // Another harness's session of the same ID is another session.
+        let other = only(&["s0"], Harness::Pi);
+        assert!(browse_all(&f, "", &other, 2).concat().is_empty());
+        assert!(
+            browse_all(&f, "", &only(&[], Harness::Claude), 2)
+                .concat()
+                .is_empty()
+        );
+    }
 }
 
 /// The native IDs `q` lists by best match, `per_page` at a time.
@@ -894,132 +1008,6 @@ fn filler(f: &Fixture) {
     for i in 0..12 {
         claude_session(f, &format!("f{i}"), "/code/z", 40, "hello there", "hi");
     }
-}
-
-#[test]
-fn a_browse_lists_the_best_match_first() {
-    let mut f = Fixture::new();
-    filler(&f);
-    let passing = format!("{} the parser {}", "word ".repeat(400), "word ".repeat(400));
-    claude_session(&f, "topic", "/code/a", 1, "fix the parser", "parser fixed");
-    claude_session(
-        &f,
-        "reply",
-        "/code/a",
-        2,
-        "look around",
-        "the parser is odd",
-    );
-    claude_session(&f, "passing", "/code/a", 3, "look around", &passing);
-    f.sync();
-    let every = Filter::default();
-    let ranked = ["topic", "reply", "passing"];
-    for per_page in [1, 2, 10] {
-        assert_eq!(best(&f, "parser", &every, per_page), ranked);
-    }
-    // The same sessions by time.
-    let newest = browse_all(&f, "parser", &every, 1).concat();
-    assert_eq!(newest, ["passing", "reply", "topic"]);
-    // Another query between two pages leaves them as they were.
-    let searcher = Searcher::open(&f.tmp.path().join(INDEX_FILE)).unwrap();
-    let page =
-        |q, after| (searcher.browse_with_titles(q, &every, Order::Best, after, 1, &[])).unwrap();
-    let first = page("parser", None);
-    page("hello", None);
-    let second = page("parser", first.next);
-    assert_eq!(ids(&second.hits), ["reply"]);
-}
-
-#[test]
-fn a_session_missing_a_word_comes_after_those_as_good_that_have_it() {
-    let mut f = Fixture::new();
-    filler(&f);
-    claude_session(
-        &f,
-        "review",
-        "/code/a",
-        9,
-        "review the parser security",
-        "ok",
-    );
-    claude_session(&f, "audit", "/code/a", 1, "audit the parser security", "ok");
-    // Holds one word of it, in passing.
-    let passing = format!("{} security {}", "word ".repeat(400), "word ".repeat(400));
-    claude_session(&f, "weak", "/code/a", 10, "look around", &passing);
-    f.sync();
-    let every = Filter::default();
-    let query = "parser security audit ";
-    assert_eq!(best(&f, query, &every, 1), ["audit", "review"]);
-    let searcher = Searcher::open(&f.tmp.path().join(INDEX_FILE)).unwrap();
-    let page = searcher
-        .browse_with_titles(query, &every, Order::Best, None, 10, &[])
-        .unwrap();
-    assert!(page.hits[0].missing.is_empty());
-    assert_eq!(page.hits[1].missing, ["audit"]);
-    assert_eq!(
-        page.hits[1].snippet.as_ref().unwrap().text,
-        "review the parser security"
-    );
-}
-
-#[test]
-fn words_are_found_written_together_or_apart() {
-    let mut f = Fixture::new();
-    filler(&f);
-    claude_session(&f, "together", "/code/a", 1, "check browsermcp now", "ok");
-    claude_session(&f, "apart", "/code/a", 2, "check browser mcp now", "ok");
-    claude_session(&f, "far", "/code/a", 3, "mcp is on, a browser is not", "ok");
-    f.sync();
-    let every = Filter::default();
-    let found = |q: &str| {
-        let mut found = best(&f, q, &every, 10);
-        found.sort();
-        found
-    };
-    assert_eq!(found("browser mcp"), ["apart", "far", "together"]);
-    assert_eq!(found("browser mc"), ["apart", "far", "together"]);
-    // Split, the parts have to be next to each other.
-    assert_eq!(found("browsermcp"), ["apart", "together"]);
-    assert_eq!(found("browsermc"), ["apart", "together"]);
-    let mut hits = f.search("browser mcp");
-    hits.sort_by(|a, b| a.native_id.cmp(&b.native_id));
-    assert_eq!(ids(&hits), ["apart", "far", "together"]);
-    let marked = |hit: &Hit| {
-        let s = hit.snippet.as_ref().unwrap();
-        let marked: Vec<_> = s
-            .matches
-            .iter()
-            .map(|&(a, b)| s.text[a..b].to_owned())
-            .collect();
-        marked
-    };
-    assert_eq!(marked(&hits[2]), ["browsermcp"]);
-    assert_eq!(marked(&hits[0]), ["browser", "mcp"]);
-}
-
-#[test]
-fn a_browse_of_only_some_sessions_pages_through_them_all() {
-    let mut f = Fixture::new();
-    for i in 0..9 {
-        claude_session(&f, &format!("s{i}"), "/code/a", i, "prompt", "ok");
-    }
-    f.sync();
-    let only = |ids: &[&str], harness| Filter {
-        only: Some(ids.iter().map(|id| (harness, (*id).to_owned())).collect()),
-        ..Filter::default()
-    };
-    let old = only(&["s0", "s1", "s4", "gone"], Harness::Claude);
-    let pages = [vec!["s4", "s1"], vec!["s0"]];
-    assert_eq!(browse_all(&f, "", &old, 2), pages);
-    assert_eq!(browse_all(&f, "prompt", &old, 2), pages);
-    // Another harness's session of the same ID is another session.
-    let other = only(&["s0"], Harness::Pi);
-    assert!(browse_all(&f, "", &other, 2).concat().is_empty());
-    assert!(
-        browse_all(&f, "", &only(&[], Harness::Claude), 2)
-            .concat()
-            .is_empty()
-    );
 }
 
 #[test]
@@ -1611,57 +1599,76 @@ fn sessions_a_tool_logged_are_hidden_from_lists_and_search_but_kept_ones_are_not
     assert_eq!(listed(&f, "yak").0, ["late", "c3", "c2", "c1", "mine"]);
 }
 
-/// Sessions rampant side chats ran are left out of lists and search, kept or
-/// not and with the hidden ones listed, until they are no longer named.
 #[test]
-fn side_chats_sessions_are_never_listed() {
-    let mut f = Fixture::new();
-    for (i, sid) in ["main", "side"].into_iter().enumerate() {
-        claude_session(&f, sid, "/code/a", i as u32, "yak shaving", "done");
-    }
-    f.sync();
-    let both = [
-        (Harness::Claude, "main".to_owned()),
-        (Harness::Claude, "side".to_owned()),
-    ];
-    f.index.keep(&both).unwrap();
-    let side: HashSet<_> = [both[1].clone()].into();
-    f.index.set_side_chats(&side).unwrap();
-    let main = vec!["main".to_owned()];
-    assert_eq!(listed(&f, "yak"), (main.clone(), main.clone(), main));
-    let searcher = Searcher::open(&f.tmp.path().join(INDEX_FILE)).unwrap();
-    assert!(searcher.session(Harness::Claude, "side").unwrap().is_some());
-    f.index.set_side_chats(&HashSet::new()).unwrap();
-    assert_eq!(listed(&f, "yak").0, ["side", "main"]);
-}
-
-/// A session placed in a directory is listed and found by it, not by the
-/// one its file names, and again once its file was read anew.
-#[test]
-fn a_placed_session_is_listed_where_it_is() {
-    let mut f = Fixture::new();
-    claude_session(&f, "moved", "/code/proj/old", 0, "yak", "ok");
-    f.sync();
-    let places = [(Harness::Claude, "moved".to_owned(), "/code/proj/new".into())];
-    let here = |f: &Fixture, dir: &str| {
-        let filter = Filter {
-            scope: Some(Scope {
-                roots: vec![(dir.into(), true)],
-                ..Scope::default()
-            }),
-            ..Filter::default()
-        };
-        browse_all(f, "", &filter, 5).concat()
-    };
-    f.index.place(&places).unwrap();
-    for _ in 0..2 {
-        assert_eq!(here(&f, "/code/proj/new"), ["moved"]);
-        assert!(here(&f, "/code/proj/old").is_empty());
-        assert_eq!(f.search("new").len(), 1);
-        assert!(f.search("old").is_empty());
-        claude_session(&f, "moved", "/code/proj/old", 1, "yak again", "ok");
+fn hidden_sessions_stay_out_of_lists() {
+    {
+        // Sessions rampant side chats ran are left out of lists and search, kept or
+        // not and with the hidden ones listed, until they are no longer named.
+        let mut f = Fixture::new();
+        for (i, sid) in ["main", "side"].into_iter().enumerate() {
+            claude_session(&f, sid, "/code/a", i as u32, "yak shaving", "done");
+        }
         f.sync();
+        let both = [
+            (Harness::Claude, "main".to_owned()),
+            (Harness::Claude, "side".to_owned()),
+        ];
+        f.index.keep(&both).unwrap();
+        let side: HashSet<_> = [both[1].clone()].into();
+        f.index.set_side_chats(&side).unwrap();
+        let main = vec!["main".to_owned()];
+        assert_eq!(listed(&f, "yak"), (main.clone(), main.clone(), main));
+        let searcher = Searcher::open(&f.tmp.path().join(INDEX_FILE)).unwrap();
+        assert!(searcher.session(Harness::Claude, "side").unwrap().is_some());
+        f.index.set_side_chats(&HashSet::new()).unwrap();
+        assert_eq!(listed(&f, "yak").0, ["side", "main"]);
+    }
+    {
+        // A session placed in a directory is listed and found by it, not by the
+        // one its file names, and again once its file was read anew.
+        let mut f = Fixture::new();
+        claude_session(&f, "moved", "/code/proj/old", 0, "yak", "ok");
+        f.sync();
+        let places = [(Harness::Claude, "moved".to_owned(), "/code/proj/new".into())];
+        let here = |f: &Fixture, dir: &str| {
+            let filter = Filter {
+                scope: Some(Scope {
+                    roots: vec![(dir.into(), true)],
+                    ..Scope::default()
+                }),
+                ..Filter::default()
+            };
+            browse_all(f, "", &filter, 5).concat()
+        };
         f.index.place(&places).unwrap();
+        for _ in 0..2 {
+            assert_eq!(here(&f, "/code/proj/new"), ["moved"]);
+            assert!(here(&f, "/code/proj/old").is_empty());
+            assert_eq!(f.search("new").len(), 1);
+            assert!(f.search("old").is_empty());
+            claude_session(&f, "moved", "/code/proj/old", 1, "yak again", "ok");
+            f.sync();
+            f.index.place(&places).unwrap();
+        }
+    }
+    {
+        let mut f = Fixture::new();
+        claude_session(&f, "mine", "/code/a", 1, "yak", "ok");
+        claude_session(&f, "tool", "/code/a", 2, "yak", "ok");
+        claude_session(&f, "tool2", "/code/b", 3, "yak", "ok");
+        f.sync();
+        let log = consult_log(&f);
+        append(
+            &log.path,
+            &(consult_line("claude_cli", "tool") + &consult_line("claude_cli", "tool2")),
+        );
+        f.index.sync_hidden(&[log]).unwrap();
+        let searcher = Searcher::open(&f.tmp.path().join(INDEX_FILE)).unwrap();
+        let latest = searcher.latest_by_cwd().unwrap();
+        assert_eq!(latest.len(), 1);
+        assert_eq!(latest[0].0, "/code/a");
+        let mine = searcher.session(Harness::Claude, "mine").unwrap().unwrap();
+        assert_eq!(latest[0].2, mine.last_ms);
     }
 }
 
@@ -1754,125 +1761,102 @@ fn sessions_a_tool_has_running_are_hidden_and_stay_hidden_once_done() {
 }
 
 #[test]
-fn hidden_sessions_dont_lead_their_directory() {
-    let mut f = Fixture::new();
-    claude_session(&f, "mine", "/code/a", 1, "yak", "ok");
-    claude_session(&f, "tool", "/code/a", 2, "yak", "ok");
-    claude_session(&f, "tool2", "/code/b", 3, "yak", "ok");
-    f.sync();
-    let log = consult_log(&f);
-    append(
-        &log.path,
-        &(consult_line("claude_cli", "tool") + &consult_line("claude_cli", "tool2")),
-    );
-    f.index.sync_hidden(&[log]).unwrap();
-    let searcher = Searcher::open(&f.tmp.path().join(INDEX_FILE)).unwrap();
-    let latest = searcher.latest_by_cwd().unwrap();
-    assert_eq!(latest.len(), 1);
-    assert_eq!(latest[0].0, "/code/a");
-    let mine = searcher.session(Harness::Claude, "mine").unwrap().unwrap();
-    assert_eq!(latest[0].2, mine.last_ms);
-}
-
-#[test]
-fn search_ranks_the_visible_name_and_checks_ownership_once_per_candidate() {
-    let mut f = Fixture::new();
-    claude_session(&f, "a", "/a", 1, "other topic", "done");
-    claude_session(&f, "b", "/b", 2, "cafe menu tomorrow", "done");
-    claude_session(&f, "c", "/c", 3, "unrelated", "done");
-    f.sync();
-    f.index.attribute(|_| Some("work".into())).unwrap();
-    f.index
-        .conn
-        .execute(
-            "UPDATE sessions SET title='cafe menu' WHERE native_id='c'",
-            [],
-        )
-        .unwrap();
-    let searcher = Searcher::open(&f.tmp.path().join(INDEX_FILE)).unwrap();
-    let names = [TitleMatch {
-        harness: "claude".into(),
-        native_id: "a".into(),
-        profile: "work".into(),
-        matched: 1,
-        remaining: String::new(),
-    }];
-    let calls = std::cell::Cell::new(0);
-    let hits = searcher
-        .search_with_titles("cafe menu", None, 10, &names, |_, native, _| {
-            calls.set(calls.get() + 1);
-            match native {
-                "a" => Some(SearchOwner {
-                    id: "01JEB6R2A1B2C3D4E5F6G7H8J9".parse().unwrap(),
-                    title: Some("Café menu"),
-                    open: false,
-                }),
-                "c" => Some(SearchOwner {
-                    id: "01JEB6Q8Z3M4N5P6Q7R8S9T0VW".parse().unwrap(),
-                    title: Some("infra cleanup"),
-                    open: true,
-                }),
-                _ => None,
-            }
-        })
-        .unwrap();
-    assert_eq!(calls.get(), 3);
-    assert_eq!(ids(&hits), ["a", "b"]);
-}
-
-#[test]
-fn displayed_name_beats_newer_names_and_messages_before_the_cutoff() {
-    let mut f = Fixture::new();
-    claude_session(&f, "a", "/a", 1, "other topic", "done");
-    for n in 2..55 {
-        claude_session(&f, &format!("s{n}"), "/b", n, "add more", "added");
+fn search_ranks_names_prompts_and_ties() {
+    {
+        let mut f = Fixture::new();
+        claude_session(&f, "a", "/a", 1, "other topic", "done");
+        claude_session(&f, "b", "/b", 2, "cafe menu tomorrow", "done");
+        claude_session(&f, "c", "/c", 3, "unrelated", "done");
+        f.sync();
+        f.index.attribute(|_| Some("work".into())).unwrap();
+        f.index
+            .conn
+            .execute(
+                "UPDATE sessions SET title='cafe menu' WHERE native_id='c'",
+                [],
+            )
+            .unwrap();
+        let searcher = Searcher::open(&f.tmp.path().join(INDEX_FILE)).unwrap();
+        let names = [TitleMatch {
+            harness: "claude".into(),
+            native_id: "a".into(),
+            profile: "work".into(),
+            matched: 1,
+            remaining: String::new(),
+        }];
+        let calls = std::cell::Cell::new(0);
+        let hits = searcher
+            .search_with_titles("cafe menu", None, 10, &names, |_, native, _| {
+                calls.set(calls.get() + 1);
+                match native {
+                    "a" => Some(SearchOwner {
+                        id: "01JEB6R2A1B2C3D4E5F6G7H8J9".parse().unwrap(),
+                        title: Some("Café menu"),
+                        open: false,
+                    }),
+                    "c" => Some(SearchOwner {
+                        id: "01JEB6Q8Z3M4N5P6Q7R8S9T0VW".parse().unwrap(),
+                        title: Some("infra cleanup"),
+                        open: true,
+                    }),
+                    _ => None,
+                }
+            })
+            .unwrap();
+        assert_eq!(calls.get(), 3);
+        assert_eq!(ids(&hits), ["a", "b"]);
     }
-    f.sync();
-    f.index.attribute(|_| Some("work".into())).unwrap();
-    let searcher = Searcher::open(&f.tmp.path().join(INDEX_FILE)).unwrap();
-    let names = [TitleMatch {
-        harness: "claude".into(),
-        native_id: "a".into(),
-        profile: "work".into(),
-        matched: 1,
-        remaining: String::new(),
-    }];
-    let hits = searcher
-        .search_with_titles("add", Some("work"), 1, &names, |_, native, _| {
-            (native == "a").then(|| SearchOwner {
-                id: "01JEB6R2A1B2C3D4E5F6G7H8J9".parse().unwrap(),
-                open: false,
-                title: Some("Add"),
+    {
+        let mut f = Fixture::new();
+        claude_session(&f, "a", "/a", 1, "other topic", "done");
+        for n in 2..55 {
+            claude_session(&f, &format!("s{n}"), "/b", n, "add more", "added");
+        }
+        f.sync();
+        f.index.attribute(|_| Some("work".into())).unwrap();
+        let searcher = Searcher::open(&f.tmp.path().join(INDEX_FILE)).unwrap();
+        let names = [TitleMatch {
+            harness: "claude".into(),
+            native_id: "a".into(),
+            profile: "work".into(),
+            matched: 1,
+            remaining: String::new(),
+        }];
+        let hits = searcher
+            .search_with_titles("add", Some("work"), 1, &names, |_, native, _| {
+                (native == "a").then(|| SearchOwner {
+                    id: "01JEB6R2A1B2C3D4E5F6G7H8J9".parse().unwrap(),
+                    open: false,
+                    title: Some("Add"),
+                })
             })
-        })
-        .unwrap();
-    assert_eq!(ids(&hits), ["a"]);
-    assert_eq!(f.search("")[0].native_id, "s54");
-    assert_eq!(f.search("add")[0].native_id, "s54");
-}
-
-#[test]
-fn open_breaks_ties_and_a_prompt_can_beat_scattered_name_words() {
-    let mut f = Fixture::new();
-    claude_session(&f, "a", "/a", 1, "restore project", "restoring projects");
-    claude_session(&f, "b", "/b", 2, "restore deleted project", "done");
-    claude_session(&f, "c", "/c", 3, "files", "restore project");
-    claude_session(&f, "d", "/d", 4, "tabs", "restore projects");
-    claude_session(&f, "e", "/e", 5, "restore project files", "done");
-    f.sync();
-    let searcher = Searcher::open(&f.tmp.path().join(INDEX_FILE)).unwrap();
-    let hits = searcher
-        .search_with_titles("restore project", None, 10, &[], |_, native, _| {
-            (native == "a").then(|| SearchOwner {
-                id: "01JEB6R2A1B2C3D4E5F6G7H8J9".parse().unwrap(),
-                open: true,
-                title: Some("unrelated"),
+            .unwrap();
+        assert_eq!(ids(&hits), ["a"]);
+        assert_eq!(f.search("")[0].native_id, "s54");
+        assert_eq!(f.search("add")[0].native_id, "s54");
+    }
+    {
+        let mut f = Fixture::new();
+        claude_session(&f, "a", "/a", 1, "restore project", "restoring projects");
+        claude_session(&f, "b", "/b", 2, "restore deleted project", "done");
+        claude_session(&f, "c", "/c", 3, "files", "restore project");
+        claude_session(&f, "d", "/d", 4, "tabs", "restore projects");
+        claude_session(&f, "e", "/e", 5, "restore project files", "done");
+        f.sync();
+        let searcher = Searcher::open(&f.tmp.path().join(INDEX_FILE)).unwrap();
+        let hits = searcher
+            .search_with_titles("restore project", None, 10, &[], |_, native, _| {
+                (native == "a").then(|| SearchOwner {
+                    id: "01JEB6R2A1B2C3D4E5F6G7H8J9".parse().unwrap(),
+                    open: true,
+                    title: Some("unrelated"),
+                })
             })
-        })
-        .unwrap();
-    assert_eq!(ids(&hits), ["e", "a", "b", "c", "d"]);
-    assert_eq!(hits[1].snippet.as_ref().unwrap().role, Role::User);
-    assert_eq!(ids(&f.search("restore project ")), ["a", "e", "b", "c"]);
+            .unwrap();
+        assert_eq!(ids(&hits), ["e", "a", "b", "c", "d"]);
+        assert_eq!(hits[1].snippet.as_ref().unwrap().role, Role::User);
+        assert_eq!(ids(&f.search("restore project ")), ["a", "e", "b", "c"]);
+    }
 }
 
 #[test]

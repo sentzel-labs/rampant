@@ -528,12 +528,33 @@ mod tests {
     }
 
     #[test]
-    fn no_directory_is_no_themes_and_is_watched_for() {
-        let dir = tempfile::tempdir().unwrap();
-        let themes = read(&dir.path().join("config.yaml"), &[]);
-        assert_eq!(themes.themes, []);
-        assert_eq!(themes.diagnostics, []);
-        assert_eq!(themes.watch, [dir.path().join(DIR)]);
+    fn empty_or_missing_theme_files_say_what_is_needed() {
+        {
+            let dir = tempfile::tempdir().unwrap();
+            let themes = read(&dir.path().join("config.yaml"), &[]);
+            assert_eq!(themes.themes, []);
+            assert_eq!(themes.diagnostics, []);
+            assert_eq!(themes.watch, [dir.path().join(DIR)]);
+        }
+        {
+            let home = Home::new(&[("mine.yaml", "")]);
+            assert_eq!(
+                messages(&home.read()),
+                [format!(
+                    "themes/mine.yaml: missing colours: {}",
+                    REQUIRED.join(", ")
+                )]
+            );
+        }
+        {
+            let home = Home::new(&[("mine.yaml", EVERFOREST)]);
+            let good = home.read();
+            home.write("mine.yaml", &EVERFOREST.replace("d3c6aa", "d3c6a"));
+            let broken = read(&home.config(), &good.themes);
+            assert_eq!(broken.themes, good.themes);
+            assert_eq!(broken.diagnostics.len(), 1);
+            assert_eq!(home.read().themes, []);
+        }
     }
 
     #[test]
@@ -568,64 +589,81 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_file_lists_every_colour_it_needs() {
-        let home = Home::new(&[("mine.yaml", "")]);
-        assert_eq!(
-            messages(&home.read()),
-            [format!(
-                "themes/mine.yaml: missing colours: {}",
-                REQUIRED.join(", ")
-            )]
-        );
-    }
-
-    #[test]
-    fn a_name_that_is_taken_or_cannot_be_written_is_refused() {
-        for name in [
-            "nord.yaml",
-            "Default.yaml",
-            "system.yaml",
-            "null.yaml",
-            "my theme.yaml",
-            "-x.yaml",
-        ] {
-            let themes = Home::new(&[(name, EVERFOREST)]).read();
-            assert_eq!(themes.themes, [], "{name}");
-            assert_eq!(themes.diagnostics.len(), 1, "{name}");
+    fn unreadable_or_taken_themes_are_refused() {
+        {
+            for name in [
+                "nord.yaml",
+                "Default.yaml",
+                "system.yaml",
+                "null.yaml",
+                "my theme.yaml",
+                "-x.yaml",
+            ] {
+                let themes = Home::new(&[(name, EVERFOREST)]).read();
+                assert_eq!(themes.themes, [], "{name}");
+                assert_eq!(themes.diagnostics.len(), 1, "{name}");
+            }
+            let themes = Home::new(&[("a.yaml", EVERFOREST), ("a.yml", EVERFOREST)]).read();
+            assert_eq!(themes.themes.len(), 1);
+            assert_eq!(
+                messages(&themes),
+                ["themes/a.yml: another file is called a: rename one"]
+            );
         }
-        let themes = Home::new(&[("a.yaml", EVERFOREST), ("a.yml", EVERFOREST)]).read();
-        assert_eq!(themes.themes.len(), 1);
-        assert_eq!(
-            messages(&themes),
-            ["themes/a.yml: another file is called a: rename one"]
-        );
-    }
-
-    #[test]
-    fn surfaces_text_cannot_be_read_on_are_refused() {
-        let refused = |text: &str, expected: &str| {
-            let themes = Home::new(&[("mine.yaml", text)]).read();
-            assert_eq!(themes.themes, [], "{text}");
-            assert_eq!(messages(&themes), [expected]);
-        };
-        refused(
-            &EVERFOREST.replace("d3c6aa", "2a3034"),
-            "themes/mine.yaml:2: background: too close to foreground to read: make it darker",
-        );
-        refused(
-            &format!("{EVERFOREST}panel: \"#efebd4\"\n"),
-            "themes/mine.yaml:10: panel: too close to foreground to read: make it darker",
-        );
-        refused(
-            &format!("{EVERFOREST}panel: \"#ffffff\"\n"),
-            "themes/mine.yaml:10: panel: must be darker than the text on it, as the theme is dark",
-        );
-        refused(
-            &format!(
-                "{EVERFOREST}terminal:\n  background: \"#222222\"\n  foreground: \"#333333\"\n"
-            ),
-            "themes/mine.yaml:11: terminal.background: too close to terminal.foreground to read: make it darker",
-        );
+        {
+            let refused = |text: &str, expected: &str| {
+                let themes = Home::new(&[("mine.yaml", text)]).read();
+                assert_eq!(themes.themes, [], "{text}");
+                assert_eq!(messages(&themes), [expected]);
+            };
+            refused(
+                &EVERFOREST.replace("d3c6aa", "2a3034"),
+                "themes/mine.yaml:2: background: too close to foreground to read: make it darker",
+            );
+            refused(
+                &format!("{EVERFOREST}panel: \"#efebd4\"\n"),
+                "themes/mine.yaml:10: panel: too close to foreground to read: make it darker",
+            );
+            refused(
+                &format!("{EVERFOREST}panel: \"#ffffff\"\n"),
+                "themes/mine.yaml:10: panel: must be darker than the text on it, as the theme is dark",
+            );
+            refused(
+                &format!(
+                    "{EVERFOREST}terminal:\n  background: \"#222222\"\n  foreground: \"#333333\"\n"
+                ),
+                "themes/mine.yaml:11: terminal.background: too close to terminal.foreground to read: make it darker",
+            );
+        }
+        {
+            let refused = |text: &str, expected: &str| {
+                let themes = Home::new(&[("mine.yaml", text)]).read();
+                assert_eq!(themes.themes, [], "{expected}");
+                assert_eq!(messages(&themes), [expected]);
+            };
+            refused(
+                &EVERFOREST.replace("Everforest", "\" \""),
+                "themes/mine.yaml:1: name: expected a name",
+            );
+            refused(
+                &EVERFOREST.replace("Everforest", "\"a\\tb\""),
+                "themes/mine.yaml:1: name: expected a name",
+            );
+            refused(
+                &format!("{EVERFOREST}syntax: \"#ffffff\"\n"),
+                "themes/mine.yaml:10: syntax: expected a mapping of colours, not a scalar",
+            );
+            refused(
+                &format!("{EVERFOREST}#{}", " ".repeat(256 << 10)),
+                "themes/mine.yaml: cannot read: expected a text file up to 256 KiB",
+            );
+            let home = Home::new(&[]);
+            fs::create_dir(home.0.path().join(DIR).join("mine.yaml")).unwrap();
+            assert_eq!(
+                messages(&home.read()),
+                ["themes/mine.yaml: cannot read: expected a text file up to 256 KiB"]
+            );
+        }
     }
 
     #[test]
@@ -661,47 +699,5 @@ mod tests {
             messages(&themes),
             ["themes/t200.yaml: not read, nor those after it: only 200 theme files are"]
         );
-    }
-
-    #[test]
-    fn what_is_no_theme_is_refused() {
-        let refused = |text: &str, expected: &str| {
-            let themes = Home::new(&[("mine.yaml", text)]).read();
-            assert_eq!(themes.themes, [], "{expected}");
-            assert_eq!(messages(&themes), [expected]);
-        };
-        refused(
-            &EVERFOREST.replace("Everforest", "\" \""),
-            "themes/mine.yaml:1: name: expected a name",
-        );
-        refused(
-            &EVERFOREST.replace("Everforest", "\"a\\tb\""),
-            "themes/mine.yaml:1: name: expected a name",
-        );
-        refused(
-            &format!("{EVERFOREST}syntax: \"#ffffff\"\n"),
-            "themes/mine.yaml:10: syntax: expected a mapping of colours, not a scalar",
-        );
-        refused(
-            &format!("{EVERFOREST}#{}", " ".repeat(256 << 10)),
-            "themes/mine.yaml: cannot read: expected a text file up to 256 KiB",
-        );
-        let home = Home::new(&[]);
-        fs::create_dir(home.0.path().join(DIR).join("mine.yaml")).unwrap();
-        assert_eq!(
-            messages(&home.read()),
-            ["themes/mine.yaml: cannot read: expected a text file up to 256 KiB"]
-        );
-    }
-
-    #[test]
-    fn a_broken_edit_keeps_the_last_good_theme() {
-        let home = Home::new(&[("mine.yaml", EVERFOREST)]);
-        let good = home.read();
-        home.write("mine.yaml", &EVERFOREST.replace("d3c6aa", "d3c6a"));
-        let broken = read(&home.config(), &good.themes);
-        assert_eq!(broken.themes, good.themes);
-        assert_eq!(broken.diagnostics.len(), 1);
-        assert_eq!(home.read().themes, []);
     }
 }

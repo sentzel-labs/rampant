@@ -557,22 +557,49 @@ mod tests {
     }
 
     #[test]
-    fn parse_accepts_and_rejects() {
-        for ok in ["stable", "dev-scaffold", "a", "x_1-2", &"a".repeat(48)] {
-            assert!(Channel::parse(ok).is_ok(), "{ok}");
+    fn channel_names_are_parsed_and_validated() {
+        {
+            for ok in ["stable", "dev-scaffold", "a", "x_1-2", &"a".repeat(48)] {
+                assert!(Channel::parse(ok).is_ok(), "{ok}");
+            }
+            for bad in [
+                "",
+                "-x",
+                "_x",
+                "Dev",
+                "a/b",
+                "..",
+                "a.b",
+                "a b",
+                &"a".repeat(49),
+            ] {
+                assert!(Channel::parse(bad).is_err(), "{bad}");
+            }
         }
-        for bad in [
-            "",
-            "-x",
-            "_x",
-            "Dev",
-            "a/b",
-            "..",
-            "a.b",
-            "a b",
-            &"a".repeat(49),
-        ] {
-            assert!(Channel::parse(bad).is_err(), "{bad}");
+        {
+            assert_eq!(dev_channel("scaffold"), channel("dev-scaffold"));
+            assert_eq!(dev_channel("feature-v2"), channel("dev-feature-v2"));
+            let dotted = dev_channel("feature.v2");
+            assert!(dotted.as_str().starts_with("dev-feature-v2-"), "{dotted}");
+            assert_ne!(dotted, dev_channel("Feature.v2"));
+            assert!(dev_channel("").as_str().starts_with("dev-local-"));
+            let long_a = dev_channel(&format!("{}a", "x".repeat(60)));
+            let long_b = dev_channel(&format!("{}b", "x".repeat(60)));
+            assert_ne!(long_a, long_b);
+            assert_eq!(long_a.as_str().len(), MAX_CHANNEL_LEN);
+            assert_eq!(dev_channel(&"x".repeat(44)).as_str().len(), MAX_CHANNEL_LEN);
+        }
+        {
+            let default = BuildDefault::Dev(Some(Path::new("/src/rampant/target/debug/rampant")));
+            assert_eq!(
+                resolve(Some("test-1".into()), default),
+                Ok(channel("test-1"))
+            );
+            assert_eq!(
+                resolve(Some("".into()), BuildDefault::Stable),
+                Err(ChannelError::InvalidName(String::new()))
+            );
+            assert!(resolve(Some("../x".into()), BuildDefault::Stable).is_err());
         }
     }
 
@@ -730,35 +757,6 @@ mod tests {
     }
 
     #[test]
-    fn dev_channel_keeps_valid_names_and_disambiguates_others() {
-        assert_eq!(dev_channel("scaffold"), channel("dev-scaffold"));
-        assert_eq!(dev_channel("feature-v2"), channel("dev-feature-v2"));
-        let dotted = dev_channel("feature.v2");
-        assert!(dotted.as_str().starts_with("dev-feature-v2-"), "{dotted}");
-        assert_ne!(dotted, dev_channel("Feature.v2"));
-        assert!(dev_channel("").as_str().starts_with("dev-local-"));
-        let long_a = dev_channel(&format!("{}a", "x".repeat(60)));
-        let long_b = dev_channel(&format!("{}b", "x".repeat(60)));
-        assert_ne!(long_a, long_b);
-        assert_eq!(long_a.as_str().len(), MAX_CHANNEL_LEN);
-        assert_eq!(dev_channel(&"x".repeat(44)).as_str().len(), MAX_CHANNEL_LEN);
-    }
-
-    #[test]
-    fn override_wins_and_is_validated() {
-        let default = BuildDefault::Dev(Some(Path::new("/src/rampant/target/debug/rampant")));
-        assert_eq!(
-            resolve(Some("test-1".into()), default),
-            Ok(channel("test-1"))
-        );
-        assert_eq!(
-            resolve(Some("".into()), BuildDefault::Stable),
-            Err(ChannelError::InvalidName(String::new()))
-        );
-        assert!(resolve(Some("../x".into()), BuildDefault::Stable).is_err());
-    }
-
-    #[test]
     fn an_installation_names_its_channel() {
         let tmp = tempfile::tempdir().unwrap();
         let tree = tmp.path().join("tree");
@@ -811,62 +809,62 @@ mod tests {
     }
 
     #[test]
-    fn shim_socket_path_is_stable_and_short() {
-        let paths = ChannelPaths::new(channel(&"a".repeat(48)), Path::new("/h"), u32::MAX);
-        let path = |session, run| paths.shim_socket_path(session, run).unwrap();
-        let a = path("01JEXAMPLE0SESSION0ID00000", "r1");
-        assert_eq!(a, path("01JEXAMPLE0SESSION0ID00000", "r1"));
-        assert_ne!(a, path("01JEXAMPLE0SESSION0ID00001", "r1"));
-        assert_ne!(a, path("01JEXAMPLE0SESSION0ID00000", "r2"));
-        // The IDs are separated, not concatenated.
-        assert_ne!(path("ab", "c"), path("a", "bc"));
-        assert_eq!(a.parent().unwrap(), paths.runtime_dir.join("s"));
-        assert_eq!(a.file_name().unwrap().len(), "0123456789abcdef.sock".len());
-        // Pinned: rampantd, the UI and shims from other builds must agree.
-        let short = ChannelPaths::new(channel("stable"), Path::new("/h"), 501);
-        assert_eq!(
-            short.shim_socket_path("", "").unwrap(),
-            Path::new("/tmp/rampant-501/stable/s/af63bd4c8601b7df.sock")
-        );
+    fn socket_paths_are_stable_short_and_bounded() {
+        {
+            let paths = ChannelPaths::new(channel(&"a".repeat(48)), Path::new("/h"), u32::MAX);
+            let path = |session, run| paths.shim_socket_path(session, run).unwrap();
+            let a = path("01JEXAMPLE0SESSION0ID00000", "r1");
+            assert_eq!(a, path("01JEXAMPLE0SESSION0ID00000", "r1"));
+            assert_ne!(a, path("01JEXAMPLE0SESSION0ID00001", "r1"));
+            assert_ne!(a, path("01JEXAMPLE0SESSION0ID00000", "r2"));
+            // The IDs are separated, not concatenated.
+            assert_ne!(path("ab", "c"), path("a", "bc"));
+            assert_eq!(a.parent().unwrap(), paths.runtime_dir.join("s"));
+            assert_eq!(a.file_name().unwrap().len(), "0123456789abcdef.sock".len());
+            // Pinned: rampantd, the UI and shims from other builds must agree.
+            let short = ChannelPaths::new(channel("stable"), Path::new("/h"), 501);
+            assert_eq!(
+                short.shim_socket_path("", "").unwrap(),
+                Path::new("/tmp/rampant-501/stable/s/af63bd4c8601b7df.sock")
+            );
+        }
+        {
+            let path = |len: usize| PathBuf::from(format!("/{}", "a".repeat(len - 1)));
+            assert!(check_socket_path(&path(SOCKET_PATH_MAX - 1)).is_ok());
+            assert_eq!(
+                check_socket_path(&path(SOCKET_PATH_MAX)),
+                Err(ChannelError::SocketPathTooLong {
+                    path: path(SOCKET_PATH_MAX),
+                    len: SOCKET_PATH_MAX
+                })
+            );
+        }
     }
 
     #[test]
-    fn socket_path_limit_is_exclusive() {
-        let path = |len: usize| PathBuf::from(format!("/{}", "a".repeat(len - 1)));
-        assert!(check_socket_path(&path(SOCKET_PATH_MAX - 1)).is_ok());
-        assert_eq!(
-            check_socket_path(&path(SOCKET_PATH_MAX)),
-            Err(ChannelError::SocketPathTooLong {
-                path: path(SOCKET_PATH_MAX),
-                len: SOCKET_PATH_MAX
-            })
-        );
-    }
+    fn private_dir_is_created_reused_and_checked() {
+        {
+            let tmp = tempfile::tempdir().unwrap();
+            let dir = tmp.path().join("run");
+            ensure_private_dir(&dir, current_uid()).unwrap();
+            ensure_private_dir(&dir, current_uid()).unwrap();
+            let mode = fs::metadata(&dir).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o700);
+        }
+        {
+            let tmp = tempfile::tempdir().unwrap();
+            let loose = tmp.path().join("loose");
+            fs::create_dir(&loose).unwrap();
+            fs::set_permissions(&loose, fs::Permissions::from_mode(0o755)).unwrap();
+            assert!(ensure_private_dir(&loose, current_uid()).is_err());
 
-    #[test]
-    fn private_dir_is_created_and_reused() {
-        let tmp = tempfile::tempdir().unwrap();
-        let dir = tmp.path().join("run");
-        ensure_private_dir(&dir, current_uid()).unwrap();
-        ensure_private_dir(&dir, current_uid()).unwrap();
-        let mode = fs::metadata(&dir).unwrap().permissions().mode() & 0o777;
-        assert_eq!(mode, 0o700);
-    }
+            let target = tmp.path().join("target");
+            ensure_private_dir(&target, current_uid()).unwrap();
+            let link = tmp.path().join("link");
+            std::os::unix::fs::symlink(&target, &link).unwrap();
+            assert!(ensure_private_dir(&link, current_uid()).is_err());
 
-    #[test]
-    fn private_dir_rejects_loose_mode_symlink_and_wrong_owner() {
-        let tmp = tempfile::tempdir().unwrap();
-        let loose = tmp.path().join("loose");
-        fs::create_dir(&loose).unwrap();
-        fs::set_permissions(&loose, fs::Permissions::from_mode(0o755)).unwrap();
-        assert!(ensure_private_dir(&loose, current_uid()).is_err());
-
-        let target = tmp.path().join("target");
-        ensure_private_dir(&target, current_uid()).unwrap();
-        let link = tmp.path().join("link");
-        std::os::unix::fs::symlink(&target, &link).unwrap();
-        assert!(ensure_private_dir(&link, current_uid()).is_err());
-
-        assert!(ensure_private_dir(&target, current_uid().wrapping_add(1)).is_err());
+            assert!(ensure_private_dir(&target, current_uid().wrapping_add(1)).is_err());
+        }
     }
 }

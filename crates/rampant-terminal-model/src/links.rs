@@ -443,80 +443,74 @@ mod tests {
     }
 
     #[test]
-    fn finds_web_and_file_urls() {
-        assert_eq!(
-            found("go to https://example.com/a?b=1#c now"),
-            ["https://example.com/a?b=1#c"]
-        );
-        assert_eq!(found("HTTP://EXAMPLE.COM/x"), ["HTTP://EXAMPLE.COM/x"]);
-        assert_eq!(
-            found("open file:///tmp/a%20b.txt"),
-            ["file:///tmp/a%20b.txt"]
-        );
-        assert_eq!(
-            found("http://a.example and https://b.example/x"),
-            ["http://a.example", "https://b.example/x"]
-        );
-        assert_eq!(found("http://localhost:3000/"), ["http://localhost:3000/"]);
-    }
-
-    #[test]
-    fn leaves_out_trailing_punctuation() {
-        for (text, url) in [
-            ("see https://example.com.", "https://example.com"),
-            ("see https://example.com, then", "https://example.com"),
-            ("(https://example.com)", "https://example.com"),
-            ("(see https://example.com/a)", "https://example.com/a"),
-            ("[https://example.com]", "https://example.com"),
-            ("https://example.com/a;", "https://example.com/a"),
-            ("https://example.com/a!?", "https://example.com/a"),
-            ("https://example.com/a).", "https://example.com/a"),
-            ("'https://example.com/a'", "https://example.com/a"),
-            ("\"https://example.com/a\"", "https://example.com/a"),
-            ("<https://example.com/a>", "https://example.com/a"),
-            ("[x](https://example.com/a)", "https://example.com/a"),
-        ] {
-            assert_eq!(found(text), [url], "{text}");
+    fn finds_urls_without_their_surrounding_text() {
+        {
+            assert_eq!(
+                found("go to https://example.com/a?b=1#c now"),
+                ["https://example.com/a?b=1#c"]
+            );
+            assert_eq!(found("HTTP://EXAMPLE.COM/x"), ["HTTP://EXAMPLE.COM/x"]);
+            assert_eq!(
+                found("open file:///tmp/a%20b.txt"),
+                ["file:///tmp/a%20b.txt"]
+            );
+            assert_eq!(
+                found("http://a.example and https://b.example/x"),
+                ["http://a.example", "https://b.example/x"]
+            );
+            assert_eq!(found("http://localhost:3000/"), ["http://localhost:3000/"]);
         }
-    }
-
-    #[test]
-    fn keeps_balanced_brackets_and_inner_punctuation() {
-        assert_eq!(
-            found("https://example.com/wiki/A_(b)"),
-            ["https://example.com/wiki/A_(b)"]
-        );
-        assert_eq!(
-            found("(https://example.com/wiki/A_(b))"),
-            ["https://example.com/wiki/A_(b)"]
-        );
-        assert_eq!(
-            found("https://example.com/a.b,c;d:e"),
-            ["https://example.com/a.b,c;d:e"]
-        );
-        assert_eq!(
-            found("https://user@example.com:80/p"),
-            ["https://user@example.com:80/p"]
-        );
-    }
-
-    #[test]
-    fn ignores_what_is_not_a_url() {
-        assert!(found("https://").is_empty());
-        assert!(found("https://.").is_empty());
-        assert!(found("nothttps://example.com").is_empty());
-        assert!(found("ftp://example.com javascript:alert(1)").is_empty());
-        assert!(found("example.com/path").is_empty());
-        assert!(found("").is_empty());
-    }
-
-    #[test]
-    fn handles_multibyte_text() {
-        assert_eq!(
-            found("é https://example.com/é。 ü"),
-            ["https://example.com/é。"]
-        );
-        assert_eq!(found("中https://example.com"), ["https://example.com"]);
+        {
+            for (text, url) in [
+                ("see https://example.com.", "https://example.com"),
+                ("see https://example.com, then", "https://example.com"),
+                ("(https://example.com)", "https://example.com"),
+                ("(see https://example.com/a)", "https://example.com/a"),
+                ("[https://example.com]", "https://example.com"),
+                ("https://example.com/a;", "https://example.com/a"),
+                ("https://example.com/a!?", "https://example.com/a"),
+                ("https://example.com/a).", "https://example.com/a"),
+                ("'https://example.com/a'", "https://example.com/a"),
+                ("\"https://example.com/a\"", "https://example.com/a"),
+                ("<https://example.com/a>", "https://example.com/a"),
+                ("[x](https://example.com/a)", "https://example.com/a"),
+            ] {
+                assert_eq!(found(text), [url], "{text}");
+            }
+        }
+        {
+            assert_eq!(
+                found("https://example.com/wiki/A_(b)"),
+                ["https://example.com/wiki/A_(b)"]
+            );
+            assert_eq!(
+                found("(https://example.com/wiki/A_(b))"),
+                ["https://example.com/wiki/A_(b)"]
+            );
+            assert_eq!(
+                found("https://example.com/a.b,c;d:e"),
+                ["https://example.com/a.b,c;d:e"]
+            );
+            assert_eq!(
+                found("https://user@example.com:80/p"),
+                ["https://user@example.com:80/p"]
+            );
+        }
+        {
+            assert!(found("https://").is_empty());
+            assert!(found("https://.").is_empty());
+            assert!(found("nothttps://example.com").is_empty());
+            assert!(found("ftp://example.com javascript:alert(1)").is_empty());
+            assert!(found("example.com/path").is_empty());
+            assert!(found("").is_empty());
+        }
+        {
+            assert_eq!(
+                found("é https://example.com/é。 ü"),
+                ["https://example.com/é。"]
+            );
+            assert_eq!(found("中https://example.com"), ["https://example.com"]);
+        }
     }
 
     fn cell(text: &str, width: Width) -> Cell {
@@ -558,73 +552,94 @@ mod tests {
     }
 
     #[test]
-    fn a_url_wrapped_over_rows_is_one_link() {
-        let rows = wrap(
-            "Login at: https://example.com/auth?uuid=ABCDEFGHIJKLMNOP now",
-            24,
-        );
-        let want = "https://example.com/auth?uuid=ABCDEFGHIJKLMNOP";
-        // Hovering any row of it finds the whole.
-        for (line, col) in [(10, 10), (10, 23), (11, 0), (11, 5), (12, 7)] {
-            let link = at(&rows, line, col).unwrap_or_else(|| panic!("{line}:{col}"));
-            assert_eq!(link.target, Target::Url(want.into()));
-            assert_eq!(
-                link.spans,
-                [
-                    (LineId::Primary(10), 10..24),
-                    (LineId::Primary(11), 0..24),
-                    (LineId::Primary(12), 0..8)
-                ]
+    fn wrapped_rows_join_into_one_line() {
+        {
+            let rows = wrap(
+                "Login at: https://example.com/auth?uuid=ABCDEFGHIJKLMNOP now",
+                24,
             );
+            let want = "https://example.com/auth?uuid=ABCDEFGHIJKLMNOP";
+            // Hovering any row of it finds the whole.
+            for (line, col) in [(10, 10), (10, 23), (11, 0), (11, 5), (12, 7)] {
+                let link = at(&rows, line, col).unwrap_or_else(|| panic!("{line}:{col}"));
+                assert_eq!(link.target, Target::Url(want.into()));
+                assert_eq!(
+                    link.spans,
+                    [
+                        (LineId::Primary(10), 10..24),
+                        (LineId::Primary(11), 0..24),
+                        (LineId::Primary(12), 0..8)
+                    ]
+                );
+            }
+            // The text before and after it isn't.
+            assert_eq!(at(&rows, 10, 3), None);
+            assert_eq!(at(&rows, 12, 8), None);
+            assert_eq!(at(&rows, 12, 15), None);
         }
-        // The text before and after it isn't.
-        assert_eq!(at(&rows, 10, 3), None);
-        assert_eq!(at(&rows, 12, 8), None);
-        assert_eq!(at(&rows, 12, 15), None);
-    }
-
-    #[test]
-    fn a_wrapped_url_leaves_out_what_ends_a_sentence() {
-        let rows = wrap("(see https://example.com/a/b/c/d/e/f/g).", 20);
-        let link = at(&rows, 11, 2).unwrap();
-        assert_eq!(
-            link.target,
-            Target::Url("https://example.com/a/b/c/d/e/f/g".into())
-        );
-        // The `)` and `.` stay plain: they're past the last span.
-        let (line, cols) = link.spans.last().unwrap();
-        assert_eq!(*line, LineId::Primary(11));
-        assert_eq!(cols.end, 18);
-    }
-
-    #[test]
-    fn rows_cut_by_a_hard_break_are_separate_lines() {
-        let mut rows = wrap("https://example.com/aaaaaaaa/bbbbbbbb", 24);
-        rows.get_mut(&LineId::Primary(10)).unwrap().wrapped = false;
-        let first = at(&rows, 10, 0).unwrap();
-        assert_eq!(first.target, Target::Url("https://example.com/aaaa".into()));
-        assert_eq!(first.spans.len(), 1);
-        // The rest is a path-like word at most, not a URL.
-        let rest = at(&rows, 11, 0).map(|l| l.target);
-        assert!(!matches!(rest, Some(Target::Url(_))), "{rest:?}");
-    }
-
-    #[test]
-    fn a_wide_character_is_two_columns_of_one_char() {
-        let mut cells = vec![cell("中", Width::Wide), cell("", Width::Spacer)];
-        for c in " https://example.com".chars() {
-            cells.push(cell(&c.to_string(), Width::Single));
+        {
+            let rows = wrap("(see https://example.com/a/b/c/d/e/f/g).", 20);
+            let link = at(&rows, 11, 2).unwrap();
+            assert_eq!(
+                link.target,
+                Target::Url("https://example.com/a/b/c/d/e/f/g".into())
+            );
+            // The `)` and `.` stay plain: they're past the last span.
+            let (line, cols) = link.spans.last().unwrap();
+            assert_eq!(*line, LineId::Primary(11));
+            assert_eq!(cols.end, 18);
         }
-        let row = Row {
-            wrapped: false,
-            cells,
-        };
-        let rows = [(LineId::Primary(1), &row)];
-        // Columns count the spacer: the URL starts at column 3.
-        assert_eq!(links_at(&rows, 0, 0), []);
-        let link = links_at(&rows, 0, 3).remove(0);
-        assert_eq!(link.target, Target::Url("https://example.com".into()));
-        assert_eq!(link.spans, [(LineId::Primary(1), 3..22)]);
+        {
+            let mut rows = wrap("https://example.com/aaaaaaaa/bbbbbbbb", 24);
+            rows.get_mut(&LineId::Primary(10)).unwrap().wrapped = false;
+            let first = at(&rows, 10, 0).unwrap();
+            assert_eq!(first.target, Target::Url("https://example.com/aaaa".into()));
+            assert_eq!(first.spans.len(), 1);
+            // The rest is a path-like word at most, not a URL.
+            let rest = at(&rows, 11, 0).map(|l| l.target);
+            assert!(!matches!(rest, Some(Target::Url(_))), "{rest:?}");
+        }
+        {
+            let mut cells = vec![cell("中", Width::Wide), cell("", Width::Spacer)];
+            for c in " https://example.com".chars() {
+                cells.push(cell(&c.to_string(), Width::Single));
+            }
+            let row = Row {
+                wrapped: false,
+                cells,
+            };
+            let rows = [(LineId::Primary(1), &row)];
+            // Columns count the spacer: the URL starts at column 3.
+            assert_eq!(links_at(&rows, 0, 0), []);
+            let link = links_at(&rows, 0, 3).remove(0);
+            assert_eq!(link.target, Target::Url("https://example.com".into()));
+            assert_eq!(link.spans, [(LineId::Primary(1), 3..22)]);
+        }
+        {
+            let rows = wrap(
+                "error at crates/rampant/src/really_long_name.rs:120:33 here",
+                20,
+            );
+            let want = Target::Path {
+                path: "crates/rampant/src/really_long_name.rs".into(),
+                line: Some(120),
+                col: Some(33),
+            };
+            for (line, col) in [(10, 9), (11, 3), (12, 10)] {
+                let link = at(&rows, line, col).unwrap_or_else(|| panic!("{line}:{col}"));
+                assert_eq!(link.target, want);
+                assert_eq!(
+                    link.spans,
+                    [
+                        (LineId::Primary(10), 9..20),
+                        (LineId::Primary(11), 0..20),
+                        (LineId::Primary(12), 0..14)
+                    ]
+                );
+            }
+            assert_eq!(at(&rows, 10, 2), None);
+            assert_eq!(at(&rows, 12, 15), None);
+        }
     }
 
     /// The file references in `text` as (covered text, path, line, col).
@@ -813,109 +828,76 @@ mod tests {
     }
 
     #[test]
-    fn ignores_what_is_not_a_file_reference() {
-        for text in [
-            "",
-            "hello world",
-            "version 1.2.3 released",
-            "ratio 3.5 and 10.25",
-            "don't stop: it's fine",
-            "'quoted words' and \"more words\"",
-            "-->",
-            "...",
-            "a: 12:5",
-            "foo.",
-        ] {
-            assert_eq!(refs(text), [], "{text}");
-        }
-        // A line of 0 isn't one; the path still is a link, without it.
-        assert_eq!(refs("a.rs:0"), [("a.rs", "a.rs", None, None)]);
-        // An apostrophe glued to a word doesn't open a quote.
-        assert_eq!(
-            refs("it's in src/x.rs's header"),
-            [("src/x.rs", "src/x.rs", None, None)]
-        );
-    }
-
-    #[test]
-    fn a_reference_wrapped_over_rows_is_one_link() {
-        let rows = wrap(
-            "error at crates/rampant/src/really_long_name.rs:120:33 here",
-            20,
-        );
-        let want = Target::Path {
-            path: "crates/rampant/src/really_long_name.rs".into(),
-            line: Some(120),
-            col: Some(33),
-        };
-        for (line, col) in [(10, 9), (11, 3), (12, 10)] {
-            let link = at(&rows, line, col).unwrap_or_else(|| panic!("{line}:{col}"));
-            assert_eq!(link.target, want);
+    fn file_references_are_found_apart_from_urls() {
+        {
+            for text in [
+                "",
+                "hello world",
+                "version 1.2.3 released",
+                "ratio 3.5 and 10.25",
+                "don't stop: it's fine",
+                "'quoted words' and \"more words\"",
+                "-->",
+                "...",
+                "a: 12:5",
+                "foo.",
+            ] {
+                assert_eq!(refs(text), [], "{text}");
+            }
+            // A line of 0 isn't one; the path still is a link, without it.
+            assert_eq!(refs("a.rs:0"), [("a.rs", "a.rs", None, None)]);
+            // An apostrophe glued to a word doesn't open a quote.
             assert_eq!(
-                link.spans,
-                [
-                    (LineId::Primary(10), 9..20),
-                    (LineId::Primary(11), 0..20),
-                    (LineId::Primary(12), 0..14)
-                ]
+                refs("it's in src/x.rs's header"),
+                [("src/x.rs", "src/x.rs", None, None)]
             );
         }
-        assert_eq!(at(&rows, 10, 2), None);
-        assert_eq!(at(&rows, 12, 15), None);
-    }
-
-    #[test]
-    fn a_quoted_path_comes_before_its_words() {
-        let mut rows = wrap("open \"my dir/a.rs\" now", 40);
-        let row = rows.remove(&LineId::Primary(10)).unwrap();
-        let rows = [(LineId::Primary(10), &row)];
-        let found: Vec<Target> = links_at(&rows, 0, 9)
-            .into_iter()
-            .map(|l| l.target)
-            .collect();
-        let path = |p: &str| Target::Path {
-            path: p.into(),
-            line: None,
-            col: None,
-        };
-        assert_eq!(found, [path("my dir/a.rs"), path("dir/a.rs")]);
-    }
-
-    #[test]
-    fn a_url_is_never_a_file_reference() {
-        let mut rows = wrap(
-            "see https://example.com/a/b.html:3 and file:///x/y.rs:4",
-            80,
-        );
-        let row = rows.remove(&LineId::Primary(10)).unwrap();
-        let rows = [(LineId::Primary(10), &row)];
-        for col in [6, 25, 45] {
-            let found = links_at(&rows, 0, col);
-            assert_eq!(found.len(), 1, "{col}");
-            assert!(matches!(found[0].target, Target::Url(_)), "{col}");
+        {
+            let mut rows = wrap("open \"my dir/a.rs\" now", 40);
+            let row = rows.remove(&LineId::Primary(10)).unwrap();
+            let rows = [(LineId::Primary(10), &row)];
+            let found: Vec<Target> = links_at(&rows, 0, 9)
+                .into_iter()
+                .map(|l| l.target)
+                .collect();
+            let path = |p: &str| Target::Path {
+                path: p.into(),
+                line: None,
+                col: None,
+            };
+            assert_eq!(found, [path("my dir/a.rs"), path("dir/a.rs")]);
         }
-    }
-
-    #[test]
-    fn a_target_shows_as_cited() {
-        let path = |line, col| Target::Path {
-            path: "a.rs".into(),
-            line,
-            col,
-        };
-        assert_eq!(path(Some(1), Some(2)).shown(), "a.rs:1:2");
-        assert_eq!(path(Some(1), None).shown(), "a.rs:1");
-        assert_eq!(path(None, None).shown(), "a.rs");
-        assert_eq!(Target::Url("http://x".into()).shown(), "http://x");
-    }
-
-    #[test]
-    fn only_web_and_file_links_open() {
-        assert!(openable("https://example.com"));
-        assert!(openable("HTTP://example.com"));
-        assert!(openable("file:///etc/hosts"));
-        assert!(!openable("javascript:alert(1)"));
-        assert!(!openable("ssh://host"));
-        assert!(!openable("no scheme"));
+        {
+            let mut rows = wrap(
+                "see https://example.com/a/b.html:3 and file:///x/y.rs:4",
+                80,
+            );
+            let row = rows.remove(&LineId::Primary(10)).unwrap();
+            let rows = [(LineId::Primary(10), &row)];
+            for col in [6, 25, 45] {
+                let found = links_at(&rows, 0, col);
+                assert_eq!(found.len(), 1, "{col}");
+                assert!(matches!(found[0].target, Target::Url(_)), "{col}");
+            }
+        }
+        {
+            let path = |line, col| Target::Path {
+                path: "a.rs".into(),
+                line,
+                col,
+            };
+            assert_eq!(path(Some(1), Some(2)).shown(), "a.rs:1:2");
+            assert_eq!(path(Some(1), None).shown(), "a.rs:1");
+            assert_eq!(path(None, None).shown(), "a.rs");
+            assert_eq!(Target::Url("http://x".into()).shown(), "http://x");
+        }
+        {
+            assert!(openable("https://example.com"));
+            assert!(openable("HTTP://example.com"));
+            assert!(openable("file:///etc/hosts"));
+            assert!(!openable("javascript:alert(1)"));
+            assert!(!openable("ssh://host"));
+            assert!(!openable("no scheme"));
+        }
     }
 }

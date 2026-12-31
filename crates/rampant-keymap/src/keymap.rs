@@ -618,12 +618,29 @@ mod tests {
     }
 
     #[test]
-    fn every_config_command_name_is_a_command() {
-        for name in COMMAND_NAMES {
-            assert!(Cmd::from_name(name).is_some(), "{name}");
+    fn built_in_names_and_keys_are_known() {
+        {
+            for name in COMMAND_NAMES {
+                assert!(Cmd::from_name(name).is_some(), "{name}");
+            }
+            assert_eq!(Cmd::from_name("tab-0"), None);
+            assert_eq!(Cmd::from_name("line-10"), None);
         }
-        assert_eq!(Cmd::from_name("tab-0"), None);
-        assert_eq!(Cmd::from_name("line-10"), None);
+        {
+            let keys = Keys::default();
+            for (key, name) in keys.default_prefix() {
+                let parsed = rampant_model::config::keys::parse_sequence(&key);
+                assert!(parsed.is_ok(), "{key}: {parsed:?}");
+                assert!(Cmd::from_name(name).is_some(), "{name}");
+            }
+            for (key, name) in keys.default_direct() {
+                assert!(parse_key(&key).is_ok(), "{key}");
+                assert!(Cmd::from_name(name).is_some(), "{name}");
+            }
+            let keymap = Keymap::default();
+            assert_eq!(keymap.prefix_keys().count(), keys.default_prefix().len());
+            assert_eq!(keymap.direct_keys().count(), keys.default_direct().len());
+        }
     }
 
     #[test]
@@ -884,83 +901,82 @@ mod tests {
     }
 
     #[test]
-    fn composer_keys_are_the_file_s_over_the_built_ins() {
-        let keymap = Keymap::default();
-        assert!(
-            keymap
-                .composer
-                .contains(&("enter".to_owned(), Some("steer")))
-        );
-        let keymap = configured(
-            "keys:\n  composer:\n    enter: none\n    cmd-enter: send\n    alt-cmd-enter: steer\n",
-        );
-        let has = |key: &str, command| keymap.composer.contains(&(key.to_owned(), command));
-        // `enter` is the editor's again; ⌘↩ sends and ⌥⌘↩ steers.
-        assert!(has("enter", None));
-        assert!(!has("enter", Some("steer")));
-        assert!(has("cmd-enter", Some("send")) && has("alt-cmd-enter", Some("steer")));
-        assert!(has("escape", Some("stop")));
-    }
-
-    #[test]
-    fn composer_hints_show_the_keys_in_force() {
-        let keymap = Keymap::default();
-        assert_eq!(
-            keymap.composer_shortcut("send").as_deref(),
-            Some(by_platform!("⌥↵", "Alt+↵"))
-        );
-        assert_eq!(keymap.composer_shortcut("steer").as_deref(), Some("↵"));
-        assert_eq!(keymap.composer_shortcut("stop").as_deref(), Some("esc"));
-        assert_eq!(
-            keymap.composer_shortcut("stash-draft").as_deref(),
-            Some(by_platform!("⌘S", "Ctrl+S"))
-        );
-        let keymap = configured(
-            "keys:\n  composer:\n    enter: none\n    cmd-enter: send\n    alt-cmd-enter: steer\n    escape: none\n",
-        );
-        assert_eq!(
-            keymap.composer_shortcut("send").as_deref(),
-            Some(by_platform!("⌘↵", "Super+↵"))
-        );
-        assert_eq!(
-            keymap.composer_shortcut("steer").as_deref(),
-            Some(by_platform!("⌥⌘↵", "Alt+Super+↵"))
-        );
-        // Unbound, it shows no key.
-        assert_eq!(keymap.composer_shortcut("stop"), None);
-    }
-
-    #[test]
-    fn prompt_keys_follow_enter_and_omit_unbound_alternatives() {
-        let keys = |mode, primary: &str, alternate: Option<&str>| PromptKeys {
-            mode,
-            primary: Some(primary.into()),
-            alternate: alternate.map(String::from),
-        };
-        assert_eq!(
-            Keymap::default().prompt_keys(),
-            keys(SendMode::Steer, "↵", Some(by_platform!("⌥↵", "Alt+↵")))
-        );
-        assert_eq!(
-            configured(SWAPPED).prompt_keys(),
-            keys(SendMode::Queue, "↵", Some(by_platform!("⌥↵", "Alt+↵")))
-        );
-        assert_eq!(
-            configured("keys:\n  composer:\n    alt-enter: none\n").prompt_keys(),
-            keys(SendMode::Steer, "↵", None)
-        );
-        assert_eq!(
-            configured(by_platform!(
-                "keys:\n  composer:\n    enter: none\n    cmd-enter: send\n",
-                "keys:\n  composer:\n    enter: none\n    ctrl-enter: send\n"
-            ))
-            .prompt_keys(),
-            keys(SendMode::Queue, by_platform!("⌘↵", "Ctrl+↵"), None)
-        );
-        assert_eq!(
-            configured("keys:\n  composer:\n    enter: none\n    alt-enter: none\n").prompt_keys(),
-            keys(SendMode::Steer, by_platform!("⌘↵", "Ctrl+↵"), None)
-        );
+    fn composer_keys_and_hints_follow_the_file() {
+        {
+            let keymap = Keymap::default();
+            assert!(
+                keymap
+                    .composer
+                    .contains(&("enter".to_owned(), Some("steer")))
+            );
+            let keymap = configured(
+                "keys:\n  composer:\n    enter: none\n    cmd-enter: send\n    alt-cmd-enter: steer\n",
+            );
+            let has = |key: &str, command| keymap.composer.contains(&(key.to_owned(), command));
+            // `enter` is the editor's again; ⌘↩ sends and ⌥⌘↩ steers.
+            assert!(has("enter", None));
+            assert!(!has("enter", Some("steer")));
+            assert!(has("cmd-enter", Some("send")) && has("alt-cmd-enter", Some("steer")));
+            assert!(has("escape", Some("stop")));
+        }
+        {
+            let keymap = Keymap::default();
+            assert_eq!(
+                keymap.composer_shortcut("send").as_deref(),
+                Some(by_platform!("⌥↵", "Alt+↵"))
+            );
+            assert_eq!(keymap.composer_shortcut("steer").as_deref(), Some("↵"));
+            assert_eq!(keymap.composer_shortcut("stop").as_deref(), Some("esc"));
+            assert_eq!(
+                keymap.composer_shortcut("stash-draft").as_deref(),
+                Some(by_platform!("⌘S", "Ctrl+S"))
+            );
+            let keymap = configured(
+                "keys:\n  composer:\n    enter: none\n    cmd-enter: send\n    alt-cmd-enter: steer\n    escape: none\n",
+            );
+            assert_eq!(
+                keymap.composer_shortcut("send").as_deref(),
+                Some(by_platform!("⌘↵", "Super+↵"))
+            );
+            assert_eq!(
+                keymap.composer_shortcut("steer").as_deref(),
+                Some(by_platform!("⌥⌘↵", "Alt+Super+↵"))
+            );
+            // Unbound, it shows no key.
+            assert_eq!(keymap.composer_shortcut("stop"), None);
+        }
+        {
+            let keys = |mode, primary: &str, alternate: Option<&str>| PromptKeys {
+                mode,
+                primary: Some(primary.into()),
+                alternate: alternate.map(String::from),
+            };
+            assert_eq!(
+                Keymap::default().prompt_keys(),
+                keys(SendMode::Steer, "↵", Some(by_platform!("⌥↵", "Alt+↵")))
+            );
+            assert_eq!(
+                configured(SWAPPED).prompt_keys(),
+                keys(SendMode::Queue, "↵", Some(by_platform!("⌥↵", "Alt+↵")))
+            );
+            assert_eq!(
+                configured("keys:\n  composer:\n    alt-enter: none\n").prompt_keys(),
+                keys(SendMode::Steer, "↵", None)
+            );
+            assert_eq!(
+                configured(by_platform!(
+                    "keys:\n  composer:\n    enter: none\n    cmd-enter: send\n",
+                    "keys:\n  composer:\n    enter: none\n    ctrl-enter: send\n"
+                ))
+                .prompt_keys(),
+                keys(SendMode::Queue, by_platform!("⌘↵", "Ctrl+↵"), None)
+            );
+            assert_eq!(
+                configured("keys:\n  composer:\n    enter: none\n    alt-enter: none\n")
+                    .prompt_keys(),
+                keys(SendMode::Steer, by_platform!("⌘↵", "Ctrl+↵"), None)
+            );
+        }
     }
 
     const SWAPPED: &str = "keys:\n  composer:\n    enter: send\n    alt-enter: steer\n";
@@ -1048,23 +1064,6 @@ mod tests {
         // A key that types its own name matches as pressed.
         assert!(typing("c", "c").matches(&parse_key("c").unwrap()));
         assert!(!typing("c", "c").matches(&parse_key("shift-c").unwrap()));
-    }
-
-    #[test]
-    fn every_built_in_key_is_one_the_keymap_matches() {
-        let keys = Keys::default();
-        for (key, name) in keys.default_prefix() {
-            let parsed = rampant_model::config::keys::parse_sequence(&key);
-            assert!(parsed.is_ok(), "{key}: {parsed:?}");
-            assert!(Cmd::from_name(name).is_some(), "{name}");
-        }
-        for (key, name) in keys.default_direct() {
-            assert!(parse_key(&key).is_ok(), "{key}");
-            assert!(Cmd::from_name(name).is_some(), "{name}");
-        }
-        let keymap = Keymap::default();
-        assert_eq!(keymap.prefix_keys().count(), keys.default_prefix().len());
-        assert_eq!(keymap.direct_keys().count(), keys.default_direct().len());
     }
 
     #[test]

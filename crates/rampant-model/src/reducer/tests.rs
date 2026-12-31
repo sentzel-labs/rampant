@@ -297,63 +297,63 @@ fn notices(rows: &Rows) -> Vec<Notice> {
 }
 
 #[test]
-fn deltas_stream_then_the_completed_item_replaces_them() {
-    let mut f = Fold::new();
-    f.ev(run_started(1));
-    f.ev(turn_started(1, 1, prompt()));
-    let msg = ItemId::message_block(RunSeq(1), "m1", 0);
-    f.ev(started(&msg, ItemKind::AssistantText {}, main(), None));
-    f.ev(text_delta(&msg, "hé"));
-    let changes = f.ev(text_delta(&msg, "llo"));
-    assert_eq!(
-        changes,
-        [ItemChange::Append {
-            id: msg.clone(),
-            scope: main(),
-            base_len: 3,
-            text: "llo".into(),
-        }]
-    );
-    assert!(!f.state.at_watermark());
+fn streaming_rows_are_replaced_by_their_final_form() {
+    {
+        let mut f = Fold::new();
+        f.ev(run_started(1));
+        f.ev(turn_started(1, 1, prompt()));
+        let msg = ItemId::message_block(RunSeq(1), "m1", 0);
+        f.ev(started(&msg, ItemKind::AssistantText {}, main(), None));
+        f.ev(text_delta(&msg, "hé"));
+        let changes = f.ev(text_delta(&msg, "llo"));
+        assert_eq!(
+            changes,
+            [ItemChange::Append {
+                id: msg.clone(),
+                scope: main(),
+                base_len: 3,
+                text: "llo".into(),
+            }]
+        );
+        assert!(!f.state.at_watermark());
 
-    // The final text differs from the deltas; it wins.
-    f.ev(completed(&msg, main(), None, text("hello, world")));
-    let item = f.view.get(&msg);
-    assert_eq!(item.body, text("hello, world"));
-    assert_eq!(item.status, ItemStatus::Complete);
-    assert_eq!(item.turn, Some(turn(1, 1)));
-    assert!(f.state.at_watermark());
+        // The final text differs from the deltas; it wins.
+        f.ev(completed(&msg, main(), None, text("hello, world")));
+        let item = f.view.get(&msg);
+        assert_eq!(item.body, text("hello, world"));
+        assert_eq!(item.status, ItemStatus::Complete);
+        assert_eq!(item.turn, Some(turn(1, 1)));
+        assert!(f.state.at_watermark());
 
-    // A late start or delta can't reopen it.
-    assert!(
-        f.ev(started(&msg, ItemKind::AssistantText {}, main(), None))
-            .is_empty()
-    );
-    assert!(f.ev(text_delta(&msg, "!")).is_empty());
-    assert!(
-        f.ev(completed(&msg, main(), None, text("other")))
-            .is_empty()
-    );
-}
-
-#[test]
-fn plan_deltas_update_one_row_until_the_final_markdown_replaces_them() {
-    let mut f = Fold::new();
-    f.ev(run_started(1));
-    f.ev(turn_started(1, 1, prompt()));
-    let id = ItemId::message_block(RunSeq(1), "plan", 0);
-    let plan = |markdown: &str| ItemBody::Plan {
-        markdown: markdown.into(),
-    };
-    f.ev(started(&id, ItemKind::Plan {}, main(), None));
-    f.ev(text_delta(&id, "# Draft\n"));
-    f.ev(text_delta(&id, "- Inspect"));
-    assert_eq!(f.view.get(&id).body, plan("# Draft\n- Inspect"));
-    assert_eq!(f.view.get(&id).status, ItemStatus::Streaming);
-    f.ev(completed(&id, main(), None, plan("# Final")));
-    assert_eq!(f.view.get(&id).body, plan("# Final"));
-    assert_eq!(f.view.get(&id).status, ItemStatus::Complete);
-    assert!(f.ev(text_delta(&id, " late")).is_empty());
+        // A late start or delta can't reopen it.
+        assert!(
+            f.ev(started(&msg, ItemKind::AssistantText {}, main(), None))
+                .is_empty()
+        );
+        assert!(f.ev(text_delta(&msg, "!")).is_empty());
+        assert!(
+            f.ev(completed(&msg, main(), None, text("other")))
+                .is_empty()
+        );
+    }
+    {
+        let mut f = Fold::new();
+        f.ev(run_started(1));
+        f.ev(turn_started(1, 1, prompt()));
+        let id = ItemId::message_block(RunSeq(1), "plan", 0);
+        let plan = |markdown: &str| ItemBody::Plan {
+            markdown: markdown.into(),
+        };
+        f.ev(started(&id, ItemKind::Plan {}, main(), None));
+        f.ev(text_delta(&id, "# Draft\n"));
+        f.ev(text_delta(&id, "- Inspect"));
+        assert_eq!(f.view.get(&id).body, plan("# Draft\n- Inspect"));
+        assert_eq!(f.view.get(&id).status, ItemStatus::Streaming);
+        f.ev(completed(&id, main(), None, plan("# Final")));
+        assert_eq!(f.view.get(&id).body, plan("# Final"));
+        assert_eq!(f.view.get(&id).status, ItemStatus::Complete);
+        assert!(f.ev(text_delta(&id, " late")).is_empty());
+    }
 }
 
 #[test]
@@ -461,241 +461,334 @@ fn pending_steers_clear_independently_on_pickup_refusal_and_turn_end() {
 }
 
 #[test]
-fn steering_prompts_link_to_the_turn_they_replaced_across_replay() {
-    let mut f = Fold::new();
-    f.ev(run_started(1));
-    f.ev(turn_started(1, 1, prompt()));
-    for n in 2..=3 {
-        f.ev(turn_started(1, n, TurnCause::Steer { action: None }));
-        f.state = f.view.restored(&f.state);
-        let id = ItemId::user(&n.to_string());
-        f.ev(completed(&id, main(), None, user("continue")));
-        assert_eq!(f.view.get(&id).turn, Some(turn(1, n)));
-        assert!(matches!(
-            f.view.get(&id).body,
-            ItemBody::UserMessage { steers: Some(previous), .. } if previous == turn(1, n - 1)
-        ));
-    }
-}
-
-#[test]
-fn steer_supersedes_the_running_turn() {
-    let mut f = Fold::new();
-    f.ev(run_started(1));
-    f.ev(turn_started(1, 1, prompt()));
-    let first = ItemId::message_block(RunSeq(1), "m1", 0);
-    f.ev(started(&first, ItemKind::AssistantText {}, main(), None));
-    f.ev(text_delta(&first, "Working"));
-    let steer = TurnCause::Steer { action: None };
-    f.ev(turn_started(1, 2, steer.clone()));
-    assert_eq!(f.live().last_turn, Some(turn(1, 2)));
-    assert!(matches!(
-        &f.live().turn,
-        TurnState::Running { turn: t, cause, .. } if *t == turn(1, 2) && *cause == steer
-    ));
-
-    // The steered turn's streaming item stays open and keeps its turn.
-    f.ev(text_delta(&first, " on it"));
-    f.ev(completed(&first, main(), None, text("Working on it")));
-    assert_eq!(f.view.get(&first).turn, Some(turn(1, 1)));
-
-    // A late end of the superseded turn doesn't idle the new one.
-    f.ev(turn_ended(1, 1, TurnOutcome::Completed {}));
-    assert!(matches!(f.live().turn, TurnState::Running { turn: t, .. } if t == turn(1, 2)));
-    // Nor can the old turn start again.
-    f.ev(turn_started(1, 1, prompt()));
-    assert_eq!(f.live().last_turn, Some(turn(1, 2)));
-
-    f.ev(turn_ended(1, 2, TurnOutcome::Completed {}));
-    assert_eq!(f.live().turn, TurnState::Idle {});
-}
-
-#[test]
-fn a_refused_steer_ends_alone_and_the_superseded_turn_runs_on() {
-    let mut f = Fold::new();
-    f.ev(run_started(1));
-    f.ev(turn_started(1, 1, prompt()));
-    let first = ItemId::message_block(RunSeq(1), "m1", 0);
-    f.ev(started(&first, ItemKind::AssistantText {}, main(), None));
-    f.ev(turn_started(1, 2, TurnCause::Steer { action: None }));
-    f.ev(text_delta(&first, "Working"));
-    f.ev(turn_ended(
-        1,
-        2,
-        TurnOutcome::Error {
-            message: "no".into(),
-        },
-    ));
-    // The turn the steer superseded runs on, with its item still open.
-    assert!(matches!(&f.live().turn, TurnState::Running { turn: t, .. } if *t == turn(1, 1)));
-    assert_eq!(f.live().last_turn, Some(turn(1, 2)));
-    assert_eq!(f.live().last_turn_end, None);
-    f.ev(text_delta(&first, " on"));
-    f.ev(completed(&first, main(), None, text("Working on")));
-    assert_eq!(f.view.get(&first).status, ItemStatus::Complete);
-
-    f.ev(turn_ended(1, 1, TurnOutcome::Completed {}));
-    assert_eq!(f.live().turn, TurnState::Idle {});
-    assert_eq!(
-        f.live().last_turn_end.as_ref().map(|e| e.turn),
-        Some(turn(1, 1))
-    );
-
-    // An earlier steer refused while a later one waits leaves the first
-    // turn's stream alone.
-    f.ev(turn_started(1, 3, prompt()));
-    let second = ItemId::message_block(RunSeq(1), "m2", 0);
-    f.ev(started(&second, ItemKind::AssistantText {}, main(), None));
-    f.ev(turn_started(1, 4, TurnCause::Steer { action: None }));
-    f.ev(turn_started(1, 5, TurnCause::Steer { action: None }));
-    f.ev(turn_ended(
-        1,
-        4,
-        TurnOutcome::Error {
-            message: "no".into(),
-        },
-    ));
-    assert_eq!(f.view.get(&second).status, ItemStatus::Streaming);
-    f.ev(turn_ended(1, 3, TurnOutcome::Completed {}));
-    f.ev(turn_ended(1, 5, TurnOutcome::Completed {}));
-    assert_eq!(f.live().turn, TurnState::Idle {});
-    f.ev(turn_started(1, 6, prompt()));
-    f.ev(turn_ended(1, 6, TurnOutcome::Completed {}));
-
-    // A steer that ends with the run still ends the run once.
-    f.ev(turn_started(1, 7, prompt()));
-    f.ev(turn_started(1, 8, TurnCause::Steer { action: None }));
-    f.ev(turn_ended(1, 7, TurnOutcome::Completed {}));
-    f.ev(turn_ended(1, 8, TurnOutcome::Completed {}));
-    assert_eq!(f.live().turn, TurnState::Idle {});
-}
-
-#[test]
-fn compaction_adds_a_notice_and_keeps_earlier_items() {
-    let mut f = Fold::new();
-    f.ev(run_started(1));
-    f.ev(turn_started(1, 1, prompt()));
-    let msg = ItemId::message_block(RunSeq(1), "m1", 0);
-    f.ev(completed(&msg, main(), None, text("before")));
-    let changes = f.ev(CanonicalEvent::Compacted {
-        pre_tokens: Some(150_000),
-        post_tokens: Some(12_000),
-    });
-    let [ItemChange::Upsert { item, .. }] = changes.as_slice() else {
-        panic!("expected one notice: {changes:?}");
-    };
-    assert_eq!(item.id.as_str(), "notice:1:out:300");
-    assert_eq!(
-        notices(&f.view),
-        [Notice::Compacted {
-            pre_tokens: Some(150_000),
-            post_tokens: Some(12_000),
-        }]
-    );
-    assert_eq!(f.view.get(&msg).body, text("before"));
-    assert_eq!(f.view.in_order().len(), 2);
-}
-
-#[test]
-fn retry_survives_a_refused_steer() {
-    let mut f = Fold::new();
-    f.ev(run_started(1));
-    f.ev(turn_started(1, 1, prompt()));
-    f.ev(retry(Some(1)));
-    f.ev(turn_started(1, 2, TurnCause::Steer { action: None }));
-    f.ev(turn_ended(
-        1,
-        2,
-        TurnOutcome::Error {
-            message: "refused".into(),
-        },
-    ));
-    assert!(f.live().provider_retry.is_some());
-    f.ev(retry(Some(2)));
-    f.ev(turn_ended(1, 1, TurnOutcome::Completed {}));
-    assert!(matches!(
-        notices(&f.view).as_slice(),
-        [Notice::Error { .. }, Notice::ProviderRetry { .. }]
-    ));
-}
-
-#[test]
-fn retry_survives_late_card_updates_and_duplicate_messages() {
-    let mut f = Fold::new();
-    f.ev(run_started(1));
-    f.ev(turn_started(1, 1, prompt()));
-    let card = ItemId::tool(RunSeq(1), "agent");
-    let named = |name: &str| {
-        completed(
-            &card,
-            main(),
-            None,
-            ItemBody::Subagent {
-                task: None,
-                description: name.into(),
-                prompt: "p".into(),
-                result: None,
-                ended_ms: None,
-                agent: Default::default(),
-            },
-        )
-    };
-    f.ev(named("agent"));
-    let id = ItemId::message_block(RunSeq(1), "done", 0);
-    f.ev(completed(&id, main(), None, text("done")));
-    let mut cleared = Vec::new();
-    for event in [
-        named("nickname"),
-        started(&id, ItemKind::AssistantText {}, main(), None),
-        completed(&id, main(), None, text("done")),
-    ] {
-        f.ev(retry(Some(1)));
-        f.ev(event.clone());
-        if f.live().provider_retry.is_none() {
-            cleared.push(event);
+fn steers_supersede_and_link_to_the_running_turn() {
+    {
+        let mut f = Fold::new();
+        f.ev(run_started(1));
+        f.ev(turn_started(1, 1, prompt()));
+        for n in 2..=3 {
+            f.ev(turn_started(1, n, TurnCause::Steer { action: None }));
+            f.state = f.view.restored(&f.state);
+            let id = ItemId::user(&n.to_string());
+            f.ev(completed(&id, main(), None, user("continue")));
+            assert_eq!(f.view.get(&id).turn, Some(turn(1, n)));
+            assert!(matches!(
+                f.view.get(&id).body,
+                ItemBody::UserMessage { steers: Some(previous), .. } if previous == turn(1, n - 1)
+            ));
         }
     }
-    assert!(cleared.is_empty(), "{cleared:?}");
+    {
+        let mut f = Fold::new();
+        f.ev(run_started(1));
+        f.ev(turn_started(1, 1, prompt()));
+        let first = ItemId::message_block(RunSeq(1), "m1", 0);
+        f.ev(started(&first, ItemKind::AssistantText {}, main(), None));
+        f.ev(text_delta(&first, "Working"));
+        let steer = TurnCause::Steer { action: None };
+        f.ev(turn_started(1, 2, steer.clone()));
+        assert_eq!(f.live().last_turn, Some(turn(1, 2)));
+        assert!(matches!(
+            &f.live().turn,
+            TurnState::Running { turn: t, cause, .. } if *t == turn(1, 2) && *cause == steer
+        ));
+
+        // The steered turn's streaming item stays open and keeps its turn.
+        f.ev(text_delta(&first, " on it"));
+        f.ev(completed(&first, main(), None, text("Working on it")));
+        assert_eq!(f.view.get(&first).turn, Some(turn(1, 1)));
+
+        // A late end of the superseded turn doesn't idle the new one.
+        f.ev(turn_ended(1, 1, TurnOutcome::Completed {}));
+        assert!(matches!(f.live().turn, TurnState::Running { turn: t, .. } if t == turn(1, 2)));
+        // Nor can the old turn start again.
+        f.ev(turn_started(1, 1, prompt()));
+        assert_eq!(f.live().last_turn, Some(turn(1, 2)));
+
+        f.ev(turn_ended(1, 2, TurnOutcome::Completed {}));
+        assert_eq!(f.live().turn, TurnState::Idle {});
+    }
+    {
+        let mut f = Fold::new();
+        f.ev(run_started(1));
+        f.ev(turn_started(1, 1, prompt()));
+        let first = ItemId::message_block(RunSeq(1), "m1", 0);
+        f.ev(started(&first, ItemKind::AssistantText {}, main(), None));
+        f.ev(turn_started(1, 2, TurnCause::Steer { action: None }));
+        f.ev(text_delta(&first, "Working"));
+        f.ev(turn_ended(
+            1,
+            2,
+            TurnOutcome::Error {
+                message: "no".into(),
+            },
+        ));
+        // The turn the steer superseded runs on, with its item still open.
+        assert!(matches!(&f.live().turn, TurnState::Running { turn: t, .. } if *t == turn(1, 1)));
+        assert_eq!(f.live().last_turn, Some(turn(1, 2)));
+        assert_eq!(f.live().last_turn_end, None);
+        f.ev(text_delta(&first, " on"));
+        f.ev(completed(&first, main(), None, text("Working on")));
+        assert_eq!(f.view.get(&first).status, ItemStatus::Complete);
+
+        f.ev(turn_ended(1, 1, TurnOutcome::Completed {}));
+        assert_eq!(f.live().turn, TurnState::Idle {});
+        assert_eq!(
+            f.live().last_turn_end.as_ref().map(|e| e.turn),
+            Some(turn(1, 1))
+        );
+
+        // An earlier steer refused while a later one waits leaves the first
+        // turn's stream alone.
+        f.ev(turn_started(1, 3, prompt()));
+        let second = ItemId::message_block(RunSeq(1), "m2", 0);
+        f.ev(started(&second, ItemKind::AssistantText {}, main(), None));
+        f.ev(turn_started(1, 4, TurnCause::Steer { action: None }));
+        f.ev(turn_started(1, 5, TurnCause::Steer { action: None }));
+        f.ev(turn_ended(
+            1,
+            4,
+            TurnOutcome::Error {
+                message: "no".into(),
+            },
+        ));
+        assert_eq!(f.view.get(&second).status, ItemStatus::Streaming);
+        f.ev(turn_ended(1, 3, TurnOutcome::Completed {}));
+        f.ev(turn_ended(1, 5, TurnOutcome::Completed {}));
+        assert_eq!(f.live().turn, TurnState::Idle {});
+        f.ev(turn_started(1, 6, prompt()));
+        f.ev(turn_ended(1, 6, TurnOutcome::Completed {}));
+
+        // A steer that ends with the run still ends the run once.
+        f.ev(turn_started(1, 7, prompt()));
+        f.ev(turn_started(1, 8, TurnCause::Steer { action: None }));
+        f.ev(turn_ended(1, 7, TurnOutcome::Completed {}));
+        f.ev(turn_ended(1, 8, TurnOutcome::Completed {}));
+        assert_eq!(f.live().turn, TurnState::Idle {});
+    }
 }
 
 #[test]
-fn retry_runs_survive_checkpoints_and_settle_once_on_resumed_output() {
-    let msg = ItemId::message_block(RunSeq(1), "reply", 0);
-    let mut f = Fold::new();
-    f.ev(run_started(1));
-    f.ev(turn_started(1, 1, prompt()));
-    for attempt in [Some(1), Some(2), Some(2), Some(1), None, None, Some(3)] {
-        f.ev(retry(attempt));
-        let wait = f.live().provider_retry.as_ref().unwrap();
-        assert_eq!(wait.retry.attempt, attempt);
-        assert_eq!(wait.at_ms, f.at_ms_of_last());
-        assert!(f.state.at_watermark());
-        f.state = f.view.restored(&f.state);
+fn a_compaction_is_one_notice_and_keeps_earlier_items() {
+    {
+        let mut f = Fold::new();
+        f.ev(run_started(1));
+        f.ev(turn_started(1, 1, prompt()));
+        let msg = ItemId::message_block(RunSeq(1), "m1", 0);
+        f.ev(completed(&msg, main(), None, text("before")));
+        let changes = f.ev(CanonicalEvent::Compacted {
+            pre_tokens: Some(150_000),
+            post_tokens: Some(12_000),
+        });
+        let [ItemChange::Upsert { item, .. }] = changes.as_slice() else {
+            panic!("expected one notice: {changes:?}");
+        };
+        assert_eq!(item.id.as_str(), "notice:1:out:300");
+        assert_eq!(
+            notices(&f.view),
+            [Notice::Compacted {
+                pre_tokens: Some(150_000),
+                post_tokens: Some(12_000),
+            }]
+        );
+        assert_eq!(f.view.get(&msg).body, text("before"));
+        assert_eq!(f.view.in_order().len(), 2);
     }
-    assert_eq!(notices(&f.view).len(), 5);
-    f.ev(started(
-        &msg,
-        ItemKind::AssistantText {},
-        ScopeId::Main {},
-        None,
-    ));
-    assert!(f.live().provider_retry.is_none());
-    f.ev(retry(Some(1)));
-    f.ev(text_delta(&msg, "back"));
-    assert!(f.live().provider_retry.is_none());
-    f.ev(CanonicalEvent::ProviderRetry { retry: None });
-    f.ev(turn_ended(1, 1, TurnOutcome::Completed {}));
-    let attempts: Vec<_> = notices(&f.view)
-        .into_iter()
-        .map(|n| match n {
-            Notice::ProviderRetry { retry } => retry.attempt,
-            _ => panic!("unexpected notice {n:?}"),
-        })
-        .collect();
-    assert_eq!(
-        attempts,
-        [Some(2), Some(2), Some(1), None, None, Some(3), Some(1)]
-    );
+    {
+        let mut f = Fold::new();
+        f.ev(run_started(1));
+        f.ev(turn_started(1, 1, prompt()));
+        let started = f.ev(CanonicalEvent::Compacting {});
+        let [ItemChange::Upsert { item, .. }] = started.as_slice() else {
+            panic!("expected one notice: {started:?}");
+        };
+        let id = item.id.clone();
+        assert_eq!(item.status, ItemStatus::Streaming);
+        assert_eq!(item.turn, Some(turn(1, 1)));
+        // Reported again while it runs, it is the same compaction.
+        assert!(f.ev(CanonicalEvent::Compacting {}).is_empty());
+        f.ev(CanonicalEvent::Compacted {
+            pre_tokens: Some(150_000),
+            post_tokens: Some(12_000),
+        });
+        let item = f.view.get(&id);
+        assert_eq!(item.status, ItemStatus::Complete);
+        assert_eq!(
+            notices(&f.view),
+            [Notice::Compacted {
+                pre_tokens: Some(150_000),
+                post_tokens: Some(12_000),
+            }]
+        );
+        // A failure replaces the one under way the same way.
+        f.ev(CanonicalEvent::Compacting {});
+        f.ev(CanonicalEvent::CompactFailed {
+            message: Some("Not enough messages to compact.".into()),
+        });
+        assert_eq!(
+            notices(&f.view)[1],
+            Notice::CompactFailed {
+                message: Some("Not enough messages to compact.".into()),
+            }
+        );
+        assert_eq!(
+            f.live().context.clone().unwrap_or_default().tokens,
+            Some(12_000)
+        );
+    }
+    {
+        let mut f = Fold::new();
+        f.ev(run_started(1));
+        f.ev(turn_started(1, 1, prompt()));
+        f.ev(CanonicalEvent::Compacting {});
+        f.ev(turn_ended(1, 1, TurnOutcome::Interrupted {}));
+        let compaction = f.view.in_order().into_iter().find(|i| {
+            matches!(
+                i.body,
+                ItemBody::Notice {
+                    notice: Notice::Compacting {}
+                }
+            )
+        });
+        assert_eq!(compaction.unwrap().status, ItemStatus::Interrupted);
+    }
+}
+
+#[test]
+fn retries_survive_steers_checkpoints_and_late_updates() {
+    {
+        let mut f = Fold::new();
+        f.ev(run_started(1));
+        f.ev(turn_started(1, 1, prompt()));
+        f.ev(retry(Some(1)));
+        f.ev(turn_started(1, 2, TurnCause::Steer { action: None }));
+        f.ev(turn_ended(
+            1,
+            2,
+            TurnOutcome::Error {
+                message: "refused".into(),
+            },
+        ));
+        assert!(f.live().provider_retry.is_some());
+        f.ev(retry(Some(2)));
+        f.ev(turn_ended(1, 1, TurnOutcome::Completed {}));
+        assert!(matches!(
+            notices(&f.view).as_slice(),
+            [Notice::Error { .. }, Notice::ProviderRetry { .. }]
+        ));
+    }
+    {
+        let mut f = Fold::new();
+        f.ev(run_started(1));
+        f.ev(turn_started(1, 1, prompt()));
+        let card = ItemId::tool(RunSeq(1), "agent");
+        let named = |name: &str| {
+            completed(
+                &card,
+                main(),
+                None,
+                ItemBody::Subagent {
+                    task: None,
+                    description: name.into(),
+                    prompt: "p".into(),
+                    result: None,
+                    ended_ms: None,
+                    agent: Default::default(),
+                },
+            )
+        };
+        f.ev(named("agent"));
+        let id = ItemId::message_block(RunSeq(1), "done", 0);
+        f.ev(completed(&id, main(), None, text("done")));
+        let mut cleared = Vec::new();
+        for event in [
+            named("nickname"),
+            started(&id, ItemKind::AssistantText {}, main(), None),
+            completed(&id, main(), None, text("done")),
+        ] {
+            f.ev(retry(Some(1)));
+            f.ev(event.clone());
+            if f.live().provider_retry.is_none() {
+                cleared.push(event);
+            }
+        }
+        assert!(cleared.is_empty(), "{cleared:?}");
+    }
+    {
+        let msg = ItemId::message_block(RunSeq(1), "reply", 0);
+        let mut f = Fold::new();
+        f.ev(run_started(1));
+        f.ev(turn_started(1, 1, prompt()));
+        for attempt in [Some(1), Some(2), Some(2), Some(1), None, None, Some(3)] {
+            f.ev(retry(attempt));
+            let wait = f.live().provider_retry.as_ref().unwrap();
+            assert_eq!(wait.retry.attempt, attempt);
+            assert_eq!(wait.at_ms, f.at_ms_of_last());
+            assert!(f.state.at_watermark());
+            f.state = f.view.restored(&f.state);
+        }
+        assert_eq!(notices(&f.view).len(), 5);
+        f.ev(started(
+            &msg,
+            ItemKind::AssistantText {},
+            ScopeId::Main {},
+            None,
+        ));
+        assert!(f.live().provider_retry.is_none());
+        f.ev(retry(Some(1)));
+        f.ev(text_delta(&msg, "back"));
+        assert!(f.live().provider_retry.is_none());
+        f.ev(CanonicalEvent::ProviderRetry { retry: None });
+        f.ev(turn_ended(1, 1, TurnOutcome::Completed {}));
+        let attempts: Vec<_> = notices(&f.view)
+            .into_iter()
+            .map(|n| match n {
+                Notice::ProviderRetry { retry } => retry.attempt,
+                _ => panic!("unexpected notice {n:?}"),
+            })
+            .collect();
+        assert_eq!(
+            attempts,
+            [Some(2), Some(2), Some(1), None, None, Some(3), Some(1)]
+        );
+    }
+    {
+        for end in [
+            CanonicalEvent::ProviderRetry { retry: None },
+            turn_ended(1, 1, TurnOutcome::Interrupted {}),
+            turn_ended(
+                1,
+                1,
+                TurnOutcome::Error {
+                    message: "failed".into(),
+                },
+            ),
+            turn_ended(1, 1, TurnOutcome::Completed {}),
+            run_ended(),
+        ] {
+            let mut f = Fold::new();
+            f.ev(run_started(1));
+            f.ev(turn_started(1, 1, prompt()));
+            f.ev(retry(Some(1)));
+            f.ev(CanonicalEvent::RateLimit {
+                limit: RateLimitInfo {
+                    status: "rejected".into(),
+                    resets_at_ms: Some(50_000),
+                    windows: vec![],
+                },
+            });
+            assert!(f.live().provider_retry.is_some());
+            f.ev(end);
+            assert!(f.live().provider_retry.is_none());
+            assert!(matches!(
+                notices(&f.view).first(),
+                Some(Notice::ProviderRetry { .. })
+            ));
+            if matches!(f.live().run, RunState::Running { .. }) {
+                assert!(f.live().rate_limit_rejection.is_some());
+            }
+        }
+    }
 }
 
 fn retry(attempt: Option<u64>) -> CanonicalEvent {
@@ -708,248 +801,143 @@ fn retry(attempt: Option<u64>) -> CanonicalEvent {
 }
 
 #[test]
-fn retry_wait_ends_on_explicit_end_interruption_failure_or_exit() {
-    for end in [
-        CanonicalEvent::ProviderRetry { retry: None },
-        turn_ended(1, 1, TurnOutcome::Interrupted {}),
-        turn_ended(
-            1,
-            1,
-            TurnOutcome::Error {
-                message: "failed".into(),
-            },
-        ),
-        turn_ended(1, 1, TurnOutcome::Completed {}),
-        run_ended(),
-    ] {
+fn context_follows_calls_compactions_resets_and_splits() {
+    {
         let mut f = Fold::new();
         f.ev(run_started(1));
-        f.ev(turn_started(1, 1, prompt()));
-        f.ev(retry(Some(1)));
-        f.ev(CanonicalEvent::RateLimit {
-            limit: RateLimitInfo {
-                status: "rejected".into(),
-                resets_at_ms: Some(50_000),
-                windows: vec![],
-            },
+        f.ev(CanonicalEvent::Context {
+            model: Some("opus".into()),
+            tokens: Some(120_000),
+            window: Some(200_000),
         });
-        assert!(f.live().provider_retry.is_some());
-        f.ev(end);
-        assert!(f.live().provider_retry.is_none());
-        assert!(matches!(
-            notices(&f.view).first(),
-            Some(Notice::ProviderRetry { .. })
-        ));
-        if matches!(f.live().run, RunState::Running { .. }) {
-            assert!(f.live().rate_limit_rejection.is_some());
-        }
+        f.ev(CanonicalEvent::ContextSplit {
+            tokens: 120_000,
+            system: 12_000,
+            window: None,
+            compacts_at: Some(167_000),
+        });
+        f.ev(turn_started(1, 1, prompt()));
+        f.ev(CanonicalEvent::ContextReset {
+            cause: crate::ResetCause::Clear,
+        });
+        assert_eq!(
+            notices(&f.view),
+            [Notice::ContextReset {
+                cause: crate::ResetCause::Clear
+            }]
+        );
+        let c = f.live().context.clone().unwrap();
+        assert_eq!(
+            (c.tokens, c.system, c.window, c.compacts_at),
+            (None, None, Some(200_000), Some(167_000))
+        );
     }
-}
-
-#[test]
-fn a_compaction_is_one_notice_from_its_start_to_its_end() {
-    let mut f = Fold::new();
-    f.ev(run_started(1));
-    f.ev(turn_started(1, 1, prompt()));
-    let started = f.ev(CanonicalEvent::Compacting {});
-    let [ItemChange::Upsert { item, .. }] = started.as_slice() else {
-        panic!("expected one notice: {started:?}");
-    };
-    let id = item.id.clone();
-    assert_eq!(item.status, ItemStatus::Streaming);
-    assert_eq!(item.turn, Some(turn(1, 1)));
-    // Reported again while it runs, it is the same compaction.
-    assert!(f.ev(CanonicalEvent::Compacting {}).is_empty());
-    f.ev(CanonicalEvent::Compacted {
-        pre_tokens: Some(150_000),
-        post_tokens: Some(12_000),
-    });
-    let item = f.view.get(&id);
-    assert_eq!(item.status, ItemStatus::Complete);
-    assert_eq!(
-        notices(&f.view),
-        [Notice::Compacted {
-            pre_tokens: Some(150_000),
-            post_tokens: Some(12_000),
-        }]
-    );
-    // A failure replaces the one under way the same way.
-    f.ev(CanonicalEvent::Compacting {});
-    f.ev(CanonicalEvent::CompactFailed {
-        message: Some("Not enough messages to compact.".into()),
-    });
-    assert_eq!(
-        notices(&f.view)[1],
-        Notice::CompactFailed {
-            message: Some("Not enough messages to compact.".into()),
-        }
-    );
-    assert_eq!(
-        f.live().context.clone().unwrap_or_default().tokens,
-        Some(12_000)
-    );
-}
-
-#[test]
-fn a_compaction_its_turn_cuts_short_is_interrupted() {
-    let mut f = Fold::new();
-    f.ev(run_started(1));
-    f.ev(turn_started(1, 1, prompt()));
-    f.ev(CanonicalEvent::Compacting {});
-    f.ev(turn_ended(1, 1, TurnOutcome::Interrupted {}));
-    let compaction = f.view.in_order().into_iter().find(|i| {
-        matches!(
-            i.body,
-            ItemBody::Notice {
-                notice: Notice::Compacting {}
-            }
-        )
-    });
-    assert_eq!(compaction.unwrap().status, ItemStatus::Interrupted);
-}
-
-#[test]
-fn a_context_reset_is_a_notice_and_forgets_the_contexts_size() {
-    let mut f = Fold::new();
-    f.ev(run_started(1));
-    f.ev(CanonicalEvent::Context {
-        model: Some("opus".into()),
-        tokens: Some(120_000),
-        window: Some(200_000),
-    });
-    f.ev(CanonicalEvent::ContextSplit {
-        tokens: 120_000,
-        system: 12_000,
-        window: None,
-        compacts_at: Some(167_000),
-    });
-    f.ev(turn_started(1, 1, prompt()));
-    f.ev(CanonicalEvent::ContextReset {
-        cause: crate::ResetCause::Clear,
-    });
-    assert_eq!(
-        notices(&f.view),
-        [Notice::ContextReset {
-            cause: crate::ResetCause::Clear
-        }]
-    );
-    let c = f.live().context.clone().unwrap();
-    assert_eq!(
-        (c.tokens, c.system, c.window, c.compacts_at),
-        (None, None, Some(200_000), Some(167_000))
-    );
-}
-
-#[test]
-fn context_follows_calls_compactions_and_the_model() {
-    let mut f = Fold::new();
-    f.ev(run_started(1));
-    let context = |model: Option<&str>, tokens, window| CanonicalEvent::Context {
-        model: model.map(str::to_owned),
-        tokens,
-        window,
-    };
-    let seen = |f: &Fold| {
-        let live = f.live();
-        let c = live.context.clone().unwrap_or_default();
-        (live.model.clone(), c.tokens, c.window)
-    };
-    f.ev(context(Some("opus"), None, None));
-    f.ev(context(None, Some(30_000), None));
-    f.ev(context(None, None, Some(200_000)));
-    assert_eq!(seen(&f), (Some("opus".into()), Some(30_000), Some(200_000)));
-    // The same model again keeps its window.
-    f.ev(context(Some("opus"), None, None));
-    assert_eq!(seen(&f).2, Some(200_000));
-    f.ev(CanonicalEvent::Compacted {
-        pre_tokens: Some(30_000),
-        post_tokens: Some(4_000),
-    });
-    assert_eq!(seen(&f).1, Some(4_000));
-    f.ev(CanonicalEvent::Compacted {
-        pre_tokens: None,
-        post_tokens: None,
-    });
-    assert_eq!(seen(&f).1, None);
-    // Another model's window is unknown until it's reported; a new run
-    // keeps what the last one left.
-    f.ev(context(None, Some(5_000), None));
-    f.ev(run_ended());
-    f.ev_in(2, run_started(2));
-    f.ev_in(2, context(Some("sonnet"), None, None));
-    assert_eq!(seen(&f), (Some("sonnet".into()), Some(5_000), None));
-}
-
-#[test]
-fn a_context_split_stands_until_another_model() {
-    let mut f = Fold::new();
-    f.ev(run_started(1));
-    f.ev(CanonicalEvent::Context {
-        model: Some("opus".into()),
-        tokens: Some(30_000),
-        window: Some(200_000),
-    });
-    f.ev(CanonicalEvent::ContextSplit {
-        tokens: 31_000,
-        system: 12_000,
-        window: None,
-        compacts_at: Some(167_000),
-    });
-    let seen = |f: &Fold| {
-        let c = f.live().context.clone().unwrap_or_default();
-        (c.tokens, c.window, c.system, c.compacts_at)
-    };
-    assert_eq!(
-        seen(&f),
-        (Some(31_000), Some(200_000), Some(12_000), Some(167_000))
-    );
-    // A later call moves the size; the split's system part still holds.
-    f.ev(CanonicalEvent::Context {
-        model: Some("opus".into()),
-        tokens: Some(40_000),
-        window: None,
-    });
-    assert_eq!(seen(&f).2, Some(12_000));
-    f.ev(CanonicalEvent::Context {
-        model: Some("sonnet".into()),
-        tokens: None,
-        window: None,
-    });
-    assert_eq!(seen(&f), (Some(40_000), None, None, None));
-}
-
-#[test]
-fn a_context_split_late_for_its_turn_or_before_a_compaction_is_dropped() {
-    let mut f = Fold::new();
-    f.ev(run_started(1));
-    let split = |tokens| CanonicalEvent::ContextSplit {
-        tokens,
-        system: 12_000,
-        window: Some(200_000),
-        compacts_at: Some(167_000),
-    };
-    let seen = |f: &Fold| {
-        let c = f.live().context.clone().unwrap_or_default();
-        (c.tokens, c.system)
-    };
-    // Answered after the next turn began, it measured the turn before.
-    f.ev(turn_started(1, 1, prompt()));
-    f.ev(CanonicalEvent::Context {
-        model: None,
-        tokens: Some(50_000),
-        window: None,
-    });
-    f.ev(split(30_000));
-    assert_eq!(seen(&f), (Some(50_000), None));
-    f.ev(turn_ended(1, 1, TurnOutcome::Completed {}));
-    f.ev(split(50_000));
-    assert_eq!(seen(&f), (Some(50_000), Some(12_000)));
-    // A compaction's total isn't the split's.
-    f.ev(CanonicalEvent::Compacted {
-        pre_tokens: Some(50_000),
-        post_tokens: Some(4_000),
-    });
-    assert_eq!(seen(&f), (Some(4_000), None));
+    {
+        let mut f = Fold::new();
+        f.ev(run_started(1));
+        let context = |model: Option<&str>, tokens, window| CanonicalEvent::Context {
+            model: model.map(str::to_owned),
+            tokens,
+            window,
+        };
+        let seen = |f: &Fold| {
+            let live = f.live();
+            let c = live.context.clone().unwrap_or_default();
+            (live.model.clone(), c.tokens, c.window)
+        };
+        f.ev(context(Some("opus"), None, None));
+        f.ev(context(None, Some(30_000), None));
+        f.ev(context(None, None, Some(200_000)));
+        assert_eq!(seen(&f), (Some("opus".into()), Some(30_000), Some(200_000)));
+        // The same model again keeps its window.
+        f.ev(context(Some("opus"), None, None));
+        assert_eq!(seen(&f).2, Some(200_000));
+        f.ev(CanonicalEvent::Compacted {
+            pre_tokens: Some(30_000),
+            post_tokens: Some(4_000),
+        });
+        assert_eq!(seen(&f).1, Some(4_000));
+        f.ev(CanonicalEvent::Compacted {
+            pre_tokens: None,
+            post_tokens: None,
+        });
+        assert_eq!(seen(&f).1, None);
+        // Another model's window is unknown until it's reported; a new run
+        // keeps what the last one left.
+        f.ev(context(None, Some(5_000), None));
+        f.ev(run_ended());
+        f.ev_in(2, run_started(2));
+        f.ev_in(2, context(Some("sonnet"), None, None));
+        assert_eq!(seen(&f), (Some("sonnet".into()), Some(5_000), None));
+    }
+    {
+        let mut f = Fold::new();
+        f.ev(run_started(1));
+        f.ev(CanonicalEvent::Context {
+            model: Some("opus".into()),
+            tokens: Some(30_000),
+            window: Some(200_000),
+        });
+        f.ev(CanonicalEvent::ContextSplit {
+            tokens: 31_000,
+            system: 12_000,
+            window: None,
+            compacts_at: Some(167_000),
+        });
+        let seen = |f: &Fold| {
+            let c = f.live().context.clone().unwrap_or_default();
+            (c.tokens, c.window, c.system, c.compacts_at)
+        };
+        assert_eq!(
+            seen(&f),
+            (Some(31_000), Some(200_000), Some(12_000), Some(167_000))
+        );
+        // A later call moves the size; the split's system part still holds.
+        f.ev(CanonicalEvent::Context {
+            model: Some("opus".into()),
+            tokens: Some(40_000),
+            window: None,
+        });
+        assert_eq!(seen(&f).2, Some(12_000));
+        f.ev(CanonicalEvent::Context {
+            model: Some("sonnet".into()),
+            tokens: None,
+            window: None,
+        });
+        assert_eq!(seen(&f), (Some(40_000), None, None, None));
+    }
+    {
+        let mut f = Fold::new();
+        f.ev(run_started(1));
+        let split = |tokens| CanonicalEvent::ContextSplit {
+            tokens,
+            system: 12_000,
+            window: Some(200_000),
+            compacts_at: Some(167_000),
+        };
+        let seen = |f: &Fold| {
+            let c = f.live().context.clone().unwrap_or_default();
+            (c.tokens, c.system)
+        };
+        // Answered after the next turn began, it measured the turn before.
+        f.ev(turn_started(1, 1, prompt()));
+        f.ev(CanonicalEvent::Context {
+            model: None,
+            tokens: Some(50_000),
+            window: None,
+        });
+        f.ev(split(30_000));
+        assert_eq!(seen(&f), (Some(50_000), None));
+        f.ev(turn_ended(1, 1, TurnOutcome::Completed {}));
+        f.ev(split(50_000));
+        assert_eq!(seen(&f), (Some(50_000), Some(12_000)));
+        // A compaction's total isn't the split's.
+        f.ev(CanonicalEvent::Compacted {
+            pre_tokens: Some(50_000),
+            post_tokens: Some(4_000),
+        });
+        assert_eq!(seen(&f), (Some(4_000), None));
+    }
 }
 
 #[test]
@@ -1084,165 +1072,165 @@ fn ended_ms_of(item: &Item) -> Option<i64> {
 }
 
 #[test]
-fn a_running_call_shows_its_output_until_its_result_replaces_it() {
-    let mut f = Fold::new();
-    f.ev(run_started(1));
-    f.ev(turn_started(1, 1, prompt()));
-    let tool = ItemId::tool(RunSeq(1), "call_1");
-    f.ev(completed(&tool, main(), None, bash("cargo build")));
-    let first = f.ev(progress(&tool, "Compiling a\n"));
-    let [ItemChange::Upsert { item, .. }] = first.as_slice() else {
-        panic!("{first:?}");
-    };
-    assert_eq!(live_tail_of(item), Some("Compiling a\n"));
-    assert_eq!(result_of(item), None);
-    assert_eq!(ended_ms_of(item), None);
-    // Still open and committable while it runs.
-    assert!(f.state.at_watermark());
-    assert_eq!(f.state.open_items().count(), 1);
-    // The same output again changes nothing.
-    assert!(f.ev(progress(&tool, "Compiling a\n")).is_empty());
-    f.ev(progress(&tool, "Compiling a\nCompiling b\n"));
-    // A provider's revised input keeps the output.
-    f.ev(completed(&tool, main(), None, bash("cargo build -q")));
-    assert_eq!(
-        live_tail_of(f.view.get(&tool)),
-        Some("Compiling a\nCompiling b\n")
-    );
+fn running_calls_show_output_and_keep_it_when_cut() {
+    {
+        let mut f = Fold::new();
+        f.ev(run_started(1));
+        f.ev(turn_started(1, 1, prompt()));
+        let tool = ItemId::tool(RunSeq(1), "call_1");
+        f.ev(completed(&tool, main(), None, bash("cargo build")));
+        let first = f.ev(progress(&tool, "Compiling a\n"));
+        let [ItemChange::Upsert { item, .. }] = first.as_slice() else {
+            panic!("{first:?}");
+        };
+        assert_eq!(live_tail_of(item), Some("Compiling a\n"));
+        assert_eq!(result_of(item), None);
+        assert_eq!(ended_ms_of(item), None);
+        // Still open and committable while it runs.
+        assert!(f.state.at_watermark());
+        assert_eq!(f.state.open_items().count(), 1);
+        // The same output again changes nothing.
+        assert!(f.ev(progress(&tool, "Compiling a\n")).is_empty());
+        f.ev(progress(&tool, "Compiling a\nCompiling b\n"));
+        // A provider's revised input keeps the output.
+        f.ev(completed(&tool, main(), None, bash("cargo build -q")));
+        assert_eq!(
+            live_tail_of(f.view.get(&tool)),
+            Some("Compiling a\nCompiling b\n")
+        );
 
-    f.ev(CanonicalEvent::ItemResult {
-        id: tool.clone(),
-        result: ok("Finished"),
-    });
-    let done = f.view.get(&tool);
-    assert_eq!(result_of(done), Some(&ok("Finished")));
-    assert_eq!(live_tail_of(done), None);
-    assert_eq!(ended_ms_of(done), Some(f.at_ms_of_last()));
-    assert_eq!(f.state.open_items().count(), 0);
-    // Output after the result is too late.
-    assert!(f.ev(progress(&tool, "late\n")).is_empty());
-}
-
-#[test]
-fn a_call_cut_short_keeps_what_it_printed() {
-    let mut f = Fold::new();
-    f.ev(run_started(1));
-    f.ev(turn_started(1, 1, prompt()));
-    let by_result = ItemId::tool(RunSeq(1), "call_1");
-    let by_run_end = ItemId::tool(RunSeq(1), "call_2");
-    let printed = ItemId::tool(RunSeq(1), "call_3");
-    for id in [&by_result, &by_run_end, &printed] {
-        f.ev(completed(id, main(), None, bash("npm run dev")));
-        f.ev(progress(id, "waiting\n"));
+        f.ev(CanonicalEvent::ItemResult {
+            id: tool.clone(),
+            result: ok("Finished"),
+        });
+        let done = f.view.get(&tool);
+        assert_eq!(result_of(done), Some(&ok("Finished")));
+        assert_eq!(live_tail_of(done), None);
+        assert_eq!(ended_ms_of(done), Some(f.at_ms_of_last()));
+        assert_eq!(f.state.open_items().count(), 0);
+        // Output after the result is too late.
+        assert!(f.ev(progress(&tool, "late\n")).is_empty());
     }
-    let cut = |preview: &str| ToolResult {
-        outcome: ToolOutcome::Interrupted,
-        ..ok(preview)
-    };
-    f.ev(CanonicalEvent::ItemResult {
-        id: by_result.clone(),
-        result: cut(""),
-    });
-    // A result with output of its own keeps it.
-    f.ev(CanonicalEvent::ItemResult {
-        id: printed.clone(),
-        result: cut("waiting\nready\n"),
-    });
-    f.ev(run_ended());
-    let end = f.at_ms_of_last();
-    assert_eq!(result_of(f.view.get(&by_result)), Some(&cut("waiting\n")));
-    assert_eq!(
-        result_of(f.view.get(&printed)),
-        Some(&cut("waiting\nready\n"))
-    );
-    let item = f.view.get(&by_run_end);
-    assert_eq!(result_of(item), Some(&cut("waiting\n")));
-    assert_eq!(live_tail_of(item), None);
-    assert_eq!(ended_ms_of(item), Some(end));
-}
-
-/// The note of a move, between two runs or before the first, is known
-/// after a restart as what the runs brought is: it isn't added again.
-#[test]
-fn a_note_between_runs_is_added_once_across_checkpoints() {
-    let note = |n: u32| Item {
-        id: ItemId::moved(format!("01ARZ3NDEKRSV4RRFFQ69G5FA{n}").parse().unwrap()),
-        scope: main(),
-        parent: None,
-        turn: None,
-        status: ItemStatus::Complete,
-        at_ms: 1_000,
-        body: ItemBody::Notice {
-            notice: Notice::Moved {
-                from: "a".into(),
-                to: "b".into(),
-                path: "/b".into(),
-                changes: 0,
-            },
-        },
-    };
-    let mut f = Fold::new();
-    for run in 1..=3 {
-        let changes = f.state.insert(note(run));
-        assert_eq!(changes.len(), 1);
-        f.view.view(&changes);
-        let restored = f.view.restored(&f.state);
-        assert_eq!(restored, f.state);
-        f.state = restored;
-        assert_eq!(f.state.insert(note(run)), []);
-        f.ev(run_started(run));
-        f.ev(turn_started(run, 1, prompt()));
-        let id = ItemId::user(&format!("u{run}"));
-        f.ev(completed(&id, main(), None, user("go")));
-        f.ev(run_ended());
-    }
-    let rows = f.view.in_order().into_iter().map(|i| i.id.clone());
-    let ids = rows.filter(|id| {
-        ["moved:", "user:"]
-            .iter()
-            .any(|p| id.as_str().starts_with(p))
-    });
-    let expected = (1..=3).flat_map(|n| [note(n).id, ItemId::user(&format!("u{n}"))]);
-    assert_eq!(ids.collect::<Vec<_>>(), expected.collect::<Vec<_>>());
-}
-
-#[test]
-fn late_completions_preserve_interrupted_rows_after_a_checkpoint() {
-    let mut f = Fold::new();
-    f.ev(run_started(1));
-    f.ev(turn_started(1, 1, prompt()));
-    let id = ItemId::tool(RunSeq(1), "call_1");
-    f.ev(completed(&id, main(), None, bash("ls")));
-    f.ev(CanonicalEvent::ItemResult {
-        id: id.clone(),
-        result: ToolResult {
-            outcome: ToolOutcome::Interrupted,
-            ..ok("partial")
-        },
-    });
-    let msg = ItemId::message_block(RunSeq(1), "m1", 0);
-    f.ev(started(&msg, ItemKind::AssistantText {}, main(), None));
-    f.ev(text_delta(&msg, "Let me"));
-    f.ev(turn_ended(1, 1, TurnOutcome::Interrupted {}));
-    let mut tool = f.view.get(&id).clone();
-    set_result(&mut tool, ok("partial"));
-    let mut message = f.view.get(&msg).clone();
-    message.status = ItemStatus::Complete;
-    message.body = text("Let me check");
-    f.state = f.view.restored(&f.state);
-    f.ev(turn_started(1, 2, prompt()));
-
-    for expected in [tool, message] {
-        let mut item = expected.clone();
-        item.turn = Some(turn(1, 1));
-        item.at_ms = 999;
-        if item.id == id {
-            set_result(&mut item, ok(""));
+    {
+        let mut f = Fold::new();
+        f.ev(run_started(1));
+        f.ev(turn_started(1, 1, prompt()));
+        let by_result = ItemId::tool(RunSeq(1), "call_1");
+        let by_run_end = ItemId::tool(RunSeq(1), "call_2");
+        let printed = ItemId::tool(RunSeq(1), "call_3");
+        for id in [&by_result, &by_run_end, &printed] {
+            f.ev(completed(id, main(), None, bash("npm run dev")));
+            f.ev(progress(id, "waiting\n"));
         }
-        let late = CanonicalEvent::ItemCompleted { item };
-        f.ev(late.clone());
-        assert_eq!(f.view.get(&expected.id), &expected);
-        assert!(f.ev(late).is_empty());
+        let cut = |preview: &str| ToolResult {
+            outcome: ToolOutcome::Interrupted,
+            ..ok(preview)
+        };
+        f.ev(CanonicalEvent::ItemResult {
+            id: by_result.clone(),
+            result: cut(""),
+        });
+        // A result with output of its own keeps it.
+        f.ev(CanonicalEvent::ItemResult {
+            id: printed.clone(),
+            result: cut("waiting\nready\n"),
+        });
+        f.ev(run_ended());
+        let end = f.at_ms_of_last();
+        assert_eq!(result_of(f.view.get(&by_result)), Some(&cut("waiting\n")));
+        assert_eq!(
+            result_of(f.view.get(&printed)),
+            Some(&cut("waiting\nready\n"))
+        );
+        let item = f.view.get(&by_run_end);
+        assert_eq!(result_of(item), Some(&cut("waiting\n")));
+        assert_eq!(live_tail_of(item), None);
+        assert_eq!(ended_ms_of(item), Some(end));
+    }
+}
+
+#[test]
+fn checkpoints_keep_notes_and_interrupted_rows() {
+    {
+        // The note of a move, between two runs or before the first, is known
+        // after a restart as what the runs brought is: it isn't added again.
+        let note = |n: u32| Item {
+            id: ItemId::moved(format!("01ARZ3NDEKRSV4RRFFQ69G5FA{n}").parse().unwrap()),
+            scope: main(),
+            parent: None,
+            turn: None,
+            status: ItemStatus::Complete,
+            at_ms: 1_000,
+            body: ItemBody::Notice {
+                notice: Notice::Moved {
+                    from: "a".into(),
+                    to: "b".into(),
+                    path: "/b".into(),
+                    changes: 0,
+                },
+            },
+        };
+        let mut f = Fold::new();
+        for run in 1..=3 {
+            let changes = f.state.insert(note(run));
+            assert_eq!(changes.len(), 1);
+            f.view.view(&changes);
+            let restored = f.view.restored(&f.state);
+            assert_eq!(restored, f.state);
+            f.state = restored;
+            assert_eq!(f.state.insert(note(run)), []);
+            f.ev(run_started(run));
+            f.ev(turn_started(run, 1, prompt()));
+            let id = ItemId::user(&format!("u{run}"));
+            f.ev(completed(&id, main(), None, user("go")));
+            f.ev(run_ended());
+        }
+        let rows = f.view.in_order().into_iter().map(|i| i.id.clone());
+        let ids = rows.filter(|id| {
+            ["moved:", "user:"]
+                .iter()
+                .any(|p| id.as_str().starts_with(p))
+        });
+        let expected = (1..=3).flat_map(|n| [note(n).id, ItemId::user(&format!("u{n}"))]);
+        assert_eq!(ids.collect::<Vec<_>>(), expected.collect::<Vec<_>>());
+    }
+    {
+        let mut f = Fold::new();
+        f.ev(run_started(1));
+        f.ev(turn_started(1, 1, prompt()));
+        let id = ItemId::tool(RunSeq(1), "call_1");
+        f.ev(completed(&id, main(), None, bash("ls")));
+        f.ev(CanonicalEvent::ItemResult {
+            id: id.clone(),
+            result: ToolResult {
+                outcome: ToolOutcome::Interrupted,
+                ..ok("partial")
+            },
+        });
+        let msg = ItemId::message_block(RunSeq(1), "m1", 0);
+        f.ev(started(&msg, ItemKind::AssistantText {}, main(), None));
+        f.ev(text_delta(&msg, "Let me"));
+        f.ev(turn_ended(1, 1, TurnOutcome::Interrupted {}));
+        let mut tool = f.view.get(&id).clone();
+        set_result(&mut tool, ok("partial"));
+        let mut message = f.view.get(&msg).clone();
+        message.status = ItemStatus::Complete;
+        message.body = text("Let me check");
+        f.state = f.view.restored(&f.state);
+        f.ev(turn_started(1, 2, prompt()));
+
+        for expected in [tool, message] {
+            let mut item = expected.clone();
+            item.turn = Some(turn(1, 1));
+            item.at_ms = 999;
+            if item.id == id {
+                set_result(&mut item, ok(""));
+            }
+            let late = CanonicalEvent::ItemCompleted { item };
+            f.ev(late.clone());
+            assert_eq!(f.view.get(&expected.id), &expected);
+            assert!(f.ev(late).is_empty());
+        }
     }
 }
 
@@ -1760,237 +1748,235 @@ fn completion_keeps_what_the_reducer_already_knows() {
     assert_eq!(f.view.in_order().len(), 1);
 }
 
-/// A subagent's end time is its result's evidence time, or its task's end
-/// when the task outlives the result, or its run's end when that comes
-/// first; it stays unset while the subagent runs.
 #[test]
-fn a_subagent_ends_when_its_work_does() {
-    fn subagent(f: &mut Fold, id: &ItemId, task: Option<&TaskId>) {
-        f.ev(started(id, ItemKind::Subagent {}, main(), None));
-        f.ev(completed(
-            id,
-            main(),
-            None,
-            ItemBody::Subagent {
-                task: None,
-                description: "look".into(),
-                prompt: "p".into(),
-                result: None,
-                ended_ms: None,
-                agent: Default::default(),
-            },
-        ));
-        if let Some(task) = task {
-            f.ev(task_update(task, id, TaskStatus::Running));
-        }
-    }
-    fn task_update(task: &TaskId, item: &ItemId, status: TaskStatus) -> CanonicalEvent {
-        CanonicalEvent::TaskUpdated {
-            task: TaskState {
-                status,
-                item: Some(item.clone()),
-                ..TaskState::started(task.clone(), TaskKind::Subagent, "look")
-            },
-        }
-    }
-    fn ended(f: &Fold, id: &ItemId) -> Option<i64> {
-        match f.view.get(id).body {
-            ItemBody::Subagent { ended_ms, .. } => ended_ms,
-            _ => unreachable!(),
-        }
-    }
-    let mut f = Fold::new();
-    f.ev(run_started(1));
-    f.ev(turn_started(1, 1, prompt()));
-
-    // In the foreground: its task ends with it, just before its result.
-    let fore = ItemId::tool(RunSeq(1), "toolu_fore");
-    let fore_task = TaskId("t1".into());
-    subagent(&mut f, &fore, Some(&fore_task));
-    assert_eq!(ended(&f, &fore), None);
-    f.ev(task_update(&fore_task, &fore, TaskStatus::Completed));
-    assert_eq!(ended(&f, &fore), None, "its result is still to come");
-    let at = f.offset;
-    f.ev(CanonicalEvent::ItemResult {
-        id: fore.clone(),
-        result: ok("found it"),
-    });
-    assert_eq!(ended(&f, &fore), Some(1_000 + at as i64));
-
-    // With no task, its result ends it.
-    let plain = ItemId::tool(RunSeq(1), "toolu_plain");
-    subagent(&mut f, &plain, None);
-    let at = f.offset;
-    f.ev(CanonicalEvent::ItemResult {
-        id: plain.clone(),
-        result: ok("done"),
-    });
-    assert_eq!(ended(&f, &plain), Some(1_000 + at as i64));
-
-    // In the background: its result says it started; the run ends first.
-    let back = ItemId::tool(RunSeq(1), "toolu_back");
-    subagent(&mut f, &back, Some(&TaskId("t2".into())));
-    f.ev(CanonicalEvent::ItemResult {
-        id: back.clone(),
-        result: ok("started in the background"),
-    });
-    assert_eq!(ended(&f, &back), None);
-    // One still waiting for its result is cut short too.
-    let cut = ItemId::tool(RunSeq(1), "toolu_cut");
-    subagent(&mut f, &cut, None);
-    let at = f.offset;
-    f.ev(run_ended());
-    for id in [&back, &cut] {
-        assert_eq!(ended(&f, id), Some(1_000 + at as i64));
-        assert!(matches!(
-            &f.view.get(id).body,
-            ItemBody::Subagent { result: Some(r), .. } if r.outcome == ToolOutcome::Interrupted
-        ));
-    }
-    assert!(f.state.open.is_empty());
-}
-
-/// A background subagent ends as its task did, and a turn ending while a
-/// subagent of it still waits for its result, with no task running, cuts
-/// it short then. Neither still runs.
-#[test]
-fn a_subagent_ends_as_its_task_or_turn_does() {
-    fn subagent(f: &mut Fold, id: &ItemId) {
-        f.ev(started(id, ItemKind::Subagent {}, main(), None));
-        f.ev(completed(
-            id,
-            main(),
-            None,
-            ItemBody::Subagent {
-                task: None,
-                description: "look".into(),
-                prompt: "p".into(),
-                result: None,
-                ended_ms: None,
-                agent: Default::default(),
-            },
-        ));
-    }
-    fn task_update(task: &TaskId, item: &ItemId, status: TaskStatus) -> CanonicalEvent {
-        CanonicalEvent::TaskUpdated {
-            task: TaskState {
-                status,
-                item: Some(item.clone()),
-                ..TaskState::started(task.clone(), TaskKind::Subagent, "look")
-            },
-        }
-    }
-    let mut f = Fold::new();
-    f.ev(run_started(1));
-    f.ev(turn_started(1, 1, prompt()));
-    for (n, (status, outcome)) in [
-        (TaskStatus::Failed, ToolOutcome::Error),
-        (TaskStatus::Stopped, ToolOutcome::Interrupted),
-        (TaskStatus::Completed, ToolOutcome::Success),
-    ]
-    .into_iter()
-    .enumerate()
+fn a_subagent_ends_with_its_work_task_or_turn() {
     {
-        let id = ItemId::tool(RunSeq(1), &format!("toolu_back{n}"));
-        let task = TaskId(format!("t{n}"));
-        subagent(&mut f, &id);
-        f.ev(task_update(&task, &id, TaskStatus::Running));
+        /// A subagent's end time is its result's evidence time, or its task's end
+        /// when the task outlives the result, or its run's end when that comes
+        /// first; it stays unset while the subagent runs.
+        fn subagent(f: &mut Fold, id: &ItemId, task: Option<&TaskId>) {
+            f.ev(started(id, ItemKind::Subagent {}, main(), None));
+            f.ev(completed(
+                id,
+                main(),
+                None,
+                ItemBody::Subagent {
+                    task: None,
+                    description: "look".into(),
+                    prompt: "p".into(),
+                    result: None,
+                    ended_ms: None,
+                    agent: Default::default(),
+                },
+            ));
+            if let Some(task) = task {
+                f.ev(task_update(task, id, TaskStatus::Running));
+            }
+        }
+        fn task_update(task: &TaskId, item: &ItemId, status: TaskStatus) -> CanonicalEvent {
+            CanonicalEvent::TaskUpdated {
+                task: TaskState {
+                    status,
+                    item: Some(item.clone()),
+                    ..TaskState::started(task.clone(), TaskKind::Subagent, "look")
+                },
+            }
+        }
+        fn ended(f: &Fold, id: &ItemId) -> Option<i64> {
+            match f.view.get(id).body {
+                ItemBody::Subagent { ended_ms, .. } => ended_ms,
+                _ => unreachable!(),
+            }
+        }
+        let mut f = Fold::new();
+        f.ev(run_started(1));
+        f.ev(turn_started(1, 1, prompt()));
+
+        // In the foreground: its task ends with it, just before its result.
+        let fore = ItemId::tool(RunSeq(1), "toolu_fore");
+        let fore_task = TaskId("t1".into());
+        subagent(&mut f, &fore, Some(&fore_task));
+        assert_eq!(ended(&f, &fore), None);
+        f.ev(task_update(&fore_task, &fore, TaskStatus::Completed));
+        assert_eq!(ended(&f, &fore), None, "its result is still to come");
+        let at = f.offset;
         f.ev(CanonicalEvent::ItemResult {
-            id: id.clone(),
+            id: fore.clone(),
+            result: ok("found it"),
+        });
+        assert_eq!(ended(&f, &fore), Some(1_000 + at as i64));
+
+        // With no task, its result ends it.
+        let plain = ItemId::tool(RunSeq(1), "toolu_plain");
+        subagent(&mut f, &plain, None);
+        let at = f.offset;
+        f.ev(CanonicalEvent::ItemResult {
+            id: plain.clone(),
+            result: ok("done"),
+        });
+        assert_eq!(ended(&f, &plain), Some(1_000 + at as i64));
+
+        // In the background: its result says it started; the run ends first.
+        let back = ItemId::tool(RunSeq(1), "toolu_back");
+        subagent(&mut f, &back, Some(&TaskId("t2".into())));
+        f.ev(CanonicalEvent::ItemResult {
+            id: back.clone(),
             result: ok("started in the background"),
         });
-        assert!(f.view.get(&id).subagent_runs());
+        assert_eq!(ended(&f, &back), None);
+        // One still waiting for its result is cut short too.
+        let cut = ItemId::tool(RunSeq(1), "toolu_cut");
+        subagent(&mut f, &cut, None);
         let at = f.offset;
-        f.ev(task_update(&task, &id, status));
-        let item = f.view.get(&id);
-        assert!(!item.subagent_runs(), "{status:?}");
-        assert!(
-            matches!(
-                &item.body,
-                ItemBody::Subagent { result: Some(r), ended_ms: Some(end), .. }
-                    if r.outcome == outcome && *end == 1_000 + at as i64
-            ),
-            "{status:?}: {item:?}"
-        );
+        f.ev(run_ended());
+        for id in [&back, &cut] {
+            assert_eq!(ended(&f, id), Some(1_000 + at as i64));
+            assert!(matches!(
+                &f.view.get(id).body,
+                ItemBody::Subagent { result: Some(r), .. } if r.outcome == ToolOutcome::Interrupted
+            ));
+        }
+        assert!(f.state.open.is_empty());
     }
-
-    let waiting = ItemId::tool(RunSeq(1), "toolu_waiting");
-    subagent(&mut f, &waiting);
-    assert!(f.view.get(&waiting).subagent_runs());
-    let at = f.offset;
-    f.ev(turn_ended(1, 1, TurnOutcome::Interrupted {}));
-    let item = f.view.get(&waiting);
-    assert_eq!(item.status, ItemStatus::Interrupted);
-    assert!(!item.subagent_runs());
-    assert!(matches!(
-        item.body,
-        ItemBody::Subagent { ended_ms: Some(end), .. } if end == 1_000 + at as i64
-    ));
-    assert!(f.state.open.is_empty());
-}
-
-/// A detached subagent's acknowledged launch closes its item with no end:
-/// the parent's turn and run ending after it leave it be. A failed launch
-/// ends as any call does.
-#[test]
-fn a_detached_launch_leaves_the_subagent_unended() {
-    fn launch(f: &mut Fold, id: &ItemId) {
-        f.ev(started(id, ItemKind::Subagent {}, main(), None));
-        f.ev(completed(
-            id,
-            main(),
-            None,
-            ItemBody::Subagent {
-                task: None,
-                description: "Reviewer".into(),
-                prompt: "review it".into(),
-                result: None,
-                ended_ms: None,
-                agent: AgentInfo {
-                    call: Some("call_1".into()),
-                    detached: true,
-                    ..Default::default()
+    {
+        /// A background subagent ends as its task did, and a turn ending while a
+        /// subagent of it still waits for its result, with no task running, cuts
+        /// it short then. Neither still runs.
+        fn subagent(f: &mut Fold, id: &ItemId) {
+            f.ev(started(id, ItemKind::Subagent {}, main(), None));
+            f.ev(completed(
+                id,
+                main(),
+                None,
+                ItemBody::Subagent {
+                    task: None,
+                    description: "look".into(),
+                    prompt: "p".into(),
+                    result: None,
+                    ended_ms: None,
+                    agent: Default::default(),
                 },
+            ));
+        }
+        fn task_update(task: &TaskId, item: &ItemId, status: TaskStatus) -> CanonicalEvent {
+            CanonicalEvent::TaskUpdated {
+                task: TaskState {
+                    status,
+                    item: Some(item.clone()),
+                    ..TaskState::started(task.clone(), TaskKind::Subagent, "look")
+                },
+            }
+        }
+        let mut f = Fold::new();
+        f.ev(run_started(1));
+        f.ev(turn_started(1, 1, prompt()));
+        for (n, (status, outcome)) in [
+            (TaskStatus::Failed, ToolOutcome::Error),
+            (TaskStatus::Stopped, ToolOutcome::Interrupted),
+            (TaskStatus::Completed, ToolOutcome::Success),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let id = ItemId::tool(RunSeq(1), &format!("toolu_back{n}"));
+            let task = TaskId(format!("t{n}"));
+            subagent(&mut f, &id);
+            f.ev(task_update(&task, &id, TaskStatus::Running));
+            f.ev(CanonicalEvent::ItemResult {
+                id: id.clone(),
+                result: ok("started in the background"),
+            });
+            assert!(f.view.get(&id).subagent_runs());
+            let at = f.offset;
+            f.ev(task_update(&task, &id, status));
+            let item = f.view.get(&id);
+            assert!(!item.subagent_runs(), "{status:?}");
+            assert!(
+                matches!(
+                    &item.body,
+                    ItemBody::Subagent { result: Some(r), ended_ms: Some(end), .. }
+                        if r.outcome == outcome && *end == 1_000 + at as i64
+                ),
+                "{status:?}: {item:?}"
+            );
+        }
+
+        let waiting = ItemId::tool(RunSeq(1), "toolu_waiting");
+        subagent(&mut f, &waiting);
+        assert!(f.view.get(&waiting).subagent_runs());
+        let at = f.offset;
+        f.ev(turn_ended(1, 1, TurnOutcome::Interrupted {}));
+        let item = f.view.get(&waiting);
+        assert_eq!(item.status, ItemStatus::Interrupted);
+        assert!(!item.subagent_runs());
+        assert!(matches!(
+            item.body,
+            ItemBody::Subagent { ended_ms: Some(end), .. } if end == 1_000 + at as i64
+        ));
+        assert!(f.state.open.is_empty());
+    }
+    {
+        /// A detached subagent's acknowledged launch closes its item with no end:
+        /// the parent's turn and run ending after it leave it be. A failed launch
+        /// ends as any call does.
+        fn launch(f: &mut Fold, id: &ItemId) {
+            f.ev(started(id, ItemKind::Subagent {}, main(), None));
+            f.ev(completed(
+                id,
+                main(),
+                None,
+                ItemBody::Subagent {
+                    task: None,
+                    description: "Reviewer".into(),
+                    prompt: "review it".into(),
+                    result: None,
+                    ended_ms: None,
+                    agent: AgentInfo {
+                        call: Some("call_1".into()),
+                        detached: true,
+                        ..Default::default()
+                    },
+                },
+            ));
+        }
+        let mut f = Fold::new();
+        f.ev(run_started(1));
+        f.ev(turn_started(1, 1, prompt()));
+        let ok_id = ItemId::tool(RunSeq(1), "call_1");
+        launch(&mut f, &ok_id);
+        f.ev(CanonicalEvent::ItemResult {
+            id: ok_id.clone(),
+            result: ok(""),
+        });
+        let failed_id = ItemId::tool(RunSeq(1), "call_2");
+        launch(&mut f, &failed_id);
+        let at = f.offset;
+        f.ev(CanonicalEvent::ItemResult {
+            id: failed_id.clone(),
+            result: ToolResult {
+                outcome: ToolOutcome::Error,
+                ..ok("no such model")
             },
+        });
+        // Closed with its result, so the turn's and run's ends don't touch it.
+        assert!(f.state.open.is_empty());
+        f.ev(turn_ended(1, 1, TurnOutcome::Completed {}));
+        f.ev(run_ended());
+        let item = f.view.get(&ok_id);
+        assert_eq!(item.status, ItemStatus::Complete);
+        assert!(item.subagent_launched());
+        assert!(!item.subagent_runs());
+        assert!(matches!(
+            &item.body,
+            ItemBody::Subagent { ended_ms: None, result: Some(r), .. } if r.outcome == ToolOutcome::Success
+        ));
+        let failed = f.view.get(&failed_id);
+        assert!(!failed.subagent_launched());
+        assert!(matches!(
+            failed.body,
+            ItemBody::Subagent { ended_ms: Some(end), .. } if end == 1_000 + at as i64
         ));
     }
-    let mut f = Fold::new();
-    f.ev(run_started(1));
-    f.ev(turn_started(1, 1, prompt()));
-    let ok_id = ItemId::tool(RunSeq(1), "call_1");
-    launch(&mut f, &ok_id);
-    f.ev(CanonicalEvent::ItemResult {
-        id: ok_id.clone(),
-        result: ok(""),
-    });
-    let failed_id = ItemId::tool(RunSeq(1), "call_2");
-    launch(&mut f, &failed_id);
-    let at = f.offset;
-    f.ev(CanonicalEvent::ItemResult {
-        id: failed_id.clone(),
-        result: ToolResult {
-            outcome: ToolOutcome::Error,
-            ..ok("no such model")
-        },
-    });
-    // Closed with its result, so the turn's and run's ends don't touch it.
-    assert!(f.state.open.is_empty());
-    f.ev(turn_ended(1, 1, TurnOutcome::Completed {}));
-    f.ev(run_ended());
-    let item = f.view.get(&ok_id);
-    assert_eq!(item.status, ItemStatus::Complete);
-    assert!(item.subagent_launched());
-    assert!(!item.subagent_runs());
-    assert!(matches!(
-        &item.body,
-        ItemBody::Subagent { ended_ms: None, result: Some(r), .. } if r.outcome == ToolOutcome::Success
-    ));
-    let failed = f.view.get(&failed_id);
-    assert!(!failed.subagent_launched());
-    assert!(matches!(
-        failed.body,
-        ItemBody::Subagent { ended_ms: Some(end), .. } if end == 1_000 + at as i64
-    ));
 }
 
 fn rate_limit(status: &str, resets_at_ms: Option<i64>) -> CanonicalEvent {
@@ -2041,50 +2027,103 @@ fn each_turn_outcome_is_kept_until_the_next_turn_starts() {
 }
 
 #[test]
-fn rate_limit_rejections_form_episodes_of_their_run() {
-    let mut f = Fold::new();
-    f.ev(run_started(1));
-    f.ev(rate_limit("allowed_warning", Some(50_000)));
-    assert_eq!(f.live().rate_limit_rejection, None);
+fn rate_limit_rejections_form_episodes() {
+    {
+        let mut f = Fold::new();
+        f.ev(run_started(1));
+        f.ev(rate_limit("allowed_warning", Some(50_000)));
+        assert_eq!(f.live().rate_limit_rejection, None);
 
-    f.ev(rate_limit("rejected", None));
-    let first = f.live().rate_limit_rejection.clone().unwrap();
-    assert_eq!(first.run, RunSeq(1));
-    assert_eq!(first.since_ms, f.at_ms_of_last());
-    assert_eq!(first.resets_at_ms, None);
+        f.ev(rate_limit("rejected", None));
+        let first = f.live().rate_limit_rejection.clone().unwrap();
+        assert_eq!(first.run, RunSeq(1));
+        assert_eq!(first.since_ms, f.at_ms_of_last());
+        assert_eq!(first.resets_at_ms, None);
 
-    // A repeat keeps its identity and learns the reset time; one without a
-    // time keeps it; a status this doesn't know changes nothing.
-    f.ev(rate_limit("rejected", Some(5_000)));
-    f.ev(rate_limit("rejected", None));
-    f.ev(rate_limit("something_new", None));
-    let episode = f.live().rate_limit_rejection.clone().unwrap();
-    assert_eq!(
-        (episode.offset, episode.since_ms),
-        (first.offset, first.since_ms)
-    );
-    assert_eq!(episode.resets_at_ms, Some(5_000));
-    assert!(episode.active_at(4_999));
-    assert!(!episode.active_at(5_000));
+        // A repeat keeps its identity and learns the reset time; one without a
+        // time keeps it; a status this doesn't know changes nothing.
+        f.ev(rate_limit("rejected", Some(5_000)));
+        f.ev(rate_limit("rejected", None));
+        f.ev(rate_limit("something_new", None));
+        let episode = f.live().rate_limit_rejection.clone().unwrap();
+        assert_eq!(
+            (episode.offset, episode.since_ms),
+            (first.offset, first.since_ms)
+        );
+        assert_eq!(episode.resets_at_ms, Some(5_000));
+        assert!(episode.active_at(4_999));
+        assert!(!episode.active_at(5_000));
 
-    // Allowed again ends it; the next rejection is another episode.
-    f.ev(rate_limit("allowed", None));
-    assert_eq!(f.live().rate_limit_rejection, None);
-    f.ev(rate_limit("rejected", Some(1_000)));
-    let second = f.live().rate_limit_rejection.clone().unwrap();
-    assert_ne!(second.offset, first.offset);
+        // Allowed again ends it; the next rejection is another episode.
+        f.ev(rate_limit("allowed", None));
+        assert_eq!(f.live().rate_limit_rejection, None);
+        f.ev(rate_limit("rejected", Some(1_000)));
+        let second = f.live().rate_limit_rejection.clone().unwrap();
+        assert_ne!(second.offset, first.offset);
 
-    // A rejection after a known reset passed is another episode too.
-    f.ev(rate_limit("rejected", None));
-    let third = f.live().rate_limit_rejection.clone().unwrap();
-    assert_ne!(third.offset, second.offset);
+        // A rejection after a known reset passed is another episode too.
+        f.ev(rate_limit("rejected", None));
+        let third = f.live().rate_limit_rejection.clone().unwrap();
+        assert_ne!(third.offset, second.offset);
 
-    // With no reset time known the run's end ends it, and a closed run's
-    // evidence can't reopen it.
-    f.ev(run_ended());
-    assert_eq!(f.live().rate_limit_rejection, None);
-    f.ev_in(1, rate_limit("rejected", None));
-    assert_eq!(f.live().rate_limit_rejection, None);
+        // With no reset time known the run's end ends it, and a closed run's
+        // evidence can't reopen it.
+        f.ev(run_ended());
+        assert_eq!(f.live().rate_limit_rejection, None);
+        f.ev_in(1, rate_limit("rejected", None));
+        assert_eq!(f.live().rate_limit_rejection, None);
+    }
+    {
+        for outcome in [
+            RunOutcome::Exited {
+                status: Some(1),
+                signal: None,
+            },
+            RunOutcome::Interrupted {
+                reason: crate::InterruptReason::HostRestart,
+            },
+            RunOutcome::IdleStopped {},
+            RunOutcome::Restarted {},
+        ] {
+            let restarted = outcome == RunOutcome::Restarted {};
+            let mut f = limited_run();
+            let episode = f.live().rate_limit_rejection.clone();
+            f.ev(run_ended_as(outcome));
+            assert_eq!(f.live().rate_limit_rejection, episode);
+            assert!(f.live().limited_turn().is_some());
+
+            // A run rampant restarted waits on; any other is there to go on.
+            f.ev(run_started(2));
+            assert_eq!(f.live().limited_turn().is_some(), restarted);
+            assert_eq!(f.live().rate_limit_rejection.is_some(), restarted);
+            // Its turn finds out whether the limit still holds.
+            f.ev(turn_started(2, 1, prompt()));
+            assert_eq!(f.live().rate_limit_rejection, None);
+        }
+
+        let mut f = limited_run();
+        f.ev(run_ended_as(RunOutcome::Stopped {}));
+        assert_eq!(f.live().rate_limit_rejection, None, "stopped for good");
+
+        // Allowed again before the reset, reported or shown by a turn.
+        let mut f = limited_run();
+        f.ev(rate_limit("allowed", None));
+        f.ev(run_ended());
+        assert_eq!(f.live().rate_limit_rejection, None);
+        let mut f = limited_run();
+        f.ev(turn_started(1, 2, prompt()));
+        f.ev(turn_ended(1, 2, TurnOutcome::Completed {}));
+        f.ev(run_ended());
+        assert_eq!(f.live().rate_limit_rejection, None);
+
+        // A turn cut short lost something the limit doesn't account for.
+        let mut f = Fold::new();
+        f.ev(run_started(1));
+        f.ev(turn_started(1, 1, prompt()));
+        f.ev(rate_limit("rejected", Some(90_000)));
+        f.ev(run_ended());
+        assert_eq!(f.live().rate_limit_rejection, None);
+    }
 }
 
 /// A run whose turn a rejection resetting at 90 000 failed.
@@ -2101,59 +2140,6 @@ fn limited_run() -> Fold {
 
 fn run_ended_as(outcome: RunOutcome) -> CanonicalEvent {
     CanonicalEvent::RunEnded { outcome }
-}
-
-#[test]
-fn a_rejection_of_known_reset_outlasts_its_run() {
-    for outcome in [
-        RunOutcome::Exited {
-            status: Some(1),
-            signal: None,
-        },
-        RunOutcome::Interrupted {
-            reason: crate::InterruptReason::HostRestart,
-        },
-        RunOutcome::IdleStopped {},
-        RunOutcome::Restarted {},
-    ] {
-        let restarted = outcome == RunOutcome::Restarted {};
-        let mut f = limited_run();
-        let episode = f.live().rate_limit_rejection.clone();
-        f.ev(run_ended_as(outcome));
-        assert_eq!(f.live().rate_limit_rejection, episode);
-        assert!(f.live().limited_turn().is_some());
-
-        // A run rampant restarted waits on; any other is there to go on.
-        f.ev(run_started(2));
-        assert_eq!(f.live().limited_turn().is_some(), restarted);
-        assert_eq!(f.live().rate_limit_rejection.is_some(), restarted);
-        // Its turn finds out whether the limit still holds.
-        f.ev(turn_started(2, 1, prompt()));
-        assert_eq!(f.live().rate_limit_rejection, None);
-    }
-
-    let mut f = limited_run();
-    f.ev(run_ended_as(RunOutcome::Stopped {}));
-    assert_eq!(f.live().rate_limit_rejection, None, "stopped for good");
-
-    // Allowed again before the reset, reported or shown by a turn.
-    let mut f = limited_run();
-    f.ev(rate_limit("allowed", None));
-    f.ev(run_ended());
-    assert_eq!(f.live().rate_limit_rejection, None);
-    let mut f = limited_run();
-    f.ev(turn_started(1, 2, prompt()));
-    f.ev(turn_ended(1, 2, TurnOutcome::Completed {}));
-    f.ev(run_ended());
-    assert_eq!(f.live().rate_limit_rejection, None);
-
-    // A turn cut short lost something the limit doesn't account for.
-    let mut f = Fold::new();
-    f.ev(run_started(1));
-    f.ev(turn_started(1, 1, prompt()));
-    f.ev(rate_limit("rejected", Some(90_000)));
-    f.ev(run_ended());
-    assert_eq!(f.live().rate_limit_rejection, None);
 }
 
 #[test]
@@ -2386,114 +2372,112 @@ fn allowed_rules_outlive_their_run_and_its_restart_names_them() {
 }
 
 #[test]
-fn a_turn_clock_pauses_while_a_request_waits_on_the_user() {
-    fn work(f: &Fold) -> WorkClock {
-        match f.live().turn {
-            TurnState::Running { work, .. } => work,
-            TurnState::Idle {} => panic!("no turn runs"),
+fn a_turn_clock_counts_only_work() {
+    {
+        fn work(f: &Fold) -> WorkClock {
+            match f.live().turn {
+                TurnState::Running { work, .. } => work,
+                TurnState::Idle {} => panic!("no turn runs"),
+            }
         }
+        let approved = || Resolution::Approved {
+            action: None,
+            always: false,
+            rules: Vec::new(),
+            mode: None,
+        };
+        let mut f = Fold::new();
+        f.ev(run_started(1));
+        f.ev(turn_started(1, 1, prompt()));
+        let start = f.at_ms_of_last();
+        assert_eq!(work(&f), WorkClock::start(start));
+
+        // Two requests overlap: the clock pauses at the first and resumes
+        // once neither waits.
+        let (a, b) = (request(1, "perm-a"), request(1, "perm-b"));
+        f.ev(CanonicalEvent::RequestOpened {
+            id: a.clone(),
+            req: approval(),
+        });
+        let paused = f.at_ms_of_last();
+        let before = paused - start;
+        assert_eq!(work(&f), WorkClock::Paused { worked_ms: before });
+        f.ev(CanonicalEvent::RequestOpened {
+            id: b.clone(),
+            req: approval(),
+        });
+        f.ev(CanonicalEvent::RequestResolved {
+            id: a,
+            how: approved(),
+        });
+        assert_eq!(work(&f), WorkClock::Paused { worked_ms: before });
+        f.ev(CanonicalEvent::RequestResolved {
+            id: b,
+            how: approved(),
+        });
+        let resumed = f.at_ms_of_last();
+        assert_eq!(
+            work(&f),
+            WorkClock::Running {
+                since_ms: resumed,
+                prior_ms: before
+            }
+        );
+        assert_eq!(work(&f).worked_ms(resumed + 500), before + 500);
+
+        // The turn's end keeps what it worked, the wait left out.
+        f.ev(turn_ended(1, 1, TurnOutcome::Completed {}));
+        let end = f.at_ms_of_last();
+        assert_eq!(f.live().last_worked_ms, Some(before + end - resumed));
+
+        // A new turn clears it until it ends in turn.
+        f.ev(turn_started(1, 2, prompt()));
+        assert_eq!(f.live().last_worked_ms, None);
     }
-    let approved = || Resolution::Approved {
-        action: None,
-        always: false,
-        rules: Vec::new(),
-        mode: None,
-    };
-    let mut f = Fold::new();
-    f.ev(run_started(1));
-    f.ev(turn_started(1, 1, prompt()));
-    let start = f.at_ms_of_last();
-    assert_eq!(work(&f), WorkClock::start(start));
+    {
+        // A command the harness answered itself made no model call: its turn
+        // has no work time to show. The next turn's is kept again.
+        let mut f = Fold::new();
+        f.ev(run_started(1));
+        f.ev(turn_started(1, 1, prompt()));
+        // Another turn's answer changes nothing.
+        f.ev(CanonicalEvent::AnsweredLocally { turn: turn(1, 2) });
+        f.ev(CanonicalEvent::AnsweredLocally { turn: turn(1, 1) });
+        f.ev(turn_ended(1, 1, TurnOutcome::Completed {}));
+        assert_eq!(f.live().last_worked_ms, None);
+        assert!(f.live().last_turn_end.is_some());
 
-    // Two requests overlap: the clock pauses at the first and resumes
-    // once neither waits.
-    let (a, b) = (request(1, "perm-a"), request(1, "perm-b"));
-    f.ev(CanonicalEvent::RequestOpened {
-        id: a.clone(),
-        req: approval(),
-    });
-    let paused = f.at_ms_of_last();
-    let before = paused - start;
-    assert_eq!(work(&f), WorkClock::Paused { worked_ms: before });
-    f.ev(CanonicalEvent::RequestOpened {
-        id: b.clone(),
-        req: approval(),
-    });
-    f.ev(CanonicalEvent::RequestResolved {
-        id: a,
-        how: approved(),
-    });
-    assert_eq!(work(&f), WorkClock::Paused { worked_ms: before });
-    f.ev(CanonicalEvent::RequestResolved {
-        id: b,
-        how: approved(),
-    });
-    let resumed = f.at_ms_of_last();
-    assert_eq!(
-        work(&f),
-        WorkClock::Running {
-            since_ms: resumed,
-            prior_ms: before
-        }
-    );
-    assert_eq!(work(&f).worked_ms(resumed + 500), before + 500);
+        f.ev(turn_started(1, 2, prompt()));
+        let start = f.at_ms_of_last();
+        f.ev(turn_ended(1, 2, TurnOutcome::Completed {}));
+        assert_eq!(f.live().last_worked_ms, Some(f.at_ms_of_last() - start));
+    }
+    {
+        let mut f = Fold::new();
+        f.ev(run_started(1));
+        f.ev(turn_started(1, 1, prompt()));
+        let start = f.at_ms_of_last();
+        f.ev(CanonicalEvent::RequestOpened {
+            id: request(1, "perm-a"),
+            req: approval(),
+        });
+        let worked = f.at_ms_of_last() - start;
+        f.ev(turn_ended(1, 1, TurnOutcome::Interrupted {}));
+        assert_eq!(f.live().last_worked_ms, Some(worked));
 
-    // The turn's end keeps what it worked, the wait left out.
-    f.ev(turn_ended(1, 1, TurnOutcome::Completed {}));
-    let end = f.at_ms_of_last();
-    assert_eq!(f.live().last_worked_ms, Some(before + end - resumed));
-
-    // A new turn clears it until it ends in turn.
-    f.ev(turn_started(1, 2, prompt()));
-    assert_eq!(f.live().last_worked_ms, None);
-}
-
-/// A command the harness answered itself made no model call: its turn
-/// has no work time to show. The next turn's is kept again.
-#[test]
-fn a_turn_answered_locally_has_no_work_time() {
-    let mut f = Fold::new();
-    f.ev(run_started(1));
-    f.ev(turn_started(1, 1, prompt()));
-    // Another turn's answer changes nothing.
-    f.ev(CanonicalEvent::AnsweredLocally { turn: turn(1, 2) });
-    f.ev(CanonicalEvent::AnsweredLocally { turn: turn(1, 1) });
-    f.ev(turn_ended(1, 1, TurnOutcome::Completed {}));
-    assert_eq!(f.live().last_worked_ms, None);
-    assert!(f.live().last_turn_end.is_some());
-
-    f.ev(turn_started(1, 2, prompt()));
-    let start = f.at_ms_of_last();
-    f.ev(turn_ended(1, 2, TurnOutcome::Completed {}));
-    assert_eq!(f.live().last_worked_ms, Some(f.at_ms_of_last() - start));
-}
-
-#[test]
-fn a_turn_cut_while_it_waits_keeps_the_work_before_the_wait() {
-    let mut f = Fold::new();
-    f.ev(run_started(1));
-    f.ev(turn_started(1, 1, prompt()));
-    let start = f.at_ms_of_last();
-    f.ev(CanonicalEvent::RequestOpened {
-        id: request(1, "perm-a"),
-        req: approval(),
-    });
-    let worked = f.at_ms_of_last() - start;
-    f.ev(turn_ended(1, 1, TurnOutcome::Interrupted {}));
-    assert_eq!(f.live().last_worked_ms, Some(worked));
-
-    // A run's end cuts a turn short and keeps its work too.
-    let mut f = Fold::new();
-    f.ev(run_started(1));
-    f.ev(turn_started(1, 1, prompt()));
-    let start = f.at_ms_of_last();
-    f.ev(CanonicalEvent::RequestOpened {
-        id: request(1, "perm-b"),
-        req: approval(),
-    });
-    let worked = f.at_ms_of_last() - start;
-    f.ev(run_ended());
-    assert_eq!(f.live().last_worked_ms, Some(worked));
+        // A run's end cuts a turn short and keeps its work too.
+        let mut f = Fold::new();
+        f.ev(run_started(1));
+        f.ev(turn_started(1, 1, prompt()));
+        let start = f.at_ms_of_last();
+        f.ev(CanonicalEvent::RequestOpened {
+            id: request(1, "perm-b"),
+            req: approval(),
+        });
+        let worked = f.at_ms_of_last() - start;
+        f.ev(run_ended());
+        assert_eq!(f.live().last_worked_ms, Some(worked));
+    }
 }
 
 fn flagged_by(agent: Option<&str>) -> Request {
@@ -2539,86 +2523,84 @@ impl Fold {
 }
 
 #[test]
-fn a_flagged_call_goes_back_only_while_permissions_are_bypassed() {
-    let mut f = Fold::new();
-    f.ev(run_started(1));
-    f.ev(turn_started(1, 1, prompt()));
-    assert!(!f.asks(1, flagged_by(None)), "no mode reported");
-    f.ev(mode("bypassPermissions"));
-    assert!(!f.asks(2, approval()), "not flagged");
-    assert!(f.asks(3, flagged_by(None)));
-    // It never reads as waiting on the user.
-    let item = f.view.get(&ItemId::request(&request(1, "r3")));
-    assert!(matches!(
-        &item.body,
-        ItemBody::Request {
-            resolution: Some(Resolution::Denied {
-                sent_back: true,
+fn flagged_calls_reach_the_user_unless_bypassed_or_withdrawn() {
+    {
+        let mut f = Fold::new();
+        f.ev(run_started(1));
+        f.ev(turn_started(1, 1, prompt()));
+        assert!(!f.asks(1, flagged_by(None)), "no mode reported");
+        f.ev(mode("bypassPermissions"));
+        assert!(!f.asks(2, approval()), "not flagged");
+        assert!(f.asks(3, flagged_by(None)));
+        // It never reads as waiting on the user.
+        let item = f.view.get(&ItemId::request(&request(1, "r3")));
+        assert!(matches!(
+            &item.body,
+            ItemBody::Request {
+                resolution: Some(Resolution::Denied {
+                    sent_back: true,
+                    ..
+                }),
                 ..
-            }),
-            ..
-        }
-    ));
-    f.denied(3, true);
-    assert!(f.live().sending_back.is_empty());
-    // A mode switched to mid-turn counts from the next request on.
-    f.ev(mode("default"));
-    assert!(!f.asks(4, flagged_by(None)));
-    f.ev(mode("bypassPermissions"));
-    assert!(f.asks(5, flagged_by(None)));
-    assert_eq!(f.live().open_requests.len(), 3);
-}
-
-#[test]
-fn flagged_calls_in_a_row_reach_the_user() {
-    let mut f = Fold::new();
-    f.ev(run_started(1));
-    f.ev(mode("bypassPermissions"));
-    f.ev(turn_started(1, 1, prompt()));
-    let max = MAX_SENT_BACK as u32;
-    for n in 0..max {
-        assert!(f.asks(n, flagged_by(None)));
-        f.denied(n, true);
+            }
+        ));
+        f.denied(3, true);
+        assert!(f.live().sending_back.is_empty());
+        // A mode switched to mid-turn counts from the next request on.
+        f.ev(mode("default"));
+        assert!(!f.asks(4, flagged_by(None)));
+        f.ev(mode("bypassPermissions"));
+        assert!(f.asks(5, flagged_by(None)));
+        assert_eq!(f.live().open_requests.len(), 3);
     }
-    assert!(!f.asks(10, flagged_by(None)));
-    // A subagent has a count of its own.
-    for n in 20..20 + max {
-        assert!(f.asks(n, flagged_by(Some("a1"))));
-        f.denied(n, true);
-    }
-    assert!(!f.asks(30, flagged_by(Some("a1"))));
-    assert!(f.asks(40, flagged_by(Some("a2"))));
-    // The user's answer to one agent starts its count again, and no other's.
-    f.denied(10, false);
-    assert!(f.asks(50, flagged_by(None)));
-    assert!(!f.asks(51, flagged_by(Some("a1"))));
-    // So does a new turn, for all.
-    f.ev(turn_ended(1, 1, TurnOutcome::Completed {}));
-    f.ev(turn_started(1, 2, prompt()));
-    assert!(f.asks(60, flagged_by(Some("a1"))));
-}
-
-#[test]
-fn a_flagged_call_the_agent_withdraws_or_dies_with_is_not_left_behind() {
-    let mut f = Fold::new();
-    f.ev(run_started(1));
-    f.ev(mode("bypassPermissions"));
-    f.ev(turn_started(1, 1, prompt()));
-    assert!(f.asks(1, flagged_by(None)));
-    f.ev(CanonicalEvent::RequestResolved {
-        id: request(1, "r1"),
-        how: Resolution::Cancelled {},
-    });
-    assert!(f.live().sending_back.is_empty());
-    assert!(f.asks(2, flagged_by(None)));
-    f.ev(run_ended());
-    assert!(f.live().sending_back.is_empty());
-    let item = f.view.get(&ItemId::request(&request(1, "r2")));
-    assert!(matches!(
-        &item.body,
-        ItemBody::Request {
-            resolution: Some(Resolution::Expired {}),
-            ..
+    {
+        let mut f = Fold::new();
+        f.ev(run_started(1));
+        f.ev(mode("bypassPermissions"));
+        f.ev(turn_started(1, 1, prompt()));
+        let max = MAX_SENT_BACK as u32;
+        for n in 0..max {
+            assert!(f.asks(n, flagged_by(None)));
+            f.denied(n, true);
         }
-    ));
+        assert!(!f.asks(10, flagged_by(None)));
+        // A subagent has a count of its own.
+        for n in 20..20 + max {
+            assert!(f.asks(n, flagged_by(Some("a1"))));
+            f.denied(n, true);
+        }
+        assert!(!f.asks(30, flagged_by(Some("a1"))));
+        assert!(f.asks(40, flagged_by(Some("a2"))));
+        // The user's answer to one agent starts its count again, and no other's.
+        f.denied(10, false);
+        assert!(f.asks(50, flagged_by(None)));
+        assert!(!f.asks(51, flagged_by(Some("a1"))));
+        // So does a new turn, for all.
+        f.ev(turn_ended(1, 1, TurnOutcome::Completed {}));
+        f.ev(turn_started(1, 2, prompt()));
+        assert!(f.asks(60, flagged_by(Some("a1"))));
+    }
+    {
+        let mut f = Fold::new();
+        f.ev(run_started(1));
+        f.ev(mode("bypassPermissions"));
+        f.ev(turn_started(1, 1, prompt()));
+        assert!(f.asks(1, flagged_by(None)));
+        f.ev(CanonicalEvent::RequestResolved {
+            id: request(1, "r1"),
+            how: Resolution::Cancelled {},
+        });
+        assert!(f.live().sending_back.is_empty());
+        assert!(f.asks(2, flagged_by(None)));
+        f.ev(run_ended());
+        assert!(f.live().sending_back.is_empty());
+        let item = f.view.get(&ItemId::request(&request(1, "r2")));
+        assert!(matches!(
+            &item.body,
+            ItemBody::Request {
+                resolution: Some(Resolution::Expired {}),
+                ..
+            }
+        ));
+    }
 }

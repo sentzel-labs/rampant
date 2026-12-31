@@ -79,70 +79,68 @@ fn partial(text: &str) -> Value {
 }
 
 #[test]
-fn retry_preserves_output_limit_failure() {
-    let events = feed(&[
-        (0, pi("agent_start").1),
-        (1, pi("auto_retry_start").1),
-        (
-            2,
-            json!({"type":"message_end","message":{"role":"assistant","stopReason":"length"}}),
-        ),
-        (3, json!({"type":"auto_retry_end","success":true})),
-        (4, pi("agent_settled").1),
-    ]);
-    assert!(
-        matches!(
-            events.last(),
-            Some(CanonicalEvent::TurnEnded {
-                outcome: TurnOutcome::Error { .. },
-                ..
-            })
-        ),
-        "{events:?}"
-    );
-}
-
-#[test]
-fn retry_rounds_jitter_and_omits_blank_reasons_and_zero_counts() {
-    let events = feed(&[(
-        0,
-        json!({"type":"auto_retry_start","attempt":0,"maxAttempts":0,"delayMs":1234.5,"errorMessage":"  "}),
-    )]);
-    assert!(
-        events.contains(&CanonicalEvent::ProviderRetry {
-            retry: Some(rampant_model::ProviderRetry {
-                delay_ms: Some(1235),
-                ..Default::default()
-            })
-        }),
-        "{events:?}"
-    );
-}
-
-#[test]
-fn successful_retry_clears_the_failed_message_before_settling() {
-    let events = feed(&[
-        (0, pi("agent_start").1),
-        (
-            1,
-            json!({"type":"message_end","message":{"role":"assistant","stopReason":"error"}}),
-        ),
-        (2, pi("auto_retry_start").1),
-        (3, json!({"type":"auto_retry_end","success":true})),
-        (4, pi("agent_settled").1),
-    ]);
-    assert!(matches!(
-        events.as_slice(),
-        [
-            ..,
-            CanonicalEvent::ProviderRetry { retry: Some(_) },
-            CanonicalEvent::ProviderRetry { retry: None },
-            CanonicalEvent::TurnEnded {
-                outcome: TurnOutcome::Completed {},
-                ..
-            }
-        ]
-    ));
+fn retries_report_and_settle() {
+    {
+        let events = feed(&[
+            (0, pi("agent_start").1),
+            (1, pi("auto_retry_start").1),
+            (
+                2,
+                json!({"type":"message_end","message":{"role":"assistant","stopReason":"length"}}),
+            ),
+            (3, json!({"type":"auto_retry_end","success":true})),
+            (4, pi("agent_settled").1),
+        ]);
+        assert!(
+            matches!(
+                events.last(),
+                Some(CanonicalEvent::TurnEnded {
+                    outcome: TurnOutcome::Error { .. },
+                    ..
+                })
+            ),
+            "{events:?}"
+        );
+    }
+    {
+        let events = feed(&[(
+            0,
+            json!({"type":"auto_retry_start","attempt":0,"maxAttempts":0,"delayMs":1234.5,"errorMessage":"  "}),
+        )]);
+        assert!(
+            events.contains(&CanonicalEvent::ProviderRetry {
+                retry: Some(rampant_model::ProviderRetry {
+                    delay_ms: Some(1235),
+                    ..Default::default()
+                })
+            }),
+            "{events:?}"
+        );
+    }
+    {
+        let events = feed(&[
+            (0, pi("agent_start").1),
+            (
+                1,
+                json!({"type":"message_end","message":{"role":"assistant","stopReason":"error"}}),
+            ),
+            (2, pi("auto_retry_start").1),
+            (3, json!({"type":"auto_retry_end","success":true})),
+            (4, pi("agent_settled").1),
+        ]);
+        assert!(matches!(
+            events.as_slice(),
+            [
+                ..,
+                CanonicalEvent::ProviderRetry { retry: Some(_) },
+                CanonicalEvent::ProviderRetry { retry: None },
+                CanonicalEvent::TurnEnded {
+                    outcome: TurnOutcome::Completed {},
+                    ..
+                }
+            ]
+        ));
+    }
 }
 
 #[test]
@@ -244,184 +242,180 @@ fn openai_summary_sections_stay_apart() {
 }
 
 #[test]
-fn a_running_command_reports_its_output_and_exit_code() {
-    let ended = json!({"result": {"content": [{"type": "text",
-        "text": "a\nb\nc\n\nCommand exited with code 101"}]}, "isError": true});
-    let events = feed(&[
-        (0, pi("agent_start").1),
-        (0, bash_line("tool_execution_start", json!({}))),
-        (10, bash_line("tool_execution_update", partial("a\n"))),
-        (50, bash_line("tool_execution_update", partial("a\nb\n"))),
-        (60, bash_line("tool_execution_update", partial("a\nb\nc"))),
-        (61, bash_line("tool_execution_update", partial("a\nb\nc"))),
-        (
-            200,
-            bash_line("tool_execution_update", partial("a\nb\nc\n")),
-        ),
-        (300, bash_line("tool_execution_end", ended)),
-    ]);
-    let tails: Vec<_> = events
-        .iter()
-        .filter_map(|e| match e {
-            CanonicalEvent::ToolProgress { tail, .. } => Some(tail.as_str()),
+fn commands_report_their_output() {
+    {
+        let ended = json!({"result": {"content": [{"type": "text",
+            "text": "a\nb\nc\n\nCommand exited with code 101"}]}, "isError": true});
+        let events = feed(&[
+            (0, pi("agent_start").1),
+            (0, bash_line("tool_execution_start", json!({}))),
+            (10, bash_line("tool_execution_update", partial("a\n"))),
+            (50, bash_line("tool_execution_update", partial("a\nb\n"))),
+            (60, bash_line("tool_execution_update", partial("a\nb\nc"))),
+            (61, bash_line("tool_execution_update", partial("a\nb\nc"))),
+            (
+                200,
+                bash_line("tool_execution_update", partial("a\nb\nc\n")),
+            ),
+            (300, bash_line("tool_execution_end", ended)),
+        ]);
+        let tails: Vec<_> = events
+            .iter()
+            .filter_map(|e| match e {
+                CanonicalEvent::ToolProgress { tail, .. } => Some(tail.as_str()),
+                _ => None,
+            })
+            .collect();
+        // A line still being written waits for the interval; ended lines
+        // show at once.
+        assert_eq!(tails, ["a\n", "a\nb\n", "a\nb\nc\n"]);
+        assert_eq!(
+            events
+                .iter()
+                .filter(|e| matches!(e, CanonicalEvent::WorkObserved {}))
+                .count(),
+            1
+        );
+        let result = events.iter().find_map(|e| match e {
+            CanonicalEvent::ItemResult { result, .. } => Some(result),
             _ => None,
-        })
-        .collect();
-    // A line still being written waits for the interval; ended lines
-    // show at once.
-    assert_eq!(tails, ["a\n", "a\nb\n", "a\nb\nc\n"]);
-    assert_eq!(
-        events
-            .iter()
-            .filter(|e| matches!(e, CanonicalEvent::WorkObserved {}))
-            .count(),
-        1
-    );
-    let result = events.iter().find_map(|e| match e {
-        CanonicalEvent::ItemResult { result, .. } => Some(result),
-        _ => None,
-    });
-    let result = result.expect("a result");
-    assert_eq!(result.outcome, ToolOutcome::Error);
-    assert_eq!(result.exit_code, Some(101));
+        });
+        let result = result.expect("a result");
+        assert_eq!(result.outcome, ToolOutcome::Error);
+        assert_eq!(result.exit_code, Some(101));
+    }
+    {
+        let output = "x".repeat(rampant_model::TAIL_MAX);
+        let longer = format!("x{output}");
+        let events = feed(&[
+            (0, pi("agent_start").1),
+            (0, bash_line("tool_execution_start", json!({}))),
+            (10, bash_line("tool_execution_update", partial(&output))),
+            (20, bash_line("tool_execution_update", partial(&longer))),
+            (30, bash_line("tool_execution_update", partial(&longer))),
+        ]);
+        assert_eq!(
+            events
+                .iter()
+                .filter(|e| matches!(e, CanonicalEvent::WorkObserved {}))
+                .count(),
+            1
+        );
+    }
+    {
+        let events = feed(&[
+            (0, pi("agent_start").1),
+            (0, bash_line("tool_execution_start", json!({}))),
+            (10, bash_line("tool_execution_update", partial("a\n"))),
+            (20, bash_line("tool_execution_update", partial("a\nb\n"))),
+            (30, json!({"type": "agent_settled", "aborted": true})),
+        ]);
+        let result = events.iter().find_map(|e| match e {
+            CanonicalEvent::ItemResult { result, .. } => Some(result),
+            _ => None,
+        });
+        let result = result.expect("a result");
+        assert_eq!(result.outcome, ToolOutcome::Interrupted);
+        assert_eq!(result.preview, "a\nb\n");
+    }
 }
 
 #[test]
-fn cumulative_output_can_grow_without_changing_the_tail() {
-    let output = "x".repeat(rampant_model::TAIL_MAX);
-    let longer = format!("x{output}");
-    let events = feed(&[
-        (0, pi("agent_start").1),
-        (0, bash_line("tool_execution_start", json!({}))),
-        (10, bash_line("tool_execution_update", partial(&output))),
-        (20, bash_line("tool_execution_update", partial(&longer))),
-        (30, bash_line("tool_execution_update", partial(&longer))),
-    ]);
-    assert_eq!(
-        events
-            .iter()
-            .filter(|e| matches!(e, CanonicalEvent::WorkObserved {}))
-            .count(),
-        1
-    );
-}
+fn steers_outside_the_run_are_their_own_or_refused() {
+    {
+        let t = |n| TurnId { run: RunSeq(1), n };
+        let done = TurnOutcome::Completed {};
+        let (started, ended) = turns(&[
+            prompt("a"),
+            answer("a", "started"),
+            pi("agent_start"),
+            prompt("b"),
+            pi("agent_settled"),
+            answer("b", "started"),
+            pi("agent_start"),
+            pi("agent_settled"),
+        ]);
+        assert_eq!(started, [t(1), t(2)]);
+        assert_eq!(ended, [(t(1), done.clone()), (t(2), done.clone())]);
 
-#[test]
-fn a_command_cut_short_by_the_turn_keeps_what_it_printed() {
-    let events = feed(&[
-        (0, pi("agent_start").1),
-        (0, bash_line("tool_execution_start", json!({}))),
-        (10, bash_line("tool_execution_update", partial("a\n"))),
-        (20, bash_line("tool_execution_update", partial("a\nb\n"))),
-        (30, json!({"type": "agent_settled", "aborted": true})),
-    ]);
-    let result = events.iter().find_map(|e| match e {
-        CanonicalEvent::ItemResult { result, .. } => Some(result),
-        _ => None,
-    });
-    let result = result.expect("a result");
-    assert_eq!(result.outcome, ToolOutcome::Interrupted);
-    assert_eq!(result.preview, "a\nb\n");
-}
+        // A steer Pi took into the run ends with it.
+        let (started, ended) = turns(&[
+            prompt("a"),
+            answer("a", "started"),
+            pi("agent_start"),
+            prompt("b"),
+            answer("b", "queued"),
+            pi("agent_settled"),
+        ]);
+        assert_eq!(started, [t(1), t(2)]);
+        assert_eq!(ended, [(t(1), done.clone()), (t(2), done.clone())]);
 
-#[test]
-fn a_steer_that_misses_the_run_is_a_turn_of_its_own() {
-    let t = |n| TurnId { run: RunSeq(1), n };
-    let done = TurnOutcome::Completed {};
-    let (started, ended) = turns(&[
-        prompt("a"),
-        answer("a", "started"),
-        pi("agent_start"),
-        prompt("b"),
-        pi("agent_settled"),
-        answer("b", "started"),
-        pi("agent_start"),
-        pi("agent_settled"),
-    ]);
-    assert_eq!(started, [t(1), t(2)]);
-    assert_eq!(ended, [(t(1), done.clone()), (t(2), done.clone())]);
-
-    // A steer Pi took into the run ends with it.
-    let (started, ended) = turns(&[
-        prompt("a"),
-        answer("a", "started"),
-        pi("agent_start"),
-        prompt("b"),
-        answer("b", "queued"),
-        pi("agent_settled"),
-    ]);
-    assert_eq!(started, [t(1), t(2)]);
-    assert_eq!(ended, [(t(1), done.clone()), (t(2), done.clone())]);
-
-    // One an extension's command took ends then.
-    let (_, ended) = turns(&[
-        prompt("a"),
-        answer("a", "started"),
-        pi("agent_start"),
-        prompt("b"),
-        pi("agent_settled"),
-        answer("b", "handled"),
-    ]);
-    assert_eq!(ended, [(t(1), done.clone()), (t(2), done)]);
-}
-
-#[test]
-fn a_refused_steer_ends_alone_and_the_run_goes_on() {
-    let t = |n| TurnId { run: RunSeq(1), n };
-    let refused = (
-        false,
-        json!({"id": "b", "type": "response", "command": "prompt", "success": false, "error": "no"}),
-    );
-    let (started, ended) = turns(&[
-        prompt("a"),
-        answer("a", "started"),
-        pi("agent_start"),
-        prompt("b"),
-        refused,
-        pi("agent_settled"),
-    ]);
-    assert_eq!(started, [t(1), t(2)]);
-    assert_eq!(
-        ended,
-        [
-            (
-                t(2),
-                TurnOutcome::Error {
-                    message: "no".into()
-                }
-            ),
-            (t(1), TurnOutcome::Completed {}),
-        ]
-    );
-}
-
-#[test]
-fn a_steer_refused_before_the_run_starts_leaves_the_first_prompt() {
-    let t = |n| TurnId { run: RunSeq(1), n };
-    let refused = (
-        false,
-        json!({"id": "b", "type": "response", "command": "prompt", "success": false, "error": "no"}),
-    );
-    let (_, ended) = turns(&[
-        prompt("a"),
-        prompt("b"),
-        refused,
-        answer("a", "started"),
-        pi("agent_start"),
-        pi("agent_settled"),
-    ]);
-    assert_eq!(
-        ended,
-        [
-            (
-                t(2),
-                TurnOutcome::Error {
-                    message: "no".into()
-                }
-            ),
-            (t(1), TurnOutcome::Completed {}),
-        ]
-    );
+        // One an extension's command took ends then.
+        let (_, ended) = turns(&[
+            prompt("a"),
+            answer("a", "started"),
+            pi("agent_start"),
+            prompt("b"),
+            pi("agent_settled"),
+            answer("b", "handled"),
+        ]);
+        assert_eq!(ended, [(t(1), done.clone()), (t(2), done)]);
+    }
+    {
+        let t = |n| TurnId { run: RunSeq(1), n };
+        let refused = (
+            false,
+            json!({"id": "b", "type": "response", "command": "prompt", "success": false, "error": "no"}),
+        );
+        let (started, ended) = turns(&[
+            prompt("a"),
+            answer("a", "started"),
+            pi("agent_start"),
+            prompt("b"),
+            refused,
+            pi("agent_settled"),
+        ]);
+        assert_eq!(started, [t(1), t(2)]);
+        assert_eq!(
+            ended,
+            [
+                (
+                    t(2),
+                    TurnOutcome::Error {
+                        message: "no".into()
+                    }
+                ),
+                (t(1), TurnOutcome::Completed {}),
+            ]
+        );
+    }
+    {
+        let t = |n| TurnId { run: RunSeq(1), n };
+        let refused = (
+            false,
+            json!({"id": "b", "type": "response", "command": "prompt", "success": false, "error": "no"}),
+        );
+        let (_, ended) = turns(&[
+            prompt("a"),
+            prompt("b"),
+            refused,
+            answer("a", "started"),
+            pi("agent_start"),
+            pi("agent_settled"),
+        ]);
+        assert_eq!(
+            ended,
+            [
+                (
+                    t(2),
+                    TurnOutcome::Error {
+                        message: "no".into()
+                    }
+                ),
+                (t(1), TurnOutcome::Completed {}),
+            ]
+        );
+    }
 }
 
 #[test]
@@ -531,73 +525,71 @@ fn notify(message: &str, kind: &str) -> (bool, Value) {
 }
 
 #[test]
-fn a_commands_info_notices_are_its_reply() {
-    // As Pi 1.9.0 answers `/mcp` in RPC mode.
-    let status = "browsermcp: connected, 1 tools (codemode)\nfastmail: needs sign-in";
-    let steps = [
-        notify("startup chatter", "info"),
-        command("p", "/mcp"),
-        notify(&format!("{status}\n"), "info"),
-        answer("p", "handled"),
-        notify("later chatter", "info"),
-    ];
-    assert_eq!(shown(&steps), [status, "answered"]);
-    let (_, ended) = turns(&steps);
-    assert_eq!(ended[0].1, TurnOutcome::Completed {});
-}
-
-#[test]
-fn a_command_that_shows_nothing_says_so() {
-    assert_eq!(
-        shown(&[command("p", "/rewind"), answer("p", "handled")]),
-        [
-            "note /rewind gave no output. Commands that open Pi's terminal UI don't work in rampant.",
-            "answered"
-        ]
-    );
-    // Its warning is its output.
-    assert_eq!(
-        shown(&[
-            command("p", "/llama"),
-            notify("/llama is available in interactive mode", "warning"),
+fn commands_reply_and_close_their_dialogs() {
+    {
+        // As Pi 1.9.0 answers `/mcp` in RPC mode.
+        let status = "browsermcp: connected, 1 tools (codemode)\nfastmail: needs sign-in";
+        let steps = [
+            notify("startup chatter", "info"),
+            command("p", "/mcp"),
+            notify(&format!("{status}\n"), "info"),
             answer("p", "handled"),
-        ]),
-        ["!/llama is available in interactive mode", "answered"]
-    );
-    // A prompt template starts a run, which shows for itself.
-    let started = [command("p", "/review this"), answer("p", "started")];
-    assert!(shown(&started).is_empty());
-    // A prompt that isn't a command shows nothing of its own.
-    assert_eq!(
-        shown(&[prompt("hello"), answer("hello", "handled")]),
-        ["answered"]
-    );
-}
-
-#[test]
-fn a_commands_dialogs_close_when_pi_answers_it() {
-    // `/mcp login`: Pi waits for a pasted redirect, and gives up on it
-    // once the browser's sign-in came through.
-    let input = json!({"type": "extension_ui_request", "id": "d", "method": "input",
-        "title": "Waiting for sign-in to \"docs\""});
-    assert_eq!(
-        shown(&[
-            command("p", "/mcp login docs"),
-            notify(
+            notify("later chatter", "info"),
+        ];
+        assert_eq!(shown(&steps), [status, "answered"]);
+        let (_, ended) = turns(&steps);
+        assert_eq!(ended[0].1, TurnOutcome::Completed {});
+    }
+    {
+        assert_eq!(
+            shown(&[command("p", "/rewind"), answer("p", "handled")]),
+            [
+                "note /rewind gave no output. Commands that open Pi's terminal UI don't work in rampant.",
+                "answered"
+            ]
+        );
+        // Its warning is its output.
+        assert_eq!(
+            shown(&[
+                command("p", "/llama"),
+                notify("/llama is available in interactive mode", "warning"),
+                answer("p", "handled"),
+            ]),
+            ["!/llama is available in interactive mode", "answered"]
+        );
+        // A prompt template starts a run, which shows for itself.
+        let started = [command("p", "/review this"), answer("p", "started")];
+        assert!(shown(&started).is_empty());
+        // A prompt that isn't a command shows nothing of its own.
+        assert_eq!(
+            shown(&[prompt("hello"), answer("hello", "handled")]),
+            ["answered"]
+        );
+    }
+    {
+        // `/mcp login`: Pi waits for a pasted redirect, and gives up on it
+        // once the browser's sign-in came through.
+        let input = json!({"type": "extension_ui_request", "id": "d", "method": "input",
+            "title": "Waiting for sign-in to \"docs\""});
+        assert_eq!(
+            shown(&[
+                command("p", "/mcp login docs"),
+                notify(
+                    "Sign in to MCP server \"docs\" in your browser:\nhttps://x",
+                    "info"
+                ),
+                (false, input),
+                notify("Signed in to MCP server \"docs\" (3 tools).", "info"),
+                answer("p", "handled"),
+            ]),
+            [
                 "Sign in to MCP server \"docs\" in your browser:\nhttps://x",
-                "info"
-            ),
-            (false, input),
-            notify("Signed in to MCP server \"docs\" (3 tools).", "info"),
-            answer("p", "handled"),
-        ]),
-        [
-            "Sign in to MCP server \"docs\" in your browser:\nhttps://x",
-            "Signed in to MCP server \"docs\" (3 tools).",
-            "closed input:d Cancelled",
-            "answered",
-        ]
-    );
+                "Signed in to MCP server \"docs\" (3 tools).",
+                "closed input:d Cancelled",
+                "answered",
+            ]
+        );
+    }
 }
 
 #[test]

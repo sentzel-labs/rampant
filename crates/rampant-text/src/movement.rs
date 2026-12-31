@@ -481,97 +481,93 @@ mod tests {
     }
 
     #[test]
-    fn tab_inserts_at_caret_or_indents_list_line() {
-        for text in ["hello", "-not a list", "1.not a list"] {
-            let mut b = Buffer::new(text);
-            caret(&mut b, 1);
-            b.tab();
-            assert_eq!(b.text(), format!("{}    {}", &text[..1], &text[1..]));
-            assert_eq!(b.selection(), Selection::caret(5));
-            b.undo();
-            assert_eq!(b.text(), text);
-            assert!(!b.can_undo());
-        }
-        for text in [
-            "- item",
-            "* item",
-            "+ item",
-            "1. item",
-            "12. item",
-            "  - [ ] task",
-            "-",
-        ] {
-            for offset in 0..=text.len() {
+    fn indentation_handles_selections_lists_and_undo() {
+        {
+            for text in ["hello", "-not a list", "1.not a list"] {
                 let mut b = Buffer::new(text);
-                caret(&mut b, offset);
+                caret(&mut b, 1);
                 b.tab();
-                assert_eq!(b.text(), format!("    {text}"));
-                assert_eq!(b.selection(), Selection::caret(offset + 4));
+                assert_eq!(b.text(), format!("{}    {}", &text[..1], &text[1..]));
+                assert_eq!(b.selection(), Selection::caret(5));
+                b.undo();
+                assert_eq!(b.text(), text);
+                assert!(!b.can_undo());
+            }
+            for text in [
+                "- item",
+                "* item",
+                "+ item",
+                "1. item",
+                "12. item",
+                "  - [ ] task",
+                "-",
+            ] {
+                for offset in 0..=text.len() {
+                    let mut b = Buffer::new(text);
+                    caret(&mut b, offset);
+                    b.tab();
+                    assert_eq!(b.text(), format!("    {text}"));
+                    assert_eq!(b.selection(), Selection::caret(offset + 4));
+                }
             }
         }
-    }
-
-    #[test]
-    fn indent_selection_preserves_direction_and_undo_redo() {
-        for reversed in [false, true] {
-            let mut b = Buffer::new("écho\n🙂 last\nuntouched");
-            let end = b.text().find("untouched").unwrap();
-            b.select_range(2..end, reversed);
-            let before = b.selection();
-            b.tab();
-            assert_eq!(b.text(), "    écho\n    🙂 last\nuntouched");
-            assert_eq!(b.selection().range(), 6..end + 8);
-            assert_eq!(b.selection().reversed(), reversed);
-            let after = b.selection();
-            b.undo();
-            assert_eq!(b.selection(), before);
-            assert!(!b.can_undo());
-            b.redo();
-            assert_eq!(b.selection(), after);
-            b.outdent_lines();
-            assert_eq!(b.text(), "écho\n🙂 last\nuntouched");
-            assert_eq!(b.selection(), before);
-            b.undo();
-            assert_eq!(b.selection(), after);
+        {
+            for reversed in [false, true] {
+                let mut b = Buffer::new("écho\n🙂 last\nuntouched");
+                let end = b.text().find("untouched").unwrap();
+                b.select_range(2..end, reversed);
+                let before = b.selection();
+                b.tab();
+                assert_eq!(b.text(), "    écho\n    🙂 last\nuntouched");
+                assert_eq!(b.selection().range(), 6..end + 8);
+                assert_eq!(b.selection().reversed(), reversed);
+                let after = b.selection();
+                b.undo();
+                assert_eq!(b.selection(), before);
+                assert!(!b.can_undo());
+                b.redo();
+                assert_eq!(b.selection(), after);
+                b.outdent_lines();
+                assert_eq!(b.text(), "écho\n🙂 last\nuntouched");
+                assert_eq!(b.selection(), before);
+                b.undo();
+                assert_eq!(b.selection(), after);
+            }
         }
-    }
-
-    #[test]
-    fn outdent_handles_partial_spaces_tabs_and_unindented_lines() {
-        let mut b = Buffer::new("  a\n\tb\n \tc\nd\n     e");
-        b.select_all();
-        b.outdent_lines();
-        assert_eq!(b.text(), "a\nb\nc\nd\n e");
-        assert_eq!(b.selection().range(), 0..b.len());
-        b.undo();
-        assert!(!b.can_undo());
-        caret(&mut b, 1);
-        b.outdent_lines();
-        assert_eq!(b.selection(), Selection::caret(0));
-        b = Buffer::new("plain");
-        b.outdent_lines();
-        assert!(!b.can_undo());
-    }
-
-    #[test]
-    fn indent_handles_empty_lines_and_single_line_selections() {
-        let mut b = Buffer::new("");
-        b.tab();
-        assert_eq!(b.text(), "    ");
-        b.outdent_lines();
-        assert_eq!(b.text(), "");
-        b = Buffer::new("a\n\nb\n");
-        b.select_all();
-        b.indent_lines();
-        assert_eq!(b.text(), "    a\n    \n    b\n");
-        b.move_to_end(false);
-        b.indent_lines();
-        assert!(b.text().ends_with("\n    "));
-        b = Buffer::new("hello");
-        b.select_range(1..4, true);
-        b.tab();
-        assert_eq!(b.selected_text(), "ell");
-        assert!(b.selection().reversed());
+        {
+            let mut b = Buffer::new("  a\n\tb\n \tc\nd\n     e");
+            b.select_all();
+            b.outdent_lines();
+            assert_eq!(b.text(), "a\nb\nc\nd\n e");
+            assert_eq!(b.selection().range(), 0..b.len());
+            b.undo();
+            assert!(!b.can_undo());
+            caret(&mut b, 1);
+            b.outdent_lines();
+            assert_eq!(b.selection(), Selection::caret(0));
+            b = Buffer::new("plain");
+            b.outdent_lines();
+            assert!(!b.can_undo());
+        }
+        {
+            let mut b = Buffer::new("");
+            b.tab();
+            assert_eq!(b.text(), "    ");
+            b.outdent_lines();
+            assert_eq!(b.text(), "");
+            b = Buffer::new("a\n\nb\n");
+            b.select_all();
+            b.indent_lines();
+            assert_eq!(b.text(), "    a\n    \n    b\n");
+            b.move_to_end(false);
+            b.indent_lines();
+            assert!(b.text().ends_with("\n    "));
+            b = Buffer::new("hello");
+            b.select_range(1..4, true);
+            b.tab();
+            assert_eq!(b.selected_text(), "ell");
+            assert!(b.selection().reversed());
+        }
     }
 
     #[test]
@@ -595,232 +591,212 @@ mod tests {
     }
 
     #[test]
-    fn grapheme_movement_skips_whole_clusters() {
-        // Family emoji (ZWJ sequence) and e + combining acute.
-        let text = "a👨‍👩‍👧e\u{301}b";
-        let mut b = Buffer::new(text);
-        b.move_right(false);
-        assert_eq!(b.selection().head, 1);
-        b.move_right(false);
-        assert_eq!(&b.text()[1..b.selection().head], "👨‍👩‍👧");
-        b.move_right(false);
-        assert_eq!(&b.text()[b.selection().head..], "b");
-        b.move_left(false);
-        b.move_left(false);
-        assert_eq!(b.selection().head, 1);
+    fn horizontal_movement_respects_clusters_words_and_anchors() {
+        {
+            // Family emoji (ZWJ sequence) and e + combining acute.
+            let text = "a👨‍👩‍👧e\u{301}b";
+            let mut b = Buffer::new(text);
+            b.move_right(false);
+            assert_eq!(b.selection().head, 1);
+            b.move_right(false);
+            assert_eq!(&b.text()[1..b.selection().head], "👨‍👩‍👧");
+            b.move_right(false);
+            assert_eq!(&b.text()[b.selection().head..], "b");
+            b.move_left(false);
+            b.move_left(false);
+            assert_eq!(b.selection().head, 1);
+        }
+        {
+            let mut b = Buffer::new("x👍🏽");
+            let end = b.len();
+            caret(&mut b, end);
+            b.backspace();
+            assert_eq!(b.text(), "x");
+        }
+        {
+            let mut b = Buffer::new("abcdef");
+            b.select_range(1..4, false);
+            b.move_left(false);
+            assert_eq!(b.selection(), Selection::caret(1));
+            b.select_range(1..4, true);
+            b.move_right(false);
+            assert_eq!(b.selection(), Selection::caret(4));
+        }
+        {
+            let mut b = Buffer::new("abcdef");
+            caret(&mut b, 3);
+            b.move_right(true);
+            b.move_right(true);
+            assert_eq!(b.selection().range(), 3..5);
+            b.move_left(true);
+            b.move_left(true);
+            b.move_left(true);
+            assert_eq!(b.selection().range(), 2..3);
+            assert!(b.selection().reversed());
+        }
+        {
+            let text = "hello, wide  world!";
+            assert_eq!(next_word(text, 0), 5);
+            assert_eq!(next_word(text, 5), 11);
+            assert_eq!(next_word(text, 11), 18);
+            assert_eq!(next_word(text, 18), text.len());
+            assert_eq!(prev_word(text, text.len()), 13);
+            assert_eq!(prev_word(text, 13), 7);
+            assert_eq!(prev_word(text, 9), 7);
+            assert_eq!(prev_word(text, 7), 0);
+            assert_eq!(prev_word(text, 0), 0);
+        }
+        {
+            let text = "one two\nthree";
+            assert_eq!(word_range(text, 5), 4..7);
+            assert_eq!(word_range(text, 3), 3..4);
+            assert_eq!(word_range(text, text.len()), 8..13);
+            assert_eq!(line_range(text, 2), 0..8);
+            assert_eq!(line_range(text, 9), 8..13);
+        }
+        {
+            let text = "one two three\nfour";
+            let range = |s: Selection| (s.anchor, s.head);
+            let word = Granularity::Word;
+            // Double click on "two", drag into "three": both words, head at the end.
+            assert_eq!(range(drag_selection(text, 4..7, 10, word)), (4, 13));
+            // Drag back into "one": both words, head at the start.
+            assert_eq!(range(drag_selection(text, 4..7, 1, word)), (7, 0));
+            // Still inside the first word: just that word.
+            assert_eq!(range(drag_selection(text, 4..7, 5, word)), (4, 7));
+            let line = Granularity::Line;
+            assert_eq!(range(drag_selection(text, 0..14, 16, line)), (0, 18));
+            let char = Granularity::Char;
+            assert_eq!(range(drag_selection(text, 4..4, 9, char)), (4, 9));
+            assert_eq!(range(drag_selection(text, 4..4, 1, char)), (4, 1));
+        }
+        {
+            let mut b = Buffer::new("one two three");
+            caret(&mut b, 7);
+            b.delete_word_left();
+            assert_eq!(b.text(), "one  three");
+            b.delete_word_right();
+            assert_eq!(b.text(), "one ");
+        }
     }
 
     #[test]
-    fn backspace_deletes_a_whole_cluster() {
-        let mut b = Buffer::new("x👍🏽");
-        let end = b.len();
-        caret(&mut b, end);
-        b.backspace();
-        assert_eq!(b.text(), "x");
+    fn vertical_movement_keeps_its_goal_column_over_wraps() {
+        {
+            let text = "abcdefgh\nab\nabcdefgh";
+            let rows = FixedRows::new(text, 20);
+            let mut b = Buffer::new(text);
+            caret(&mut b, 6);
+            b.move_vertically(&rows, 1, false);
+            assert_eq!(b.selection().head, 11); // end of "ab"
+            b.move_vertically(&rows, 1, false);
+            assert_eq!(b.selection().head, 18); // column 6 again
+            b.move_vertically(&rows, 1, false);
+            assert_eq!(b.selection().head, text.len());
+            b.move_vertically(&rows, -5, false);
+            assert_eq!(b.selection().head, 0);
+        }
+        {
+            let text = "abcdefgh\nab\nabcdefgh";
+            let rows = FixedRows::new(text, 20);
+            let mut b = Buffer::new(text);
+            caret(&mut b, 6);
+            b.move_vertically(&rows, 1, false);
+            b.insert("x");
+            let rows = FixedRows::new(b.text(), 20);
+            b.move_vertically(&rows, 1, false);
+            assert_eq!(b.selection().head, 16); // column 3 of the last line
+        }
+        {
+            // One logical line wrapped into rows 0..5, 5..10, 10..12.
+            let text = "abcdefghijkl";
+            let rows = FixedRows::new(text, 5);
+            let mut b = Buffer::new(text);
+            caret(&mut b, 3);
+            b.move_vertically(&rows, 1, false);
+            assert_eq!(b.selection().head, 8);
+            b.move_vertically(&rows, 1, false);
+            assert_eq!(b.selection().head, 12);
+            b.move_vertically(&rows, -1, false);
+            assert_eq!(b.selection().head, 8);
+        }
+        {
+            // Rows 0..5, 5..10 and 10..12 of one logical line.
+            let text = "abcdefghijkl";
+            let rows = FixedRows::new(text, 5);
+            let mut b = Buffer::new(text);
+            caret(&mut b, 5);
+            b.move_to_row_end(&rows, false);
+            assert_eq!(b.selection().head, 10);
+            assert_eq!(b.selection().affinity, Affinity::Upstream);
+            assert_eq!(rows.position(10, Affinity::Upstream), (1, 5.0));
+
+            // Up at x=5 lands on offset 5, the boundary shared with row 1. It must
+            // be drawn at the end of row 0, and the next Up must leave row 0.
+            b.move_vertically(&rows, -1, false);
+            assert_eq!(b.selection().head, 5);
+            assert_eq!(rows.position(5, b.selection().affinity).0, 0);
+            b.move_vertically(&rows, -1, false);
+            assert_eq!(b.selection().head, 0);
+
+            // Down from the end of row 0 aims for x=5; row 2 is only 2 wide.
+            b.move_to_row_end(&rows, false);
+            b.move_vertically(&rows, 1, false);
+            assert_eq!(
+                rows.position(b.selection().head, b.selection().affinity).0,
+                1
+            );
+            b.move_vertically(&rows, 1, false);
+            assert_eq!(b.selection().head, 12);
+        }
     }
 
     #[test]
-    fn left_right_collapse_a_selection_to_its_edge() {
-        let mut b = Buffer::new("abcdef");
-        b.select_range(1..4, false);
-        b.move_left(false);
-        assert_eq!(b.selection(), Selection::caret(1));
-        b.select_range(1..4, true);
-        b.move_right(false);
-        assert_eq!(b.selection(), Selection::caret(4));
-    }
-
-    #[test]
-    fn shift_movement_extends_from_the_anchor() {
-        let mut b = Buffer::new("abcdef");
-        caret(&mut b, 3);
-        b.move_right(true);
-        b.move_right(true);
-        assert_eq!(b.selection().range(), 3..5);
-        b.move_left(true);
-        b.move_left(true);
-        b.move_left(true);
-        assert_eq!(b.selection().range(), 2..3);
-        assert!(b.selection().reversed());
-    }
-
-    #[test]
-    fn word_movement_skips_punctuation_and_spaces() {
-        let text = "hello, wide  world!";
-        assert_eq!(next_word(text, 0), 5);
-        assert_eq!(next_word(text, 5), 11);
-        assert_eq!(next_word(text, 11), 18);
-        assert_eq!(next_word(text, 18), text.len());
-        assert_eq!(prev_word(text, text.len()), 13);
-        assert_eq!(prev_word(text, 13), 7);
-        assert_eq!(prev_word(text, 9), 7);
-        assert_eq!(prev_word(text, 7), 0);
-        assert_eq!(prev_word(text, 0), 0);
-    }
-
-    #[test]
-    fn word_and_line_ranges() {
-        let text = "one two\nthree";
-        assert_eq!(word_range(text, 5), 4..7);
-        assert_eq!(word_range(text, 3), 3..4);
-        assert_eq!(word_range(text, text.len()), 8..13);
-        assert_eq!(line_range(text, 2), 0..8);
-        assert_eq!(line_range(text, 9), 8..13);
-    }
-
-    #[test]
-    fn drags_extend_by_whole_units() {
-        let text = "one two three\nfour";
-        let range = |s: Selection| (s.anchor, s.head);
-        let word = Granularity::Word;
-        // Double click on "two", drag into "three": both words, head at the end.
-        assert_eq!(range(drag_selection(text, 4..7, 10, word)), (4, 13));
-        // Drag back into "one": both words, head at the start.
-        assert_eq!(range(drag_selection(text, 4..7, 1, word)), (7, 0));
-        // Still inside the first word: just that word.
-        assert_eq!(range(drag_selection(text, 4..7, 5, word)), (4, 7));
-        let line = Granularity::Line;
-        assert_eq!(range(drag_selection(text, 0..14, 16, line)), (0, 18));
-        let char = Granularity::Char;
-        assert_eq!(range(drag_selection(text, 4..4, 9, char)), (4, 9));
-        assert_eq!(range(drag_selection(text, 4..4, 1, char)), (4, 1));
-    }
-
-    #[test]
-    fn word_deletion() {
-        let mut b = Buffer::new("one two three");
-        caret(&mut b, 7);
-        b.delete_word_left();
-        assert_eq!(b.text(), "one  three");
-        b.delete_word_right();
-        assert_eq!(b.text(), "one ");
-    }
-
-    #[test]
-    fn vertical_movement_keeps_goal_column_across_short_rows() {
-        let text = "abcdefgh\nab\nabcdefgh";
-        let rows = FixedRows::new(text, 20);
-        let mut b = Buffer::new(text);
-        caret(&mut b, 6);
-        b.move_vertically(&rows, 1, false);
-        assert_eq!(b.selection().head, 11); // end of "ab"
-        b.move_vertically(&rows, 1, false);
-        assert_eq!(b.selection().head, 18); // column 6 again
-        b.move_vertically(&rows, 1, false);
-        assert_eq!(b.selection().head, text.len());
-        b.move_vertically(&rows, -5, false);
-        assert_eq!(b.selection().head, 0);
-    }
-
-    #[test]
-    fn goal_column_resets_after_an_edit() {
-        let text = "abcdefgh\nab\nabcdefgh";
-        let rows = FixedRows::new(text, 20);
-        let mut b = Buffer::new(text);
-        caret(&mut b, 6);
-        b.move_vertically(&rows, 1, false);
-        b.insert("x");
-        let rows = FixedRows::new(b.text(), 20);
-        b.move_vertically(&rows, 1, false);
-        assert_eq!(b.selection().head, 16); // column 3 of the last line
-    }
-
-    #[test]
-    fn vertical_movement_across_soft_wrapped_rows() {
-        // One logical line wrapped into rows 0..5, 5..10, 10..12.
-        let text = "abcdefghijkl";
-        let rows = FixedRows::new(text, 5);
-        let mut b = Buffer::new(text);
-        caret(&mut b, 3);
-        b.move_vertically(&rows, 1, false);
-        assert_eq!(b.selection().head, 8);
-        b.move_vertically(&rows, 1, false);
-        assert_eq!(b.selection().head, 12);
-        b.move_vertically(&rows, -1, false);
-        assert_eq!(b.selection().head, 8);
-    }
-
-    #[test]
-    fn vertical_move_onto_a_wrapped_row_end_stays_on_that_row() {
-        // Rows 0..5, 5..10 and 10..12 of one logical line.
-        let text = "abcdefghijkl";
-        let rows = FixedRows::new(text, 5);
-        let mut b = Buffer::new(text);
-        caret(&mut b, 5);
-        b.move_to_row_end(&rows, false);
-        assert_eq!(b.selection().head, 10);
-        assert_eq!(b.selection().affinity, Affinity::Upstream);
-        assert_eq!(rows.position(10, Affinity::Upstream), (1, 5.0));
-
-        // Up at x=5 lands on offset 5, the boundary shared with row 1. It must
-        // be drawn at the end of row 0, and the next Up must leave row 0.
-        b.move_vertically(&rows, -1, false);
-        assert_eq!(b.selection().head, 5);
-        assert_eq!(rows.position(5, b.selection().affinity).0, 0);
-        b.move_vertically(&rows, -1, false);
-        assert_eq!(b.selection().head, 0);
-
-        // Down from the end of row 0 aims for x=5; row 2 is only 2 wide.
-        b.move_to_row_end(&rows, false);
-        b.move_vertically(&rows, 1, false);
-        assert_eq!(
-            rows.position(b.selection().head, b.selection().affinity).0,
-            1
-        );
-        b.move_vertically(&rows, 1, false);
-        assert_eq!(b.selection().head, 12);
-    }
-
-    #[test]
-    fn row_start_and_end_follow_soft_wraps() {
-        let text = "abcdefghij\nxy";
-        let rows = FixedRows::new(text, 4);
-        let mut b = Buffer::new(text);
-        caret(&mut b, 6);
-        b.move_to_row_start(&rows, false);
-        assert_eq!(b.selection().head, 4);
-        b.move_to_row_end(&rows, true);
-        assert_eq!(b.selection().range(), 4..8);
-        caret(&mut b, 9);
-        b.move_to_row_end(&rows, false);
-        assert_eq!(b.selection().head, 10);
-        assert_eq!(b.selection().affinity, Affinity::Downstream);
-    }
-
-    #[test]
-    fn delete_to_row_start() {
-        let text = "abcdefgh";
-        let rows = FixedRows::new(text, 4);
-        let mut b = Buffer::new(text);
-        caret(&mut b, 6);
-        b.delete_to_row_start(&rows);
-        assert_eq!(b.text(), "abcdgh");
-        let rows = FixedRows::new(b.text(), 4);
-        b.delete_to_row_start(&rows);
-        assert_eq!(b.text(), "abcgh");
-    }
-
-    #[test]
-    fn delete_to_row_end() {
-        let text = "abcdefgh\nij";
-        let rows = FixedRows::new(text, 4);
-        let mut b = Buffer::new(text);
-        caret(&mut b, 5);
-        b.delete_to_row_end(&rows);
-        assert_eq!(b.text(), "abcde\nij");
-        let rows = FixedRows::new(b.text(), 4);
-        b.delete_to_row_end(&rows);
-        assert_eq!(b.text(), "abcdeij");
-    }
-
-    #[test]
-    fn cut_removes_the_selection_as_one_step() {
-        let mut b = Buffer::new("hello world");
-        b.select_range(5..11, false);
-        assert_eq!(b.cut().as_deref(), Some(" world"));
-        assert_eq!(b.text(), "hello");
-        assert_eq!(b.cut(), None);
-        b.undo();
-        assert_eq!(b.text(), "hello world");
+    fn row_edges_follow_soft_wraps() {
+        {
+            let text = "abcdefghij\nxy";
+            let rows = FixedRows::new(text, 4);
+            let mut b = Buffer::new(text);
+            caret(&mut b, 6);
+            b.move_to_row_start(&rows, false);
+            assert_eq!(b.selection().head, 4);
+            b.move_to_row_end(&rows, true);
+            assert_eq!(b.selection().range(), 4..8);
+            caret(&mut b, 9);
+            b.move_to_row_end(&rows, false);
+            assert_eq!(b.selection().head, 10);
+            assert_eq!(b.selection().affinity, Affinity::Downstream);
+        }
+        {
+            let text = "abcdefgh";
+            let rows = FixedRows::new(text, 4);
+            let mut b = Buffer::new(text);
+            caret(&mut b, 6);
+            b.delete_to_row_start(&rows);
+            assert_eq!(b.text(), "abcdgh");
+            let rows = FixedRows::new(b.text(), 4);
+            b.delete_to_row_start(&rows);
+            assert_eq!(b.text(), "abcgh");
+        }
+        {
+            let text = "abcdefgh\nij";
+            let rows = FixedRows::new(text, 4);
+            let mut b = Buffer::new(text);
+            caret(&mut b, 5);
+            b.delete_to_row_end(&rows);
+            assert_eq!(b.text(), "abcde\nij");
+            let rows = FixedRows::new(b.text(), 4);
+            b.delete_to_row_end(&rows);
+            assert_eq!(b.text(), "abcdeij");
+        }
+        {
+            let mut b = Buffer::new("hello world");
+            b.select_range(5..11, false);
+            assert_eq!(b.cut().as_deref(), Some(" world"));
+            assert_eq!(b.text(), "hello");
+            assert_eq!(b.cut(), None);
+            b.undo();
+            assert_eq!(b.text(), "hello world");
+        }
     }
 }

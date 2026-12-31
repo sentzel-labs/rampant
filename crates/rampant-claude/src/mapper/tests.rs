@@ -90,46 +90,46 @@ fn tool_heartbeats_report_activity_for_known_calls_during_a_turn() {
 }
 
 #[test]
-fn unknown_frames_are_kept_raw_and_a_late_session_is_reported() {
-    let future = json!({"type": "future_frame", "x": [1, 2]});
-    let events = decode(&[future.clone(), init("claude-haiku-5-5")]);
-    let line = format!("{future}\n");
-    assert_eq!(
-        events,
-        [
-            CanonicalEvent::RunStarted {
-                run: RunSeq(1),
-                provider_session: None,
-            },
-            CanonicalEvent::Raw {
-                at: SpoolPos {
+fn unknown_frames_and_old_shims_are_kept_quiet() {
+    {
+        let future = json!({"type": "future_frame", "x": [1, 2]});
+        let events = decode(&[future.clone(), init("claude-haiku-5-5")]);
+        let line = format!("{future}\n");
+        assert_eq!(
+            events,
+            [
+                CanonicalEvent::RunStarted {
                     run: RunSeq(1),
-                    file: SpoolFile::Out,
-                    offset: 0,
-                    len: line.len() as u64,
+                    provider_session: None,
                 },
-                json: raw_json(line.as_bytes()),
-            },
-            CanonicalEvent::RunStarted {
-                run: RunSeq(1),
-                provider_session: Some(SESSION.into()),
-            },
-            model("claude-haiku-5-5"),
-        ]
-    );
-}
-
-#[test]
-fn interaction_undeclared_dialog_on_an_old_shim_stays_silent() {
-    let events = decode(&[
-        init("claude-haiku-5-5"),
-        json!({"type":"control_request","request_id":"other","request":{"subtype":"request_user_dialog","dialog_kind":"unknown","payload":{}}}),
-    ]);
-    assert!(
-        !events
-            .iter()
-            .any(|e| matches!(e, CanonicalEvent::RequestOpened { .. }))
-    );
+                CanonicalEvent::Raw {
+                    at: SpoolPos {
+                        run: RunSeq(1),
+                        file: SpoolFile::Out,
+                        offset: 0,
+                        len: line.len() as u64,
+                    },
+                    json: raw_json(line.as_bytes()),
+                },
+                CanonicalEvent::RunStarted {
+                    run: RunSeq(1),
+                    provider_session: Some(SESSION.into()),
+                },
+                model("claude-haiku-5-5"),
+            ]
+        );
+    }
+    {
+        let events = decode(&[
+            init("claude-haiku-5-5"),
+            json!({"type":"control_request","request_id":"other","request":{"subtype":"request_user_dialog","dialog_kind":"unknown","payload":{}}}),
+        ]);
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, CanonicalEvent::RequestOpened { .. }))
+        );
+    }
 }
 
 #[test]
@@ -220,98 +220,142 @@ fn requests_open_and_resolve() {
 }
 
 #[test]
-fn approvals_carry_the_allow_rules_claude_offers() {
-    // As claude 2.1.325 asks for `touch denied.txt`.
-    let events = decode(&[
-        init("claude-haiku-5-5"),
-        json!({"type": "control_request", "request_id": "p1", "request": {
-        "subtype": "can_use_tool", "tool_name": "Bash",
-        "input": {"command": "touch denied.txt"},
-        "permission_suggestions": [
-            {"type": "addRules", "rules": [{"toolName": "Bash",
-                "ruleContent": "touch denied.txt"}],
-             "behavior": "allow", "destination": "localSettings"},
-            {"type": "addDirectories", "directories": ["/tmp/x"],
-             "destination": "session"},
-            {"type": "setMode", "mode": "acceptEdits", "destination": "session"},
-            {"type": "addRules", "rules": [{"toolName": "Bash"}],
-             "behavior": "deny", "destination": "session"},
-        ]}}),
-    ]);
-    let Some(CanonicalEvent::RequestOpened {
-        req:
-            Request::Approval {
-                always: Some(AlwaysOffer::Rules { rules }),
-                ..
-            },
-        ..
-    }) = events.last()
-    else {
-        panic!("{events:?}");
-    };
-    assert_eq!(
-        rules,
-        &[PermissionRule {
-            tool: "Bash".into(),
-            content: Some("touch denied.txt".into()),
-        }]
-    );
-}
-
-#[test]
-fn an_answer_that_allows_always_keeps_its_rules() {
-    // One saved to settings Claude keeps itself.
-    let rule = json!([{"type": "addRules", "rules": [{"toolName": "Bash",
-        "ruleContent": "cargo test"}], "behavior": "allow", "destination": "session"},
-        {"type": "addRules", "rules": [{"toolName": "Read"}], "behavior": "allow",
-        "destination": "localSettings"}]);
-    let events = decode(&[
-        init("claude-haiku-5-5"),
-        json!({"type": "control_request", "request_id": "p1", "request": {
+fn approvals_carry_and_keep_claudes_allow_rules() {
+    {
+        // As claude 2.1.325 asks for `touch denied.txt`.
+        let events = decode(&[
+            init("claude-haiku-5-5"),
+            json!({"type": "control_request", "request_id": "p1", "request": {
             "subtype": "can_use_tool", "tool_name": "Bash",
-            "input": {"command": "cargo test"}}}),
-        json!({"type": "control_response", "response": {"subtype": "success",
-            "request_id": "p1", "response": {"behavior": "allow",
-            "updatedInput": {"command": "cargo test"}, "updatedPermissions": rule}}}),
-        // An answer to no open request keeps nothing.
-        json!({"type": "control_response", "response": {"subtype": "success",
-            "request_id": "p9", "response": {"behavior": "allow",
-            "updatedPermissions": rule}}}),
-    ]);
-    let CanonicalEvent::RequestResolved {
-        how:
-            Resolution::Approved {
-                always: true,
-                rules: granted,
-                ..
-            },
-        ..
-    } = &events[events.len() - 2]
-    else {
-        panic!("{events:?}");
-    };
-    assert_eq!(
-        granted,
-        &[
-            PermissionRule {
+            "input": {"command": "touch denied.txt"},
+            "permission_suggestions": [
+                {"type": "addRules", "rules": [{"toolName": "Bash",
+                    "ruleContent": "touch denied.txt"}],
+                 "behavior": "allow", "destination": "localSettings"},
+                {"type": "addDirectories", "directories": ["/tmp/x"],
+                 "destination": "session"},
+                {"type": "setMode", "mode": "acceptEdits", "destination": "session"},
+                {"type": "addRules", "rules": [{"toolName": "Bash"}],
+                 "behavior": "deny", "destination": "session"},
+            ]}}),
+        ]);
+        let Some(CanonicalEvent::RequestOpened {
+            req:
+                Request::Approval {
+                    always: Some(AlwaysOffer::Rules { rules }),
+                    ..
+                },
+            ..
+        }) = events.last()
+        else {
+            panic!("{events:?}");
+        };
+        assert_eq!(
+            rules,
+            &[PermissionRule {
                 tool: "Bash".into(),
-                content: Some("cargo test".into()),
-            },
-            PermissionRule {
+                content: Some("touch denied.txt".into()),
+            }]
+        );
+    }
+    {
+        // One saved to settings Claude keeps itself.
+        let rule = json!([{"type": "addRules", "rules": [{"toolName": "Bash",
+            "ruleContent": "cargo test"}], "behavior": "allow", "destination": "session"},
+            {"type": "addRules", "rules": [{"toolName": "Read"}], "behavior": "allow",
+            "destination": "localSettings"}]);
+        let events = decode(&[
+            init("claude-haiku-5-5"),
+            json!({"type": "control_request", "request_id": "p1", "request": {
+                "subtype": "can_use_tool", "tool_name": "Bash",
+                "input": {"command": "cargo test"}}}),
+            json!({"type": "control_response", "response": {"subtype": "success",
+                "request_id": "p1", "response": {"behavior": "allow",
+                "updatedInput": {"command": "cargo test"}, "updatedPermissions": rule}}}),
+            // An answer to no open request keeps nothing.
+            json!({"type": "control_response", "response": {"subtype": "success",
+                "request_id": "p9", "response": {"behavior": "allow",
+                "updatedPermissions": rule}}}),
+        ]);
+        let CanonicalEvent::RequestResolved {
+            how:
+                Resolution::Approved {
+                    always: true,
+                    rules: granted,
+                    ..
+                },
+            ..
+        } = &events[events.len() - 2]
+        else {
+            panic!("{events:?}");
+        };
+        assert_eq!(
+            granted,
+            &[
+                PermissionRule {
+                    tool: "Bash".into(),
+                    content: Some("cargo test".into()),
+                },
+                PermissionRule {
+                    tool: "Read".into(),
+                    content: None,
+                },
+            ]
+        );
+        assert_eq!(
+            events.last(),
+            Some(&CanonicalEvent::RulesAllowed {
+                rules: vec![PermissionRule {
+                    tool: "Bash".into(),
+                    content: Some("cargo test".into()),
+                }],
+            })
+        );
+    }
+    {
+        let rules = |suggestions: Value| {
+            let events = decode(&[
+                init("claude-haiku-5-5"),
+                json!({"type": "control_request", "request_id": "p1", "request": {
+                    "subtype": "can_use_tool", "tool_name": "Bash",
+                    "input": {"command": "ls"},
+                    "permission_suggestions": suggestions}}),
+            ]);
+            let Some(CanonicalEvent::RequestOpened {
+                req: Request::Approval { always, .. },
+                ..
+            }) = events.last()
+            else {
+                panic!("{events:?}");
+            };
+            match always {
+                Some(AlwaysOffer::Rules { rules }) => rules.clone(),
+                None => Vec::new(),
+                Some(other) => panic!("{other:?}"),
+            }
+        };
+        let offer = |rules: Value| {
+            json!([{"type": "addRules", "rules": rules,
+            "behavior": "allow", "destination": "localSettings"}])
+        };
+        // A rule without a constraint covers the whole tool.
+        assert_eq!(
+            rules(offer(json!([{"toolName": "Read"}]))),
+            [PermissionRule {
                 tool: "Read".into(),
                 content: None,
-            },
-        ]
-    );
-    assert_eq!(
-        events.last(),
-        Some(&CanonicalEvent::RulesAllowed {
-            rules: vec![PermissionRule {
-                tool: "Bash".into(),
-                content: Some("cargo test".into()),
-            }],
-        })
-    );
+            }]
+        );
+        for bad in [
+            json!([{"toolName": "Bash", "ruleContent": "ls"}, {"toolName": "Bash",
+                "ruleContent": {"prefix": "rm"}}]),
+            json!([{"toolName": "Bash", "ruleContent": ""}]),
+            json!([{"ruleContent": "ls"}]),
+            json!("Bash(ls)"),
+        ] {
+            assert_eq!(rules(offer(bad.clone())), [], "{bad}");
+        }
+    }
 }
 
 #[test]
@@ -333,52 +377,6 @@ fn an_error_answer_to_an_unsupported_request_is_a_refusal() {
         ),
         "{events:?}"
     );
-}
-
-#[test]
-fn a_malformed_allow_rule_voids_the_offer() {
-    let rules = |suggestions: Value| {
-        let events = decode(&[
-            init("claude-haiku-5-5"),
-            json!({"type": "control_request", "request_id": "p1", "request": {
-                "subtype": "can_use_tool", "tool_name": "Bash",
-                "input": {"command": "ls"},
-                "permission_suggestions": suggestions}}),
-        ]);
-        let Some(CanonicalEvent::RequestOpened {
-            req: Request::Approval { always, .. },
-            ..
-        }) = events.last()
-        else {
-            panic!("{events:?}");
-        };
-        match always {
-            Some(AlwaysOffer::Rules { rules }) => rules.clone(),
-            None => Vec::new(),
-            Some(other) => panic!("{other:?}"),
-        }
-    };
-    let offer = |rules: Value| {
-        json!([{"type": "addRules", "rules": rules,
-        "behavior": "allow", "destination": "localSettings"}])
-    };
-    // A rule without a constraint covers the whole tool.
-    assert_eq!(
-        rules(offer(json!([{"toolName": "Read"}]))),
-        [PermissionRule {
-            tool: "Read".into(),
-            content: None,
-        }]
-    );
-    for bad in [
-        json!([{"toolName": "Bash", "ruleContent": "ls"}, {"toolName": "Bash",
-            "ruleContent": {"prefix": "rm"}}]),
-        json!([{"toolName": "Bash", "ruleContent": ""}]),
-        json!([{"ruleContent": "ls"}]),
-        json!("Bash(ls)"),
-    ] {
-        assert_eq!(rules(offer(bad.clone())), [], "{bad}");
-    }
 }
 
 #[test]
@@ -607,58 +605,85 @@ fn stream_frames_list_the_commands_in_force_and_mark_skills() {
 }
 
 #[test]
-fn a_described_commands_changed_keeps_kinds_and_agents() {
-    let events = decode(&[
-        json!({"type": "system", "subtype": "init", "session_id": SESSION,
-            "slash_commands": ["compact", "review"], "skills": ["review"]}),
-        json!({"type": "control_response", "response": {"subtype": "success",
-            "request_id": "rampant-00ab", "response": {"commands": [], "agents": [
-                {"name": "Explore", "description": "Search agent"}]}}}),
-        json!({"type": "system", "subtype": "commands_changed", "commands": [
-            {"name": "compact", "description": "Summarize", "builtin": true},
-            {"name": "review", "description": "Review (user)"},
-            {"name": "added", "description": "New (project)"},
-        ]}),
-    ]);
-    let last = command_lists(&events).pop().unwrap();
-    use CommandKind::{Agent, Command, Skill};
-    let k =
-        |kind, name: &str, description: &str| (kind, name.to_owned(), Some(description.to_owned()));
-    assert_eq!(
-        last,
-        [
-            k(Command, "compact", "Summarize"),
-            k(Skill, "review", "Review"),
-            k(Skill, "added", "New"),
-            k(Agent, "Explore", "Search agent"),
-        ]
-    );
+fn the_catalog_follows_initialize_and_command_changes() {
+    {
+        let events = decode(&[
+            json!({"type": "system", "subtype": "init", "session_id": SESSION,
+                "slash_commands": ["compact", "review"], "skills": ["review"]}),
+            json!({"type": "control_response", "response": {"subtype": "success",
+                "request_id": "rampant-00ab", "response": {"commands": [], "agents": [
+                    {"name": "Explore", "description": "Search agent"}]}}}),
+            json!({"type": "system", "subtype": "commands_changed", "commands": [
+                {"name": "compact", "description": "Summarize", "builtin": true},
+                {"name": "review", "description": "Review (user)"},
+                {"name": "added", "description": "New (project)"},
+            ]}),
+        ]);
+        let last = command_lists(&events).pop().unwrap();
+        use CommandKind::{Agent, Command, Skill};
+        let k = |kind, name: &str, description: &str| {
+            (kind, name.to_owned(), Some(description.to_owned()))
+        };
+        assert_eq!(
+            last,
+            [
+                k(Command, "compact", "Summarize"),
+                k(Skill, "review", "Review"),
+                k(Skill, "added", "New"),
+                k(Agent, "Explore", "Search agent"),
+            ]
+        );
+    }
+    {
+        let events = decode(&[
+            json!({"type":"control_response","response":{"request_id":"rampant-init","subtype":"success","response":{"models":[]}}}),
+        ]);
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, CanonicalEvent::Models { .. }))
+        );
+    }
 }
 
 #[test]
-fn a_model_switch_reports_the_model_claude_resolved() {
-    // Claude 2.1.325's answers to `set_model`.
-    let events = decode(&[
-        init("claude-opus-5-5"),
-        json!({"type": "control_response", "response": {"subtype": "success",
-            "request_id": "rampant-00ab", "response": {"model": "claude-haiku-5-5"}}}),
-        json!({"type": "control_response", "response": {"subtype": "error",
-            "request_id": "rampant-00cd", "error": "Model 'nope' not found",
-            "error_code": "not_found", "model": "claude-haiku-5-5"}}),
-    ]);
-    assert_eq!(
-        &events[2..],
-        [
-            CanonicalEvent::ModelSwitched {
-                model: "claude-haiku-5-5".into()
-            },
-            CanonicalEvent::Context {
-                model: Some("claude-haiku-5-5".into()),
-                tokens: None,
-                window: None,
-            },
-        ]
-    );
+fn the_model_is_reported_as_claude_resolved_it() {
+    {
+        // Claude 2.1.325's answers to `set_model`.
+        let events = decode(&[
+            init("claude-opus-5-5"),
+            json!({"type": "control_response", "response": {"subtype": "success",
+                "request_id": "rampant-00ab", "response": {"model": "claude-haiku-5-5"}}}),
+            json!({"type": "control_response", "response": {"subtype": "error",
+                "request_id": "rampant-00cd", "error": "Model 'nope' not found",
+                "error_code": "not_found", "model": "claude-haiku-5-5"}}),
+        ]);
+        assert_eq!(
+            &events[2..],
+            [
+                CanonicalEvent::ModelSwitched {
+                    model: "claude-haiku-5-5".into()
+                },
+                CanonicalEvent::Context {
+                    model: Some("claude-haiku-5-5".into()),
+                    tokens: None,
+                    window: None,
+                },
+            ]
+        );
+    }
+    {
+        // As an interrupt's stand-in reply is.
+        let events = decode(&[
+            init("claude-opus-5-5"),
+            prompt("u-1", "Ping"),
+            json!({"type": "assistant", "message": {"id": "m-1", "model": "<synthetic>",
+                "role": "assistant", "content": [{"type": "text", "text": "[Request interrupted]"}],
+                "usage": {"input_tokens": 0}}, "parent_tool_use_id": null, "uuid": "a-1",
+                "session_id": SESSION}),
+        ]);
+        assert!(!events.contains(&model("<synthetic>")));
+    }
 }
 
 #[test]
@@ -678,18 +703,6 @@ fn a_failed_speed_write_is_visible_and_only_the_readback_counts() {
             .filter(|e| matches!(e, CanonicalEvent::ChoiceAnswered {}))
             .count(),
         1
-    );
-}
-
-#[test]
-fn an_empty_initialize_answer_does_not_replace_the_catalog() {
-    let events = decode(&[
-        json!({"type":"control_response","response":{"request_id":"rampant-init","subtype":"success","response":{"models":[]}}}),
-    ]);
-    assert!(
-        !events
-            .iter()
-            .any(|e| matches!(e, CanonicalEvent::Models { .. }))
     );
 }
 
@@ -803,58 +816,56 @@ fn fast_requires_model_support_and_reports_opt_in_and_cooldown() {
 }
 
 #[test]
-fn an_older_mode_reply_cannot_replace_the_latest_confirmation() {
-    let mut mapper = Mapper::new(RunSeq(1));
-    for (id, mode) in [("rampant-a", "auto"), ("rampant-b", "plan")] {
-        mapper.written(json!({"type":"control_request","request_id":id,"request":{"subtype":"set_permission_mode","mode":mode}}).to_string().as_bytes());
+fn auto_mode_capability_is_reported() {
+    {
+        let events = decode(&[
+            json!({"type":"control_response","response":{"request_id":"rampant-init","subtype":"success",
+            "response":{"models":[{"value":"opus","resolvedModel":"claude-opus-5-5","supportsAutoMode":false},{"value":"haiku"}]}}}),
+        ]);
+        assert!(events.contains(&CanonicalEvent::AutoUnsupported {
+            models: vec!["opus".into(), "claude-opus-5-5".into()]
+        }));
     }
-    let mut events = Vec::new();
-    for (id, mode) in [("rampant-b", "plan"), ("rampant-a", "auto")] {
-        mapper.control_response(
-            &json!({"subtype":"success","request_id":id,"response":{"mode":mode}}),
-            &mut events,
-        );
-    }
-    assert_eq!(
-        events
+    {
+        let events = decode(&[
+            json!({"type":"control_response","response":{"subtype":"success",
+                "request_id":"rampant-init","response":{"current_permission_mode":"default"}}}),
+            json!({"type":"control_response","response":{"subtype":"success",
+                "request_id":"rampant-01","response":{"mode":"auto"}}}),
+            json!({"type":"system","subtype":"status","status":null,"permissionMode":"auto"}),
+            json!({"type":"system","subtype":"init","session_id":SESSION,"permissionMode":"plan"}),
+            json!({"type":"system","subtype":"status","status":null,"permissionMode":"auto"}),
+        ]);
+        let modes: Vec<_> = events
             .iter()
-            .filter(|e| matches!(e, CanonicalEvent::ModeAnswered { .. }))
-            .count(),
-        1
-    );
-    assert_eq!(mapper.mode.as_deref(), Some("plan"));
-}
-
-#[test]
-fn explicit_negative_auto_capability_is_reported() {
-    let events = decode(&[
-        json!({"type":"control_response","response":{"request_id":"rampant-init","subtype":"success",
-        "response":{"models":[{"value":"opus","resolvedModel":"claude-opus-5-5","supportsAutoMode":false},{"value":"haiku"}]}}}),
-    ]);
-    assert!(events.contains(&CanonicalEvent::AutoUnsupported {
-        models: vec!["opus".into(), "claude-opus-5-5".into()]
-    }));
-}
-
-#[test]
-fn claude_reports_auto_before_and_during_a_turn() {
-    let events = decode(&[
-        json!({"type":"control_response","response":{"subtype":"success",
-            "request_id":"rampant-init","response":{"current_permission_mode":"default"}}}),
-        json!({"type":"control_response","response":{"subtype":"success",
-            "request_id":"rampant-01","response":{"mode":"auto"}}}),
-        json!({"type":"system","subtype":"status","status":null,"permissionMode":"auto"}),
-        json!({"type":"system","subtype":"init","session_id":SESSION,"permissionMode":"plan"}),
-        json!({"type":"system","subtype":"status","status":null,"permissionMode":"auto"}),
-    ]);
-    let modes: Vec<_> = events
-        .iter()
-        .filter_map(|event| match event {
-            CanonicalEvent::Mode { mode } => Some(mode.as_str()),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(modes, ["default", "auto", "plan", "auto"]);
+            .filter_map(|event| match event {
+                CanonicalEvent::Mode { mode } => Some(mode.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(modes, ["default", "auto", "plan", "auto"]);
+    }
+    {
+        let mut mapper = Mapper::new(RunSeq(1));
+        for (id, mode) in [("rampant-a", "auto"), ("rampant-b", "plan")] {
+            mapper.written(json!({"type":"control_request","request_id":id,"request":{"subtype":"set_permission_mode","mode":mode}}).to_string().as_bytes());
+        }
+        let mut events = Vec::new();
+        for (id, mode) in [("rampant-b", "plan"), ("rampant-a", "auto")] {
+            mapper.control_response(
+                &json!({"subtype":"success","request_id":id,"response":{"mode":mode}}),
+                &mut events,
+            );
+        }
+        assert_eq!(
+            events
+                .iter()
+                .filter(|e| matches!(e, CanonicalEvent::ModeAnswered { .. }))
+                .count(),
+            1
+        );
+        assert_eq!(mapper.mode.as_deref(), Some("plan"));
+    }
 }
 
 #[test]
@@ -953,74 +964,60 @@ fn a_get_settings_answer_reports_the_effort_claude_applies() {
 }
 
 #[test]
-fn a_run_that_fails_before_a_turn_reports_it_in_one() {
-    let events = decode(&[
-        json!({"type": "result", "subtype": "error_during_execution",
-        "is_error": true, "errors": ["No conversation found"], "session_id": SESSION}),
-    ]);
-    let turn = TurnId {
-        run: RunSeq(1),
-        n: 1,
-    };
-    assert_eq!(
-        &events[1..],
-        [
-            CanonicalEvent::TurnStarted {
-                turn,
-                cause: TurnCause::Resume {},
-            },
-            CanonicalEvent::TurnEnded {
-                turn,
-                outcome: TurnOutcome::Error {
-                    message: "No conversation found".into(),
+fn a_failed_start_or_login_ends_the_run() {
+    {
+        let events = decode(&[
+            json!({"type": "result", "subtype": "error_during_execution",
+            "is_error": true, "errors": ["No conversation found"], "session_id": SESSION}),
+        ]);
+        let turn = TurnId {
+            run: RunSeq(1),
+            n: 1,
+        };
+        assert_eq!(
+            &events[1..],
+            [
+                CanonicalEvent::TurnStarted {
+                    turn,
+                    cause: TurnCause::Resume {},
                 },
-            },
-        ]
-    );
-}
-
-#[test]
-fn a_prompt_refused_for_want_of_a_login_ends_signed_out() {
-    // Recorded from 2.1.325 with an empty CLAUDE_CONFIG_DIR.
-    let events = decode(&[
-        init("claude-opus-5-5"),
-        prompt("u-1", "Ping"),
-        json!({"type": "assistant", "message": {"id": "dc2bea7f", "model": "<synthetic>",
-            "role": "assistant", "stop_reason": "stop_sequence", "type": "message",
-            "usage": {"input_tokens": 0, "output_tokens": 0,
-                "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0},
-            "content": [{"type": "text", "text": "Not logged in · Please run /login"}]},
-            "parent_tool_use_id": null, "session_id": SESSION, "uuid": "1285963d",
-            "error": "authentication_failed", "is_api_error_message": true}),
-        json!({"type": "result", "subtype": "success", "is_error": true, "num_turns": 1,
-            "result": "Not logged in · Please run /login", "terminal_reason": "api_error",
-            "modelUsage": {}, "session_id": SESSION}),
-    ]);
-    // Neither the stand-in reply nor its model shows.
-    assert!(!format!("{events:?}").contains("Not logged in"));
-    assert!(!events.contains(&model("<synthetic>")));
-    assert!(events.contains(&model("claude-opus-5-5")));
-    assert!(matches!(
-        events.last(),
-        Some(CanonicalEvent::TurnEnded {
-            outcome: TurnOutcome::SignedOut {},
-            ..
-        })
-    ));
-}
-
-#[test]
-fn a_synthetic_reply_doesnt_change_the_model() {
-    // As an interrupt's stand-in reply is.
-    let events = decode(&[
-        init("claude-opus-5-5"),
-        prompt("u-1", "Ping"),
-        json!({"type": "assistant", "message": {"id": "m-1", "model": "<synthetic>",
-            "role": "assistant", "content": [{"type": "text", "text": "[Request interrupted]"}],
-            "usage": {"input_tokens": 0}}, "parent_tool_use_id": null, "uuid": "a-1",
-            "session_id": SESSION}),
-    ]);
-    assert!(!events.contains(&model("<synthetic>")));
+                CanonicalEvent::TurnEnded {
+                    turn,
+                    outcome: TurnOutcome::Error {
+                        message: "No conversation found".into(),
+                    },
+                },
+            ]
+        );
+    }
+    {
+        // Recorded from 2.1.325 with an empty CLAUDE_CONFIG_DIR.
+        let events = decode(&[
+            init("claude-opus-5-5"),
+            prompt("u-1", "Ping"),
+            json!({"type": "assistant", "message": {"id": "dc2bea7f", "model": "<synthetic>",
+                "role": "assistant", "stop_reason": "stop_sequence", "type": "message",
+                "usage": {"input_tokens": 0, "output_tokens": 0,
+                    "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0},
+                "content": [{"type": "text", "text": "Not logged in · Please run /login"}]},
+                "parent_tool_use_id": null, "session_id": SESSION, "uuid": "1285963d",
+                "error": "authentication_failed", "is_api_error_message": true}),
+            json!({"type": "result", "subtype": "success", "is_error": true, "num_turns": 1,
+                "result": "Not logged in · Please run /login", "terminal_reason": "api_error",
+                "modelUsage": {}, "session_id": SESSION}),
+        ]);
+        // Neither the stand-in reply nor its model shows.
+        assert!(!format!("{events:?}").contains("Not logged in"));
+        assert!(!events.contains(&model("<synthetic>")));
+        assert!(events.contains(&model("claude-opus-5-5")));
+        assert!(matches!(
+            events.last(),
+            Some(CanonicalEvent::TurnEnded {
+                outcome: TurnOutcome::SignedOut {},
+                ..
+            })
+        ));
+    }
 }
 
 #[test]
@@ -1273,63 +1270,63 @@ fn a_command_stopped_at_its_time_limit_starts_a_turn_of_its_own() {
 }
 
 #[test]
-fn results_point_at_output_the_preview_leaves_out() {
-    let long = "x".repeat(rampant_model::PREVIEW_MAX + 1);
-    let mut mapper = Mapper::new(RunSeq(1));
-    let mut offset = 0;
-    let mut results = Vec::new();
-    for frame in [
-        init("claude-haiku-5-5"),
-        prompt("u1", "go"),
-        tool_use("m1", "toolu_1", "Bash", None),
-        tool_result("toolu_1", json!(long), None),
-        tool_use("m2", "toolu_2", "ToolSearch", None),
-        tool_result(
-            "toolu_2",
-            json!([{"type": "tool_reference", "tool_name": "TodoWrite"}]),
-            None,
-        ),
-        tool_use("m3", "toolu_3", "Read", None),
-        tool_result("toolu_3", json!([{"type": "document", "source": {}}]), None),
-    ] {
-        let line = format!("{frame}\n");
-        for event in mapper.line(offset, line.as_bytes(), 0) {
-            if let CanonicalEvent::ItemResult { result, .. } = event {
-                results.push((offset, line.len() as u64, result));
+fn results_keep_and_point_at_their_output() {
+    {
+        let long = "x".repeat(rampant_model::PREVIEW_MAX + 1);
+        let mut mapper = Mapper::new(RunSeq(1));
+        let mut offset = 0;
+        let mut results = Vec::new();
+        for frame in [
+            init("claude-haiku-5-5"),
+            prompt("u1", "go"),
+            tool_use("m1", "toolu_1", "Bash", None),
+            tool_result("toolu_1", json!(long), None),
+            tool_use("m2", "toolu_2", "ToolSearch", None),
+            tool_result(
+                "toolu_2",
+                json!([{"type": "tool_reference", "tool_name": "TodoWrite"}]),
+                None,
+            ),
+            tool_use("m3", "toolu_3", "Read", None),
+            tool_result("toolu_3", json!([{"type": "document", "source": {}}]), None),
+        ] {
+            let line = format!("{frame}\n");
+            for event in mapper.line(offset, line.as_bytes(), 0) {
+                if let CanonicalEvent::ItemResult { result, .. } = event {
+                    results.push((offset, line.len() as u64, result));
+                }
             }
+            offset += line.len() as u64;
         }
-        offset += line.len() as u64;
+        let full = |i: usize| SpoolPos {
+            run: RunSeq(1),
+            file: SpoolFile::Out,
+            offset: results[i].0,
+            len: results[i].1,
+        };
+        assert_eq!(results[0].2.full, Some(full(0)));
+        assert_eq!(results[0].2.preview.len(), rampant_model::PREVIEW_MAX);
+        assert_eq!(
+            (results[1].2.preview.as_str(), results[1].2.full.clone()),
+            ("TodoWrite", None)
+        );
+        assert_eq!(results[2].2.full, Some(full(2)));
     }
-    let full = |i: usize| SpoolPos {
-        run: RunSeq(1),
-        file: SpoolFile::Out,
-        offset: results[i].0,
-        len: results[i].1,
-    };
-    assert_eq!(results[0].2.full, Some(full(0)));
-    assert_eq!(results[0].2.preview.len(), rampant_model::PREVIEW_MAX);
-    assert_eq!(
-        (results[1].2.preview.as_str(), results[1].2.full.clone()),
-        ("TodoWrite", None)
-    );
-    assert_eq!(results[2].2.full, Some(full(2)));
-}
-
-#[test]
-fn a_result_before_its_calls_final_frame_is_kept() {
-    let events = decode(&[
-        init("claude-haiku-5-5"),
-        prompt("u1", "go"),
-        json!({"type": "stream_event", "parent_tool_use_id": null,
-            "event": {"type": "message_start", "message": {"id": "m1"}}}),
-        json!({"type": "stream_event", "parent_tool_use_id": null,
-            "event": {"type": "content_block_start", "index": 0,
-                "content_block": {"type": "tool_use", "id": "toolu_1", "name": "Bash"}}}),
-        tool_result("toolu_1", json!("done"), None),
-        tool_use("m1", "toolu_1", "Bash", None),
-    ]);
-    assert!(events.iter().any(|event| matches!(event,
-        CanonicalEvent::ItemResult { id, .. } if *id == ItemId::tool(RunSeq(1), "toolu_1"))));
+    {
+        let events = decode(&[
+            init("claude-haiku-5-5"),
+            prompt("u1", "go"),
+            json!({"type": "stream_event", "parent_tool_use_id": null,
+                "event": {"type": "message_start", "message": {"id": "m1"}}}),
+            json!({"type": "stream_event", "parent_tool_use_id": null,
+                "event": {"type": "content_block_start", "index": 0,
+                    "content_block": {"type": "tool_use", "id": "toolu_1", "name": "Bash"}}}),
+            tool_result("toolu_1", json!("done"), None),
+            tool_use("m1", "toolu_1", "Bash", None),
+        ]);
+        assert!(events.iter().any(|event| matches!(event,
+            CanonicalEvent::ItemResult { id, .. } if *id == ItemId::tool(RunSeq(1), "toolu_1"))));
+    }
 }
 
 /// A call whose input takes a while to stream, such as a long heredoc
@@ -1401,50 +1398,50 @@ fn a_streaming_call_shows_its_name_and_input_so_far() {
 }
 
 #[test]
-fn an_aborted_message_is_interrupted_and_echoes_are_shown_once() {
-    let events = decode(&[
-        init("claude-haiku-5-5"),
-        prompt("u1", "write a story"),
-        prompt("u1", "write a story"),
-        json!({"type": "assistant", "aborted": true, "parent_tool_use_id": null,
-            "message": {"id": "m1", "content": [{"type": "text", "text": "Once upon"}]}}),
-    ]);
-    let items: Vec<_> = events
-        .iter()
-        .filter_map(|event| match event {
-            CanonicalEvent::ItemCompleted { item } => Some((item.id.to_string(), item.status)),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(
-        items,
-        [
-            ("user:u1".to_owned(), ItemStatus::Complete),
-            ("msg:1:m1:0".to_owned(), ItemStatus::Interrupted),
-        ]
-    );
-}
-
-#[test]
-fn command_prompts_are_shown_as_typed() {
-    let echo = "<command-name>/compact</command-name>\n  <command-message>compact</command-message>\n  <command-args></command-args>";
-    assert_eq!(command_prompt(echo).as_deref(), Some("/compact"));
-    let echo = "<command-name>/model</command-name><command-args>haiku</command-args>";
-    assert_eq!(command_prompt(echo).as_deref(), Some("/model haiku"));
-    let skill = "<command-message>grill</command-message>\n<command-name>/grill</command-name>\n<command-args>add a way to purge sessions</command-args>";
-    assert_eq!(
-        command_prompt(skill).as_deref(),
-        Some("/grill add a way to purge sessions")
-    );
-    let echo = "<command-args>haiku</command-args><command-name>/model</command-name>";
-    assert_eq!(command_prompt(echo).as_deref(), Some("/model haiku"));
-    assert_eq!(
-        command_prompt("<command-message>grill</command-message>"),
-        None
-    );
-    assert_eq!(command_prompt("hello"), None);
-    let quoted = "explain <command-name>/compact</command-name> markup";
-    assert_eq!(command_prompt(quoted), None);
+fn prompts_show_once_and_as_typed() {
+    {
+        let events = decode(&[
+            init("claude-haiku-5-5"),
+            prompt("u1", "write a story"),
+            prompt("u1", "write a story"),
+            json!({"type": "assistant", "aborted": true, "parent_tool_use_id": null,
+                "message": {"id": "m1", "content": [{"type": "text", "text": "Once upon"}]}}),
+        ]);
+        let items: Vec<_> = events
+            .iter()
+            .filter_map(|event| match event {
+                CanonicalEvent::ItemCompleted { item } => Some((item.id.to_string(), item.status)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            items,
+            [
+                ("user:u1".to_owned(), ItemStatus::Complete),
+                ("msg:1:m1:0".to_owned(), ItemStatus::Interrupted),
+            ]
+        );
+    }
+    {
+        let echo = "<command-name>/compact</command-name>\n  <command-message>compact</command-message>\n  <command-args></command-args>";
+        assert_eq!(command_prompt(echo).as_deref(), Some("/compact"));
+        let echo = "<command-name>/model</command-name><command-args>haiku</command-args>";
+        assert_eq!(command_prompt(echo).as_deref(), Some("/model haiku"));
+        let skill = "<command-message>grill</command-message>\n<command-name>/grill</command-name>\n<command-args>add a way to purge sessions</command-args>";
+        assert_eq!(
+            command_prompt(skill).as_deref(),
+            Some("/grill add a way to purge sessions")
+        );
+        let echo = "<command-args>haiku</command-args><command-name>/model</command-name>";
+        assert_eq!(command_prompt(echo).as_deref(), Some("/model haiku"));
+        assert_eq!(
+            command_prompt("<command-message>grill</command-message>"),
+            None
+        );
+        assert_eq!(command_prompt("hello"), None);
+        let quoted = "explain <command-name>/compact</command-name> markup";
+        assert_eq!(command_prompt(quoted), None);
+    }
 }
 
 fn context_events(events: &[CanonicalEvent]) -> Vec<(Option<&str>, Option<u64>, Option<u64>)> {
@@ -1462,101 +1459,99 @@ fn context_events(events: &[CanonicalEvent]) -> Vec<(Option<&str>, Option<u64>, 
 }
 
 #[test]
-fn context_is_the_latest_main_call_input() {
-    let message = |id: &str, parent: Option<&str>, usage: Value| {
-        json!({"type": "assistant", "parent_tool_use_id": parent, "message": {"id": id,
-            "usage": usage, "content": [{"type": "text", "text": "x"}]}})
-    };
-    let usage = json!({"input_tokens": 2, "cache_creation_input_tokens": 100,
-        "cache_read_input_tokens": 1000, "output_tokens": 7});
-    let events = decode(&[
-        init("claude-haiku-5-5"),
-        prompt("u1", "hi"),
-        message("m1", None, usage.clone()),
-        // Claude repeats the message's usage on each block's frame.
-        message("m1", None, usage),
-        // A subagent's calls fill its own context.
-        message("m2", Some("toolu_agent"), json!({"input_tokens": 9999})),
-        // A synthetic reply made no call.
-        message("m3", None, json!({})),
-        result(0.1, 0),
-        init("claude-haiku-5-5"),
-        init("claude-opus-5-5"),
-    ]);
-    assert_eq!(
-        context_events(&events),
-        [
-            (Some("claude-haiku-5-5"), None, None),
-            (None, Some(1102), None),
-            // Even a turn without usage reports the window.
-            (None, None, Some(200000)),
-            // A result reported each model's window.
-            (Some("claude-opus-5-5"), None, Some(1000000)),
-        ]
-    );
-}
-
-/// A model reached through a cloud provider has the window reported for
-/// it in Anthropic's form.
-#[test]
-fn a_provider_model_takes_the_window_of_its_anthropic_id() {
-    let events = decode(&[
-        init("us.anthropic.claude-opus-5-5-v1:0"),
-        prompt("u1", "hi"),
-        result(0.1, 0),
-        init("claude-haiku-5-5@20261101"),
-    ]);
-    let windows: Vec<_> = context_events(&events)
-        .into_iter()
-        .filter(|(model, ..)| model.is_some())
-        .collect();
-    assert_eq!(
-        windows,
-        [
-            (Some("us.anthropic.claude-opus-5-5-v1:0"), None, None),
-            (Some("claude-haiku-5-5@20261101"), None, Some(200000)),
-        ]
-    );
-}
-
-#[test]
-fn context_follows_the_model_each_call_uses() {
-    let start = |id: &str, model: &str, input: u64| {
-        json!({"type": "stream_event", "parent_tool_use_id": null, "event": {
-            "type": "message_start", "message": {"id": id, "model": model,
-                "usage": {"input_tokens": input, "output_tokens": 1}}}})
-    };
-    let message = |id: &str, model: &str, input: u64| {
-        json!({"type": "assistant", "parent_tool_use_id": null, "message": {"id": id,
-            "model": model, "usage": {"input_tokens": input},
-            "content": [{"type": "text", "text": "x"}]}})
-    };
-    let events = decode(&[
-        init("claude-haiku-5-5"),
-        prompt("u1", "plan"),
-        // Plan mode plans with another model than the configured one.
-        start("m1", "claude-opus-5-5", 1000),
-        message("m1", "claude-opus-5-5", 1000),
-        result(0.1, 0),
-        init("claude-haiku-5-5"),
-        prompt("u2", "go"),
-        start("m2", "claude-opus-5-5", 2000),
-        init("claude-opus-5-5[1m]"),
-    ]);
-    assert_eq!(
-        context_events(&events),
-        [
-            (Some("claude-haiku-5-5"), None, None),
-            // Measured from the call's start, its window not known yet.
-            (Some("claude-opus-5-5"), None, None),
-            (None, Some(1000), None),
-            (None, None, Some(1_000_000)),
-            (Some("claude-haiku-5-5"), None, Some(200_000)),
-            (Some("claude-opus-5-5"), None, Some(1_000_000)),
-            (None, Some(2000), None),
-            (Some("claude-opus-5-5[1m]"), None, Some(1_000_000)),
-        ]
-    );
+fn context_follows_each_calls_model_and_window() {
+    {
+        let message = |id: &str, parent: Option<&str>, usage: Value| {
+            json!({"type": "assistant", "parent_tool_use_id": parent, "message": {"id": id,
+                "usage": usage, "content": [{"type": "text", "text": "x"}]}})
+        };
+        let usage = json!({"input_tokens": 2, "cache_creation_input_tokens": 100,
+            "cache_read_input_tokens": 1000, "output_tokens": 7});
+        let events = decode(&[
+            init("claude-haiku-5-5"),
+            prompt("u1", "hi"),
+            message("m1", None, usage.clone()),
+            // Claude repeats the message's usage on each block's frame.
+            message("m1", None, usage),
+            // A subagent's calls fill its own context.
+            message("m2", Some("toolu_agent"), json!({"input_tokens": 9999})),
+            // A synthetic reply made no call.
+            message("m3", None, json!({})),
+            result(0.1, 0),
+            init("claude-haiku-5-5"),
+            init("claude-opus-5-5"),
+        ]);
+        assert_eq!(
+            context_events(&events),
+            [
+                (Some("claude-haiku-5-5"), None, None),
+                (None, Some(1102), None),
+                // Even a turn without usage reports the window.
+                (None, None, Some(200000)),
+                // A result reported each model's window.
+                (Some("claude-opus-5-5"), None, Some(1000000)),
+            ]
+        );
+    }
+    {
+        // A model reached through a cloud provider has the window reported for
+        // it in Anthropic's form.
+        let events = decode(&[
+            init("us.anthropic.claude-opus-5-5-v1:0"),
+            prompt("u1", "hi"),
+            result(0.1, 0),
+            init("claude-haiku-5-5@20261101"),
+        ]);
+        let windows: Vec<_> = context_events(&events)
+            .into_iter()
+            .filter(|(model, ..)| model.is_some())
+            .collect();
+        assert_eq!(
+            windows,
+            [
+                (Some("us.anthropic.claude-opus-5-5-v1:0"), None, None),
+                (Some("claude-haiku-5-5@20261101"), None, Some(200000)),
+            ]
+        );
+    }
+    {
+        let start = |id: &str, model: &str, input: u64| {
+            json!({"type": "stream_event", "parent_tool_use_id": null, "event": {
+                "type": "message_start", "message": {"id": id, "model": model,
+                    "usage": {"input_tokens": input, "output_tokens": 1}}}})
+        };
+        let message = |id: &str, model: &str, input: u64| {
+            json!({"type": "assistant", "parent_tool_use_id": null, "message": {"id": id,
+                "model": model, "usage": {"input_tokens": input},
+                "content": [{"type": "text", "text": "x"}]}})
+        };
+        let events = decode(&[
+            init("claude-haiku-5-5"),
+            prompt("u1", "plan"),
+            // Plan mode plans with another model than the configured one.
+            start("m1", "claude-opus-5-5", 1000),
+            message("m1", "claude-opus-5-5", 1000),
+            result(0.1, 0),
+            init("claude-haiku-5-5"),
+            prompt("u2", "go"),
+            start("m2", "claude-opus-5-5", 2000),
+            init("claude-opus-5-5[1m]"),
+        ]);
+        assert_eq!(
+            context_events(&events),
+            [
+                (Some("claude-haiku-5-5"), None, None),
+                // Measured from the call's start, its window not known yet.
+                (Some("claude-opus-5-5"), None, None),
+                (None, Some(1000), None),
+                (None, None, Some(1_000_000)),
+                (Some("claude-haiku-5-5"), None, Some(200_000)),
+                (Some("claude-opus-5-5"), None, Some(1_000_000)),
+                (None, Some(2000), None),
+                (Some("claude-opus-5-5[1m]"), None, Some(1_000_000)),
+            ]
+        );
+    }
 }
 
 #[test]
@@ -1863,144 +1858,142 @@ fn noted(frames: &[Value]) -> Vec<Notice> {
 }
 
 #[test]
-fn git_and_pull_request_events_are_notes() {
-    let notes = noted(&[
-        init("claude-sonnet-4-5"),
-        prompt("u1", "ship it"),
-        json!({"type": "system", "subtype": "vcs_state_changed", "kind": "push",
-            "branch": "feature-x", "cwd": "/work/repo", "uuid": "a", "session_id": SESSION}),
-        json!({"type": "system", "subtype": "vcs_state_changed", "kind": "rebase",
-            "cwd": "/work/repo", "uuid": "b", "session_id": SESSION}),
-        json!({"type": "system", "subtype": "code_change_published",
-            "provider": "github-enterprise",
-            "url": "https://ghe.example.test/org/repo/pull/16930", "repo": "org/repo",
-            "identifier": "16930", "action": "created", "branch": "feature-x",
-            "uuid": "c", "session_id": SESSION}),
-    ]);
-    assert_eq!(
-        notes,
-        [
-            Notice::Vcs {
-                kind: "push".into(),
-                branch: Some("feature-x".into()),
-                cwd: Some("/work/repo".into()),
-            },
-            Notice::Vcs {
-                kind: "rebase".into(),
-                branch: None,
-                cwd: Some("/work/repo".into()),
-            },
-            Notice::Published {
-                provider: "github-enterprise".into(),
-                url: "https://ghe.example.test/org/repo/pull/16930".into(),
-                repo: "org/repo".into(),
-                identifier: "16930".into(),
-                action: Some("created".into()),
-                branch: Some("feature-x".into()),
-            },
-        ]
-    );
-}
-
-#[test]
-fn retry_rounds_jitter_and_prefers_http_status_to_unknown() {
-    let events = decode(&[
-        init("claude-sonnet-4-5"),
-        prompt("u1", "go"),
-        json!({"type":"system","subtype":"api_retry","attempt":0,"max_retries":0,"error":"unknown","error_status":529,"retry_delay_ms":8000.0}),
-    ]);
-    assert!(
-        events.contains(&CanonicalEvent::ProviderRetry {
-            retry: Some(rampant_model::ProviderRetry {
-                delay_ms: Some(8000),
-                reason: Some("HTTP 529".into()),
-                ..Default::default()
+fn api_retries_report_their_wait() {
+    {
+        let events = decode(&[
+            init("claude-sonnet-4-5"),
+            prompt("u1", "go"),
+            json!({"type":"system","subtype":"api_retry","attempt":0,"max_retries":0,"error":"unknown","error_status":529,"retry_delay_ms":8000.0}),
+        ]);
+        assert!(
+            events.contains(&CanonicalEvent::ProviderRetry {
+                retry: Some(rampant_model::ProviderRetry {
+                    delay_ms: Some(8000),
+                    reason: Some("HTTP 529".into()),
+                    ..Default::default()
+                })
+            }),
+            "{events:?}"
+        );
+    }
+    {
+        let events = decode(&[
+            init("claude-sonnet-4-5"),
+            prompt("u1", "go"),
+            json!({"type":"system", "subtype":"api_retry", "attempt":2, "max_retries":5,
+                "retry_delay_ms":8000, "error_status":529, "error":"overloaded"}),
+            json!({"type":"system", "subtype":"api_retry", "error_status":429}),
+        ]);
+        let retries: Vec<_> = events
+            .iter()
+            .filter_map(|e| match e {
+                CanonicalEvent::ProviderRetry { retry: Some(r) } => {
+                    Some((r.attempt, r.max_attempts, r.delay_ms, r.reason.as_deref()))
+                }
+                _ => None,
             })
-        }),
-        "{events:?}"
-    );
+            .collect();
+        assert_eq!(
+            retries,
+            [
+                (Some(2), Some(5), Some(8000), Some("overloaded")),
+                (None, None, None, Some("HTTP 429")),
+            ]
+        );
+    }
 }
 
 #[test]
-fn api_retry_reports_the_wait_and_falls_back_to_http_status() {
-    let events = decode(&[
-        init("claude-sonnet-4-5"),
-        prompt("u1", "go"),
-        json!({"type":"system", "subtype":"api_retry", "attempt":2, "max_retries":5,
-            "retry_delay_ms":8000, "error_status":529, "error":"overloaded"}),
-        json!({"type":"system", "subtype":"api_retry", "error_status":429}),
-    ]);
-    let retries: Vec<_> = events
-        .iter()
-        .filter_map(|e| match e {
-            CanonicalEvent::ProviderRetry { retry: Some(r) } => {
-                Some((r.attempt, r.max_attempts, r.delay_ms, r.reason.as_deref()))
-            }
-            _ => None,
-        })
-        .collect();
-    assert_eq!(
-        retries,
-        [
-            (Some(2), Some(5), Some(8000), Some("overloaded")),
-            (None, None, None, Some("HTTP 429")),
-        ]
-    );
-}
-
-#[test]
-fn a_notification_shows_once_a_turn_with_what_the_stop_hook_wrote() {
-    let notify = json!({"type": "system", "subtype": "notification", "key": "stop-hook-error",
-        "text": "Stop hook error occurred · ctrl+o to see", "priority": "immediate",
-        "uuid": "n", "session_id": SESSION});
-    let notes = noted(&[
-        init("claude-sonnet-4-5"),
-        prompt("u1", "go"),
-        json!({"type": "system", "subtype": "hook_response", "hook_id": "h",
-            "hook_name": "Stop", "hook_event": "Stop", "output": "", "stdout": "",
-            "stderr": "lint failed: 3 errors\n", "exit_code": 1, "outcome": "error",
-            "uuid": "h", "session_id": SESSION}),
-        notify.clone(),
-        notify,
-        json!({"type": "system", "subtype": "notification", "key": "lsp-server-start-failed:x",
-            "text": "x couldn't start", "priority": "high", "color": "warning",
-            "uuid": "m", "session_id": SESSION}),
-        json!({"type": "system", "subtype": "informational", "content": "Hook said hello",
-            "level": "info", "uuid": "i", "session_id": SESSION}),
-        json!({"type": "system", "subtype": "api_retry", "attempt": 1, "max_retries": 10,
-            "retry_delay_ms": 500, "error_status": 529, "error": "overloaded",
-            "uuid": "r", "session_id": SESSION}),
-        json!({"type": "system", "subtype": "ui_toast", "text": "hi", "uuid": "t",
-            "session_id": SESSION}),
-    ]);
-    assert_eq!(
-        notes,
-        [
-            Notice::Note {
-                text: "Stop hook error occurred".into(),
-                warn: true,
-                detail: Some("Stop:\nlint failed: 3 errors".into()),
-            },
-            Notice::Note {
-                text: "x couldn't start".into(),
-                warn: true,
-                detail: None,
-            },
-            Notice::Note {
-                text: "Hook said hello".into(),
-                warn: false,
-                detail: None,
-            },
-        ]
-    );
-}
-
-#[test]
-fn only_a_key_hint_is_cut_from_a_note() {
-    assert_eq!(without_key_hint("Saved · ctrl+o to see"), "Saved");
-    assert_eq!(without_key_hint("a · b · esc to close"), "a · b");
-    assert_eq!(without_key_hint("Moved · up to date"), "Moved · up to date");
-    assert_eq!(without_key_hint("Plain"), "Plain");
+fn notifications_and_notes_show_once() {
+    {
+        let notify = json!({"type": "system", "subtype": "notification", "key": "stop-hook-error",
+            "text": "Stop hook error occurred · ctrl+o to see", "priority": "immediate",
+            "uuid": "n", "session_id": SESSION});
+        let notes = noted(&[
+            init("claude-sonnet-4-5"),
+            prompt("u1", "go"),
+            json!({"type": "system", "subtype": "hook_response", "hook_id": "h",
+                "hook_name": "Stop", "hook_event": "Stop", "output": "", "stdout": "",
+                "stderr": "lint failed: 3 errors\n", "exit_code": 1, "outcome": "error",
+                "uuid": "h", "session_id": SESSION}),
+            notify.clone(),
+            notify,
+            json!({"type": "system", "subtype": "notification", "key": "lsp-server-start-failed:x",
+                "text": "x couldn't start", "priority": "high", "color": "warning",
+                "uuid": "m", "session_id": SESSION}),
+            json!({"type": "system", "subtype": "informational", "content": "Hook said hello",
+                "level": "info", "uuid": "i", "session_id": SESSION}),
+            json!({"type": "system", "subtype": "api_retry", "attempt": 1, "max_retries": 10,
+                "retry_delay_ms": 500, "error_status": 529, "error": "overloaded",
+                "uuid": "r", "session_id": SESSION}),
+            json!({"type": "system", "subtype": "ui_toast", "text": "hi", "uuid": "t",
+                "session_id": SESSION}),
+        ]);
+        assert_eq!(
+            notes,
+            [
+                Notice::Note {
+                    text: "Stop hook error occurred".into(),
+                    warn: true,
+                    detail: Some("Stop:\nlint failed: 3 errors".into()),
+                },
+                Notice::Note {
+                    text: "x couldn't start".into(),
+                    warn: true,
+                    detail: None,
+                },
+                Notice::Note {
+                    text: "Hook said hello".into(),
+                    warn: false,
+                    detail: None,
+                },
+            ]
+        );
+    }
+    {
+        assert_eq!(without_key_hint("Saved · ctrl+o to see"), "Saved");
+        assert_eq!(without_key_hint("a · b · esc to close"), "a · b");
+        assert_eq!(without_key_hint("Moved · up to date"), "Moved · up to date");
+        assert_eq!(without_key_hint("Plain"), "Plain");
+    }
+    {
+        let notes = noted(&[
+            init("claude-sonnet-4-5"),
+            prompt("u1", "ship it"),
+            json!({"type": "system", "subtype": "vcs_state_changed", "kind": "push",
+                "branch": "feature-x", "cwd": "/work/repo", "uuid": "a", "session_id": SESSION}),
+            json!({"type": "system", "subtype": "vcs_state_changed", "kind": "rebase",
+                "cwd": "/work/repo", "uuid": "b", "session_id": SESSION}),
+            json!({"type": "system", "subtype": "code_change_published",
+                "provider": "github-enterprise",
+                "url": "https://ghe.example.test/org/repo/pull/16930", "repo": "org/repo",
+                "identifier": "16930", "action": "created", "branch": "feature-x",
+                "uuid": "c", "session_id": SESSION}),
+        ]);
+        assert_eq!(
+            notes,
+            [
+                Notice::Vcs {
+                    kind: "push".into(),
+                    branch: Some("feature-x".into()),
+                    cwd: Some("/work/repo".into()),
+                },
+                Notice::Vcs {
+                    kind: "rebase".into(),
+                    branch: None,
+                    cwd: Some("/work/repo".into()),
+                },
+                Notice::Published {
+                    provider: "github-enterprise".into(),
+                    url: "https://ghe.example.test/org/repo/pull/16930".into(),
+                    repo: "org/repo".into(),
+                    identifier: "16930".into(),
+                    action: Some("created".into()),
+                    branch: Some("feature-x".into()),
+                },
+            ]
+        );
+    }
 }
 
 #[test]
@@ -2135,74 +2128,74 @@ fn context_story(events: &[CanonicalEvent]) -> Vec<String> {
 }
 
 #[test]
-fn a_clear_is_a_reset_under_a_new_session_and_shows_no_prompt() {
-    let next = "76db6799-314f-4206-bd6e-fdafb228a6c0";
-    let events = decode(&[
-        init("claude-opus-5-5"),
-        lifecycle("u1"),
-        json!({"type": "conversation_reset", "new_conversation_id": "c2", "uuid": "c2",
-            "trigger": "clear", "user_message_uuid": "u1", "session_id": SESSION}),
-        json!({"type": "system", "subtype": "hook_started", "hook_name": "SessionStart:clear",
-            "session_id": next}),
-        json!({"type": "system", "subtype": "init", "session_id": next,
-            "model": "claude-opus-5-5"}),
-        command_echo("u1", next, "clear"),
-        json!({"type": "result", "subtype": "success", "is_error": false, "num_turns": 0,
-            "total_cost_usd": 0, "usage": {}, "local_command": "clear", "session_id": next}),
-        in_session(lifecycle("u2"), next),
-        in_session(prompt("u2", "Start over"), next),
-    ]);
-    assert_eq!(
-        context_story(&events),
-        [
-            format!("session {SESSION}"),
-            "reset Clear".into(),
-            format!("session {next}"),
-            "end".into(),
-            "prompt Start over".into(),
-        ]
-    );
-}
-
-#[test]
-fn a_compact_command_shows_its_compaction_alone_and_a_failure_says_why() {
-    let status = |fields: Value| {
-        let mut frame = json!({"type": "system", "subtype": "status", "session_id": SESSION});
-        frame
-            .as_object_mut()
-            .unwrap()
-            .extend(fields.as_object().unwrap().clone());
-        frame
-    };
-    let events = decode(&[
-        init("claude-opus-5-5"),
-        lifecycle("u1"),
-        status(json!({"status": "compacting"})),
-        status(json!({"status": null, "compact_result": "failed",
-            "compact_error": "Not enough messages to compact."})),
-        command_echo("u1", SESSION, "compact"),
-        result(0.0, 0),
-        // Compacting on its own in a prompt's turn keeps the prompt.
-        lifecycle("u2"),
-        prompt("u2", "go on"),
-        status(json!({"status": "compacting"})),
-        json!({"type": "system", "subtype": "compact_boundary", "session_id": SESSION,
-            "compact_metadata": {"trigger": "auto", "pre_tokens": 9, "post_tokens": 3}}),
-        result(0.0, 0),
-    ]);
-    assert_eq!(
-        context_story(&events),
-        [
-            format!("session {SESSION}"),
-            "compacting".into(),
-            "failed Some(\"Not enough messages to compact.\")".into(),
-            "end".into(),
-            "prompt go on".into(),
-            "compacting".into(),
-            "compacted".into(),
-            "end".into(),
-        ]
-    );
+fn clear_and_compact_commands_show_their_reset() {
+    {
+        let next = "76db6799-314f-4206-bd6e-fdafb228a6c0";
+        let events = decode(&[
+            init("claude-opus-5-5"),
+            lifecycle("u1"),
+            json!({"type": "conversation_reset", "new_conversation_id": "c2", "uuid": "c2",
+                "trigger": "clear", "user_message_uuid": "u1", "session_id": SESSION}),
+            json!({"type": "system", "subtype": "hook_started", "hook_name": "SessionStart:clear",
+                "session_id": next}),
+            json!({"type": "system", "subtype": "init", "session_id": next,
+                "model": "claude-opus-5-5"}),
+            command_echo("u1", next, "clear"),
+            json!({"type": "result", "subtype": "success", "is_error": false, "num_turns": 0,
+                "total_cost_usd": 0, "usage": {}, "local_command": "clear", "session_id": next}),
+            in_session(lifecycle("u2"), next),
+            in_session(prompt("u2", "Start over"), next),
+        ]);
+        assert_eq!(
+            context_story(&events),
+            [
+                format!("session {SESSION}"),
+                "reset Clear".into(),
+                format!("session {next}"),
+                "end".into(),
+                "prompt Start over".into(),
+            ]
+        );
+    }
+    {
+        let status = |fields: Value| {
+            let mut frame = json!({"type": "system", "subtype": "status", "session_id": SESSION});
+            frame
+                .as_object_mut()
+                .unwrap()
+                .extend(fields.as_object().unwrap().clone());
+            frame
+        };
+        let events = decode(&[
+            init("claude-opus-5-5"),
+            lifecycle("u1"),
+            status(json!({"status": "compacting"})),
+            status(json!({"status": null, "compact_result": "failed",
+                "compact_error": "Not enough messages to compact."})),
+            command_echo("u1", SESSION, "compact"),
+            result(0.0, 0),
+            // Compacting on its own in a prompt's turn keeps the prompt.
+            lifecycle("u2"),
+            prompt("u2", "go on"),
+            status(json!({"status": "compacting"})),
+            json!({"type": "system", "subtype": "compact_boundary", "session_id": SESSION,
+                "compact_metadata": {"trigger": "auto", "pre_tokens": 9, "post_tokens": 3}}),
+            result(0.0, 0),
+        ]);
+        assert_eq!(
+            context_story(&events),
+            [
+                format!("session {SESSION}"),
+                "compacting".into(),
+                "failed Some(\"Not enough messages to compact.\")".into(),
+                "end".into(),
+                "prompt go on".into(),
+                "compacting".into(),
+                "compacted".into(),
+                "end".into(),
+            ]
+        );
+    }
 }
 
 /// The frames of background subagent `task`'s launch by call `call`,
@@ -2406,63 +2399,63 @@ fn flagged_with(change: Value) -> Option<String> {
 }
 
 #[test]
-fn only_safety_checks_on_shell_commands_are_flagged() {
-    for change in [
-        json!({}),
-        // One part of a compound command.
-        json!({"decision_reason_type": "subcommandResults"}),
-        json!({"decision_reason_code": "wide_removal"}),
-        json!({"agent_id": "a1"}),
-        json!({"tool_name": "Monitor"}),
-    ] {
-        assert_eq!(
-            flagged_with(change.clone()).as_deref(),
-            Some("Dangerous rm operation on possibly-empty variable path"),
-            "{change}"
-        );
-    }
-    for change in [
-        json!({"decision_reason_type": "rule"}),
-        json!({"decision_reason_type": "hook"}),
-        json!({"decision_reason_type": "other"}),
-        json!({"decision_reason_type": null}),
-        // A compound command with no safety check in it.
-        json!({"decision_reason_type": "subcommandResults", "classifier_approvable": null}),
-        // A protected file.
-        json!({"classifier_approvable": true}),
-        json!({"tool_name": "Edit"}),
-        json!({"tool_name": "mcp__drive__send"}),
-        json!({"decision_reason_code": "outside_reads_blocked"}),
-        // The user's own rule or hook asks too.
-        json!({"matched_ask_rule": {"source": "userSettings", "tool_name": "Bash"}}),
-        json!({"hook_asked": true}),
-        json!({"requires_user_interaction": true}),
-        json!({"decision_reason": null}),
-    ] {
-        assert_eq!(flagged_with(change.clone()), None, "{change}");
-    }
-}
-
-#[test]
-fn a_denial_the_host_decided_is_one_sent_back() {
-    let resolved = |answer: Value| {
-        let events = decode(&[
-            init("claude-haiku-5-5"),
-            json!({"type": "control_request", "request_id": "p1", "request": {
-                "subtype": "can_use_tool", "tool_name": "Bash", "input": {}}}),
-            json!({"type": "control_response", "response": {"subtype": "success",
-                "request_id": "p1", "response": answer}}),
-        ]);
-        match events.last() {
-            Some(CanonicalEvent::RequestResolved {
-                how: Resolution::Denied { sent_back, .. },
-                ..
-            }) => *sent_back,
-            other => panic!("{other:?}"),
+fn safety_checks_and_host_denials_are_flagged() {
+    {
+        for change in [
+            json!({}),
+            // One part of a compound command.
+            json!({"decision_reason_type": "subcommandResults"}),
+            json!({"decision_reason_code": "wide_removal"}),
+            json!({"agent_id": "a1"}),
+            json!({"tool_name": "Monitor"}),
+        ] {
+            assert_eq!(
+                flagged_with(change.clone()).as_deref(),
+                Some("Dangerous rm operation on possibly-empty variable path"),
+                "{change}"
+            );
         }
-    };
-    assert!(resolved(
-        json!({"behavior": "deny", "message": "m", "decisionClassification": "config"})
-    ));
-    assert!(!resolved(json!({"behavior": "deny", "message": "m"})));
+        for change in [
+            json!({"decision_reason_type": "rule"}),
+            json!({"decision_reason_type": "hook"}),
+            json!({"decision_reason_type": "other"}),
+            json!({"decision_reason_type": null}),
+            // A compound command with no safety check in it.
+            json!({"decision_reason_type": "subcommandResults", "classifier_approvable": null}),
+            // A protected file.
+            json!({"classifier_approvable": true}),
+            json!({"tool_name": "Edit"}),
+            json!({"tool_name": "mcp__drive__send"}),
+            json!({"decision_reason_code": "outside_reads_blocked"}),
+            // The user's own rule or hook asks too.
+            json!({"matched_ask_rule": {"source": "userSettings", "tool_name": "Bash"}}),
+            json!({"hook_asked": true}),
+            json!({"requires_user_interaction": true}),
+            json!({"decision_reason": null}),
+        ] {
+            assert_eq!(flagged_with(change.clone()), None, "{change}");
+        }
+    }
+    {
+        let resolved = |answer: Value| {
+            let events = decode(&[
+                init("claude-haiku-5-5"),
+                json!({"type": "control_request", "request_id": "p1", "request": {
+                    "subtype": "can_use_tool", "tool_name": "Bash", "input": {}}}),
+                json!({"type": "control_response", "response": {"subtype": "success",
+                    "request_id": "p1", "response": answer}}),
+            ]);
+            match events.last() {
+                Some(CanonicalEvent::RequestResolved {
+                    how: Resolution::Denied { sent_back, .. },
+                    ..
+                }) => *sent_back,
+                other => panic!("{other:?}"),
+            }
+        };
+        assert!(resolved(
+            json!({"behavior": "deny", "message": "m", "decisionClassification": "config"})
+        ));
+        assert!(!resolved(json!({"behavior": "deny", "message": "m"})));
+    }
 }

@@ -451,13 +451,49 @@ mod tests {
     }
 
     #[test]
-    fn paragraphs_stay_apart() {
-        let doc = "First one.\n\nSecond one.\n\nThird.";
-        assert_eq!(quote(doc, (0, 6), (1, None)), "one.\n\nSecond one.");
-        assert_eq!(
-            blockquote(&quote(doc, (0, 0), (2, None))),
-            "> First one.\n>\n> Second one.\n>\n> Third."
-        );
+    fn selections_quote_as_they_read() {
+        {
+            let doc = "First one.\n\nSecond one.\n\nThird.";
+            assert_eq!(quote(doc, (0, 6), (1, None)), "one.\n\nSecond one.");
+            assert_eq!(
+                blockquote(&quote(doc, (0, 0), (2, None))),
+                "> First one.\n>\n> Second one.\n>\n> Third."
+            );
+        }
+        {
+            let doc = "- check `foo` first";
+            assert_eq!(quote(doc, (0, 0), (0, Some(5))), "check");
+            assert_eq!(quote(doc, (0, 6), (0, Some(9))), "foo");
+            assert_eq!(quote(doc, (0, 0), (0, None)), "check `foo` first");
+        }
+        {
+            let doc = "Run `just check` then ``a`b``.\n\nNext.";
+            assert_eq!(
+                quote(doc, (0, 0), (1, None)),
+                "Run `just check` then ``a`b``.\n\nNext."
+            );
+            // Part of a code span is code too.
+            assert_eq!(quote(doc, (0, 4), (0, Some(14))), "just check");
+            assert_eq!(quote(doc, (0, 0), (0, Some(8))), "Run `just`");
+            assert_eq!(inline_code("`x"), "`` `x ``");
+        }
+        {
+            let doc = "Try:\n\n```sh\ncargo test   \n\n\n\nmore\n```\n\nDone.";
+            assert_eq!(
+                quote(doc, (0, 0), (2, None)),
+                "Try:\n\ncargo test\n\nmore\n\nDone."
+            );
+        }
+        {
+            let doc = "| a | b |\n|---|---|\n| 1 | 2 |";
+            assert_eq!(quote(doc, (0, 0), (3, None)), "a | b\n1 | 2");
+        }
+        {
+            assert_eq!(quote("a\n\nb", (0, 1), (1, Some(0))), "");
+            assert_eq!(quote("a\n\n```\n  \n```", (1, 0), (1, None)), "");
+            // A cut in a character's middle falls back to its start.
+            assert_eq!(quote("héllo", (0, 0), (0, Some(2))), "h");
+        }
     }
 
     #[test]
@@ -489,50 +525,6 @@ mod tests {
             quote("- \n\nafter\n\nmore", (0, 0), (1, None)),
             "after\n\nmore"
         );
-    }
-
-    #[test]
-    fn a_selection_in_one_paragraph_has_no_marker() {
-        let doc = "- check `foo` first";
-        assert_eq!(quote(doc, (0, 0), (0, Some(5))), "check");
-        assert_eq!(quote(doc, (0, 6), (0, Some(9))), "foo");
-        assert_eq!(quote(doc, (0, 0), (0, None)), "check `foo` first");
-    }
-
-    #[test]
-    fn inline_code_gets_its_backticks() {
-        let doc = "Run `just check` then ``a`b``.\n\nNext.";
-        assert_eq!(
-            quote(doc, (0, 0), (1, None)),
-            "Run `just check` then ``a`b``.\n\nNext."
-        );
-        // Part of a code span is code too.
-        assert_eq!(quote(doc, (0, 4), (0, Some(14))), "just check");
-        assert_eq!(quote(doc, (0, 0), (0, Some(8))), "Run `just`");
-        assert_eq!(inline_code("`x"), "`` `x ``");
-    }
-
-    #[test]
-    fn code_blocks_keep_their_lines() {
-        let doc = "Try:\n\n```sh\ncargo test   \n\n\n\nmore\n```\n\nDone.";
-        assert_eq!(
-            quote(doc, (0, 0), (2, None)),
-            "Try:\n\ncargo test\n\nmore\n\nDone."
-        );
-    }
-
-    #[test]
-    fn table_cells_read_by_row() {
-        let doc = "| a | b |\n|---|---|\n| 1 | 2 |";
-        assert_eq!(quote(doc, (0, 0), (3, None)), "a | b\n1 | 2");
-    }
-
-    #[test]
-    fn nothing_selected_quotes_nothing() {
-        assert_eq!(quote("a\n\nb", (0, 1), (1, Some(0))), "");
-        assert_eq!(quote("a\n\n```\n  \n```", (1, 0), (1, None)), "");
-        // A cut in a character's middle falls back to its start.
-        assert_eq!(quote("héllo", (0, 0), (0, Some(2))), "h");
     }
 
     #[test]

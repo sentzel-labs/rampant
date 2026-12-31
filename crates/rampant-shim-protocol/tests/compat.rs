@@ -28,23 +28,10 @@ enum NewerRequest {
 }
 
 #[test]
-fn older_peer_ignores_added_field() {
-    let mut stream = Vec::new();
-    let newer = NewerRequest::Hello {
-        protocol: PROTOCOL + 1,
-        channel: "stable".into(),
-        epoch: 9,
-        role: Role::Controller,
-        frames: true,
-        session_id: Some("s1".into()),
-        run_id: Some("r1".into()),
-        resume_token: Some("token".into()),
-    };
-    write_msg(&mut stream, &newer).unwrap();
-    let decoded: Request = read_msg(&mut stream.as_slice()).unwrap().unwrap();
-    assert_eq!(
-        decoded,
-        Request::Hello {
+fn peers_skip_or_default_fields_they_dont_share() {
+    {
+        let mut stream = Vec::new();
+        let newer = NewerRequest::Hello {
             protocol: PROTOCOL + 1,
             channel: "stable".into(),
             epoch: 9,
@@ -52,29 +39,27 @@ fn older_peer_ignores_added_field() {
             frames: true,
             session_id: Some("s1".into()),
             run_id: Some("r1".into()),
-            features: Features::EMPTY,
-        }
-    );
-}
-
-#[test]
-fn newer_peer_defaults_missing_field() {
-    let mut stream = Vec::new();
-    let older = Request::Hello {
-        protocol: PROTOCOL,
-        channel: "stable".into(),
-        epoch: 1,
-        role: Role::Viewer,
-        frames: true,
-        session_id: None,
-        run_id: None,
-        features: Features::EMPTY,
-    };
-    write_msg(&mut stream, &older).unwrap();
-    let decoded: NewerRequest = read_msg(&mut stream.as_slice()).unwrap().unwrap();
-    assert_eq!(
-        decoded,
-        NewerRequest::Hello {
+            resume_token: Some("token".into()),
+        };
+        write_msg(&mut stream, &newer).unwrap();
+        let decoded: Request = read_msg(&mut stream.as_slice()).unwrap().unwrap();
+        assert_eq!(
+            decoded,
+            Request::Hello {
+                protocol: PROTOCOL + 1,
+                channel: "stable".into(),
+                epoch: 9,
+                role: Role::Controller,
+                frames: true,
+                session_id: Some("s1".into()),
+                run_id: Some("r1".into()),
+                features: Features::EMPTY,
+            }
+        );
+    }
+    {
+        let mut stream = Vec::new();
+        let older = Request::Hello {
             protocol: PROTOCOL,
             channel: "stable".into(),
             epoch: 1,
@@ -82,9 +67,85 @@ fn newer_peer_defaults_missing_field() {
             frames: true,
             session_id: None,
             run_id: None,
-            resume_token: None,
-        }
-    );
+            features: Features::EMPTY,
+        };
+        write_msg(&mut stream, &older).unwrap();
+        let decoded: NewerRequest = read_msg(&mut stream.as_slice()).unwrap().unwrap();
+        assert_eq!(
+            decoded,
+            NewerRequest::Hello {
+                protocol: PROTOCOL,
+                channel: "stable".into(),
+                epoch: 1,
+                role: Role::Viewer,
+                frames: true,
+                session_id: None,
+                run_id: None,
+                resume_token: None,
+            }
+        );
+    }
+    {
+        let frame = Event::Frame(Box::new(Frame {
+            stream_gen: 1,
+            rev: 1,
+            full: true,
+            size: (2, 1),
+            cursor: Cursor {
+                col: 0,
+                row: 0,
+                shape: CursorShape::Block,
+                visible: true,
+                blinking: false,
+            },
+            alt_screen: false,
+            history_len: 0,
+            history_start: 0,
+            rows: vec![(
+                0,
+                Row {
+                    wrapped: false,
+                    cells: vec![Cell {
+                        text: "a".into(),
+                        width: Width::Single,
+                        fg: Color::Indexed(1),
+                        bg: Color::Named(NamedColor::Background),
+                        underline: None,
+                        flags: 0,
+                        link: None,
+                    }],
+                },
+            )],
+            shift: None,
+            packed: None,
+            palette: None,
+            title: None,
+            history_gen: None,
+            modes: None,
+            palette_resets: Vec::new(),
+            default_colors: None,
+            links: Vec::new(),
+        }));
+
+        let mut value = Value::serialized(&frame).unwrap();
+        let before = value.clone();
+        add_field_to_cells(&mut value);
+        assert_ne!(value, before, "no cell map was found to extend");
+
+        let mut stream = Vec::new();
+        write_msg(&mut stream, &value).unwrap();
+        let decoded: Event = read_msg(&mut stream.as_slice()).unwrap().unwrap();
+        assert_eq!(decoded, frame);
+    }
+    {
+        let mut stream = Vec::new();
+        write_msg(&mut stream, &NewerEvent::Resynced { stream_gen: 3 }).unwrap();
+        write_msg(&mut stream, &Event::Effect(Effect::Bell)).unwrap();
+        let mut r = stream.as_slice();
+        let err = read_msg::<Event>(&mut r).unwrap_err();
+        assert!(matches!(err, Error::Decode(_)) && !err.is_fatal(), "{err}");
+        assert_eq!(read_msg(&mut r).unwrap(), Some(Event::Effect(Effect::Bell)));
+    }
 }
 
 /// Adds an unknown field to every struct map that has a `text` key, i.e.
@@ -107,75 +168,10 @@ fn add_field_to_cells(v: &mut Value) {
     }
 }
 
-#[test]
-fn older_peer_ignores_added_field_nested_in_frame() {
-    let frame = Event::Frame(Box::new(Frame {
-        stream_gen: 1,
-        rev: 1,
-        full: true,
-        size: (2, 1),
-        cursor: Cursor {
-            col: 0,
-            row: 0,
-            shape: CursorShape::Block,
-            visible: true,
-            blinking: false,
-        },
-        alt_screen: false,
-        history_len: 0,
-        history_start: 0,
-        rows: vec![(
-            0,
-            Row {
-                wrapped: false,
-                cells: vec![Cell {
-                    text: "a".into(),
-                    width: Width::Single,
-                    fg: Color::Indexed(1),
-                    bg: Color::Named(NamedColor::Background),
-                    underline: None,
-                    flags: 0,
-                    link: None,
-                }],
-            },
-        )],
-        shift: None,
-        packed: None,
-        palette: None,
-        title: None,
-        history_gen: None,
-        modes: None,
-        palette_resets: Vec::new(),
-        default_colors: None,
-        links: Vec::new(),
-    }));
-
-    let mut value = Value::serialized(&frame).unwrap();
-    let before = value.clone();
-    add_field_to_cells(&mut value);
-    assert_ne!(value, before, "no cell map was found to extend");
-
-    let mut stream = Vec::new();
-    write_msg(&mut stream, &value).unwrap();
-    let decoded: Event = read_msg(&mut stream.as_slice()).unwrap().unwrap();
-    assert_eq!(decoded, frame);
-}
-
 /// `Event` as a newer peer might define it, with an added variant.
 #[derive(Serialize)]
 enum NewerEvent {
     Resynced { stream_gen: u64 },
-}
-
-#[test]
-fn unknown_variant_is_a_non_fatal_decode_error() {
-    let mut stream = Vec::new();
-    write_msg(&mut stream, &NewerEvent::Resynced { stream_gen: 3 }).unwrap();
-    write_msg(&mut stream, &Event::Effect(Effect::Bell)).unwrap();
-    let mut r = stream.as_slice();
-    let err = read_msg::<Event>(&mut r).unwrap_err();
-    assert!(matches!(err, Error::Decode(_)) && !err.is_fatal(), "{err}");
-    assert_eq!(read_msg(&mut r).unwrap(), Some(Event::Effect(Effect::Bell)));
 }
 
 /// `Hello` and `HelloAck` as sent before they carried a session ID.
@@ -673,56 +669,56 @@ fn frame_of(event: &Event) -> Frame {
     }
 }
 
-/// A frame's packed rows decode into its rows, after any it carries
-/// unpacked, and the decoded frame has nothing left packed.
 #[test]
-fn packed_rows_decode_into_rows() {
-    let Some(Event::Frame(sample)) = samples::events()
-        .into_iter()
-        .find(|e| matches!(e, Event::Frame(f) if f.full))
-    else {
-        unreachable!()
-    };
-    let mut packed = Vec::new();
-    packed::pack_rows(sample.rows[1..].iter().map(|(i, r)| (*i, r)), &mut packed);
-    let wire = Event::Frame(Box::new(Frame {
-        rows: sample.rows[..1].to_vec(),
-        packed: Some(packed),
-        ..(*sample).clone()
-    }));
-    let mut stream = Vec::new();
-    write_gated(&mut stream, Features::PACKED_FRAMES, &wire).unwrap();
-    // Smaller than the same rows as CBOR.
-    let mut plain = Vec::new();
-    write_msg(&mut plain, &Event::Frame(sample.clone())).unwrap();
-    assert!(
-        stream.len() < plain.len(),
-        "{} >= {}",
-        stream.len(),
-        plain.len()
-    );
-    let decoded: Event = read_msg(&mut stream.as_slice()).unwrap().unwrap();
-    assert_eq!(decoded, Event::Frame(sample));
-}
-
-/// Packed rows that don't decode fail the frame's decoding, which the
-/// reader reports as a message it can skip.
-#[test]
-fn malformed_packed_rows_fail_the_frame() {
-    let Some(Event::Frame(sample)) = samples::events()
-        .into_iter()
-        .find(|e| matches!(e, Event::Frame(_)))
-    else {
-        unreachable!()
-    };
-    let wire = Event::Frame(Box::new(Frame {
-        packed: Some(vec![0, 0, 1, 0x7f]),
-        ..*sample
-    }));
-    let mut stream = Vec::new();
-    write_msg(&mut stream, &wire).unwrap();
-    assert!(matches!(
-        read_msg::<Event>(&mut stream.as_slice()),
-        Err(Error::Decode(_))
-    ));
+fn packed_rows_decode_or_fail_the_frame() {
+    {
+        // A frame's packed rows decode into its rows, after any it carries
+        // unpacked, and the decoded frame has nothing left packed.
+        let Some(Event::Frame(sample)) = samples::events()
+            .into_iter()
+            .find(|e| matches!(e, Event::Frame(f) if f.full))
+        else {
+            unreachable!()
+        };
+        let mut packed = Vec::new();
+        packed::pack_rows(sample.rows[1..].iter().map(|(i, r)| (*i, r)), &mut packed);
+        let wire = Event::Frame(Box::new(Frame {
+            rows: sample.rows[..1].to_vec(),
+            packed: Some(packed),
+            ..(*sample).clone()
+        }));
+        let mut stream = Vec::new();
+        write_gated(&mut stream, Features::PACKED_FRAMES, &wire).unwrap();
+        // Smaller than the same rows as CBOR.
+        let mut plain = Vec::new();
+        write_msg(&mut plain, &Event::Frame(sample.clone())).unwrap();
+        assert!(
+            stream.len() < plain.len(),
+            "{} >= {}",
+            stream.len(),
+            plain.len()
+        );
+        let decoded: Event = read_msg(&mut stream.as_slice()).unwrap().unwrap();
+        assert_eq!(decoded, Event::Frame(sample));
+    }
+    {
+        // Packed rows that don't decode fail the frame's decoding, which the
+        // reader reports as a message it can skip.
+        let Some(Event::Frame(sample)) = samples::events()
+            .into_iter()
+            .find(|e| matches!(e, Event::Frame(_)))
+        else {
+            unreachable!()
+        };
+        let wire = Event::Frame(Box::new(Frame {
+            packed: Some(vec![0, 0, 1, 0x7f]),
+            ..*sample
+        }));
+        let mut stream = Vec::new();
+        write_msg(&mut stream, &wire).unwrap();
+        assert!(matches!(
+            read_msg::<Event>(&mut stream.as_slice()),
+            Err(Error::Decode(_))
+        ));
+    }
 }

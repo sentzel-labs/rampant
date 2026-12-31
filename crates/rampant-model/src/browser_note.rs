@@ -464,76 +464,72 @@ mod tests {
     }
 
     #[test]
-    fn the_first_key_tells_the_kind() {
-        assert_eq!(Kind::of(DEVICE), Kind::Device);
-        assert_eq!(Kind::of(LAYOUT), Kind::Page);
-        assert_eq!(Kind::of(r#"{"viewport":[],"device":1}"#), Kind::Page);
-        assert_eq!(Kind::of(r#"{"devices":1}"#), Kind::Page);
-        assert_eq!(Kind::of(""), Kind::Page);
-    }
-
-    #[test]
-    fn a_note_splits_into_its_comment_and_layouts() {
-        let text = sent("  tighten this\n\nand that ", LAYOUT);
-        let note = parse(&text).unwrap();
-        assert_eq!(note.comment, "tighten this\n\nand that");
-        assert_eq!(note.layouts, [(1, LAYOUT)]);
-        assert_eq!(shown(&text), "tighten this\n\nand that");
-        // A harness may hand the prompt back with a line end after it.
-        assert_eq!(parse(&format!("{text}\n")).unwrap().layouts, [(1, LAYOUT)]);
-        assert_eq!(parse(&sent("", LAYOUT)).unwrap().comment, "");
-        assert_eq!(
-            parse(&format!("{}\n{LAYOUT}", header(Kind::Page, 1)))
-                .unwrap()
-                .comment,
-            ""
-        );
-    }
-
-    #[test]
-    fn other_prompts_stay_whole() {
-        let note = sent("fix", LAYOUT);
-        let header = header(Kind::Page, 1);
-        for text in [
-            "an ordinary prompt".to_owned(),
-            // Quoted, with more after it.
-            format!("{note}\nand then?"),
-            format!("see `{header}`"),
-            // Not layout.
-            sent("fix", "{\"viewport\":[1,1]}"),
-            sent("fix", "not json"),
-            // The header runs on from the comment.
-            note.replacen("\n\n", " ", 1),
-            // No blank line before the header.
-            note.replacen("\n\n", "\n", 1),
-            // Not a number.
-            note.replace("(image 1)", "(image one)"),
-            // A layout whose strings hold the header is still one line.
-            format!("fix\n{{\"viewport\":[],\"region\":[],\"elements\":[\"\\n\\n{header}\"]}}"),
-            // Numbers wire never writes.
-            note.replace("(image 1)", "(image 0)"),
-            note.replace("(image 1)", "(image 01)"),
-            note.replace("(image 1)", "(image 21)"),
-        ] {
-            assert_eq!(parse(&text), None, "{text}");
-            assert_eq!(shown(&text), text);
+    fn a_note_splits_by_kind_and_keeps_others_whole() {
+        {
+            assert_eq!(Kind::of(DEVICE), Kind::Device);
+            assert_eq!(Kind::of(LAYOUT), Kind::Page);
+            assert_eq!(Kind::of(r#"{"viewport":[],"device":1}"#), Kind::Page);
+            assert_eq!(Kind::of(r#"{"devices":1}"#), Kind::Page);
+            assert_eq!(Kind::of(""), Kind::Page);
         }
-    }
-
-    #[test]
-    fn a_comment_keeps_the_note_it_quotes() {
-        let quoted = sent("old note", OTHER);
-        let text = sent(&format!("why did this send?\n\n{quoted}"), LAYOUT);
-        let note = parse(&text).unwrap();
-        assert_eq!(note.comment, format!("why did this send?\n\n{quoted}"));
-        assert_eq!(note.layouts, [(1, LAYOUT)]);
-        // So an old note gives its crop only its own layout.
-        let mut atts = vec![image("browser-note.png", None)];
-        assert_eq!(adopt(&text, &mut atts), Some(note.comment.to_owned()));
-        assert_eq!(atts[0].layout(), Some(LAYOUT));
-        // A note whose crops carry their layouts shows all its text.
-        assert_eq!(shown_with(&quoted, &atts), quoted);
-        assert_eq!(shown_with(&quoted, &[image("shot.png", None)]), "old note");
+        {
+            let text = sent("  tighten this\n\nand that ", LAYOUT);
+            let note = parse(&text).unwrap();
+            assert_eq!(note.comment, "tighten this\n\nand that");
+            assert_eq!(note.layouts, [(1, LAYOUT)]);
+            assert_eq!(shown(&text), "tighten this\n\nand that");
+            // A harness may hand the prompt back with a line end after it.
+            assert_eq!(parse(&format!("{text}\n")).unwrap().layouts, [(1, LAYOUT)]);
+            assert_eq!(parse(&sent("", LAYOUT)).unwrap().comment, "");
+            assert_eq!(
+                parse(&format!("{}\n{LAYOUT}", header(Kind::Page, 1)))
+                    .unwrap()
+                    .comment,
+                ""
+            );
+        }
+        {
+            let note = sent("fix", LAYOUT);
+            let header = header(Kind::Page, 1);
+            for text in [
+                "an ordinary prompt".to_owned(),
+                // Quoted, with more after it.
+                format!("{note}\nand then?"),
+                format!("see `{header}`"),
+                // Not layout.
+                sent("fix", "{\"viewport\":[1,1]}"),
+                sent("fix", "not json"),
+                // The header runs on from the comment.
+                note.replacen("\n\n", " ", 1),
+                // No blank line before the header.
+                note.replacen("\n\n", "\n", 1),
+                // Not a number.
+                note.replace("(image 1)", "(image one)"),
+                // A layout whose strings hold the header is still one line.
+                format!("fix\n{{\"viewport\":[],\"region\":[],\"elements\":[\"\\n\\n{header}\"]}}"),
+                // Numbers wire never writes.
+                note.replace("(image 1)", "(image 0)"),
+                note.replace("(image 1)", "(image 01)"),
+                note.replace("(image 1)", "(image 21)"),
+            ] {
+                assert_eq!(parse(&text), None, "{text}");
+                assert_eq!(shown(&text), text);
+            }
+        }
+        {
+            let quoted = sent("old note", OTHER);
+            let text = sent(&format!("why did this send?\n\n{quoted}"), LAYOUT);
+            let note = parse(&text).unwrap();
+            assert_eq!(note.comment, format!("why did this send?\n\n{quoted}"));
+            assert_eq!(note.layouts, [(1, LAYOUT)]);
+            // So an old note gives its crop only its own layout.
+            let mut atts = vec![image("browser-note.png", None)];
+            assert_eq!(adopt(&text, &mut atts), Some(note.comment.to_owned()));
+            assert_eq!(atts[0].layout(), Some(LAYOUT));
+            // A note whose crops carry their layouts shows all its text.
+            assert_eq!(shown_with(&quoted, &atts), quoted);
+            assert_eq!(shown_with(&quoted, &[image("shot.png", None)]), "old note");
+        }
     }
 
     #[test]
@@ -588,66 +584,66 @@ mod tests {
     }
 
     #[test]
-    fn callouts_go_numbered_after_the_layouts_and_come_back() {
-        let atts = [
-            image("browser-note.png", Some(LAYOUT)),
-            marked(&["too tight", "align this\n  with the title"]),
-        ];
-        let text = wire("look", &atts);
-        assert_eq!(
-            text,
-            format!(
-                "look\n\n{}\n{LAYOUT}\n\nMarked-up image (image 2) · callouts drawn on it\n\
-                 1. too tight\n2. align this\n     with the title",
-                header(Kind::Page, 1)
-            )
-        );
-        let note = parse(&text).unwrap();
-        assert_eq!(note.comment, "look");
-        assert_eq!(note.layouts, [(1, LAYOUT)]);
-        assert_eq!(
-            note.callouts,
-            [(
-                2,
-                vec![
-                    "too tight".to_owned(),
-                    "align this\n  with the title".to_owned()
-                ]
-            )]
-        );
-        assert!(text.len() - "look".len() <= wire_bytes(&atts[0]) + wire_bytes(&atts[1]));
-        assert!(text.contains(MARKER));
-        // A marked-up image's callouts are never moved as an old note's.
-        let mut plain = [image("browser-note.png", None), image("shot.png", None)];
-        assert_eq!(adopt(&text, &mut plain), None);
-        // Callouts alone, and an empty comment.
-        let only = wire(" ", &[marked(&["here"])]).into_owned();
-        let note = parse(&only).unwrap();
-        assert_eq!((note.comment, note.callouts.len()), ("", 1));
-        assert_eq!(shown_with(&only, &[marked(&["here"])]), only);
-    }
-
-    #[test]
-    fn callouts_are_trimmed_lines_numbered_in_order() {
-        assert_eq!(callout("  a  \n\n   b \n").as_deref(), Some("a\n   b"));
-        assert_eq!(callout(" \n "), None);
-        assert!(is_callouts(&["a\n  b".to_owned()]));
-        assert!(!is_callouts(&[]));
-        assert!(!is_callouts(&["a\n\nb".to_owned()]));
-        assert!(!is_callouts(&[" a".to_owned()]));
-        assert!(!is_callouts(&["a\u{1b}".to_owned()]));
-        assert!(!is_callouts(&["x".repeat(MAX_CALLOUT + 1)]));
-        let head = "Marked-up image (image 1) · callouts drawn on it";
-        for body in [
-            "2. skipped one",
-            "1. a\n3. c",
-            "1. a\nloose",
-            " 1. a",
-            "1. a\n1. a",
-        ] {
-            let text = format!("fix\n\n{head}\n{body}");
-            assert_eq!(parse(&text), None, "{body}");
+    fn callouts_are_numbered_after_the_layouts() {
+        {
+            let atts = [
+                image("browser-note.png", Some(LAYOUT)),
+                marked(&["too tight", "align this\n  with the title"]),
+            ];
+            let text = wire("look", &atts);
+            assert_eq!(
+                text,
+                format!(
+                    "look\n\n{}\n{LAYOUT}\n\nMarked-up image (image 2) · callouts drawn on it\n\
+                     1. too tight\n2. align this\n     with the title",
+                    header(Kind::Page, 1)
+                )
+            );
+            let note = parse(&text).unwrap();
+            assert_eq!(note.comment, "look");
+            assert_eq!(note.layouts, [(1, LAYOUT)]);
+            assert_eq!(
+                note.callouts,
+                [(
+                    2,
+                    vec![
+                        "too tight".to_owned(),
+                        "align this\n  with the title".to_owned()
+                    ]
+                )]
+            );
+            assert!(text.len() - "look".len() <= wire_bytes(&atts[0]) + wire_bytes(&atts[1]));
+            assert!(text.contains(MARKER));
+            // A marked-up image's callouts are never moved as an old note's.
+            let mut plain = [image("browser-note.png", None), image("shot.png", None)];
+            assert_eq!(adopt(&text, &mut plain), None);
+            // Callouts alone, and an empty comment.
+            let only = wire(" ", &[marked(&["here"])]).into_owned();
+            let note = parse(&only).unwrap();
+            assert_eq!((note.comment, note.callouts.len()), ("", 1));
+            assert_eq!(shown_with(&only, &[marked(&["here"])]), only);
         }
-        assert!(parse(&format!("fix\n\n{head}\n1. a\n2. b")).is_some());
+        {
+            assert_eq!(callout("  a  \n\n   b \n").as_deref(), Some("a\n   b"));
+            assert_eq!(callout(" \n "), None);
+            assert!(is_callouts(&["a\n  b".to_owned()]));
+            assert!(!is_callouts(&[]));
+            assert!(!is_callouts(&["a\n\nb".to_owned()]));
+            assert!(!is_callouts(&[" a".to_owned()]));
+            assert!(!is_callouts(&["a\u{1b}".to_owned()]));
+            assert!(!is_callouts(&["x".repeat(MAX_CALLOUT + 1)]));
+            let head = "Marked-up image (image 1) · callouts drawn on it";
+            for body in [
+                "2. skipped one",
+                "1. a\n3. c",
+                "1. a\nloose",
+                " 1. a",
+                "1. a\n1. a",
+            ] {
+                let text = format!("fix\n\n{head}\n{body}");
+                assert_eq!(parse(&text), None, "{body}");
+            }
+            assert!(parse(&format!("fix\n\n{head}\n1. a\n2. b")).is_some());
+        }
     }
 }

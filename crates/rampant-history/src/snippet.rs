@@ -442,115 +442,107 @@ mod tests {
     }
 
     #[test]
-    fn the_last_word_is_a_prefix_while_typed() {
-        let expr = |q| fts_expr(&terms(q), false);
-        assert_eq!(expr("fo").unwrap(), r#""fo"*"#);
-        assert_eq!(expr("fo ").unwrap(), r#""fo""#);
-        assert_eq!(fts_expr(&terms("fo"), true).unwrap(), r#""fo""#);
-        assert_eq!(expr("  \"* "), None);
+    fn words_match_as_typed_written_together_or_apart() {
+        {
+            let expr = |q| fts_expr(&terms(q), false);
+            assert_eq!(expr("fo").unwrap(), r#""fo"*"#);
+            assert_eq!(expr("fo ").unwrap(), r#""fo""#);
+            assert_eq!(fts_expr(&terms("fo"), true).unwrap(), r#""fo""#);
+            assert_eq!(expr("  \"* "), None);
+        }
+        {
+            assert_eq!(
+                fts_expr(&terms("run_jsonl fo"), false).unwrap(),
+                r#"("run jsonl" OR "runjsonl" OR "runjsonlfo"*) AND ("fo"* OR "runjsonlfo"*)"#
+            );
+            // Split only into known words.
+            let split = words("browsermcp ", |t| {
+                ["browser", "mcp"].contains(&t.text.as_str())
+            });
+            assert_eq!(
+                fts_expr(&split, false).unwrap(),
+                r#"("browsermcp" OR "browser mcp")"#
+            );
+        }
+        {
+            let text = "BrowserMCP, browser-mcp, a browser, an mcp";
+            assert_eq!(
+                marked(text, "browser mcp", &[]),
+                "[BrowserMCP], [browser]-[mcp], a [browser], an [mcp]"
+            );
+            // The parts of a word split match only next to each other.
+            assert_eq!(
+                marked(text, "browsermcp", &["browser", "mcp"]),
+                "[BrowserMCP], [browser]-[mcp], a browser, an mcp"
+            );
+            assert_eq!(
+                marked("Browser MCPs", "browsermcp", &["browser", "mcp"]),
+                "[Browser] [MCP]s"
+            );
+            let words = terms("browser mcp audit ");
+            assert_eq!(held("a browsermcp", &words), 0b011);
+            assert_eq!(held("audits, Audit", &words), 0b100);
+        }
+        {
+            let exact = |text, q| exact(text, &terms(q));
+            // The query as it stands in the text, in the text's case.
+            assert_eq!(
+                exact("a retry. Then the Retry Budget ran out", "retry budget "),
+                ["Retry Budget", "retry", "Budget"]
+            );
+            // Words apart from each other: the longest alone.
+            assert_eq!(
+                exact("the budget of each retry", "retry budget "),
+                ["budget", "retry"]
+            );
+            // Another spacing, a prefix being typed and emphasis.
+            assert_eq!(exact("use BrowserMCP", "browser mcp"), ["BrowserMCP"]);
+            assert_eq!(exact("all audits pass", "audi"), ["audi"]);
+            assert_eq!(
+                exact("a **retry** budget", "retry budget "),
+                ["retry budget", "budget", "retry"]
+            );
+            // Not across lines, nor without a match.
+            assert_eq!(exact("retry\nbudget", "retry budget "), ["budget", "retry"]);
+            assert_eq!(exact("nothing", "retry"), [""; 0]);
+        }
     }
 
     #[test]
-    fn words_match_written_together_and_apart() {
-        assert_eq!(
-            fts_expr(&terms("run_jsonl fo"), false).unwrap(),
-            r#"("run jsonl" OR "runjsonl" OR "runjsonlfo"*) AND ("fo"* OR "runjsonlfo"*)"#
-        );
-        // Split only into known words.
-        let split = words("browsermcp ", |t| {
-            ["browser", "mcp"].contains(&t.text.as_str())
-        });
-        assert_eq!(
-            fts_expr(&split, false).unwrap(),
-            r#"("browsermcp" OR "browser mcp")"#
-        );
-    }
-
-    #[test]
-    fn highlights_mark_every_spacing() {
-        let text = "BrowserMCP, browser-mcp, a browser, an mcp";
-        assert_eq!(
-            marked(text, "browser mcp", &[]),
-            "[BrowserMCP], [browser]-[mcp], a [browser], an [mcp]"
-        );
-        // The parts of a word split match only next to each other.
-        assert_eq!(
-            marked(text, "browsermcp", &["browser", "mcp"]),
-            "[BrowserMCP], [browser]-[mcp], a browser, an mcp"
-        );
-        assert_eq!(
-            marked("Browser MCPs", "browsermcp", &["browser", "mcp"]),
-            "[Browser] [MCP]s"
-        );
-        let words = terms("browser mcp audit ");
-        assert_eq!(held("a browsermcp", &words), 0b011);
-        assert_eq!(held("audits, Audit", &words), 0b100);
-    }
-
-    #[test]
-    fn exact_text_is_what_matched_as_written() {
-        let exact = |text, q| exact(text, &terms(q));
-        // The query as it stands in the text, in the text's case.
-        assert_eq!(
-            exact("a retry. Then the Retry Budget ran out", "retry budget "),
-            ["Retry Budget", "retry", "Budget"]
-        );
-        // Words apart from each other: the longest alone.
-        assert_eq!(
-            exact("the budget of each retry", "retry budget "),
-            ["budget", "retry"]
-        );
-        // Another spacing, a prefix being typed and emphasis.
-        assert_eq!(exact("use BrowserMCP", "browser mcp"), ["BrowserMCP"]);
-        assert_eq!(exact("all audits pass", "audi"), ["audi"]);
-        assert_eq!(
-            exact("a **retry** budget", "retry budget "),
-            ["retry budget", "budget", "retry"]
-        );
-        // Not across lines, nor without a match.
-        assert_eq!(exact("retry\nbudget", "retry budget "), ["budget", "retry"]);
-        assert_eq!(exact("nothing", "retry"), [""; 0]);
-    }
-
-    #[test]
-    fn snippets_centre_the_first_match_and_mark_every_match() {
-        let text = format!("{} needle here\n\nand Needles", "word ".repeat(30));
-        let (s, r) = snippet(&text, &terms("needle"));
-        assert!(s.starts_with('…'));
-        let marked: Vec<&str> = r.iter().map(|&(a, b)| &s[a..b]).collect();
-        assert_eq!(marked, ["needle", "Needle"]);
-        assert!(s.ends_with("and Needles"));
-    }
-
-    #[test]
-    fn emphasis_markers_wrapping_text_are_removed() {
-        let s = |t| strip_emphasis(t).into_owned();
-        assert_eq!(s("a **bold** and __also__ b"), "a bold and also b");
-        assert_eq!(s("**Plan:** do it"), "Plan: do it");
-        // No partner, inside a word, or spaced out: not emphasis.
-        assert_eq!(s("2 ** 3 and **open"), "2 ** 3 and **open");
-        assert_eq!(s("draftmux__worktrees/x__y"), "draftmux__worktrees/x__y");
-        assert_eq!(s("a ** b ** c"), "a ** b ** c");
-        assert_eq!(s("**é** ok"), "é ok");
-    }
-
-    #[test]
-    fn matches_stay_on_their_words_after_emphasis_is_removed() {
-        let (s, r) = snippet(
-            "**Draftmux** needs __scales__ layout, so **scale**",
-            &terms("scale"),
-        );
-        assert_eq!(s, "Draftmux needs scales layout, so scale");
-        let marked: Vec<&str> = r.iter().map(|&(a, b)| &s[a..b]).collect();
-        assert_eq!(marked, ["scale", "scale"]);
-        let (s, r) = snippet("**é** é **needle**", &terms("needle"));
-        assert_eq!(r.len(), 1);
-        assert_eq!(&s[r[0].0..r[0].1], "needle");
-    }
-
-    #[test]
-    fn a_snippet_without_a_match_is_the_start() {
-        let (s, r) = snippet("hello   world", &terms("zzz"));
-        assert_eq!((s.as_str(), r.len()), ("hello world", 0));
+    fn snippets_centre_matches_without_emphasis() {
+        {
+            let text = format!("{} needle here\n\nand Needles", "word ".repeat(30));
+            let (s, r) = snippet(&text, &terms("needle"));
+            assert!(s.starts_with('…'));
+            let marked: Vec<&str> = r.iter().map(|&(a, b)| &s[a..b]).collect();
+            assert_eq!(marked, ["needle", "Needle"]);
+            assert!(s.ends_with("and Needles"));
+        }
+        {
+            let s = |t| strip_emphasis(t).into_owned();
+            assert_eq!(s("a **bold** and __also__ b"), "a bold and also b");
+            assert_eq!(s("**Plan:** do it"), "Plan: do it");
+            // No partner, inside a word, or spaced out: not emphasis.
+            assert_eq!(s("2 ** 3 and **open"), "2 ** 3 and **open");
+            assert_eq!(s("draftmux__worktrees/x__y"), "draftmux__worktrees/x__y");
+            assert_eq!(s("a ** b ** c"), "a ** b ** c");
+            assert_eq!(s("**é** ok"), "é ok");
+        }
+        {
+            let (s, r) = snippet(
+                "**Draftmux** needs __scales__ layout, so **scale**",
+                &terms("scale"),
+            );
+            assert_eq!(s, "Draftmux needs scales layout, so scale");
+            let marked: Vec<&str> = r.iter().map(|&(a, b)| &s[a..b]).collect();
+            assert_eq!(marked, ["scale", "scale"]);
+            let (s, r) = snippet("**é** é **needle**", &terms("needle"));
+            assert_eq!(r.len(), 1);
+            assert_eq!(&s[r[0].0..r[0].1], "needle");
+        }
+        {
+            let (s, r) = snippet("hello   world", &terms("zzz"));
+            assert_eq!((s.as_str(), r.len()), ("hello world", 0));
+        }
     }
 }

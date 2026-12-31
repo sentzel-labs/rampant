@@ -260,34 +260,57 @@ mod tests {
     }
 
     #[test]
-    fn a_tool_kind_follows_the_tool_family() {
-        for name in [
-            "edit_file",
-            "replace_file_content",
-            "multi_replace_file_content",
-        ] {
-            assert_eq!(tool_kind(name, None), ToolKind::Edit, "{name}");
+    fn kinds_follow_the_tool_family() {
+        {
+            for name in [
+                "edit_file",
+                "replace_file_content",
+                "multi_replace_file_content",
+            ] {
+                assert_eq!(tool_kind(name, None), ToolKind::Edit, "{name}");
+            }
+            for name in ["write_file", "write_to_file"] {
+                assert_eq!(tool_kind(name, None), ToolKind::Write, "{name}");
+            }
+            for name in ["find_by_name", "list_dir"] {
+                assert_eq!(tool_kind(name, None), ToolKind::Glob, "{name}");
+            }
+            assert_eq!(tool_kind("mcp_server_tool", None), ToolKind::Mcp);
         }
-        for name in ["write_file", "write_to_file"] {
-            assert_eq!(tool_kind(name, None), ToolKind::Write, "{name}");
+        {
+            assert_eq!(step_kind("view_file"), StepKind::Read);
+            assert_eq!(step_kind("read_url_content"), StepKind::Read);
+            assert_eq!(step_kind("grep_search"), StepKind::Search);
+            assert_eq!(step_kind("find_by_name"), StepKind::Search);
+            assert_eq!(step_kind("list_dir"), StepKind::Search);
+            assert_eq!(step_kind("run_command"), StepKind::Command);
+            assert_eq!(step_kind("replace_file_content"), StepKind::Edit);
+            assert_eq!(step_kind("write_to_file"), StepKind::Edit);
+            assert_eq!(step_kind("send_message"), StepKind::Other);
         }
-        for name in ["find_by_name", "list_dir"] {
-            assert_eq!(tool_kind(name, None), ToolKind::Glob, "{name}");
+        {
+            for (name, kind, expected) in [
+                ("run_command", "execute", ToolKind::Bash),
+                ("read_file", "read", ToolKind::Read),
+                ("view_file", "read", ToolKind::Read),
+                ("edit_file", "edit", ToolKind::Edit),
+                // Recorded with kind `edit`.
+                ("write_file", "edit", ToolKind::Write),
+                ("list_dir", "read", ToolKind::Glob),
+                ("grep_search", "search", ToolKind::Grep),
+                ("search_web", "search", ToolKind::WebSearch),
+                ("read_url_content", "fetch", ToolKind::WebFetch),
+                ("mcp_github_list_issues", "other", ToolKind::Mcp),
+                ("ask_question", "other", ToolKind::Other),
+                ("new_tool", "execute", ToolKind::Bash),
+                ("new_tool", "delete", ToolKind::Edit),
+                ("new_tool", "move", ToolKind::Edit),
+                ("new_tool", "fetch", ToolKind::WebFetch),
+                ("new_tool", "think", ToolKind::Other),
+            ] {
+                assert_eq!(tool_kind(name, Some(kind)), expected, "{name} {kind}");
+            }
         }
-        assert_eq!(tool_kind("mcp_server_tool", None), ToolKind::Mcp);
-    }
-
-    #[test]
-    fn a_step_kind_follows_the_tool_family() {
-        assert_eq!(step_kind("view_file"), StepKind::Read);
-        assert_eq!(step_kind("read_url_content"), StepKind::Read);
-        assert_eq!(step_kind("grep_search"), StepKind::Search);
-        assert_eq!(step_kind("find_by_name"), StepKind::Search);
-        assert_eq!(step_kind("list_dir"), StepKind::Search);
-        assert_eq!(step_kind("run_command"), StepKind::Command);
-        assert_eq!(step_kind("replace_file_content"), StepKind::Edit);
-        assert_eq!(step_kind("write_to_file"), StepKind::Edit);
-        assert_eq!(step_kind("send_message"), StepKind::Other);
     }
 
     #[test]
@@ -296,31 +319,6 @@ mod tests {
         assert!(Agy.appends_system_prompt(&recorded));
         let without = initialize_result("scenarios/simple-turn.ndjson");
         assert!(!Agy.appends_system_prompt(&without));
-    }
-
-    #[test]
-    fn tools_are_known_by_name_before_their_acp_kind() {
-        for (name, kind, expected) in [
-            ("run_command", "execute", ToolKind::Bash),
-            ("read_file", "read", ToolKind::Read),
-            ("view_file", "read", ToolKind::Read),
-            ("edit_file", "edit", ToolKind::Edit),
-            // Recorded with kind `edit`.
-            ("write_file", "edit", ToolKind::Write),
-            ("list_dir", "read", ToolKind::Glob),
-            ("grep_search", "search", ToolKind::Grep),
-            ("search_web", "search", ToolKind::WebSearch),
-            ("read_url_content", "fetch", ToolKind::WebFetch),
-            ("mcp_github_list_issues", "other", ToolKind::Mcp),
-            ("ask_question", "other", ToolKind::Other),
-            ("new_tool", "execute", ToolKind::Bash),
-            ("new_tool", "delete", ToolKind::Edit),
-            ("new_tool", "move", ToolKind::Edit),
-            ("new_tool", "fetch", ToolKind::WebFetch),
-            ("new_tool", "think", ToolKind::Other),
-        ] {
-            assert_eq!(tool_kind(name, Some(kind)), expected, "{name} {kind}");
-        }
     }
 
     #[test]

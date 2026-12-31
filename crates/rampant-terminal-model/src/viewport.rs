@@ -778,31 +778,61 @@ mod tests {
     }
 
     #[test]
-    fn held_bytes_follow_the_cached_history() {
-        let s = screen(1000, false, 1);
-        let mut sb = Scrollback::default();
-        assert_eq!(sb.held_bytes(), 0);
-        sb.sync(&s, vec![page(10, 100, 1)], false, None);
-        let some = sb.held_bytes();
-        assert!(some > 0);
-        sb.sync(&s, vec![page(110, 100, 1)], false, None);
-        let more = sb.held_bytes();
-        assert!(more > some, "{more} > {some}");
-        sb.evict_below(110);
-        assert!(sb.held_bytes() < more);
-        // A new generation drops what was cached for the old one.
-        sb.sync(&screen(1000, false, 2), vec![], true, None);
-        assert_eq!(sb.held_bytes(), 0);
-    }
-
-    #[test]
-    fn unpacked_history_outside_frame_limits_stays_readable() {
-        let mut long = row("x");
-        long.cells[0].text.push_str(&"\u{301}".repeat(1024));
-        for original in [long, row(&"x".repeat(usize::from(MAX_COLS) + 1))] {
-            let mut cached = CachedRow::Plain(original.clone());
-            cached.compact();
-            assert_eq!(cached.get(), &original);
+    fn history_rows_are_cached_and_read() {
+        {
+            let s = screen(1000, false, 1);
+            let mut sb = Scrollback::default();
+            assert_eq!(sb.held_bytes(), 0);
+            sb.sync(&s, vec![page(10, 100, 1)], false, None);
+            let some = sb.held_bytes();
+            assert!(some > 0);
+            sb.sync(&s, vec![page(110, 100, 1)], false, None);
+            let more = sb.held_bytes();
+            assert!(more > some, "{more} > {some}");
+            sb.evict_below(110);
+            assert!(sb.held_bytes() < more);
+            // A new generation drops what was cached for the old one.
+            sb.sync(&screen(1000, false, 2), vec![], true, None);
+            assert_eq!(sb.held_bytes(), 0);
+        }
+        {
+            let mut long = row("x");
+            long.cells[0].text.push_str(&"\u{301}".repeat(1024));
+            for original in [long, row(&"x".repeat(usize::from(MAX_COLS) + 1))] {
+                let mut cached = CachedRow::Plain(original.clone());
+                cached.compact();
+                assert_eq!(cached.get(), &original);
+            }
+        }
+        {
+            let mut sb = Scrollback::default();
+            let s = screen(20, false, 1);
+            sb.sync(&s, vec![page(10, 10, 1), page(20, 15, 1)], true, None);
+            let uri = |l| sb.row(&s, LineId::Primary(l)).unwrap().1[&1].clone();
+            assert_eq!(uri(12), "https://example.com/10");
+            assert_eq!(uri(25), "https://example.com/20");
+            // Line 30 on is the live viewport, not the page's copy.
+            let (live, _) = sb.row(&s, LineId::Primary(30)).unwrap();
+            assert_eq!(live.cells[0].text.as_str(), "v");
+        }
+        {
+            let mut sb = Scrollback::default();
+            let s = screen(20, false, 1);
+            sb.sync(&s, Vec::new(), true, None);
+            sb.scroll(&s, 2);
+            sb.request(&s, None, |_, _| Ok(()));
+            // The reply also carries live rows 30..33, which the program
+            // rewrites and scrolls into history before the view takes it.
+            let s = screen(25, false, 1);
+            sb.sync(&s, vec![page(28, 5, 1)], true, None);
+            assert!(sb.row(&s, LineId::Primary(29)).is_some());
+            assert!(sb.row(&s, LineId::Primary(30)).is_none());
+            let mut asked = None;
+            sb.request(&s, None, |from, _| {
+                asked = Some(from);
+                Ok(())
+            });
+            assert_eq!(asked, Some(30));
         }
     }
 
@@ -993,40 +1023,6 @@ mod tests {
         let synced = sb.sync(&screen(20, false, 1), Vec::new(), true, None);
         assert!(synced.renumbered);
         assert_eq!(sb.position, Position::Live);
-    }
-
-    #[test]
-    fn pages_keep_their_own_link_tables_and_skip_live_rows() {
-        let mut sb = Scrollback::default();
-        let s = screen(20, false, 1);
-        sb.sync(&s, vec![page(10, 10, 1), page(20, 15, 1)], true, None);
-        let uri = |l| sb.row(&s, LineId::Primary(l)).unwrap().1[&1].clone();
-        assert_eq!(uri(12), "https://example.com/10");
-        assert_eq!(uri(25), "https://example.com/20");
-        // Line 30 on is the live viewport, not the page's copy.
-        let (live, _) = sb.row(&s, LineId::Primary(30)).unwrap();
-        assert_eq!(live.cells[0].text.as_str(), "v");
-    }
-
-    #[test]
-    fn rows_read_while_live_are_not_kept_as_history() {
-        let mut sb = Scrollback::default();
-        let s = screen(20, false, 1);
-        sb.sync(&s, Vec::new(), true, None);
-        sb.scroll(&s, 2);
-        sb.request(&s, None, |_, _| Ok(()));
-        // The reply also carries live rows 30..33, which the program
-        // rewrites and scrolls into history before the view takes it.
-        let s = screen(25, false, 1);
-        sb.sync(&s, vec![page(28, 5, 1)], true, None);
-        assert!(sb.row(&s, LineId::Primary(29)).is_some());
-        assert!(sb.row(&s, LineId::Primary(30)).is_none());
-        let mut asked = None;
-        sb.request(&s, None, |from, _| {
-            asked = Some(from);
-            Ok(())
-        });
-        assert_eq!(asked, Some(30));
     }
 
     #[test]

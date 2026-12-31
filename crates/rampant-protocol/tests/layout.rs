@@ -872,43 +872,57 @@ fn neighbours_share_an_edge_not_a_corner() {
 }
 
 #[test]
-fn rects_tile_the_window() {
-    let t = split(
-        1,
-        Axis::LeftRight,
-        333,
-        leaf(A),
-        split(2, Axis::TopBottom, 777, leaf(B), leaf(C)),
-    );
-    let r = t.rects();
-    let u = Rect::UNIT;
-    assert_eq!(
-        r[0].1,
-        Rect {
-            x0: 0,
-            y0: 0,
-            x1: u / 1000 * 333,
-            y1: u
-        }
-    );
-    assert_eq!(r[1].1.x0, r[0].1.x1);
-    assert_eq!(r[1].1.y1, r[2].1.y0);
-    assert_eq!(r[2].1.y1, u);
-}
-
-#[test]
-fn cycling_wraps_in_leaf_order() {
-    let t = split(
-        1,
-        Axis::LeftRight,
-        500,
-        split(2, Axis::TopBottom, 500, leaf(A), leaf(B)),
-        leaf(C),
-    );
-    assert_eq!(t.cycle(pane(A), true), Some(pane(B)));
-    assert_eq!(t.cycle(pane(C), true), Some(pane(A)));
-    assert_eq!(t.cycle(pane(A), false), Some(pane(C)));
-    assert_eq!(leaf(A).cycle(pane(A), true), Some(pane(A)));
+fn panes_tile_and_cycle() {
+    {
+        let t = split(
+            1,
+            Axis::LeftRight,
+            333,
+            leaf(A),
+            split(2, Axis::TopBottom, 777, leaf(B), leaf(C)),
+        );
+        let r = t.rects();
+        let u = Rect::UNIT;
+        assert_eq!(
+            r[0].1,
+            Rect {
+                x0: 0,
+                y0: 0,
+                x1: u / 1000 * 333,
+                y1: u
+            }
+        );
+        assert_eq!(r[1].1.x0, r[0].1.x1);
+        assert_eq!(r[1].1.y1, r[2].1.y0);
+        assert_eq!(r[2].1.y1, u);
+    }
+    {
+        let t = split(
+            1,
+            Axis::LeftRight,
+            500,
+            split(2, Axis::TopBottom, 500, leaf(A), leaf(B)),
+            leaf(C),
+        );
+        assert_eq!(t.cycle(pane(A), true), Some(pane(B)));
+        assert_eq!(t.cycle(pane(C), true), Some(pane(A)));
+        assert_eq!(t.cycle(pane(A), false), Some(pane(C)));
+        assert_eq!(leaf(A).cycle(pane(A), true), Some(pane(A)));
+    }
+    {
+        // A layout of one window with `root`, `selected` selected.
+        let (mut l, w) = window_of(split(1, Axis::LeftRight, 500, leaf(A), leaf(B)), A);
+        l.set_zoom(w, true).unwrap();
+        l.select_pane(w, pane(A)).unwrap();
+        assert!(l.window(w).unwrap().zoomed, "the shown pane stays zoomed");
+        l.select_pane(w, pane(B)).unwrap();
+        let win = l.window(w).unwrap();
+        assert_eq!(win.selected, pane(B));
+        assert!(
+            !win.zoomed,
+            "the newly selected pane shows among the others"
+        );
+    }
 }
 
 #[test]
@@ -935,22 +949,6 @@ fn resizing_moves_the_nearest_matching_divider() {
     assert_eq!(Ratio::MAX.moved(Ratio::STEP), Ratio::MAX);
     assert_eq!(Ratio::MIN.moved(-Ratio::STEP), Ratio::MIN);
     assert_eq!(Ratio::HALF.moved(Ratio::STEP).get(), 540);
-}
-
-/// A layout of one window with `root`, `selected` selected.
-#[test]
-fn selecting_another_pane_of_a_zoomed_window_unzooms_it() {
-    let (mut l, w) = window_of(split(1, Axis::LeftRight, 500, leaf(A), leaf(B)), A);
-    l.set_zoom(w, true).unwrap();
-    l.select_pane(w, pane(A)).unwrap();
-    assert!(l.window(w).unwrap().zoomed, "the shown pane stays zoomed");
-    l.select_pane(w, pane(B)).unwrap();
-    let win = l.window(w).unwrap();
-    assert_eq!(win.selected, pane(B));
-    assert!(
-        !win.zoomed,
-        "the newly selected pane shows among the others"
-    );
 }
 
 fn window_of(root: Node, selected: u128) -> (WorktreeLayout, WindowId) {
@@ -1102,113 +1100,109 @@ fn columns(n: u128) -> Node {
 }
 
 #[test]
-fn next_layout_goes_through_the_presets_and_round() {
-    let cycles: [(u128, &[&str]); 4] = [
-        (2, &["(1/2)", "(1|2)"]),
-        (
-            3,
-            &[
-                "(1/(2/3))",
-                "(1|(2/3))",
-                "(1/(2|3))",
-                "((1|2)/3)",
-                "(1|(2|3))",
-            ],
-        ),
-        (
-            4,
-            &[
-                "((1/2)/(3/4))",
-                "(1|(2/(3/4)))",
-                "(1/(2|(3|4)))",
-                "((1|2)/(3|4))",
-                "((1|2)|(3|4))",
-            ],
-        ),
-        (
-            5,
-            &[
-                "((1/2)/(3/(4/5)))",
-                "(1|((2/3)/(4/5)))",
-                "(1/((2|3)|(4|5)))",
-                "((1|(2|3))/(4|5))",
-                "((1|2)|(3|(4|5)))",
-            ],
-        ),
-    ];
-    for (n, cycle) in cycles {
-        let (mut l, w) = window_of(columns(n), B);
-        let before = l.window(w).unwrap().clone();
-        assert_eq!(steps(&mut l, w, cycle.len()), cycle, "{n} panes");
-        let once = l.window(w).unwrap().clone();
-        assert_eq!(steps(&mut l, w, cycle.len()), cycle, "{n} panes again");
-        let after = l.window(w).unwrap();
-        assert_eq!(after.root.rects(), once.root.rects(), "the same shares");
-        assert_eq!(after.root.leaves(), before.root.leaves());
-        assert_eq!(after.selected, pane(B));
-        let mut distinct = cycle.to_vec();
-        distinct.sort_unstable();
-        distinct.dedup();
-        assert_eq!(distinct.len(), cycle.len());
+fn next_layout_cycles_presets_and_keeps_shares() {
+    {
+        let cycles: [(u128, &[&str]); 4] = [
+            (2, &["(1/2)", "(1|2)"]),
+            (
+                3,
+                &[
+                    "(1/(2/3))",
+                    "(1|(2/3))",
+                    "(1/(2|3))",
+                    "((1|2)/3)",
+                    "(1|(2|3))",
+                ],
+            ),
+            (
+                4,
+                &[
+                    "((1/2)/(3/4))",
+                    "(1|(2/(3/4)))",
+                    "(1/(2|(3|4)))",
+                    "((1|2)/(3|4))",
+                    "((1|2)|(3|4))",
+                ],
+            ),
+            (
+                5,
+                &[
+                    "((1/2)/(3/(4/5)))",
+                    "(1|((2/3)/(4/5)))",
+                    "(1/((2|3)|(4|5)))",
+                    "((1|(2|3))/(4|5))",
+                    "((1|2)|(3|(4|5)))",
+                ],
+            ),
+        ];
+        for (n, cycle) in cycles {
+            let (mut l, w) = window_of(columns(n), B);
+            let before = l.window(w).unwrap().clone();
+            assert_eq!(steps(&mut l, w, cycle.len()), cycle, "{n} panes");
+            let once = l.window(w).unwrap().clone();
+            assert_eq!(steps(&mut l, w, cycle.len()), cycle, "{n} panes again");
+            let after = l.window(w).unwrap();
+            assert_eq!(after.root.rects(), once.root.rects(), "the same shares");
+            assert_eq!(after.root.leaves(), before.root.leaves());
+            assert_eq!(after.selected, pane(B));
+            let mut distinct = cycle.to_vec();
+            distinct.sort_unstable();
+            distinct.dedup();
+            assert_eq!(distinct.len(), cycle.len());
+        }
     }
-}
+    {
+        // In percent of the tab.
+        let sizes = |l: &WorktreeLayout, w| -> Vec<(u128, u128)> {
+            let part = |a, b| (b - a) * 100 / Rect::UNIT;
+            (l.window(w).unwrap().root.rects().into_iter())
+                .map(|(_, r)| (part(r.x0, r.x1), part(r.y0, r.y1)))
+                .collect()
+        };
+        let (mut l, w) = window_of(columns(4), A);
+        for expected in [
+            [(100, 25); 4],
+            [(60, 100), (40, 33), (40, 33), (40, 33)],
+            [(100, 60), (33, 40), (33, 40), (33, 40)],
+            [(50, 50); 4],
+            [(25, 100); 4],
+        ] {
+            l.next_layout(w).unwrap();
+            assert_eq!(sizes(&l, w), expected);
+        }
+    }
+    {
+        for (was, now) in [
+            (Axis::TopBottom, Axis::LeftRight),
+            (Axis::LeftRight, Axis::TopBottom),
+        ] {
+            let (mut l, w) = window_of(split(1, was, 300, leaf(A), leaf(B)), B);
+            l.set_zoom(w, true).unwrap();
+            l.next_layout(w).unwrap();
+            let win = l.window(w).unwrap();
+            assert_eq!(win.root, split(1, now, 300, leaf(A), leaf(B)));
+            assert_eq!(win.selected, pane(B));
+            assert!(!win.zoomed, "as a swap, so the change shows");
+        }
+    }
+    {
+        // Main left with both dividers dragged goes on to main top.
+        let right = split(2, Axis::TopBottom, 800, leaf(B), leaf(C));
+        let (mut l, w) = window_of(split(1, Axis::LeftRight, 200, leaf(A), right), A);
+        assert_eq!(steps(&mut l, w, 1), ["(1/(2|3))"]);
 
-#[test]
-fn layout_presets_share_the_tab() {
-    // In percent of the tab.
-    let sizes = |l: &WorktreeLayout, w| -> Vec<(u128, u128)> {
-        let part = |a, b| (b - a) * 100 / Rect::UNIT;
-        (l.window(w).unwrap().root.rects().into_iter())
-            .map(|(_, r)| (part(r.x0, r.x1), part(r.y0, r.y1)))
-            .collect()
-    };
-    let (mut l, w) = window_of(columns(4), A);
-    for expected in [
-        [(100, 25); 4],
-        [(60, 100), (40, 33), (40, 33), (40, 33)],
-        [(100, 60), (33, 40), (33, 40), (33, 40)],
-        [(50, 50); 4],
-        [(25, 100); 4],
-    ] {
+        // A | (B / (C | D)) is no preset.
+        let inner = split(3, Axis::LeftRight, 500, leaf(C), leaf(D));
+        let right = split(2, Axis::TopBottom, 500, leaf(B), inner);
+        let (mut l, w) = window_of(split(1, Axis::LeftRight, 500, leaf(A), right), C);
+        assert_eq!(steps(&mut l, w, 1), ["((1|2)|(3|4))"]);
+        assert_eq!(l.window(w).unwrap().selected, pane(C));
+
+        let (mut l, w) = window_of(leaf(A), A);
+        let same = l.clone();
         l.next_layout(w).unwrap();
-        assert_eq!(sizes(&l, w), expected);
+        assert_eq!(l, same, "one pane has nothing to arrange");
     }
-}
-
-#[test]
-fn next_layout_keeps_two_panes_shares() {
-    for (was, now) in [
-        (Axis::TopBottom, Axis::LeftRight),
-        (Axis::LeftRight, Axis::TopBottom),
-    ] {
-        let (mut l, w) = window_of(split(1, was, 300, leaf(A), leaf(B)), B);
-        l.set_zoom(w, true).unwrap();
-        l.next_layout(w).unwrap();
-        let win = l.window(w).unwrap();
-        assert_eq!(win.root, split(1, now, 300, leaf(A), leaf(B)));
-        assert_eq!(win.selected, pane(B));
-        assert!(!win.zoomed, "as a swap, so the change shows");
-    }
-}
-
-#[test]
-fn next_layout_reads_the_tree_and_not_its_shares() {
-    // Main left with both dividers dragged goes on to main top.
-    let right = split(2, Axis::TopBottom, 800, leaf(B), leaf(C));
-    let (mut l, w) = window_of(split(1, Axis::LeftRight, 200, leaf(A), right), A);
-    assert_eq!(steps(&mut l, w, 1), ["(1/(2|3))"]);
-
-    // A | (B / (C | D)) is no preset.
-    let inner = split(3, Axis::LeftRight, 500, leaf(C), leaf(D));
-    let right = split(2, Axis::TopBottom, 500, leaf(B), inner);
-    let (mut l, w) = window_of(split(1, Axis::LeftRight, 500, leaf(A), right), C);
-    assert_eq!(steps(&mut l, w, 1), ["((1|2)|(3|4))"]);
-    assert_eq!(l.window(w).unwrap().selected, pane(C));
-
-    let (mut l, w) = window_of(leaf(A), A);
-    let same = l.clone();
-    l.next_layout(w).unwrap();
-    assert_eq!(l, same, "one pane has nothing to arrange");
 }
 
 fn three_tabs() -> (WorktreeLayout, [WindowId; 3]) {
@@ -1222,52 +1216,50 @@ fn three_tabs() -> (WorktreeLayout, [WindowId; 3]) {
 }
 
 #[test]
-fn tabs_number_in_order_and_close_to_the_previous() {
-    let (mut l, w) = three_tabs();
-    assert_eq!(l.active, Some(w[2]));
-    assert_eq!(l.previous, Some(w[1]));
-    assert_eq!(l.number(w[0]), Some(1));
-    assert_eq!(l.numbered(3).map(|x| x.id), Some(w[2]));
-    assert!(l.numbered(0).is_none() && l.numbered(4).is_none());
+fn tabs_number_select_and_close() {
+    {
+        let (mut l, w) = three_tabs();
+        assert_eq!(l.active, Some(w[2]));
+        assert_eq!(l.previous, Some(w[1]));
+        assert_eq!(l.number(w[0]), Some(1));
+        assert_eq!(l.numbered(3).map(|x| x.id), Some(w[2]));
+        assert!(l.numbered(0).is_none() && l.numbered(4).is_none());
 
-    l.select_window(w[0]).unwrap();
-    l.close_window(w[0]).unwrap();
-    // The previous tab takes over, and the history it left is cleared.
-    assert_eq!((l.active, l.previous), (Some(w[2]), None));
-    assert_eq!(l.number(w[1]), Some(1));
+        l.select_window(w[0]).unwrap();
+        l.close_window(w[0]).unwrap();
+        // The previous tab takes over, and the history it left is cleared.
+        assert_eq!((l.active, l.previous), (Some(w[2]), None));
+        assert_eq!(l.number(w[1]), Some(1));
 
-    // Without history, the tab now in its place, else the one before.
-    let (mut l, w) = three_tabs();
-    l.select_window(w[1]).unwrap();
-    l.close_window(w[2]).unwrap();
-    assert_eq!(l.active, Some(w[1]));
-    l.close_window(w[1]).unwrap();
-    assert_eq!((l.active, l.previous), (Some(w[0]), None));
-    l.close_window(w[0]).unwrap();
-    assert_eq!((l.active, l.previous), (None, None));
-    l.validate().unwrap();
-}
-
-#[test]
-fn a_background_tab_keeps_the_selection() {
-    let (mut l, w) = three_tabs();
-    let bg = WindowId(id(300));
-    l.open_window(bg, pane(30), binding(30), Some(" cmd ".into()), false)
-        .unwrap();
-    assert_eq!((l.active, l.previous), (Some(w[2]), Some(w[1])));
-    assert_eq!(l.window(bg).unwrap().name.as_deref(), Some("cmd"));
-    l.move_window(bg, Some(w[0])).unwrap();
-    assert_eq!(l.number(bg), Some(1));
-    l.move_window(bg, None).unwrap();
-    assert_eq!(l.number(bg), Some(4));
-}
-
-#[test]
-fn closing_the_last_pane_closes_the_tab() {
-    let (mut l, w) = three_tabs();
-    assert_eq!(l.close_pane(w[1], pane(2)), Ok(binding(2)));
-    assert!(l.window(w[1]).is_none());
-    assert_eq!(l.close_pane(w[1], pane(2)), Err(LayoutError::NotFound));
+        // Without history, the tab now in its place, else the one before.
+        let (mut l, w) = three_tabs();
+        l.select_window(w[1]).unwrap();
+        l.close_window(w[2]).unwrap();
+        assert_eq!(l.active, Some(w[1]));
+        l.close_window(w[1]).unwrap();
+        assert_eq!((l.active, l.previous), (Some(w[0]), None));
+        l.close_window(w[0]).unwrap();
+        assert_eq!((l.active, l.previous), (None, None));
+        l.validate().unwrap();
+    }
+    {
+        let (mut l, w) = three_tabs();
+        let bg = WindowId(id(300));
+        l.open_window(bg, pane(30), binding(30), Some(" cmd ".into()), false)
+            .unwrap();
+        assert_eq!((l.active, l.previous), (Some(w[2]), Some(w[1])));
+        assert_eq!(l.window(bg).unwrap().name.as_deref(), Some("cmd"));
+        l.move_window(bg, Some(w[0])).unwrap();
+        assert_eq!(l.number(bg), Some(1));
+        l.move_window(bg, None).unwrap();
+        assert_eq!(l.number(bg), Some(4));
+    }
+    {
+        let (mut l, w) = three_tabs();
+        assert_eq!(l.close_pane(w[1], pane(2)), Ok(binding(2)));
+        assert!(l.window(w[1]).is_none());
+        assert_eq!(l.close_pane(w[1], pane(2)), Err(LayoutError::NotFound));
+    }
 }
 
 #[test]

@@ -1182,63 +1182,70 @@ mod tests {
     }
 
     #[test]
-    fn a_line_without_a_picture_says_why() {
-        for (line, why) in [
-            ("connecting…", "not a line of JSON"),
-            (r#"{"bar": [NaN]}"#, "not a line of JSON"),
-            ("[1]", "must be an object"),
-            (r#"{"card": []}"#, "no \"bar\""),
-        ] {
-            let error = read(line, &no_files).unwrap_err();
-            assert!(error.contains(why), "{line}: {error}");
+    fn a_list_forgives_what_is_wrong() {
+        {
+            for (piece, why) in [
+                (r#"{"gauge": 3}"#, "no piece with gauge"),
+                (r#"{"meter": "x"}"#, "number from 0 to 1"),
+                (r#"{"icon": "pengiun"}"#, "no icon called \"pengiun\""),
+                (r#"{"icon": "gone.svg"}"#, "can't read gone.svg"),
+                (r#"{"svg": "leaf"}"#, "isn't SVG text"),
+                ("[1]", "isn't a piece"),
+            ] {
+                let reading = reading(&format!(r#"{{"bar": [{piece}, "kept"]}}"#));
+                assert_eq!(words(&reading.picture.bar), "kept", "{piece}");
+                assert_eq!(reading.picture.bar.len(), 1, "{piece}");
+                assert!(
+                    reading.warnings[0].starts_with("bar[0]: ")
+                        && reading.warnings[0].contains(why),
+                    "{piece}: {:?}",
+                    reading.warnings
+                );
+            }
+            // These keep the piece.
+            for (piece, why) in [
+                (
+                    r#"{"text": "a", "colour": "red"}"#,
+                    "doesn't take \"colour\"",
+                ),
+                (
+                    r#"{"text": "a", "color": "lime"}"#,
+                    "no colour called \"lime\"",
+                ),
+                (r#"{"text": "a", "color": "red/200"}"#, "from 0 to 100"),
+                (r#"{"text": "a", "bold": "yes"}"#, "true or false"),
+                (r#"{"text": "a", "icon": "memory"}"#, "both text and icon"),
+                (r#"{"meter": 63}"#, "drawn full"),
+                (r#"{"graph": [1, "x"]}"#, "drawn as a gap"),
+                (r#"{"graph": [1], "style": "pie"}"#, "style is"),
+            ] {
+                let reading = reading(&format!(r#"{{"bar": [{piece}]}}"#));
+                assert_eq!(reading.picture.bar.len(), 1, "{piece}");
+                assert!(
+                    reading.warnings.len() == 1 && reading.warnings[0].contains(why),
+                    "{piece}: {:?}",
+                    reading.warnings
+                );
+            }
         }
-        let long = format!(r#"{{"bar": ["{}"]}}"#, "x".repeat(MAX_LINE));
-        assert!(read(&long, &no_files).unwrap_err().contains("KB"));
-    }
-
-    #[test]
-    fn what_is_wrong_is_left_out_and_the_rest_stays() {
-        for (piece, why) in [
-            (r#"{"gauge": 3}"#, "no piece with gauge"),
-            (r#"{"meter": "x"}"#, "number from 0 to 1"),
-            (r#"{"icon": "pengiun"}"#, "no icon called \"pengiun\""),
-            (r#"{"icon": "gone.svg"}"#, "can't read gone.svg"),
-            (r#"{"svg": "leaf"}"#, "isn't SVG text"),
-            ("[1]", "isn't a piece"),
-        ] {
-            let reading = reading(&format!(r#"{{"bar": [{piece}, "kept"]}}"#));
-            assert_eq!(words(&reading.picture.bar), "kept", "{piece}");
-            assert_eq!(reading.picture.bar.len(), 1, "{piece}");
-            assert!(
-                reading.warnings[0].starts_with("bar[0]: ") && reading.warnings[0].contains(why),
-                "{piece}: {:?}",
-                reading.warnings
-            );
+        {
+            assert!(bar(r#"{"bar": null}"#).is_empty());
+            assert!(bar(r#"{"bar": []}"#).is_empty());
+            assert_eq!(words(&bar(r#"{"bar": "a"}"#)), "a");
+            assert_eq!(words(&bar(r#"{"bar": [null, "a", 7, null]}"#)), "a 7");
         }
-        // These keep the piece.
-        for (piece, why) in [
-            (
-                r#"{"text": "a", "colour": "red"}"#,
-                "doesn't take \"colour\"",
-            ),
-            (
-                r#"{"text": "a", "color": "lime"}"#,
-                "no colour called \"lime\"",
-            ),
-            (r#"{"text": "a", "color": "red/200"}"#, "from 0 to 100"),
-            (r#"{"text": "a", "bold": "yes"}"#, "true or false"),
-            (r#"{"text": "a", "icon": "memory"}"#, "both text and icon"),
-            (r#"{"meter": 63}"#, "drawn full"),
-            (r#"{"graph": [1, "x"]}"#, "drawn as a gap"),
-            (r#"{"graph": [1], "style": "pie"}"#, "style is"),
-        ] {
-            let reading = reading(&format!(r#"{{"bar": [{piece}]}}"#));
-            assert_eq!(reading.picture.bar.len(), 1, "{piece}");
-            assert!(
-                reading.warnings.len() == 1 && reading.warnings[0].contains(why),
-                "{piece}: {:?}",
-                reading.warnings
-            );
+        {
+            for (line, why) in [
+                ("connecting…", "not a line of JSON"),
+                (r#"{"bar": [NaN]}"#, "not a line of JSON"),
+                ("[1]", "must be an object"),
+                (r#"{"card": []}"#, "no \"bar\""),
+            ] {
+                let error = read(line, &no_files).unwrap_err();
+                assert!(error.contains(why), "{line}: {error}");
+            }
+            let long = format!(r#"{{"bar": ["{}"]}}"#, "x".repeat(MAX_LINE));
+            assert!(read(&long, &no_files).unwrap_err().contains("KB"));
         }
     }
 
@@ -1270,30 +1277,6 @@ mod tests {
             assert_eq!(reading.focus, None);
             assert!(reading.warnings[0].starts_with("focus: "), "{wrong}");
         }
-    }
-
-    #[test]
-    fn a_list_forgives_nulls_and_a_piece_alone() {
-        assert!(bar(r#"{"bar": null}"#).is_empty());
-        assert!(bar(r#"{"bar": []}"#).is_empty());
-        assert_eq!(words(&bar(r#"{"bar": "a"}"#)), "a");
-        assert_eq!(words(&bar(r#"{"bar": [null, "a", 7, null]}"#)), "a 7");
-    }
-
-    #[test]
-    fn colours_read_and_write_back_the_same() {
-        for text in ["green", "accent/40", "#ff8800", "#102030/5", "background"] {
-            assert_eq!(text.parse::<Color>().unwrap().to_string(), text);
-        }
-        assert_eq!("#f80".parse::<Color>().unwrap().hue, Hue::Own(0xff8800));
-        assert_eq!("red/100".parse::<Color>().unwrap().to_string(), "red");
-        for wrong in ["", "Green", "#ff88", "#gggggg", "#+12345", "red/", "red/-1"] {
-            assert!(wrong.parse::<Color>().is_err(), "{wrong}");
-        }
-        let bar = bar(r#"{"bar": [{"meter": 0.5, "color": ["green", "red/50"]}]}"#);
-        let paint = bar[0].color.unwrap();
-        assert_eq!(paint.color.to_string(), "green");
-        assert_eq!(paint.to.unwrap().to_string(), "red/50");
     }
 
     #[test]
@@ -1370,50 +1353,62 @@ mod tests {
     }
 
     #[test]
-    fn a_picture_stays_within_its_limits() {
-        let many = vec!["1"; MAX_PIECES + 5].join(",");
-        let reading = reading(&format!(r#"{{"bar": [{many}]}}"#));
-        assert_eq!(reading.picture.bar.len(), MAX_PIECES);
-        assert_eq!(reading.warnings.len(), 1);
+    fn pictures_fit_their_limits_and_the_wire() {
+        {
+            let many = vec!["1"; MAX_PIECES + 5].join(",");
+            let reading = reading(&format!(r#"{{"bar": [{many}]}}"#));
+            assert_eq!(reading.picture.bar.len(), MAX_PIECES);
+            assert_eq!(reading.warnings.len(), 1);
 
-        let mut deep = r#""in""#.to_owned();
-        for _ in 0..MAX_DEPTH + 3 {
-            deep = format!(r#"{{"row": [{deep}]}}"#);
+            let mut deep = r#""in""#.to_owned();
+            for _ in 0..MAX_DEPTH + 3 {
+                deep = format!(r#"{{"row": [{deep}]}}"#);
+            }
+            let deep = self::reading(&format!(r#"{{"bar": [{deep}]}}"#));
+            assert_eq!(words(&deep.picture.bar), "");
+            assert!(deep.warnings[0].contains("levels deep"));
+
+            let points: Vec<_> = (0..MAX_POINTS + 10).map(|n| n.to_string()).collect();
+            let graph = self::reading(&format!(
+                r#"{{"bar": [{{"graph": [{}]}}]}}"#,
+                points.join(",")
+            ));
+            let Shape::Graph { points, .. } = &graph.picture.bar[0].shape else {
+                panic!()
+            };
+            assert_eq!(points.len(), MAX_POINTS);
+            assert_eq!(points[0], Some(10.), "the newest are kept");
+
+            let wrong = vec![r#"{"text": 1, "x": 1}"#; 100].join(",");
+            let wrong = self::reading(&format!(r#"{{"bar": [{wrong}]}}"#));
+            assert_eq!(wrong.warnings.len(), MAX_WARNINGS);
         }
-        let deep = self::reading(&format!(r#"{{"bar": [{deep}]}}"#));
-        assert_eq!(words(&deep.picture.bar), "");
-        assert!(deep.warnings[0].contains("levels deep"));
-
-        let points: Vec<_> = (0..MAX_POINTS + 10).map(|n| n.to_string()).collect();
-        let graph = self::reading(&format!(
-            r#"{{"bar": [{{"graph": [{}]}}]}}"#,
-            points.join(",")
-        ));
-        let Shape::Graph { points, .. } = &graph.picture.bar[0].shape else {
-            panic!()
-        };
-        assert_eq!(points.len(), MAX_POINTS);
-        assert_eq!(points[0], Some(10.), "the newest are kept");
-
-        let wrong = vec![r#"{"text": 1, "x": 1}"#; 100].join(",");
-        let wrong = self::reading(&format!(r#"{{"bar": [{wrong}]}}"#));
-        assert_eq!(wrong.warnings.len(), MAX_WARNINGS);
-    }
-
-    #[test]
-    fn a_picture_survives_the_wire() {
-        let line = r##"{"bar": [{"text": "a", "bold": true, "size": 9, "width": 20, "label": "A", "pulse": 2},
-            {"ring": 0.4}, {"cells": ["green", null, "#123456/50"], "rows": 2, "gap": 1},
-            {"stack": [{"ring": 1}, "7"]}, {"column": [{"meter": 0.63}, {"meter": 0.1}]},
-            {"row": ["x"], "spread": true, "width": 200}, {"graph": [1, 2], "style": "bars", "min": -1}],
-            "values": {"n": 1.5}}"##;
-        let picture = reading(line).picture;
-        let wire = serde_json::to_string(&picture).unwrap();
-        assert_eq!(serde_json::from_str::<Picture>(&wire).unwrap(), picture);
-    }
-
-    #[test]
-    fn icons_are_sorted_and_named_once() {
-        assert!(ICONS.windows(2).all(|two| two[0] < two[1]));
+        {
+            let line = r##"{"bar": [{"text": "a", "bold": true, "size": 9, "width": 20, "label": "A", "pulse": 2},
+                {"ring": 0.4}, {"cells": ["green", null, "#123456/50"], "rows": 2, "gap": 1},
+                {"stack": [{"ring": 1}, "7"]}, {"column": [{"meter": 0.63}, {"meter": 0.1}]},
+                {"row": ["x"], "spread": true, "width": 200}, {"graph": [1, 2], "style": "bars", "min": -1}],
+                "values": {"n": 1.5}}"##;
+            let picture = reading(line).picture;
+            let wire = serde_json::to_string(&picture).unwrap();
+            assert_eq!(serde_json::from_str::<Picture>(&wire).unwrap(), picture);
+        }
+        {
+            assert!(ICONS.windows(2).all(|two| two[0] < two[1]));
+        }
+        {
+            for text in ["green", "accent/40", "#ff8800", "#102030/5", "background"] {
+                assert_eq!(text.parse::<Color>().unwrap().to_string(), text);
+            }
+            assert_eq!("#f80".parse::<Color>().unwrap().hue, Hue::Own(0xff8800));
+            assert_eq!("red/100".parse::<Color>().unwrap().to_string(), "red");
+            for wrong in ["", "Green", "#ff88", "#gggggg", "#+12345", "red/", "red/-1"] {
+                assert!(wrong.parse::<Color>().is_err(), "{wrong}");
+            }
+            let bar = bar(r#"{"bar": [{"meter": 0.5, "color": ["green", "red/50"]}]}"#);
+            let paint = bar[0].color.unwrap();
+            assert_eq!(paint.color.to_string(), "green");
+            assert_eq!(paint.to.unwrap().to_string(), "red/50");
+        }
     }
 }

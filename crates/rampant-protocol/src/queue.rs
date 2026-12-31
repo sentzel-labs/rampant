@@ -834,78 +834,110 @@ mod tests {
     }
 
     #[test]
-    fn upsert_and_appends_fold_and_seq_counts_slots() {
-        let (mut q, now) = queue(Limits::default());
-        let none = || unreachable!();
-        q.push_ops(S, vec![upsert(text_row("a", 1, 1, "hé"))], now, none)
-            .unwrap();
-        q.push_ops(S, vec![append("a", 2, 3, "llo")], now, none)
-            .unwrap();
-        q.push_ops(S, vec![append("a", 3, 6, "!")], now, none)
-            .unwrap();
-        q.push_ops(S, vec![Op::Len { len: 1 }, Op::Len { len: 2 }], now, none)
-            .unwrap();
-        let msgs = drain(&mut q, now);
-        assert_eq!(
-            deltas(&msgs),
-            vec![(
-                S,
-                1,
-                vec![upsert(text_row("a", 1, 3, "héllo!")), Op::Len { len: 2 }]
-            )]
-        );
-    }
-
-    #[test]
-    fn contiguous_appends_concatenate_across_other_items() {
-        let (mut q, now) = queue(Limits::default());
-        let none = || unreachable!();
-        for op in [
-            append("a", 2, 5, "x"),
-            append("b", 2, 0, "y"),
-            append("a", 3, 6, "z"),
-            // Not contiguous: kept for the client to reject.
-            append("a", 4, 9, "w"),
-        ] {
-            q.push_ops(S, vec![op], now, none).unwrap();
+    fn replacements_fold_and_bound_storage() {
+        {
+            let (mut q, now) = queue(Limits::default());
+            let none = || unreachable!();
+            q.push_ops(S, vec![upsert(text_row("a", 1, 1, "hé"))], now, none)
+                .unwrap();
+            q.push_ops(S, vec![append("a", 2, 3, "llo")], now, none)
+                .unwrap();
+            q.push_ops(S, vec![append("a", 3, 6, "!")], now, none)
+                .unwrap();
+            q.push_ops(S, vec![Op::Len { len: 1 }, Op::Len { len: 2 }], now, none)
+                .unwrap();
+            let msgs = drain(&mut q, now);
+            assert_eq!(
+                deltas(&msgs),
+                vec![(
+                    S,
+                    1,
+                    vec![upsert(text_row("a", 1, 3, "héllo!")), Op::Len { len: 2 }]
+                )]
+            );
         }
-        let msgs = drain(&mut q, now);
-        assert_eq!(
-            deltas(&msgs)[0].2,
-            vec![
-                append("a", 3, 5, "xz"),
+        {
+            let (mut q, now) = queue(Limits::default());
+            let none = || unreachable!();
+            for op in [
+                append("a", 2, 5, "x"),
                 append("b", 2, 0, "y"),
-                append("a", 4, 9, "w")
-            ]
-        );
-    }
+                append("a", 3, 6, "z"),
+                // Not contiguous: kept for the client to reject.
+                append("a", 4, 9, "w"),
+            ] {
+                q.push_ops(S, vec![op], now, none).unwrap();
+            }
+            let msgs = drain(&mut q, now);
+            assert_eq!(
+                deltas(&msgs)[0].2,
+                vec![
+                    append("a", 3, 5, "xz"),
+                    append("b", 2, 0, "y"),
+                    append("a", 4, 9, "w")
+                ]
+            );
+        }
+        {
+            let (mut q, now) = queue(Limits::default());
+            let none = || unreachable!();
+            let key = Key::Item {
+                id: ItemId::user("a"),
+            };
+            q.push_ops(S, vec![upsert(text_row("a", 1, 1, ""))], now, none)
+                .unwrap();
+            q.push_ops(S, vec![append("a", 2, 0, "x")], now, none)
+                .unwrap();
+            q.push_ops(S, vec![Op::Remove(key.clone())], now, none)
+                .unwrap();
+            // Not foldable into a remove.
+            q.push_ops(S, vec![append("a", 3, 1, "y")], now, none)
+                .unwrap();
+            let msgs = drain(&mut q, now);
+            assert_eq!(
+                deltas(&msgs)[0].2,
+                vec![Op::Remove(key), append("a", 3, 1, "y")]
+            );
+            q.push_ops(S, vec![Op::Remove(Key::Daemon {})], now, none)
+                .unwrap();
+            q.push_ops(S, vec![upsert(daemon(true))], now, none)
+                .unwrap();
+            assert_eq!(deltas(&drain(&mut q, now))[0].2, vec![upsert(daemon(true))]);
+        }
+        {
+            let (mut q, now) = queue(Limits::default());
+            drain(&mut q, now);
+            for len in 10_000..20_000 {
+                q.push_ops(S, vec![Op::Len { len }], now, || unreachable!())
+                    .unwrap();
+            }
 
-    #[test]
-    fn upsert_and_remove_replace_earlier_ops() {
-        let (mut q, now) = queue(Limits::default());
-        let none = || unreachable!();
-        let key = Key::Item {
-            id: ItemId::user("a"),
-        };
-        q.push_ops(S, vec![upsert(text_row("a", 1, 1, ""))], now, none)
-            .unwrap();
-        q.push_ops(S, vec![append("a", 2, 0, "x")], now, none)
-            .unwrap();
-        q.push_ops(S, vec![Op::Remove(key.clone())], now, none)
-            .unwrap();
-        // Not foldable into a remove.
-        q.push_ops(S, vec![append("a", 3, 1, "y")], now, none)
-            .unwrap();
-        let msgs = drain(&mut q, now);
-        assert_eq!(
-            deltas(&msgs)[0].2,
-            vec![Op::Remove(key), append("a", 3, 1, "y")]
-        );
-        q.push_ops(S, vec![Op::Remove(Key::Daemon {})], now, none)
-            .unwrap();
-        q.push_ops(S, vec![upsert(daemon(true))], now, none)
-            .unwrap();
-        assert_eq!(deltas(&drain(&mut q, now))[0].2, vec![upsert(daemon(true))]);
+            let dirty = pending_delta(&q);
+            assert!(dirty.ops.len() < MIN_COMPACT_OPS);
+            assert!(dirty.ops.capacity() <= MIN_COMPACT_OPS);
+            let last = Op::Len { len: 19_999 };
+            assert_eq!(q.merged(), 9_999);
+            assert_eq!(q.pending_bytes(), ENVELOPE + op_len(&last));
+            assert_eq!(q.subs[&S].dirty_bytes, q.pending_bytes());
+            assert_eq!(deltas(&drain(&mut q, now)), vec![(S, 1, vec![last])]);
+            assert_eq!(q.pending_bytes(), 0);
+            assert_eq!(q.subs[&S].dirty_bytes, 0);
+        }
+        {
+            let (mut q, now) = queue(Limits::default());
+            drain(&mut q, now);
+            let ops = (1..=8192).map(|n| append("a", n, 0, "x")).collect();
+            q.push_ops(S, ops, now, || unreachable!()).unwrap();
+            let remove = Op::Remove(Key::Item {
+                id: ItemId::user("a"),
+            });
+            q.push_ops(S, vec![remove.clone()], now, || unreachable!())
+                .unwrap();
+            let dirty = pending_delta(&q);
+            assert_eq!(dirty.ops.len(), 1);
+            assert!(dirty.ops.capacity() <= MIN_COMPACT_OPS);
+            assert_eq!(deltas(&drain(&mut q, now)), vec![(S, 1, vec![remove])]);
+        }
     }
 
     fn pending_delta(q: &OutQueue) -> &Dirty {
@@ -914,44 +946,6 @@ mod tests {
             panic!("expected a pending delta");
         };
         dirty
-    }
-
-    #[test]
-    fn repeated_replacements_bound_storage_before_pop() {
-        let (mut q, now) = queue(Limits::default());
-        drain(&mut q, now);
-        for len in 10_000..20_000 {
-            q.push_ops(S, vec![Op::Len { len }], now, || unreachable!())
-                .unwrap();
-        }
-
-        let dirty = pending_delta(&q);
-        assert!(dirty.ops.len() < MIN_COMPACT_OPS);
-        assert!(dirty.ops.capacity() <= MIN_COMPACT_OPS);
-        let last = Op::Len { len: 19_999 };
-        assert_eq!(q.merged(), 9_999);
-        assert_eq!(q.pending_bytes(), ENVELOPE + op_len(&last));
-        assert_eq!(q.subs[&S].dirty_bytes, q.pending_bytes());
-        assert_eq!(deltas(&drain(&mut q, now)), vec![(S, 1, vec![last])]);
-        assert_eq!(q.pending_bytes(), 0);
-        assert_eq!(q.subs[&S].dirty_bytes, 0);
-    }
-
-    #[test]
-    fn replacing_many_incompatible_appends_releases_excess_capacity() {
-        let (mut q, now) = queue(Limits::default());
-        drain(&mut q, now);
-        let ops = (1..=8192).map(|n| append("a", n, 0, "x")).collect();
-        q.push_ops(S, ops, now, || unreachable!()).unwrap();
-        let remove = Op::Remove(Key::Item {
-            id: ItemId::user("a"),
-        });
-        q.push_ops(S, vec![remove.clone()], now, || unreachable!())
-            .unwrap();
-        let dirty = pending_delta(&q);
-        assert_eq!(dirty.ops.len(), 1);
-        assert!(dirty.ops.capacity() <= MIN_COMPACT_OPS);
-        assert_eq!(deltas(&drain(&mut q, now)), vec![(S, 1, vec![remove])]);
     }
 
     #[test]
@@ -1010,42 +1004,54 @@ mod tests {
     }
 
     #[test]
-    fn global_barrier_closes_every_open_slot() {
-        let (mut q, now) = queue(Limits::default());
-        let none = || unreachable!();
-        q.push_ops(S, vec![upsert(daemon(false))], now, none)
-            .unwrap();
-        q.push_ops(T, vec![upsert(daemon(false))], now, none)
-            .unwrap();
-        q.push_global(ack()).unwrap();
-        q.push_ops(S, vec![upsert(daemon(true))], now, none)
-            .unwrap();
-        let msgs = drain(&mut q, now);
-        // The first slots stayed before the ack; the new op got a new slot.
-        let kinds: Vec<_> = msgs
-            .iter()
-            .filter_map(|m| match m {
-                ServerMsg::Delta { sub, seq, .. } => Some(format!("d{}:{seq}", sub.0)),
-                ServerMsg::Ack { .. } => Some("ack".into()),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(kinds, ["d1:1", "d2:1", "ack", "d1:2"]);
-    }
-
-    #[test]
-    fn other_subscriptions_dont_close_a_slot() {
-        let (mut q, now) = queue(Limits::default());
-        let none = || unreachable!();
-        q.push_ops(S, vec![upsert(daemon(false))], now, none)
-            .unwrap();
-        q.push_ops(T, vec![upsert(daemon(false))], now, none)
-            .unwrap();
-        q.push_ops(S, vec![upsert(daemon(true))], now, none)
-            .unwrap();
-        let d = deltas(&drain(&mut q, now));
-        assert_eq!(d.len(), 2);
-        assert_eq!(d[0], (S, 1, vec![upsert(daemon(true))]));
+    fn barriers_close_only_their_slots() {
+        {
+            let (mut q, now) = queue(Limits::default());
+            let none = || unreachable!();
+            q.push_ops(S, vec![upsert(daemon(false))], now, none)
+                .unwrap();
+            q.push_ops(T, vec![upsert(daemon(false))], now, none)
+                .unwrap();
+            q.push_global(ack()).unwrap();
+            q.push_ops(S, vec![upsert(daemon(true))], now, none)
+                .unwrap();
+            let msgs = drain(&mut q, now);
+            // The first slots stayed before the ack; the new op got a new slot.
+            let kinds: Vec<_> = msgs
+                .iter()
+                .filter_map(|m| match m {
+                    ServerMsg::Delta { sub, seq, .. } => Some(format!("d{}:{seq}", sub.0)),
+                    ServerMsg::Ack { .. } => Some("ack".into()),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(kinds, ["d1:1", "d2:1", "ack", "d1:2"]);
+        }
+        {
+            let (mut q, now) = queue(Limits::default());
+            let none = || unreachable!();
+            q.push_ops(S, vec![upsert(daemon(false))], now, none)
+                .unwrap();
+            q.push_ops(T, vec![upsert(daemon(false))], now, none)
+                .unwrap();
+            q.push_ops(S, vec![upsert(daemon(true))], now, none)
+                .unwrap();
+            let d = deltas(&drain(&mut q, now));
+            assert_eq!(d.len(), 2);
+            assert_eq!(d[0], (S, 1, vec![upsert(daemon(true))]));
+        }
+        {
+            let (mut q, now) = queue(Limits::default());
+            drain(&mut q, now);
+            q.push_ops(S, vec![upsert(daemon(true))], now, || unreachable!())
+                .unwrap();
+            q.unsubscribe(S);
+            q.push_ops(S, vec![upsert(daemon(true))], now, || unreachable!())
+                .unwrap();
+            q.push_page(SubId(9), vec![], None).unwrap();
+            assert_eq!(q.pop(now), Pop::Idle);
+            assert_eq!(q.pending_bytes(), 0);
+        }
     }
 
     /// A client joins the Index and the Workspace, so ops of one never
@@ -1179,44 +1185,44 @@ mod tests {
     }
 
     #[test]
-    fn a_further_snapshot_replaces_pending_ops_and_keeps_seq() {
-        let (mut q, now) = queue(Limits::default());
-        q.subscribe(T, TopicSnapshot::Building {}).unwrap();
-        let first = drain(&mut q, now);
-        assert!(matches!(
-            first[1],
-            ServerMsg::Snapshot { sub: T, seq: 0, .. }
-        ));
-        q.push_snapshot(T, TopicSnapshot::Building {}).unwrap();
-        q.push_global(ack()).unwrap();
-        q.push_snapshot(T, empty()).unwrap();
-        let msgs = drain(&mut q, now);
-        // The finished snapshot replaces the pending one, ahead of the ack.
-        assert!(matches!(
-            &msgs[0],
-            ServerMsg::Snapshot {
-                sub: T,
-                seq: 1,
-                body: TopicSnapshot::Index { .. }
-            }
-        ));
-        assert!(matches!(msgs[1], ServerMsg::Ack { .. }));
-        assert_eq!(msgs.len(), 2);
-    }
-
-    #[test]
-    fn a_further_snapshot_keeps_a_pending_reset() {
-        let (mut q, now) = queue(Limits::default());
-        drain(&mut q, now);
-        q.reset(S, ResetReason::SlowConsumer {}, empty()).unwrap();
-        q.push_snapshot(S, empty()).unwrap();
-        let msgs = drain(&mut q, now);
-        assert!(matches!(msgs[0], ServerMsg::Reset { sub: S, .. }));
-        assert!(matches!(
-            msgs[1],
-            ServerMsg::Snapshot { sub: S, seq: 1, .. }
-        ));
-        assert_eq!(msgs.len(), 2);
+    fn snapshots_replace_pending_ops() {
+        {
+            let (mut q, now) = queue(Limits::default());
+            q.subscribe(T, TopicSnapshot::Building {}).unwrap();
+            let first = drain(&mut q, now);
+            assert!(matches!(
+                first[1],
+                ServerMsg::Snapshot { sub: T, seq: 0, .. }
+            ));
+            q.push_snapshot(T, TopicSnapshot::Building {}).unwrap();
+            q.push_global(ack()).unwrap();
+            q.push_snapshot(T, empty()).unwrap();
+            let msgs = drain(&mut q, now);
+            // The finished snapshot replaces the pending one, ahead of the ack.
+            assert!(matches!(
+                &msgs[0],
+                ServerMsg::Snapshot {
+                    sub: T,
+                    seq: 1,
+                    body: TopicSnapshot::Index { .. }
+                }
+            ));
+            assert!(matches!(msgs[1], ServerMsg::Ack { .. }));
+            assert_eq!(msgs.len(), 2);
+        }
+        {
+            let (mut q, now) = queue(Limits::default());
+            drain(&mut q, now);
+            q.reset(S, ResetReason::SlowConsumer {}, empty()).unwrap();
+            q.push_snapshot(S, empty()).unwrap();
+            let msgs = drain(&mut q, now);
+            assert!(matches!(msgs[0], ServerMsg::Reset { sub: S, .. }));
+            assert!(matches!(
+                msgs[1],
+                ServerMsg::Snapshot { sub: S, seq: 1, .. }
+            ));
+            assert_eq!(msgs.len(), 2);
+        }
     }
 
     #[test]
@@ -1246,72 +1252,54 @@ mod tests {
     }
 
     #[test]
-    fn overflow_while_resetting_fails_the_connection() {
-        let limits = Limits {
-            sub_bytes: 1000,
-            ..Limits::default()
-        };
-        let (mut q, now) = queue(limits);
-        let snap = || empty();
-        let big = append("a", 2, 0, &"x".repeat(1200));
-        q.push_ops(S, vec![big.clone()], now, snap).unwrap();
-        assert_eq!(q.push_ops(S, vec![big], now, snap), Err(Overflow));
-        assert_eq!(q.push_global(ack()), Err(Overflow));
-    }
-
-    #[test]
-    fn overflow_behind_a_plain_snapshot_resets() {
-        let limits = Limits {
-            sub_bytes: 1000,
-            ..Limits::default()
-        };
-        let (mut q, now) = queue(limits);
-        q.push_snapshot(S, empty()).unwrap();
-        let big = append("a", 2, 0, &"x".repeat(1200));
-        assert_eq!(q.push_ops(S, vec![big], now, empty), Ok(Pushed::Reset));
-    }
-
-    #[test]
-    fn connection_bound_fails_the_connection() {
-        let limits = Limits {
-            conn_bytes: 3000,
-            ..Limits::default()
-        };
-        let (mut q, now) = queue(limits);
-        let none = || unreachable!();
-        q.push_ops(S, vec![append("a", 2, 0, &"x".repeat(1400))], now, none)
-            .unwrap();
-        let r = q.push_ops(T, vec![append("a", 2, 0, &"x".repeat(1400))], now, none);
-        assert_eq!(r, Err(Overflow));
-        assert_eq!(q.pop(now), Pop::Idle);
-    }
-
-    #[test]
-    fn byte_counts_track_the_encoding() {
-        let (mut q, now) = queue(Limits::default());
-        drain(&mut q, now);
-        let ops = vec![
-            upsert(text_row("a", 1, 1, "\"quoted\"")),
-            Op::Len { len: 3 },
-        ];
-        q.push_ops(S, ops, now, || unreachable!()).unwrap();
-        let pending = q.pending_bytes();
-        let Pop::Msg(msg) = q.pop(now) else { panic!() };
-        let exact = crate::wire::encode(&msg).unwrap().len();
-        assert!(pending.abs_diff(exact) < ENVELOPE, "{pending} vs {exact}");
-    }
-
-    #[test]
-    fn unsubscribe_and_unknown_subs_drop_ops() {
-        let (mut q, now) = queue(Limits::default());
-        drain(&mut q, now);
-        q.push_ops(S, vec![upsert(daemon(true))], now, || unreachable!())
-            .unwrap();
-        q.unsubscribe(S);
-        q.push_ops(S, vec![upsert(daemon(true))], now, || unreachable!())
-            .unwrap();
-        q.push_page(SubId(9), vec![], None).unwrap();
-        assert_eq!(q.pop(now), Pop::Idle);
-        assert_eq!(q.pending_bytes(), 0);
+    fn overflow_resets_or_fails_the_connection() {
+        {
+            let limits = Limits {
+                sub_bytes: 1000,
+                ..Limits::default()
+            };
+            let (mut q, now) = queue(limits);
+            let snap = || empty();
+            let big = append("a", 2, 0, &"x".repeat(1200));
+            q.push_ops(S, vec![big.clone()], now, snap).unwrap();
+            assert_eq!(q.push_ops(S, vec![big], now, snap), Err(Overflow));
+            assert_eq!(q.push_global(ack()), Err(Overflow));
+        }
+        {
+            let limits = Limits {
+                sub_bytes: 1000,
+                ..Limits::default()
+            };
+            let (mut q, now) = queue(limits);
+            q.push_snapshot(S, empty()).unwrap();
+            let big = append("a", 2, 0, &"x".repeat(1200));
+            assert_eq!(q.push_ops(S, vec![big], now, empty), Ok(Pushed::Reset));
+        }
+        {
+            let limits = Limits {
+                conn_bytes: 3000,
+                ..Limits::default()
+            };
+            let (mut q, now) = queue(limits);
+            let none = || unreachable!();
+            q.push_ops(S, vec![append("a", 2, 0, &"x".repeat(1400))], now, none)
+                .unwrap();
+            let r = q.push_ops(T, vec![append("a", 2, 0, &"x".repeat(1400))], now, none);
+            assert_eq!(r, Err(Overflow));
+            assert_eq!(q.pop(now), Pop::Idle);
+        }
+        {
+            let (mut q, now) = queue(Limits::default());
+            drain(&mut q, now);
+            let ops = vec![
+                upsert(text_row("a", 1, 1, "\"quoted\"")),
+                Op::Len { len: 3 },
+            ];
+            q.push_ops(S, ops, now, || unreachable!()).unwrap();
+            let pending = q.pending_bytes();
+            let Pop::Msg(msg) = q.pop(now) else { panic!() };
+            let exact = crate::wire::encode(&msg).unwrap().len();
+            assert!(pending.abs_diff(exact) < ENVELOPE, "{pending} vs {exact}");
+        }
     }
 }

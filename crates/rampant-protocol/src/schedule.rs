@@ -445,84 +445,78 @@ mod tests {
     }
 
     #[test]
-    fn weekday_mornings_skip_the_weekend() {
-        // 2026-12-18 is a Friday.
-        let fri = ms(2026, 12, 18, 9, 0);
-        assert_eq!(next("0 9 * * 1-5", fri - 1), fri);
-        assert_eq!(next("0 9 * * 1-5", fri), ms(2026, 12, 21, 9, 0));
-        assert_eq!(next("0 17 * * FRI", fri), ms(2026, 12, 18, 17, 0));
+    fn schedules_find_their_next_times() {
+        {
+            // 2026-12-18 is a Friday.
+            let fri = ms(2026, 12, 18, 9, 0);
+            assert_eq!(next("0 9 * * 1-5", fri - 1), fri);
+            assert_eq!(next("0 9 * * 1-5", fri), ms(2026, 12, 21, 9, 0));
+            assert_eq!(next("0 17 * * FRI", fri), ms(2026, 12, 18, 17, 0));
+        }
+        {
+            let now = ms(2026, 12, 18, 9, 30);
+            assert_eq!(next("0 8 1 * *", now), ms(2027, 1, 1, 8, 0));
+            assert_eq!(next("0 * * * *", now), ms(2026, 12, 18, 10, 0));
+            assert_eq!(next("@hourly", now), ms(2026, 12, 18, 10, 0));
+        }
+        {
+            let before = ms(2026, 10, 25, 0, 0);
+            let first = next("30 2,13 * * *", before);
+            assert_eq!(utc(first), "2026-10-25 00:30");
+            assert_eq!(next("30 2,13 * * *", first), ms(2026, 10, 25, 13, 30));
+            let spring = next("30 2,13 * * *", ms(2026, 3, 29, 0, 0));
+            assert_eq!(utc(spring), "2026-03-29 01:00");
+        }
+        {
+            // Asleep from Friday 8:00 to Tuesday 10:00: one slot, Wednesday's.
+            let wake = ms(2026, 12, 22, 10, 0);
+            assert_eq!(next("0 9 * * 1-5", wake), ms(2026, 12, 23, 9, 0));
+            // An interval counts from its anchor.
+            let every = Repeat::Every { every_ms: 600_000 };
+            assert_eq!(every.next_after(0, 1_250_000, &Cet), Some(1_800_000));
+            assert_eq!(every.next_after(0, -5, &Cet), Some(600_000));
+        }
+        {
+            let at = ms(2026, 12, 18, 9, 0);
+            assert_eq!(next("0 9 * * *", at + 500), ms(2026, 12, 19, 9, 0));
+        }
     }
 
     #[test]
-    fn the_first_of_the_month_and_the_hour() {
-        let now = ms(2026, 12, 18, 9, 30);
-        assert_eq!(next("0 8 1 * *", now), ms(2027, 1, 1, 8, 0));
-        assert_eq!(next("0 * * * *", now), ms(2026, 12, 18, 10, 0));
-        assert_eq!(next("@hourly", now), ms(2026, 12, 18, 10, 0));
-    }
-
-    #[test]
-    fn a_time_the_clock_skips_comes_once_just_after_the_change() {
-        // 02:30 doesn't exist on 2026-03-29: the clock goes 02:00 -> 03:00.
-        let before = ms(2026, 3, 29, 0, 0);
-        let due = next("30 2 * * *", before);
-        assert_eq!(utc(due), "2026-03-29 01:00", "03:00 local, summer time");
-        assert_eq!(next("30 2 * * *", due), ms(2026, 3, 30, 2, 30));
-        // An hourly one just goes from 01:00 to 03:00.
-        assert_eq!(
-            next("0 * * * *", ms(2026, 3, 29, 1, 0)),
-            ms(2026, 3, 29, 3, 0)
-        );
-        // A wildcard hour's 02:30 comes at 03:00, then 03:30 as usual.
-        let at_three = next("30 * * * *", ms(2026, 3, 29, 1, 30));
-        assert_eq!(utc(at_three), "2026-03-29 01:00");
-        assert_eq!(next("30 * * * *", at_three), ms(2026, 3, 29, 3, 30));
-        // Every step in the skipped hour collapses into one at 03:00.
-        let steps = next("*/15 2 * * *", ms(2026, 3, 29, 0, 0));
-        assert_eq!(utc(steps), "2026-03-29 01:00");
-        assert_eq!(next("*/15 2 * * *", steps), ms(2026, 3, 30, 2, 0));
-    }
-
-    #[test]
-    fn a_list_of_times_keeps_the_rule_of_one() {
-        let before = ms(2026, 10, 25, 0, 0);
-        let first = next("30 2,13 * * *", before);
-        assert_eq!(utc(first), "2026-10-25 00:30");
-        assert_eq!(next("30 2,13 * * *", first), ms(2026, 10, 25, 13, 30));
-        let spring = next("30 2,13 * * *", ms(2026, 3, 29, 0, 0));
-        assert_eq!(utc(spring), "2026-03-29 01:00");
-    }
-
-    #[test]
-    fn a_time_the_clock_repeats_comes_once() {
-        // 02:30 happens twice on 2026-10-25: at 00:30 and 01:30 UTC.
-        let before = ms(2026, 10, 25, 0, 0);
-        let due = next("30 2 * * *", before);
-        assert_eq!(utc(due), "2026-10-25 00:30");
-        assert_eq!(next("30 2 * * *", due), ms(2026, 10, 26, 2, 30));
-        // So does each time of a wildcard or step in the repeated hour.
-        let half = next("*/30 * * * *", ms(2026, 10, 25, 1, 59));
-        assert_eq!(utc(half), "2026-10-25 00:00");
-        let second = next("*/30 * * * *", half);
-        assert_eq!(utc(second), "2026-10-25 00:30");
-        assert_eq!(utc(next("*/30 * * * *", second)), "2026-10-25 02:00");
-    }
-
-    #[test]
-    fn missed_slots_collapse_into_the_next_one_after_now() {
-        // Asleep from Friday 8:00 to Tuesday 10:00: one slot, Wednesday's.
-        let wake = ms(2026, 12, 22, 10, 0);
-        assert_eq!(next("0 9 * * 1-5", wake), ms(2026, 12, 23, 9, 0));
-        // An interval counts from its anchor.
-        let every = Repeat::Every { every_ms: 600_000 };
-        assert_eq!(every.next_after(0, 1_250_000, &Cet), Some(1_800_000));
-        assert_eq!(every.next_after(0, -5, &Cet), Some(600_000));
-    }
-
-    #[test]
-    fn a_time_within_the_second_after_counts_as_past() {
-        let at = ms(2026, 12, 18, 9, 0);
-        assert_eq!(next("0 9 * * *", at + 500), ms(2026, 12, 19, 9, 0));
+    fn clock_changes_give_each_time_once() {
+        {
+            // 02:30 doesn't exist on 2026-03-29: the clock goes 02:00 -> 03:00.
+            let before = ms(2026, 3, 29, 0, 0);
+            let due = next("30 2 * * *", before);
+            assert_eq!(utc(due), "2026-03-29 01:00", "03:00 local, summer time");
+            assert_eq!(next("30 2 * * *", due), ms(2026, 3, 30, 2, 30));
+            // An hourly one just goes from 01:00 to 03:00.
+            assert_eq!(
+                next("0 * * * *", ms(2026, 3, 29, 1, 0)),
+                ms(2026, 3, 29, 3, 0)
+            );
+            // A wildcard hour's 02:30 comes at 03:00, then 03:30 as usual.
+            let at_three = next("30 * * * *", ms(2026, 3, 29, 1, 30));
+            assert_eq!(utc(at_three), "2026-03-29 01:00");
+            assert_eq!(next("30 * * * *", at_three), ms(2026, 3, 29, 3, 30));
+            // Every step in the skipped hour collapses into one at 03:00.
+            let steps = next("*/15 2 * * *", ms(2026, 3, 29, 0, 0));
+            assert_eq!(utc(steps), "2026-03-29 01:00");
+            assert_eq!(next("*/15 2 * * *", steps), ms(2026, 3, 30, 2, 0));
+        }
+        {
+            // 02:30 happens twice on 2026-10-25: at 00:30 and 01:30 UTC.
+            let before = ms(2026, 10, 25, 0, 0);
+            let due = next("30 2 * * *", before);
+            assert_eq!(utc(due), "2026-10-25 00:30");
+            assert_eq!(next("30 2 * * *", due), ms(2026, 10, 26, 2, 30));
+            // So does each time of a wildcard or step in the repeated hour.
+            let half = next("*/30 * * * *", ms(2026, 10, 25, 1, 59));
+            assert_eq!(utc(half), "2026-10-25 00:00");
+            let second = next("*/30 * * * *", half);
+            assert_eq!(utc(second), "2026-10-25 00:30");
+            assert_eq!(utc(next("*/30 * * * *", second)), "2026-10-25 02:00");
+        }
     }
 
     #[test]

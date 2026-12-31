@@ -430,104 +430,115 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_answered_input_says_each_question_s_answer_in_order() {
-        let input = json!({
-            "questions": [
-                {"question": "Colour?", "options": [{"label": "Red"}, {"label": "Blue"}]},
-                {"question": "Pets?", "multiSelect": true,
-                 "options": [{"label": "Cats"}, {"label": "Dogs"}]},
-                {"question": "Name?", "options": []},
-                {"question": "Skipped?", "options": []}
-            ],
-            "answers": {"Name?": "Rex the second", "Colour?": "Red", "Pets?": "Cats, Dogs"}
-        });
-        assert_eq!(answers(&input), ["Red", "Cats, Dogs", "Rex the second", ""]);
-        // An input with no answers says nothing.
-        let unanswered = json!({"questions": input["questions"], "answers": {}});
-        assert!(answers(&unanswered).is_empty());
-        assert!(answers(&json!({})).is_empty());
+    fn questions_and_answers_read_in_order() {
+        {
+            let input = json!({
+                "questions": [
+                    {"question": "Colour?", "options": [{"label": "Red"}, {"label": "Blue"}]},
+                    {"question": "Pets?", "multiSelect": true,
+                     "options": [{"label": "Cats"}, {"label": "Dogs"}]},
+                    {"question": "Name?", "options": []},
+                    {"question": "Skipped?", "options": []}
+                ],
+                "answers": {"Name?": "Rex the second", "Colour?": "Red", "Pets?": "Cats, Dogs"}
+            });
+            assert_eq!(answers(&input), ["Red", "Cats, Dogs", "Rex the second", ""]);
+            // An input with no answers says nothing.
+            let unanswered = json!({"questions": input["questions"], "answers": {}});
+            assert!(answers(&unanswered).is_empty());
+            assert!(answers(&json!({})).is_empty());
+        }
+        {
+            let input = json!({"questions": [{"question": "Which?", "header": "Color",
+                "options": [{"label": "Red", "description": "warm"}], "multiSelect": false}]});
+            let questions = questions(&input).unwrap();
+            assert_eq!(questions[0].options[0].label, "Red");
+            assert_eq!(super::questions(&json!({"questions": []})), None);
+            assert_eq!(
+                super::questions(&json!({"questions": [{"question": "q"}]})),
+                None
+            );
+        }
     }
 
     #[test]
-    fn a_subagent_call_keeps_its_type_model_and_background_flag() {
-        let input = json!({"description": "d", "prompt": "p", "subagent_type": "Explore",
-            "model": "haiku", "run_in_background": true});
-        let ItemBody::Subagent { agent, .. } = body("Agent", &input) else {
-            panic!("not a subagent");
-        };
-        assert_eq!(agent.agent_type.as_deref(), Some("Explore"));
-        assert_eq!(agent.requested_model.as_deref(), Some("haiku"));
-        assert!(agent.background);
-        assert_eq!(agent.effort, None);
-        let ItemBody::Subagent { agent, .. } = body("Task", &json!({"prompt": "p"})) else {
-            panic!("not a subagent");
-        };
-        assert!(agent.is_empty());
-    }
-
-    /// A level an `Agent` call names is its effort; a step from the one
-    /// it would otherwise run at names none.
-    #[test]
-    fn a_subagent_call_keeps_the_effort_level_it_names() {
-        let effort = |e: &str| {
-            let input = json!({"description": "d", "prompt": "p", "effort": e});
-            match body("Agent", &input) {
-                ItemBody::Subagent { agent, .. } => agent.effort,
-                _ => panic!("not a subagent"),
-            }
-        };
-        assert_eq!(effort("xhigh").as_deref(), Some("xhigh"));
-        assert_eq!(effort("lower"), None);
-        assert_eq!(effort("higher"), None);
-        assert_eq!(effort(""), None);
-    }
-
-    #[test]
-    fn an_edit_counts_only_the_lines_it_changes() {
-        let edit = |old: &str, new: &str| {
-            let input = json!({"file_path": "f", "old_string": old, "new_string": new});
-            let stat = edit_stat("Edit", &input).unwrap();
-            (stat.added, stat.removed)
-        };
-        assert_eq!(edit("a\nsame\nb", "A\nsame\nB"), (2, 2));
-        assert_eq!(edit("alpha", "gamma"), (1, 1));
-        assert_eq!(edit("x\ny", "x\nnew\ny"), (1, 0));
-        assert_eq!(edit("same", "same"), (0, 0));
-        let multi = json!({"file_path": "f", "edits": [
-            {"old_string": "a", "new_string": "b"},
-            {"old_string": "c\nd", "new_string": ""},
-        ]});
-        let stat = edit_stat("MultiEdit", &multi).unwrap();
-        assert_eq!((stat.added, stat.removed), (1, 3));
-        let write = json!({"file_path": "f", "content": "1\n2\n3\n"});
-        let stat = edit_stat("Write", &write).unwrap();
-        assert_eq!((stat.added, stat.removed), (3, 0));
-        assert_eq!(edit_stat("Read", &json!({"file_path": "f"})), None);
-        assert_eq!(edit_stat("Edit", &json!({"old_string": "a"})), None);
+    fn subagent_calls_keep_type_model_effort_and_background() {
+        {
+            let input = json!({"description": "d", "prompt": "p", "subagent_type": "Explore",
+                "model": "haiku", "run_in_background": true});
+            let ItemBody::Subagent { agent, .. } = body("Agent", &input) else {
+                panic!("not a subagent");
+            };
+            assert_eq!(agent.agent_type.as_deref(), Some("Explore"));
+            assert_eq!(agent.requested_model.as_deref(), Some("haiku"));
+            assert!(agent.background);
+            assert_eq!(agent.effort, None);
+            let ItemBody::Subagent { agent, .. } = body("Task", &json!({"prompt": "p"})) else {
+                panic!("not a subagent");
+            };
+            assert!(agent.is_empty());
+        }
+        {
+            // A level an `Agent` call names is its effort; a step from the one
+            // it would otherwise run at names none.
+            let effort = |e: &str| {
+                let input = json!({"description": "d", "prompt": "p", "effort": e});
+                match body("Agent", &input) {
+                    ItemBody::Subagent { agent, .. } => agent.effort,
+                    _ => panic!("not a subagent"),
+                }
+            };
+            assert_eq!(effort("xhigh").as_deref(), Some("xhigh"));
+            assert_eq!(effort("lower"), None);
+            assert_eq!(effort("higher"), None);
+            assert_eq!(effort(""), None);
+        }
     }
 
     #[test]
-    fn a_failed_command_s_exit_code_leads_its_output() {
-        let block = |text: &str, error: bool| json!({"content": text, "is_error": error});
-        assert_eq!(
-            result(&block("Exit code 101\nfailed", true)).0.exit_code,
-            Some(101)
-        );
-        assert_eq!(result(&block("Exit code 1", false)).0.exit_code, None);
-        assert_eq!(result(&block("no such file", true)).0.exit_code, None);
-    }
-
-    #[test]
-    fn a_patch_keeps_its_first_bytes() {
-        let line = format!("+{}", "x".repeat(1023));
-        let lines = vec![line.clone(); PATCH_MAX / line.len() + 10];
-        let applied = json!({"structuredPatch": [
-            {"oldStart": 1, "newStart": 1, "lines": lines},
-            {"oldStart": 900, "newStart": 900, "lines": ["+y"]},
-        ]});
-        let patch = patch(&applied);
-        assert_eq!(patch.len(), 1);
-        assert_eq!(patch[0].lines.len(), PATCH_MAX / line.len());
+    fn command_and_patch_results_keep_what_matters() {
+        {
+            let block = |text: &str, error: bool| json!({"content": text, "is_error": error});
+            assert_eq!(
+                result(&block("Exit code 101\nfailed", true)).0.exit_code,
+                Some(101)
+            );
+            assert_eq!(result(&block("Exit code 1", false)).0.exit_code, None);
+            assert_eq!(result(&block("no such file", true)).0.exit_code, None);
+        }
+        {
+            let line = format!("+{}", "x".repeat(1023));
+            let lines = vec![line.clone(); PATCH_MAX / line.len() + 10];
+            let applied = json!({"structuredPatch": [
+                {"oldStart": 1, "newStart": 1, "lines": lines},
+                {"oldStart": 900, "newStart": 900, "lines": ["+y"]},
+            ]});
+            let patch = patch(&applied);
+            assert_eq!(patch.len(), 1);
+            assert_eq!(patch[0].lines.len(), PATCH_MAX / line.len());
+        }
+        {
+            let edit = |old: &str, new: &str| {
+                let input = json!({"file_path": "f", "old_string": old, "new_string": new});
+                let stat = edit_stat("Edit", &input).unwrap();
+                (stat.added, stat.removed)
+            };
+            assert_eq!(edit("a\nsame\nb", "A\nsame\nB"), (2, 2));
+            assert_eq!(edit("alpha", "gamma"), (1, 1));
+            assert_eq!(edit("x\ny", "x\nnew\ny"), (1, 0));
+            assert_eq!(edit("same", "same"), (0, 0));
+            let multi = json!({"file_path": "f", "edits": [
+                {"old_string": "a", "new_string": "b"},
+                {"old_string": "c\nd", "new_string": ""},
+            ]});
+            let stat = edit_stat("MultiEdit", &multi).unwrap();
+            assert_eq!((stat.added, stat.removed), (1, 3));
+            let write = json!({"file_path": "f", "content": "1\n2\n3\n"});
+            let stat = edit_stat("Write", &write).unwrap();
+            assert_eq!((stat.added, stat.removed), (3, 0));
+            assert_eq!(edit_stat("Read", &json!({"file_path": "f"})), None);
+            assert_eq!(edit_stat("Edit", &json!({"old_string": "a"})), None);
+        }
     }
 
     #[test]
@@ -571,19 +582,6 @@ mod tests {
                 tool: ToolKind::Mcp,
                 name: "mcp__github__search".to_owned(),
             }
-        );
-    }
-
-    #[test]
-    fn questions_need_every_field_they_ask_with() {
-        let input = json!({"questions": [{"question": "Which?", "header": "Color",
-            "options": [{"label": "Red", "description": "warm"}], "multiSelect": false}]});
-        let questions = questions(&input).unwrap();
-        assert_eq!(questions[0].options[0].label, "Red");
-        assert_eq!(super::questions(&json!({"questions": []})), None);
-        assert_eq!(
-            super::questions(&json!({"questions": [{"question": "q"}]})),
-            None
         );
     }
 }

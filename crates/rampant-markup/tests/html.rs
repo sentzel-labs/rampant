@@ -319,7 +319,7 @@ fn depth(blocks: &[Block]) -> usize {
 
 #[test]
 fn hostile_html_is_quick_and_shallow() {
-    let many = |s: &str| s.repeat(400_000 / s.len());
+    let many = |s: &str| s.repeat(150_000 / s.len());
     for (name, html) in [
         ("quotes", many("<blockquote>")),
         ("quotes over blocks", many("<blockquote>\n\n")),

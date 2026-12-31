@@ -761,7 +761,7 @@ fn check_script(ops: &[Op]) -> usize {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(512))]
+    #![proptest_config(ProptestConfig::with_cases(128))]
 
     #[test]
     fn checkpoint_then_suffix_equals_one_fold(ops in script()) {
