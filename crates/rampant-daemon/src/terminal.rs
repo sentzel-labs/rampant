@@ -71,7 +71,7 @@ use rampant_run::session_dir::{self, EXIT, ExitInfo, INTENT, Intent};
 use rampant_shim_protocol::ShimKind;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
-use crate::asks::LIMIT;
+use crate::asks::limit;
 use crate::command::rejected;
 use crate::ctl::{RunState, RunStatus};
 use crate::launch;
@@ -305,7 +305,7 @@ pub(crate) fn resolve(shared: &Shared, worktree: &WorktreeRef) -> Result<Target,
         return Ok(Target::Unknown);
     };
     let wanted = Path::new(&worktree.path);
-    let until = Instant::now() + LIMIT;
+    let until = Instant::now() + limit();
     let dir = (shared.listing.looked(shared.listing.look(wanted, until))).ok_or_else(|| {
         format!(
             "cannot reach project {root}: {}",

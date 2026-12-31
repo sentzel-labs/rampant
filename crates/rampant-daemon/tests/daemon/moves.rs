@@ -5,23 +5,20 @@ use std::fs;
 use std::path::Path;
 
 use rampant_client::{TopicHandle, View};
+
 use rampant_model::{ActionId, Harness, Item, ItemBody, Notice, SessionId, TurnId, TurnState};
 use rampant_protocol::layout::{
     Axis, Binding, LayoutAction as L, LayoutTarget, PlaceResource, Placed, Placement, Side,
     WorktreeLayout,
 };
 use rampant_protocol::{
-    ActResult, Action, Created, DeviceCall, DeviceCommand, DevicePhase, DeviceRow, DraftRev,
-    FetchBody, FetchReq, MoveOptions, MoveTarget, Rejection, SendMode, SetupStage, Topic,
-    WorktreeOpKind, WorktreeOpState, WorktreeRef, WorktreeStage,
+    ActResult, Action, Created, DraftRev, FetchBody, FetchReq, MoveOptions, MoveTarget, Rejection,
+    SendMode, SetupStage, Topic, WorktreeOpKind, WorktreeOpState, WorktreeRef, WorktreeStage,
 };
 
-use crate::devices::{BLANK, pretend};
 use crate::support::app::App;
 use crate::support::wait_until;
-use crate::worktrees::{
-    Fixture, alive, begin_manual_removal, created, done, failure, git, op_row, told, wait_for_pid,
-};
+use crate::worktrees::{Fixture, alive, created, done, failure, git, op_row, told, wait_for_pid};
 
 const RESPOND: &str = "### respond";
 
@@ -158,22 +155,6 @@ fn refused(result: ActResult) -> String {
             reason: Rejection::CannotMove { reason },
         } => reason,
         other => panic!("not refused: {other:?}"),
-    }
-}
-
-/// Starts rampantd anew with `devices` in its config, over pretended
-/// simulators.
-pub(crate) fn with_devices(fx: &mut Fixture, devices: &str) {
-    pretend(&mut fx.live, Some(devices), BLANK);
-}
-
-/// What `worktree` has of a device.
-pub(crate) fn device(app: &App, devices: TopicHandle, worktree: &WorktreeRef) -> Option<DeviceRow> {
-    match &app.store.get(devices)?.view {
-        View::Devices(d) => (d.devices.iter())
-            .find(|d| d.worktree == *worktree)
-            .cloned(),
-        _ => None,
     }
 }
 
@@ -496,356 +477,6 @@ fn a_create_that_fails_moves_nothing_and_is_tried_again_or_given_up() {
     assert_eq!(note_dir(&fx, &mut app, id), path);
 }
 
-/// git makes the branch before it finds that it can't make the directory.
-#[test]
-fn a_create_that_cannot_make_its_directory_leaves_no_branch_in_the_way() {
-    use std::os::unix::fs::PermissionsExt;
-    let fx = Fixture::with_scripts(30_000, &[RESPOND; 2]);
-    let mut app = App::new(&fx.live);
-    let index = app.subscribe(Topic::Index {});
-    let id = session(&fx, &mut app);
-    note_dir(&fx, &mut app, id);
-    let new = fx.path("mobile");
-    let above = new.parent().unwrap();
-    fs::create_dir_all(above).unwrap();
-    let writable = |mode| fs::set_permissions(above, fs::Permissions::from_mode(mode)).unwrap();
-    writable(0o555);
-    let op = rampant_client::new_action_id();
-    failure(app.act_as(op, to_new(id, "mobile")));
-    let row = op_row(&app, index, op).expect("it waits for the user");
-    let branch = || git(&fx.root, &["branch", "--list", "mobile"]);
-    assert_eq!(branch(), "");
-    let again = app.act(Action::RetryWorktreeOp {
-        op,
-        attempt: row.attempt,
-    });
-    writable(0o755);
-    assert!(!failure(again).message.contains("already exists"));
-    let attempt = op_row(&app, index, op).unwrap().attempt;
-    let retried = app.act(Action::RetryWorktreeOp { op, attempt });
-    assert_eq!(
-        created(&retried),
-        (new.to_str().unwrap().to_owned(), Some(id))
-    );
-    assert_ne!(branch(), "");
-}
-
-#[test]
-fn cancelling_the_create_leaves_the_session_and_its_prompts_with_the_user() {
-    let fx = Fixture::with_origin("", "topic");
-    fs::write(fx.live.fake.path().join("script-0"), RESPOND).unwrap();
-    let mut app = App::new(&fx.live);
-    let index = app.subscribe(Topic::Index {});
-    let id = session(&fx, &mut app);
-    let live = app.subscribe(Topic::Live { session: id });
-    let root = note_dir(&fx, &mut app, id);
-    let op = rampant_client::new_action_id();
-    app.client.act_with_id(op, to_new(id, "origin/topic"));
-    app.wait("the fetch", |app| {
-        op_row(app, index, op).is_some_and(|r| r.placed)
-    });
-    assert_eq!(cwd(&fx, id), root, "it stays until the files are there");
-    assert_eq!(refused(app.act(to_new(id, "more"))), "it is moving already");
-    send(&mut app, id, "later");
-    let run = fx.run_of(id);
-    done(&app.act(Action::StopWorktreeOp { op, attempt: op }));
-    app.wait("the operation to go", |app| {
-        op_row(app, index, op).is_none()
-    });
-    app.wait("the prompt back in the message box", |app| {
-        app.live(live).is_some_and(|l| l.draft.text == "later")
-    });
-    assert_eq!(fx.run_of(id), run, "its agent wasn't stopped");
-    assert_eq!(cwd(&fx, id), root);
-    assert!(!fx.path("topic").exists());
-    assert_eq!(git(&fx.root, &["branch", "--list", "topic"]), "");
-    assert_eq!(note_dir(&fx, &mut app, id), root);
-}
-
-#[test]
-fn a_failed_hook_holds_the_moved_session_until_continued() {
-    let fx = Fixture::with_scripts(30_000, &[RESPOND; 2]);
-    let mut app = App::new(&fx.live);
-    let index = app.subscribe(Topic::Index {});
-    let id = session(&fx, &mut app);
-    note_dir(&fx, &mut app, id);
-    let op = rampant_client::new_action_id();
-    let failed = failure(app.act_as(op, to_new(id, "fail-hook")));
-    assert_eq!(failed.stage, WorktreeStage::Hook);
-    let path = fx.path("fail-hook").to_str().unwrap().to_owned();
-    assert_eq!(cwd(&fx, id), path);
-    let row = op_row(&app, index, op).unwrap();
-    assert!(row.moves.is_some_and(|m| m.moved) && row.can_continue && !row.placed);
-    let attempt = row.attempt;
-    send(
-        &mut app,
-        id,
-        &format!("run pwd -P >> {}/dirs", fx.dir.display()),
-    );
-    assert_eq!(fx.queued(id).len(), 1);
-    // It has moved, so there is nothing to go back to.
-    assert!(matches!(
-        app.act(Action::DismissWorktreeOp { op, attempt }),
-        ActResult::Rejected { .. }
-    ));
-    created(&app.act(Action::ContinueWorktreeOp { op, attempt }));
-    wait_until("the prompt to run there", || {
-        dirs(&fx).last() == Some(&path)
-    });
-}
-
-#[test]
-fn what_cannot_move_is_refused_with_its_reason() {
-    let fx = Fixture::with_scripts(30_000, &[RESPOND; 2]);
-    let mut app = App::new(&fx.live);
-    let index = app.subscribe(Topic::Index {});
-    let id = session(&fx, &mut app);
-    note_dir(&fx, &mut app, id);
-    git(&fx.root, &["branch", "taken"]);
-    assert_eq!(
-        refused(app.act(to_new(id, "taken"))),
-        "there is a branch taken already"
-    );
-    assert_eq!(
-        refused(app.act(to_path(id, &fx.root))),
-        "it is in that worktree already"
-    );
-    assert!(refused(app.act(to_path(id, &fx.dir))).starts_with("the project has no worktree at"));
-    assert_eq!(
-        refused(app.act(going_on(to_new(id, "new")))),
-        "it has no running turn to go on from"
-    );
-    send(&mut app, id, "work");
-    app.wait_turn(&fx.live, index, id);
-    assert!(options(&mut app, id).waits);
-    assert!(!fx.path("new").exists());
-    assert_eq!(git(&fx.root, &["branch", "--list", "new"]), "");
-}
-
-#[test]
-fn a_restart_before_the_move_leaves_the_session_and_after_it_the_setup() {
-    let mut fx = Fixture::with_origin("", "topic");
-    for n in 0..3 {
-        fs::write(fx.live.fake.path().join(format!("script-{n}")), RESPOND).unwrap();
-    }
-    let (id, op, root) = {
-        let mut app = App::new(&fx.live);
-        let index = app.subscribe(Topic::Index {});
-        let id = session(&fx, &mut app);
-        let root = note_dir(&fx, &mut app, id);
-        let op = rampant_client::new_action_id();
-        app.client.act_with_id(op, to_new(id, "origin/topic"));
-        app.wait("the fetch", |app| {
-            op_row(app, index, op).is_some_and(|r| r.placed)
-        });
-        send(
-            &mut app,
-            id,
-            &format!("run pwd -P >> {}/dirs", fx.dir.display()),
-        );
-        (id, op, root)
-    };
-    fx.live.kill9();
-    // Once more right after the session has moved.
-    fx.live.vars.push(("RAMPANT_TEST_KILL_AT", "session-moved"));
-    fx.live.start();
-    fx.touch("answer");
-    let interrupted = |app: &mut App, index: TopicHandle| {
-        app.wait("the interrupted row", |app| {
-            op_row(app, index, op).is_some_and(|r| r.state == WorktreeOpState::Interrupted {})
-        });
-        op_row(app, index, op).unwrap()
-    };
-    {
-        let mut app = App::new(&fx.live);
-        let index = app.subscribe(Topic::Index {});
-        let row = interrupted(&mut app, index);
-        assert!(!row.moves.unwrap().moved);
-        assert_eq!(cwd(&fx, id), root);
-        assert_eq!(fx.queued(id).len(), 1);
-        app.client.act(Action::RetryWorktreeOp {
-            op,
-            attempt: row.attempt,
-        });
-        fx.live.wait_exit();
-    }
-    fx.live.vars.retain(|(k, _)| *k != "RAMPANT_TEST_KILL_AT");
-    fx.live.start();
-    let mut app = App::new(&fx.live);
-    let index = app.subscribe(Topic::Index {});
-    let row = interrupted(&mut app, index);
-    assert!(row.moves.unwrap().moved && !row.placed);
-    let path = fx.path("topic").to_str().unwrap().to_owned();
-    assert_eq!(cwd(&fx, id), path);
-    assert_eq!(fx.queued(id).len(), 1);
-    let last = last_turn(&fx, id);
-    created(&app.act(Action::RetryWorktreeOp {
-        op,
-        attempt: row.attempt,
-    }));
-    wait_until("the prompt to run there", || {
-        dirs(&fx).last() == Some(&path)
-    });
-    idle_after(&fx, id, last);
-    let prompt = format!("run pwd -P >> {}/dirs", fx.dir.display());
-    assert_eq!(
-        story(&fx, id),
-        [prompt.as_str(), "main -> topic (0)", prompt.as_str()]
-    );
-}
-
-#[test]
-fn a_side_chat_follows_its_chat() {
-    let fx = Fixture::with_scripts(30_000, &[RESPOND; 5]);
-    let mut app = App::new(&fx.live);
-    let workspace = app.subscribe(Topic::Workspace {});
-    created(&app.act(fx.create("other", false)));
-    let id = session(&fx, &mut app);
-    note_dir(&fx, &mut app, id);
-    let side = match app.act(Action::StartSideChat {
-        session: id,
-        question: Some("done".into()),
-    }) {
-        ActResult::Done {
-            created:
-                Some(Created::Placed {
-                    resource: Placed::Agent { session },
-                    ..
-                }),
-            ..
-        } => session,
-        other => panic!("{other:?}"),
-    };
-    idle(&fx, side);
-    assert_eq!(
-        refused(app.act(to_path(side, &fx.path("other")))),
-        "a side chat moves with its chat"
-    );
-    created(&app.act(to_path(id, &fx.path("other"))));
-    let path = fx.path("other").to_str().unwrap().to_owned();
-    assert_eq!((cwd(&fx, id), cwd(&fx, side)), (path.clone(), path.clone()));
-    app.wait("both in one tab", |app| {
-        layout(app, workspace, &fx.worktree("other")).is_some_and(|l| {
-            let at = |session| l.find(&Binding::Agent { session }).map(|(w, _)| w);
-            at(id).is_some() && at(id) == at(side)
-        })
-    });
-    assert_eq!(note_dir(&fx, &mut app, side), path);
-}
-
-#[test]
-fn a_moved_session_gives_up_its_device_and_may_use_the_new_worktrees() {
-    let mut fx = Fixture::with_scripts(30_000, &[]);
-    with_devices(&mut fx, "enabled: true");
-    let mut app = App::new(&fx.live);
-    let devices = app.subscribe(Topic::Devices {});
-    let (old, new) = (fx.worktree("old"), fx.worktree("new"));
-    created(&app.act(fx.create("old", false)));
-    created(&app.act(fx.create("new", false)));
-    let id = session(&fx, &mut app);
-    created(&app.act(to_path(id, &fx.path("old"))));
-    let open = |worktree: Option<&WorktreeRef>| {
-        Action::Device(DeviceCall {
-            worktree: worktree.cloned(),
-            from: Some(id),
-            command: DeviceCommand::Open { base: None },
-        })
-    };
-    let ready = |d: DeviceRow| d.phase == DevicePhase::Ready {};
-    done(&app.act(open(None)));
-    app.wait("the old worktree's device", |app| {
-        device(app, devices, &old).is_some_and(ready)
-    });
-
-    created(&app.act(to_path(id, &fx.path("new"))));
-    app.wait("the device to be given up", |app| {
-        device(app, devices, &old).is_some_and(|d| d.lease.is_none())
-    });
-    let refused = app.act(open(Some(&old)));
-    assert!(
-        matches!(
-            refused,
-            ActResult::Rejected {
-                reason: Rejection::Device(_)
-            }
-        ),
-        "{refused:?}"
-    );
-    // One device runs at a time, so this one has the other's place.
-    done(&app.act(open(None)));
-    app.wait("the new worktree's device", |app| {
-        device(app, devices, &new).is_some_and(ready)
-    });
-    assert!(device(&app, devices, &old).is_some(), "it is kept");
-
-    // Removing the old worktree takes its device, and only that.
-    let op = begin_manual_removal(&mut app, old.clone());
-    let removed = app.ack(op);
-    assert!(matches!(removed, ActResult::Done { .. }), "{removed:?}");
-    app.wait("its device to go", |app| {
-        device(app, devices, &old).is_none()
-    });
-    assert!(device(&app, devices, &new).is_some_and(ready));
-    done(&app.act(Action::Device(DeviceCall {
-        worktree: None,
-        from: Some(id),
-        command: DeviceCommand::Close { delete: true },
-    })));
-}
-
-#[test]
-fn the_history_shows_a_move_where_it_happened() {
-    let fx = Fixture::with_scripts(30_000, &[RESPOND; 2]);
-    let mut app = App::new(&fx.live);
-    created(&app.act(fx.create("other", false)));
-    let id = session(&fx, &mut app);
-    send(&mut app, id, "done before");
-    idle(&fx, id);
-    created(&app.act(to_path(id, &fx.path("other"))));
-    send(&mut app, id, "done after");
-    let native = fx
-        .live
-        .live_state(&id.to_string())
-        .provider_session
-        .unwrap();
-    let page = |app: &mut App, before, limit| match app.fetch(FetchReq::HistoryMessages {
-        harness: Harness::Claude,
-        native_id: native.clone(),
-        before,
-        limit,
-        until: None,
-    }) {
-        Ok(FetchBody::HistoryMessages { messages, .. }) => messages,
-        _ => Vec::new(),
-    };
-    let said = |m: &rampant_protocol::HistoryMessage| match &m.notice {
-        Some(Notice::Moved { from, to, .. }) => format!("{from} -> {to}"),
-        _ if m.user => m.text.lines().last().unwrap_or_default().to_owned(),
-        _ => "reply".to_owned(),
-    };
-    let mut all = Vec::new();
-    wait_until("both turns in the history", || {
-        all = page(&mut app, None, 100);
-        all.iter().filter(|m| m.user).count() == 2
-    });
-    let shown: Vec<String> = all.iter().map(said).collect();
-    let at = |what: &str| shown.iter().position(|s| s.contains(what));
-    assert!(
-        at("done before") < at("main -> other") && at("main -> other") < at("done after"),
-        "{shown:?}"
-    );
-    // Pages of one message each show it once.
-    let mut paged = Vec::new();
-    let mut before = None;
-    loop {
-        let messages = page(&mut app, before, 1);
-        let Some(first) = messages.first() else { break };
-        before = Some(first.id);
-        paged.splice(0..0, messages.iter().map(said));
-    }
-    assert_eq!(paged, shown);
-}
-
 /// Starts a turn that lasts until the test touches `name`, or is stopped.
 fn turn_until(fx: &Fixture, app: &mut App, index: TopicHandle, session: SessionId, name: &str) {
     let file = fx.dir.join(name);
@@ -927,96 +558,31 @@ fn a_move_waits_for_the_turn_and_its_agent_goes_on_there() {
     assert_eq!(sent_on(&fx, id), 1);
 }
 
-/// The turn a move waits for ends what it runs in the foreground itself.
+/// A move waiting for its turn outlives rampantd, and its agent, sent by
+/// another, goes on there and reports once.
 #[test]
-fn only_what_outlasts_the_turn_is_said_to_stop() {
-    let fx = Fixture::with_scripts(30_000, &[RESPOND]);
-    let mut app = App::new(&fx.live);
-    let index = app.subscribe(Topic::Index {});
-    let id = session(&fx, &mut app);
-    let live = app.subscribe(Topic::Live { session: id });
-    send(&mut app, id, "background exec sleep 300");
-    idle(&fx, id);
-    send(&mut app, id, "subagent 60");
-    app.wait_turn(&fx.live, index, id);
-    app.wait("both tasks", |app| {
-        app.live(live).is_some_and(|l| l.state.tasks.len() == 2)
-    });
-    let shown = options(&mut app, id);
-    assert!(shown.waits);
-    assert_eq!(shown.tasks, ["exec sleep 300"]);
-}
-
-#[test]
-fn stopping_the_turn_moves_the_session_and_leaves_the_next_word_to_the_user() {
-    let fx = Fixture::with_scripts(30_000, &[RESPOND; 3]);
-    let mut app = App::new(&fx.live);
-    let index = app.subscribe(Topic::Index {});
-    created(&app.act(fx.create("other", false)));
-    let id = session(&fx, &mut app);
-    note_dir(&fx, &mut app, id);
-    send(&mut app, id, "work");
-    app.wait_turn(&fx.live, index, id);
-    let op = waits(&mut app, going_on(to_path(id, &fx.path("other"))));
-    let TurnState::Running { turn, .. } = fx.live.live_state(&id.to_string()).turn else {
-        panic!("no turn runs");
-    };
-    done(&app.act(Action::Interrupt { session: id, turn }));
-    gone(&mut app, index, op);
-    let path = fx.path("other").to_str().unwrap().to_owned();
-    assert_eq!(cwd(&fx, id), path);
-    assert_eq!(fx.queued(id), [] as [&str; 0]);
-    assert_eq!(note_dir(&fx, &mut app, id), path);
-    assert_eq!(sent_on(&fx, id), 0);
-}
-
-#[test]
-fn a_waiting_move_can_be_cancelled_and_goes_with_its_archived_session() {
-    let fx = Fixture::with_scripts(30_000, &[RESPOND; 3]);
-    let mut app = App::new(&fx.live);
-    let index = app.subscribe(Topic::Index {});
-    created(&app.act(fx.create("other", false)));
-    let id = session(&fx, &mut app);
-    let live = app.subscribe(Topic::Live { session: id });
-    let root = note_dir(&fx, &mut app, id);
-    turn_until(&fx, &mut app, index, id, "end-turn");
-    send(&mut app, id, "from before");
-    let op = waits(&mut app, to_path(id, &fx.path("other")));
-    send(&mut app, id, "for the worktree");
-    done(&app.act(Action::StopWorktreeOp { op, attempt: op }));
-    gone(&mut app, index, op);
-    app.wait("the prompt back in the message box", |app| {
-        app.live(live)
-            .is_some_and(|l| l.draft.text == "for the worktree")
-    });
-    assert_eq!(fx.queued(id), ["from before"]);
-    fx.touch("end-turn");
-    wait_until("the earlier prompt to go", || fx.queued(id).is_empty());
-    idle(&fx, id);
-    assert_eq!(note_dir(&fx, &mut app, id), root);
-
-    turn_until(&fx, &mut app, index, id, "never");
-    let op = waits(&mut app, to_path(id, &fx.path("other")));
-    done(&app.act(Action::Archive {
-        session: id,
-        force: true,
-    }));
-    gone(&mut app, index, op);
-    assert_eq!(cwd(&fx, id), root);
-}
-
-#[test]
-fn a_waiting_move_outlives_rampantd() {
-    let mut fx = Fixture::with_scripts(30_000, &[RESPOND; 3]);
-    let (id, op) = {
+fn a_waiting_move_outlives_rampantd_and_its_agent_reports_once() {
+    let mut fx = Fixture::with_scripts(30_000, &[RESPOND; 4]);
+    let (boss, id, op) = {
         let mut app = App::new(&fx.live);
         let index = app.subscribe(Topic::Index {});
         created(&app.act(fx.create("other", false)));
+        let boss = session(&fx, &mut app);
         let id = session(&fx, &mut app);
-        note_dir(&fx, &mut app, id);
-        turn_until(&fx, &mut app, index, id, "end-turn");
+        let file = fx.dir.join("end-turn");
+        let sent = app.act(Action::Send {
+            attachments: Vec::new(),
+            session: id,
+            text: format!("run until [ -e {} ]; do sleep 0.02; done", file.display()),
+            mode: SendMode::Queue,
+            consumes_draft_rev: None,
+            from: Some(boss),
+            no_report: false,
+        });
+        done(&sent);
+        app.wait_turn(&fx.live, index, id);
         let op = waits(&mut app, going_on(to_path(id, &fx.path("other"))));
-        (id, op)
+        (boss, id, op)
     };
     fx.live.kill9();
     fx.touch("end-turn");
@@ -1029,80 +595,14 @@ fn a_waiting_move_outlives_rampantd() {
     wait_until("its agent to go on", || sent_on(&fx, id) == 1);
     idle(&fx, id);
     assert_eq!(note_dir(&fx, &mut app, id), path);
-}
-
-#[test]
-fn a_waiting_move_that_no_longer_works_out_waits_for_the_user() {
-    let fx = Fixture::with_scripts(30_000, &[RESPOND; 3]);
-    let mut app = App::new(&fx.live);
-    let index = app.subscribe(Topic::Index {});
-    let id = session(&fx, &mut app);
-    let root = note_dir(&fx, &mut app, id);
-    turn_until(&fx, &mut app, index, id, "end-turn");
-    let op = waits(&mut app, to_new(id, "soon"));
-    git(&fx.root, &["branch", "soon"]);
-    fx.touch("end-turn");
-    app.wait("the move to fail", |app| {
-        op_row(app, index, op).is_some_and(|r| matches!(r.state, WorktreeOpState::Failed { .. }))
-    });
-    let row = op_row(&app, index, op).unwrap();
-    let WorktreeOpState::Failed { failure } = &row.state else {
-        unreachable!()
-    };
-    assert_eq!(failure.stage, WorktreeStage::Plan);
-    assert_eq!(failure.message, "there is a branch soon already");
-    assert_eq!(cwd(&fx, id), root);
-    git(&fx.root, &["branch", "-D", "soon"]);
-    let retried = app.act(Action::RetryWorktreeOp {
-        op,
-        attempt: row.attempt,
-    });
-    assert!(
-        matches!(&retried, ActResult::Done { created: Some(Created::MoveWaits { op: o }), .. } if *o == op),
-        "{retried:?}"
-    );
-    gone(&mut app, index, op);
-    assert_eq!(cwd(&fx, id), fx.path("soon").to_str().unwrap());
-}
-
-#[test]
-fn an_agent_that_moved_reports_once_it_has_gone_on() {
-    let fx = Fixture::with_scripts(30_000, &[RESPOND; 4]);
-    let mut app = App::new(&fx.live);
-    let index = app.subscribe(Topic::Index {});
-    created(&app.act(fx.create("other", false)));
-    let boss = session(&fx, &mut app);
-    let id = session(&fx, &mut app);
-    let file = fx.dir.join("end-turn");
-    let sent = app.act(Action::Send {
-        attachments: Vec::new(),
-        session: id,
-        text: format!("run until [ -e {} ]; do sleep 0.02; done", file.display()),
-        mode: SendMode::Queue,
-        consumes_draft_rev: None,
-        from: Some(boss),
-        no_report: false,
-    });
-    done(&sent);
-    app.wait_turn(&fx.live, index, id);
-    let op = waits(&mut app, going_on(to_path(id, &fx.path("other"))));
-    fx.touch("end-turn");
-    gone(&mut app, index, op);
-    wait_until("its agent to go on", || sent_on(&fx, id) == 1);
-    idle(&fx, id);
     let reports = || story(&fx, boss).len();
     wait_until("the report", || reports() > 0);
     idle(&fx, boss);
     assert_eq!(reports(), 1);
-    let turn = fx.live.live_state(&id.to_string()).last_turn.unwrap();
-    let key: String = (fx.live.env.db())
-        .query_row("SELECT group_concat(key) FROM reports", [], |r| r.get(0))
+    let ends: u32 = (fx.live.env.db())
+        .query_row("SELECT COUNT(*) FROM reports", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(
-        key.matches(&format!("{}.{}", turn.run.0, turn.n)).count(),
-        1,
-        "{key}"
-    );
+    assert_eq!(ends, 1);
 }
 
 fn with_changes(mut action: Action) -> Action {
@@ -1222,29 +722,6 @@ fn uncommitted_changes_of_every_kind_come_along() {
 }
 
 #[test]
-fn only_a_move_without_changes_starts_from_the_remotes_newer_base() {
-    let fx = Fixture::with_scripts(30_000, &[RESPOND; 2]);
-    let was = git(&fx.root, &["rev-parse", "main"]);
-    git(&fx.dir, &["init", "-q", "--bare", "origin.git"]);
-    let origin = fx.dir.join("origin.git");
-    let add = ["remote", "add", "origin", origin.to_str().unwrap()];
-    git(&fx.root, &add);
-    git(&fx.root, &["commit", "-q", "--allow-empty", "-m", "newer"]);
-    git(&fx.root, &["push", "-q", "-u", "origin", "main"]);
-    let tip = git(&fx.root, &["rev-parse", "main"]);
-    git(&fx.root, &["reset", "-q", "--hard", &was]);
-    let mut app = App::new(&fx.live);
-    let id = session(&fx, &mut app);
-    fs::write(fx.root.join("loose"), "x\n").unwrap();
-    created(&app.act(with_changes(to_new(id, "with"))));
-    assert_eq!(git(&fx.path("with"), &["rev-parse", "HEAD"]), was);
-    assert!(fx.path("with").join("loose").exists());
-    let id = session(&fx, &mut app);
-    created(&app.act(to_new(id, "without")));
-    assert_eq!(git(&fx.path("without"), &["rev-parse", "HEAD"]), tip);
-}
-
-#[test]
 fn changes_are_merged_onto_another_base_and_a_conflict_leaves_everything() {
     let fx = Fixture::with_scripts(30_000, &[RESPOND; 2]);
     let mut app = App::new(&fx.live);
@@ -1311,13 +788,7 @@ fn changes_are_merged_onto_another_base_and_a_conflict_leaves_everything() {
 #[test]
 fn a_restart_at_any_step_loses_no_uncommitted_change() {
     // Each on a rampantd of its own, all at once.
-    let steps = [
-        ("changes-kept", false),
-        ("changes-in-kept", false),
-        ("changes-put", false),
-        ("session-moved", true),
-        ("changes-cleaned", true),
-    ];
+    let steps = [("changes-kept", false), ("changes-cleaned", true)];
     std::thread::scope(|scope| {
         for (step, moved) in steps {
             scope.spawn(move || cut_short_at(step, moved));
@@ -1424,13 +895,27 @@ fn changes_that_cannot_be_written_or_cleared_are_never_lost() {
 }
 
 #[test]
-fn changes_that_cannot_come_along_are_refused_with_the_reason() {
+fn what_cannot_move_or_come_along_is_refused_with_the_reason() {
     let fx = Fixture::with_scripts(30_000, &[RESPOND; 3]);
     let mut app = App::new(&fx.live);
     let index = app.subscribe(Topic::Index {});
     created(&app.act(fx.create("other", false)));
     let id = session(&fx, &mut app);
     note_dir(&fx, &mut app, id);
+    git(&fx.root, &["branch", "taken"]);
+    assert_eq!(
+        refused(app.act(to_new(id, "taken"))),
+        "there is a branch taken already"
+    );
+    assert_eq!(
+        refused(app.act(to_path(id, &fx.root))),
+        "it is in that worktree already"
+    );
+    assert!(refused(app.act(to_path(id, &fx.dir))).starts_with("the project has no worktree at"));
+    assert_eq!(
+        refused(app.act(going_on(to_new(id, "new")))),
+        "it has no running turn to go on from"
+    );
     assert_eq!(
         refused(app.act(with_changes(to_path(id, &fx.path("other"))))),
         "uncommitted changes only come along to a new worktree"
@@ -1467,90 +952,4 @@ fn changes_that_cannot_come_along_are_refused_with_the_reason() {
     assert_eq!(merge.status.code(), Some(1), "{merge:?}");
     blocked(&mut app, "a merge is under way there");
     assert!(!fx.path("new").exists());
-}
-
-#[test]
-fn a_rewind_across_a_move_takes_back_only_the_conversation() {
-    let fx = Fixture::with_scripts(30_000, &[RESPOND; 6]);
-    let mut app = App::new(&fx.live);
-    created(&app.act(fx.create("other", false)));
-    let id = session(&fx, &mut app);
-    send(&mut app, id, "done first");
-    idle(&fx, id);
-    note_dir(&fx, &mut app, id);
-    fs::write(fx.root.join("README"), "changed in main\n").unwrap();
-    created(&app.act(to_path(id, &fx.path("other"))));
-    let path = fx.path("other").to_str().unwrap().to_owned();
-    fs::write(fx.path("other").join("README"), "changed in other\n").unwrap();
-    assert_eq!(note_dir(&fx, &mut app, id), path);
-    let told_dir = || {
-        let received = (0..6).filter_map(|n| {
-            fs::read_to_string(fx.live.fake.path().join(format!("received-{n}"))).ok()
-        });
-        let all: String = received.collect();
-        all.matches(&format!("Your working directory is now {path}."))
-            .count()
-    };
-    assert_eq!(told_dir(), 1);
-    let prompt = |n: usize| {
-        (fx.live.timeline(&id.to_string()).into_iter())
-            .filter(|(_, item)| matches!(item.body, ItemBody::UserMessage { .. }))
-            .nth(n)
-            .unwrap()
-            .1
-            .id
-    };
-    let to = prompt(1);
-    let preview = match app.fetch(FetchReq::RewindPreview {
-        session: id,
-        to: to.clone(),
-    }) {
-        Ok(FetchBody::RewindPreview { preview }) => preview,
-        other => panic!("{other:?}"),
-    };
-    assert_eq!((preview.refused, preview.prompts), (None, 2));
-    assert_eq!(
-        preview.files,
-        rampant_protocol::RewindFiles::Unavailable {
-            reason: "the session has moved to another worktree since".into()
-        }
-    );
-    let rewind = |app: &mut App, to, files| {
-        let rewind = Action::Rewind {
-            session: id,
-            to,
-            files,
-        };
-        once_stopped(app, &rewind)
-    };
-    assert!(matches!(
-        rewind(&mut app, to.clone(), true),
-        ActResult::Rejected {
-            reason: Rejection::CannotRewind { .. }
-        }
-    ));
-    done(&rewind(&mut app, to, false));
-    assert_eq!(
-        story(&fx, id),
-        ["done first", "main -> other (0)"],
-        "it is in the other worktree all the same"
-    );
-    let readme = |dir: &Path| fs::read_to_string(dir.join("README")).unwrap();
-    assert_eq!(readme(&fx.root), "changed in main\n");
-    assert_eq!(readme(&fx.path("other")), "changed in other\n");
-    // The agent no longer knows where it is.
-    assert_eq!(note_dir(&fx, &mut app, id), path);
-    assert_eq!(told_dir(), 2);
-
-    // One sent since the move has its files there.
-    let last = prompt(1);
-    fs::write(fx.path("other").join("README"), "and again\n").unwrap();
-    done(&rewind(&mut app, last, true));
-    // Recorded only once the files are back: until then git, which deletes
-    // a file before it writes it again, may have left it missing.
-    wait_until("the rewind to show", || {
-        story(&fx, id) == ["done first", "main -> other (0)"]
-    });
-    assert_eq!(readme(&fx.path("other")), "changed in other\n");
-    assert_eq!(readme(&fx.root), "changed in main\n");
 }

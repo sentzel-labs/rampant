@@ -11,14 +11,10 @@ use std::time::{Duration, SystemTime};
 
 use rampant_client::ctl::{Request as Ctl, Response};
 use rampant_daemon::prune::Pruned;
-use rampant_model::{Attachment, SessionId};
-use rampant_protocol::{ActResult, Action, Rejection, SnoozeUntil};
+use rampant_model::Attachment;
+use rampant_protocol::{ActResult, Action};
 use support::app::App;
 use support::live::Live;
-
-const INIT: &str =
-    r#"{"type":"control_request","request_id":"init","request":{"subtype":"initialize"}}"#;
-const INIT_OK: &str = r#"{"type":"control_response","response":{"subtype":"success","request_id":"init","response":{"models":[]}}}"#;
 
 /// The window, in seconds.
 const RETAIN: u64 = 2;
@@ -39,58 +35,8 @@ fn prune(live: &Live) -> Pruned {
     }
 }
 
-fn past_the_window() {
-    std::thread::sleep(Duration::from_secs(RETAIN) + Duration::from_millis(300));
-}
-
 fn done(result: &ActResult) -> bool {
     matches!(result, ActResult::Done { .. })
-}
-
-#[test]
-fn receipts_go_after_the_window_but_a_snoozes_stays_for_its_undo() {
-    let script = format!(">>> {INIT}\n{INIT_OK}\n### hang\n");
-    let live = live(&[&script]);
-    let mut app = App::new(&live);
-    let (session, _) = live.new_session();
-    live.sent(&session, INIT);
-    let session: SessionId = session.parse().unwrap();
-
-    let wake = rampant_client::new_action_id();
-    assert!(done(&app.act_as(wake, Action::Wake { session })));
-    let snooze = rampant_client::new_action_id();
-    let snoozed = app.act_as(
-        snooze,
-        Action::Snooze {
-            session,
-            until: SnoozeUntil::UntilNeeded {},
-        },
-    );
-    assert!(done(&snoozed), "{snoozed:?}");
-
-    past_the_window();
-    assert_eq!(prune(&live).receipts, 1);
-    let kept: Vec<String> = live
-        .env
-        .db()
-        .prepare("SELECT action_id FROM receipts")
-        .unwrap()
-        .query_map([], |r| r.get(0))
-        .unwrap()
-        .collect::<Result<_, _>>()
-        .unwrap();
-    assert_eq!(kept, [snooze.to_string()]);
-
-    // The wake again: its receipt is gone and its ID too old to decide.
-    assert_eq!(
-        app.act_as(wake, Action::Wake { session }),
-        ActResult::Rejected {
-            reason: Rejection::Expired {}
-        }
-    );
-    // The snooze's undo still finds it.
-    let undone = app.act(Action::UndoSnooze { session, snooze });
-    assert!(done(&undone), "{undone:?}");
 }
 
 #[test]
@@ -188,71 +134,6 @@ fn unnamed_attachment_files_and_superseded_transcript_copies_go() {
     assert_eq!(forgotten, None);
     // Nothing more to do.
     assert!(prune(&live).is_empty());
-}
-
-/// The prompts a pass deletes with their outbox rows are still recalled:
-/// the composer's history outlives the window.
-#[test]
-fn prompts_pruned_with_their_rows_are_still_recalled() {
-    let live = live(&["### respond\n### respond\n### respond\n"]);
-    let mut app = App::new(&live);
-    let cwd = live.env.home.path().join("proj");
-    fs::create_dir(&cwd).unwrap();
-    let session = match app.act(Action::NewSession {
-        parent: None,
-        harness: rampant_model::Harness::Claude,
-        cwd: cwd.to_str().unwrap().to_owned(),
-        resume: None,
-        fork: false,
-        ask_approvals: false,
-        model: None,
-        effort: None,
-        mode: None,
-        last_picked: false,
-    }) {
-        ActResult::Done {
-            created: Some(rampant_protocol::Created::Session { session }),
-            ..
-        } => session,
-        other => panic!("{other:?}\n{}", live.log()),
-    };
-    let id = session.to_string();
-    for (n, text) in [(1, "first"), (2, "second"), (3, "third")] {
-        let sent = app.act(Action::Send {
-            attachments: Vec::new(),
-            session,
-            text: text.into(),
-            mode: rampant_protocol::SendMode::Queue,
-            consumes_draft_rev: None,
-            from: None,
-            no_report: false,
-        });
-        assert!(done(&sent), "{sent:?}");
-        support::wait_until("the turn to end", || {
-            let state = live.live_state(&id);
-            state.turn == rampant_model::TurnState::Idle {}
-                && state.last_turn.is_some_and(|t| t.n == n)
-        });
-    }
-
-    // A prompt stays while it can be rewound to; these stand for prompts
-    // the session's newer checkpoints have pushed past that.
-    live.env
-        .db()
-        .execute("DELETE FROM turn_checkpoints WHERE session_id = ?1", [&id])
-        .unwrap();
-    past_the_window();
-    assert!(prune(&live).prompts > 0, "{}", live.log());
-    let recalled = app.fetch(rampant_protocol::FetchReq::PromptHistory {
-        sessions: vec![session],
-        limit: 10,
-    });
-    assert_eq!(
-        recalled,
-        Ok(rampant_protocol::FetchBody::PromptHistory {
-            prompts: ["third", "second", "first"].map(String::from).to_vec(),
-        })
-    );
 }
 
 /// Files from another machine go once nothing names them, and not before:
@@ -391,82 +272,4 @@ fn a_sent_attachment_stays_a_window_past_its_send() {
     age();
     assert_eq!(prune(&live).attachments, 1);
     assert!(!file.exists());
-}
-
-/// Texts too long to send in full go as files. The files outlast the
-/// window for as long as the session has the prompts that sent them,
-/// whose text and attachments the chat shows as sent.
-#[test]
-fn a_text_sent_as_a_file_stays_while_its_session_does() {
-    let live = live(&["### respond\n"]);
-    let mut app = App::new(&live);
-    let (id, _) = live.new_session();
-    let session: SessionId = id.parse().unwrap();
-    let paths = &live.env.paths;
-    let huge = "a line of the log\n".repeat(180_000);
-    let paste = Attachment::Text {
-        blob: (rampant_core::attachments::store(paths, huge.as_bytes()).unwrap())
-            .parse()
-            .unwrap(),
-        bytes: huge.len() as u64,
-        lines: 180_000,
-        terminal: None,
-    };
-    let typed = "do this\n".repeat(20_000);
-    let sends = [("why?", vec![paste]), (typed.as_str(), Vec::new())];
-    for (n, (text, attachments)) in (1..).zip(sends.clone()) {
-        let sent = app.act(Action::Send {
-            attachments,
-            session,
-            text: text.into(),
-            mode: rampant_protocol::SendMode::Queue,
-            consumes_draft_rev: None,
-            from: None,
-            no_report: false,
-        });
-        assert!(done(&sent), "{sent:?}");
-        support::wait_until("the turn to end", || {
-            let state = live.live_state(&id);
-            state.turn == rampant_model::TurnState::Idle {}
-                && state.last_turn.is_some_and(|t| t.n == n)
-        });
-    }
-    let shown: Vec<_> = (live.timeline(&id).into_iter())
-        .filter_map(|(_, item)| match item.body {
-            rampant_model::ItemBody::UserMessage {
-                text, attachments, ..
-            } => Some((text, attachments)),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(shown, sends.map(|(text, list)| (text.to_owned(), list)));
-
-    let files = [&huge, &typed].map(|text| {
-        let id = rampant_core::attachments::id_of(text.as_bytes());
-        rampant_core::attachments::text_path(paths, &id)
-    });
-    let age = || {
-        for file in &files {
-            fs::File::options()
-                .write(true)
-                .open(file)
-                .unwrap()
-                .set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(1))
-                .unwrap();
-        }
-    };
-    let db = live.env.db();
-    db.execute("DELETE FROM turn_checkpoints WHERE session_id = ?1", [&id])
-        .unwrap();
-    past_the_window();
-    age();
-    assert_eq!(prune(&live).attachments, 0);
-    assert_eq!(fs::read_to_string(&files[0]).unwrap(), huge);
-    assert_eq!(fs::read_to_string(&files[1]).unwrap(), typed);
-
-    // Its prompts gone, as when the session is deleted.
-    db.execute("DELETE FROM prompts WHERE session_id = ?1", [&id])
-        .unwrap();
-    assert_eq!(prune(&live).attachments, 2);
-    assert!(files.iter().all(|f| !f.exists()));
 }

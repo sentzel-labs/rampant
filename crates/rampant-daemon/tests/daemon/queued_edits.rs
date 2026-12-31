@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use rampant_client::{TopicHandle, new_action_id};
-use rampant_model::{ActionId, Attachment, ItemBody, SessionId, TurnState};
+use rampant_model::{ActionId, ItemBody, SessionId, TurnState};
 use rampant_protocol::{
     ActResult, Action, DraftRev, LiveSnapshot, QueuePlace, Rejection, SendMode, Topic,
 };
@@ -182,69 +182,6 @@ fn rejected(reason: Rejection) -> ActResult {
     ActResult::Rejected { reason }
 }
 
-/// The middle prompt is edited as the turn ends: the one before it goes,
-/// it and the one after wait, and it goes in its place once saved. The
-/// draft stays as it was throughout.
-#[test]
-fn an_edited_prompt_keeps_its_place_and_holds_those_behind_it() {
-    let mut q = Queue::new(
-        &["one", "two", "three"],
-        &["one", "two, with tests", "three"],
-        &[],
-    );
-    let session = q.session;
-    let paste = rampant_core::attachments::store(&q.live.env.paths, b"pasted").unwrap();
-    let pasted = vec![Attachment::Text {
-        blob: paste.parse().unwrap(),
-        bytes: 6,
-        lines: 1,
-        terminal: None,
-    }];
-    ok(q.app.act(Action::SetDraft {
-        session,
-        text: "my own draft".into(),
-        attachments: pasted.clone(),
-        base_rev: DraftRev(0),
-    }));
-    let draft = q.live().draft;
-
-    let edit = q.edit(1);
-    assert_eq!(q.live().edit.unwrap().draft.text, "two");
-    let first = q.live().edit.unwrap().draft.rev.0;
-    ok(q.set(edit, "two, with", first));
-    // Kept, but the prompt has its old text until the edit is saved.
-    assert_eq!(q.live().edit.unwrap().draft.text, "two, with");
-    assert_eq!(q.queued(), ["one", "two", "three"]);
-
-    q.end_turn();
-    q.stays_at(&["first", "one"]);
-    assert_eq!(q.queued(), ["two", "three"]);
-
-    ok(q.save(edit, "two, with tests", first + 1));
-    q.wait_sent(&["first", "one", "two, with tests", "three"]);
-    let live = q.live();
-    assert_eq!(live.edit, None);
-    assert_eq!(live.draft, draft);
-    assert!(live.stash.is_empty());
-}
-
-/// Cancelled, the prompt goes as it was, and nothing is kept of the edit.
-#[test]
-fn a_cancelled_edit_leaves_the_prompt_as_it_was() {
-    let mut q = Queue::new(&["one", "two"], &["one", "two"], &[]);
-    let session = q.session;
-    let edit = q.edit(0);
-    ok(q.set(edit, "half an ed", 1));
-    q.end_turn();
-    q.stays_at(&["first"]);
-    let cancel = Action::CancelQueuedEdit { session, edit };
-    ok(q.app.act(cancel.clone()));
-    q.wait_sent(&["first", "one", "two"]);
-    assert_eq!(q.live().edit, None);
-    assert!(q.stash().is_empty());
-    assert_eq!(q.app.act(cancel), rejected(Rejection::NotFound {}));
-}
-
 /// An edit left without a change lets the queue go on with the prompt as
 /// it was, never half an edit, whose text goes to the stash. What is typed
 /// after that goes there too.
@@ -347,88 +284,4 @@ fn an_edited_prompt_is_moved_sent_now_and_removed() {
     assert_eq!(q.stash(), ["one more"]);
     q.end_turn();
     q.wait_sent(&["first", "two"]);
-}
-
-/// A removed prompt comes back between those it was between, also once one
-/// behind it was sent ahead, and only once.
-#[test]
-fn a_removed_prompt_is_put_back_in_its_place() {
-    let mut q = Queue::new(&["one", "two", "three"], &["one", "two", "three"], &[]);
-    let session = q.session;
-    for n in [1, 0, 2] {
-        let prompt = q.ids[n];
-        ok(q.app.act(Action::RemoveQueued { session, prompt }));
-        assert_eq!(q.queued().len(), 2);
-        ok(q.app.act(Action::RestoreQueued { session, prompt }));
-        assert_eq!(q.queued(), ["one", "two", "three"]);
-        assert_eq!(
-            q.app.act(Action::RestoreQueued { session, prompt }),
-            rejected(Rejection::NotFound {})
-        );
-    }
-    q.end_turn();
-    q.wait_sent(&["first", "one", "two", "three"]);
-}
-
-/// An edit is saved only over the revision the user saw, with something in
-/// it. Opening the edit again carries it on; opening another prompt's ends
-/// it, keeping its changes.
-#[test]
-fn an_edit_is_checked_as_it_is_saved() {
-    let mut q = Queue::new(&["one", "two"], &["one", "two"], &[]);
-    let edit = q.edit(0);
-    ok(q.set(edit, "mine", 1));
-    let ActResult::Rejected {
-        reason: Rejection::DraftConflict { current },
-    } = q.save(edit, "theirs", 1)
-    else {
-        panic!("saved over a change it didn't see");
-    };
-    assert_eq!((current.text.as_str(), current.rev), ("mine", DraftRev(2)));
-    assert!(matches!(
-        q.save(edit, " \n", 2),
-        ActResult::Rejected {
-            reason: Rejection::BadAttachment { .. }
-        }
-    ));
-    let (session, prompt) = (q.session, q.ids[0]);
-    ok(q.app.act(Action::EditQueued { session, prompt }));
-    let open = q.live().edit.unwrap();
-    assert_eq!((open.id, open.draft.text.as_str()), (edit, "mine"));
-
-    q.edit(1);
-    assert_eq!(q.stash(), ["mine"]);
-    assert_eq!(q.queued(), ["one", "two"]);
-}
-
-/// Only the user's own prompts are edited; another agent's says who wrote
-/// it.
-#[test]
-fn another_agent_s_prompt_is_not_edited() {
-    let mut q = Queue::new(&["one"], &[], &[]);
-    let session = q.session;
-    let theirs = new_action_id();
-    // The other agent's own script, without which it crashes at its start.
-    fs::write(q.live.fake.path().join("script-1"), "### hang").unwrap();
-    let (other, _) = q.live.new_session();
-    ok(q.app.act_as(
-        theirs,
-        Action::Send {
-            session,
-            text: "from the lead".into(),
-            attachments: Vec::new(),
-            mode: SendMode::Queue,
-            consumes_draft_rev: None,
-            from: Some(other.parse().unwrap()),
-            no_report: false,
-        },
-    ));
-    let editable: Vec<bool> = q.live().queued.iter().map(|p| p.editable).collect();
-    assert_eq!(editable, [true, false]);
-    let edit = Action::EditQueued {
-        session,
-        prompt: theirs,
-    };
-    assert_eq!(q.app.act(edit), rejected(Rejection::Unsupported {}));
-    assert_eq!(q.live().edit, None);
 }

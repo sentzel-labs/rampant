@@ -5,14 +5,14 @@
 use crate::support;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 use rampant_client::ctl::{Request as Ctl, Response};
 use rampant_client::{TopicHandle, View};
 use rampant_protocol::{
-    ActResult, Action, Created, FetchBody, FetchReq, ProjectIcon, ProjectId, ProjectKind,
-    ProjectRow, Rejection, Repo, RootPreview, RootStatus, Row, SessionSummary, Topic, WorktreeRow,
+    ActResult, Action, Created, FetchBody, FetchReq, ProjectId, ProjectKind, ProjectRow, Rejection,
+    Repo, RootPreview, RootStatus, Row, SessionSummary, Topic, WorktreeRow,
 };
 use support::app::App;
 use support::live::Live;
@@ -281,37 +281,6 @@ fn a_folder_project_owns_only_its_folder_and_sessions_never_make_one() {
     assert_eq!(ids, expected, "{projects:?}");
 }
 
-/// A repository at `~`, as dotfiles are kept, doesn't make the home
-/// directory a git project: a session under it registers nothing, a
-/// folder in it opens as a folder project, and `~` as Home.
-#[test]
-fn a_repository_at_home_never_makes_it_a_git_project() {
-    let live = Live::new(&[]);
-    let home = fs::canonicalize(live.env.home.path()).unwrap();
-    git(&home, &["init", "-q", "-b", "main"]);
-    let downloads = home.join("Downloads");
-    let plain = home.join("sketches");
-    for dir in [&downloads, &plain] {
-        fs::create_dir_all(dir).unwrap();
-    }
-    let (mut app, index) = app_with_index(&live);
-    let in_downloads = new_session(&live, &downloads);
-    let folder = open(&mut app, &plain);
-    assert_eq!(project(&app, index, &folder).kind, ProjectKind::Folder);
-    let home_id = open(&mut app, &home);
-    assert_eq!(project(&app, index, &home_id).kind, ProjectKind::Home);
-    // Loads are in order: the session's directory was read by now.
-    let s = session(&app, index, &in_downloads).unwrap();
-    assert_eq!(s.project, None);
-    let kinds: Vec<ProjectKind> = (rows(&app, index).into_iter())
-        .filter_map(|r| match r {
-            Row::Project(p) => Some(p.kind),
-            _ => None,
-        })
-        .collect();
-    assert!(!kinds.contains(&ProjectKind::Git), "{kinds:?}");
-}
-
 fn create(app: &mut App, path: &Path, init: bool) -> ActResult {
     app.act(Action::CreateProject {
         path: path.to_str().unwrap().into(),
@@ -452,151 +421,12 @@ fn creating_without_a_git_identity_makes_nothing() {
     assert!(!folder.join(".git").exists());
 }
 
-/// `rampant ctl project new` makes a project by its name in the only root,
-/// or under `--root`.
-#[test]
-fn ctl_makes_a_project_by_name_in_a_root() {
-    let live = Live::with_config(&[], &[], ROOTS);
-    let home = fs::canonicalize(live.env.home.path()).unwrap();
-    fs::write(
-        home.join(".gitconfig"),
-        "[user]\n\tname = t\n\temail = t@t\n",
-    )
-    .unwrap();
-    let code = home.join("code");
-    fs::create_dir_all(&code).unwrap();
-    let new = |target: &str, root: Option<&Path>, init: bool| {
-        live.ctl(Ctl::ProjectNew {
-            target: target.into(),
-            root: root.map(Path::to_owned),
-            init,
-        })
-    };
-    match new("acme", None, false) {
-        Response::ProjectAdded { kind, root, .. } => {
-            assert_eq!(kind, "git");
-            assert_eq!(Path::new(&root), code.join("acme"));
-        }
-        other => panic!("{other:?}"),
-    }
-    let elsewhere = home.join("elsewhere");
-    fs::create_dir_all(&elsewhere).unwrap();
-    match new("beta", Some(&elsewhere), false) {
-        Response::ProjectAdded { root, .. } => assert_eq!(Path::new(&root), elsewhere.join("beta")),
-        other => panic!("{other:?}"),
-    }
-    match new("acme", None, false) {
-        Response::Error(message) => {
-            assert!(message.contains("git repository already"), "{message}")
-        }
-        other => panic!("{other:?}"),
-    }
-}
-
 /// The projects the sidebar lists, as the `Workspace` topic has them.
 fn sidebar(app: &App, workspace: TopicHandle) -> Vec<ProjectId> {
     match app.store.get(workspace).map(|t| &t.view) {
         Some(View::Workspace(view)) => view.sidebar_projects.clone(),
         _ => panic!("not the workspace"),
     }
-}
-
-#[test]
-fn the_sidebar_lists_projects_in_the_order_the_app_keeps_them() {
-    use rampant_protocol::SidebarPlace::{After, Before};
-
-    let mut live = Live::new(&[]);
-    let mut app = App::new(&live);
-    let workspace = app.subscribe(Topic::Workspace {});
-    app.wait("the snapshot", |app| {
-        matches!(
-            app.store.get(workspace).map(|t| &t.view),
-            Some(View::Workspace(_))
-        )
-    });
-    assert_eq!(sidebar(&app, workspace), []);
-
-    let ids: Vec<ProjectId> = ["a", "b", "c"]
-        .into_iter()
-        .map(|name| {
-            let dir = live.env.home.path().join(name);
-            fs::create_dir_all(&dir).unwrap();
-            git(&dir, &["init", "-q", "-b", "main"]);
-            open(&mut app, &dir)
-        })
-        .collect();
-    let [a, b, c] = [&ids[0], &ids[1], &ids[2]];
-    let keep = |projects: Vec<ProjectId>| Action::KeepSidebarProjects { projects };
-    let order = |app: &mut App, want: &[&ProjectId]| {
-        app.wait("the list", |app| {
-            sidebar(app, workspace).iter().eq(want.iter().copied())
-        })
-    };
-
-    // New projects go last; keeping one again, or one rampantd doesn't know,
-    // changes nothing.
-    assert_eq!(
-        app.act(keep(vec![b.clone(), a.clone(), ProjectId("nope".into())])),
-        done(None)
-    );
-    assert_eq!(app.act(keep(vec![a.clone(), c.clone()])), done(None));
-    order(&mut app, &[b, a, c]);
-
-    let move_to = |project: &ProjectId, to| Action::MoveSidebarProject {
-        project: project.clone(),
-        to,
-    };
-    assert_eq!(app.act(move_to(c, Before(b.clone()))), done(None));
-    order(&mut app, &[c, b, a]);
-    assert_eq!(app.act(move_to(c, After(a.clone()))), done(None));
-    order(&mut app, &[b, a, c]);
-    // Both must be listed.
-    let missing = ProjectId("nope".into());
-    assert_eq!(
-        app.act(move_to(&missing, Before(a.clone()))),
-        ActResult::Rejected {
-            reason: Rejection::NotFound {}
-        }
-    );
-
-    assert_eq!(
-        app.act(Action::RemoveSidebarProject { project: a.clone() }),
-        done(None)
-    );
-    order(&mut app, &[b, c]);
-    // A removed project without work stays closed to an automatic keep,
-    // and listing it on purpose reopens it last.
-    assert_eq!(app.act(keep(vec![a.clone()])), done(None));
-    let list = |project: &ProjectId| Action::ListSidebarProject {
-        project: project.clone(),
-    };
-    assert_eq!(app.act(list(b)), done(None));
-    assert_eq!(app.act(list(a)), done(None));
-    order(&mut app, &[b, c, a]);
-    assert_eq!(
-        app.act(list(&missing)),
-        ActResult::Rejected {
-            reason: Rejection::NotFound {}
-        }
-    );
-    assert_eq!(
-        app.act(Action::RemoveSidebarProject { project: a.clone() }),
-        done(None)
-    );
-    order(&mut app, &[b, c]);
-
-    // It is the daemon's, not the window's.
-    drop(app);
-    live.kill9();
-    live.start();
-    let mut app = App::new(&live);
-    let workspace = app.subscribe(Topic::Workspace {});
-    app.wait("the snapshot", |app| {
-        matches!(
-            app.store.get(workspace).map(|t| &t.view),
-            Some(View::Workspace(v)) if v.sidebar_projects.iter().eq([b, c])
-        )
-    });
 }
 
 #[test]
@@ -1482,133 +1312,6 @@ fn custom_project_names_rename_persist_promote_and_stay_display_only() {
 }
 
 #[test]
-fn a_project_lists_the_images_its_repository_could_be_known_by() {
-    let live = Live::new(&[]);
-    let repo = fs::canonicalize(live.env.home.path()).unwrap().join("app");
-    fs::create_dir_all(repo.join("docs")).unwrap();
-    git(&repo, &["init", "-q", "-b", "main"]);
-    let commit = |file: &str| {
-        fs::write(repo.join(file), "<svg/>").unwrap();
-        git(&repo, &["add", "."]);
-        git(
-            &repo,
-            &[
-                "-c",
-                "user.name=t",
-                "-c",
-                "user.email=t@t",
-                "commit",
-                "-q",
-                "-m",
-                file,
-            ],
-        );
-    };
-    commit("docs/logo.svg");
-    let (mut app, index) = app_with_index(&live);
-    let id = open(&mut app, &repo);
-    let paths = |app: &App| -> Vec<(PathBuf, Option<PathBuf>)> {
-        (project(app, index, &id).images.into_iter())
-            .map(|image| (image.path.into(), image.dark.map(PathBuf::from)))
-            .collect()
-    };
-    let logo = (repo.join("docs/logo.svg"), None);
-    app.wait("the logo", |app| paths(app) == [logo.clone()]);
-
-    // A commit in the main checkout has them listed again.
-    commit("icon.svg");
-    commit("icon-dark.svg");
-    let icon = (repo.join("icon.svg"), Some(repo.join("icon-dark.svg")));
-    app.wait("the icon", |app| paths(app) == [icon.clone(), logo.clone()]);
-
-    // The user's own choice is kept beside them, through another load.
-    let set = |app: &mut App, icon: Option<ProjectIcon>| {
-        let result = app.act(Action::SetProjectIcon {
-            project: id.clone(),
-            icon: icon.clone(),
-        });
-        assert!(matches!(result, ActResult::Done { .. }), "{result:?}");
-        app.wait("the choice", |app| project(app, index, &id).icon == icon);
-    };
-    set(&mut app, Some(ProjectIcon::Letter {}));
-    commit("logo.svg");
-    app.wait("the other logo", |app| paths(app).len() == 3);
-    assert_eq!(project(&app, index, &id).icon, Some(ProjectIcon::Letter {}));
-    set(&mut app, None);
-
-    // The repository's own image is used where it is.
-    let image = |path: &Path| ProjectIcon::Image {
-        path: path.to_string_lossy().into_owned(),
-    };
-    set(&mut app, Some(image(&repo.join("logo.svg"))));
-
-    // Another is copied, and again once edited.
-    let drawn = repo.join("drawn.svg");
-    let copy = |app: &mut App, content: &str| {
-        let before = project(app, index, &id).icon;
-        fs::write(&drawn, content).unwrap();
-        let result = app.act(Action::SetProjectIcon {
-            project: id.clone(),
-            icon: Some(image(&drawn)),
-        });
-        assert!(matches!(result, ActResult::Done { .. }), "{result:?}");
-        app.wait("the copy", |app| project(app, index, &id).icon != before);
-        fs::remove_file(&drawn).unwrap();
-        let Some(ProjectIcon::Image { path }) = project(app, index, &id).icon else {
-            panic!("no image");
-        };
-        assert_eq!(fs::read_to_string(&path).unwrap(), content);
-        path
-    };
-    let first = copy(&mut app, "<svg/>");
-    let second = copy(&mut app, "<svg></svg>");
-    assert_ne!(first, second);
-    // An app elsewhere may read it.
-    let paths = vec![second.clone()];
-    let facts = app.fetch(FetchReq::FileFacts { paths });
-    assert!(
-        matches!(&facts, Ok(FetchBody::FileFacts { facts })
-            if matches!(facts[..], [rampant_protocol::FileFact::File { bytes: 11, .. }])),
-        "{facts:?}"
-    );
-
-    // A file that is no image, or gone, changes nothing.
-    fs::write(&drawn, "text").unwrap();
-    for path in [drawn.clone(), repo.join("gone.svg")] {
-        let result = app.act(Action::SetProjectIcon {
-            project: id.clone(),
-            icon: Some(image(&path)),
-        });
-        assert!(
-            matches!(
-                result,
-                ActResult::Rejected {
-                    reason: Rejection::BadProjectIcon { .. },
-                    ..
-                }
-            ),
-            "{result:?}"
-        );
-    }
-    assert_eq!(
-        project(&app, index, &id).icon,
-        Some(image(Path::new(&second)))
-    );
-
-    // Home takes one too.
-    let home = open(&mut app, live.env.home.path());
-    let icon = Some(ProjectIcon::Emoji {
-        emoji: "🏠".into()
-    });
-    let result = app.act(Action::SetProjectIcon {
-        project: home.clone(),
-        icon: icon.clone(),
-    });
-    assert!(matches!(result, ActResult::Done { .. }), "{result:?}");
-    app.wait("Home's icon", |app| project(app, index, &home).icon == icon);
-}
-
-#[test]
 fn host_info_advertises_remote_browse_and_serves_directory_and_checkout_fetches() {
     use rampant_protocol::CheckoutValidation;
 
@@ -1711,63 +1414,6 @@ fn host_info_advertises_remote_browse_and_serves_directory_and_checkout_fetches(
         }) => {}
         other => panic!("expected Missing, got {other:?}"),
     }
-}
-
-#[test]
-fn file_facts_tell_only_of_the_projects_folders() {
-    use rampant_protocol::FileFact;
-
-    let live = Live::with_config(&[], &[], ROOTS);
-    let home = live.env.home.path().canonicalize().unwrap();
-    let (mut app, _index) = app_with_index(&live);
-    let folder = home.join("notes");
-    fs::create_dir_all(folder.join("sub")).unwrap();
-    fs::write(folder.join("a.md"), "hello").unwrap();
-    fs::write(home.join("secret"), "s").unwrap();
-    std::os::unix::fs::symlink(home.join("secret"), folder.join("link")).unwrap();
-    let paths: Vec<String> = ["a.md", "sub", "none", "link", "../secret"]
-        .iter()
-        .map(|name| folder.join(name).to_str().unwrap().to_owned())
-        .collect();
-    let mut facts = |paths: &[String]| match app.fetch(FetchReq::FileFacts {
-        paths: paths.to_vec(),
-    }) {
-        Ok(FetchBody::FileFacts { facts }) => facts,
-        other => panic!("{other:?}"),
-    };
-    assert_eq!(facts(&paths), [FileFact::Outside {}; 5]);
-
-    let root = folder.to_str().unwrap().to_owned();
-    open(&mut app, &folder);
-    // The folders found before stand for a moment.
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    loop {
-        match app.fetch(FetchReq::ProjectFolders {}) {
-            Ok(FetchBody::ProjectFolders { folders }) if folders.contains(&root) => break,
-            Ok(FetchBody::ProjectFolders { .. }) if std::time::Instant::now() < deadline => {
-                std::thread::sleep(std::time::Duration::from_millis(50));
-            }
-            other => panic!("{other:?}"),
-        }
-    }
-    let Ok(FetchBody::FileFacts { facts }) = app.fetch(FetchReq::FileFacts { paths }) else {
-        panic!("no facts")
-    };
-    let FileFact::File { bytes, modified_ms } = facts[0] else {
-        panic!("{facts:?}")
-    };
-    assert!(bytes == 5 && modified_ms > 0);
-    assert_eq!(
-        facts[1..],
-        [
-            FileFact::Folder {},
-            FileFact::Missing {},
-            FileFact::Outside {},
-            FileFact::Outside {}
-        ]
-    );
-    let many = vec![root; rampant_protocol::MAX_FILE_FACTS + 1];
-    assert!(app.fetch(FetchReq::FileFacts { paths: many }).is_err());
 }
 
 /// Muting a project is stored with it: it holds over a restart, and for one

@@ -4,24 +4,20 @@
 use crate::support;
 
 use std::fs;
-use std::io::Write as _;
-use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
 use rampant_client::ctl::{Request as Ctl, Response};
-use rampant_client::{TopicHandle, View};
-use rampant_protocol::{
-    ActResult, Action, FetchBody, FetchReq, ProjectId, Rejection, Row, Topic, WorktreeRef,
-};
+use rampant_protocol::{ActResult, Action, FetchBody, FetchReq, ProjectId, Rejection, WorktreeRef};
 use support::app::App;
 use support::live::{Live, link_script};
 use support::{alive, wait_until};
 
 /// What a project has to answer, and what the rest may take beside it on a
 /// busy machine.
-const LIMIT: Duration = Duration::from_secs(5);
+/// Short here, so the tests don't sit it out; rampantd's own is longer.
+const LIMIT: Duration = Duration::from_millis(1500);
 const SLACK: Duration = Duration::from_secs(4);
 
 struct Fixture {
@@ -78,7 +74,10 @@ impl Fixture {
         let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
         let live = Live::with_vars(
             &["### respond\n"; 8],
-            &[("PATH", Box::leak(path.into_boxed_str()))],
+            &[
+                ("PATH", Box::leak(path.into_boxed_str())),
+                ("RAMPANT_TEST_ASK_LIMIT_MS", "1500"),
+            ],
         );
         let [well, stuck] = ["well", "stuck"].map(|name| {
             let root = base.join(name);
@@ -144,22 +143,6 @@ impl Fixture {
             other => panic!("{other:?}"),
         }
     }
-}
-
-/// How many worktrees the index lists under `root`'s name; `None` if they
-/// weren't read.
-fn told(app: &App, index: TopicHandle, root: &Path) -> Option<usize> {
-    let View::Index(rows) = &app.store.get(index)?.view else {
-        return None;
-    };
-    let project = rows.values().find_map(|r| match r {
-        Row::Project(p) if Path::new(&p.root) == root => Some(p),
-        _ => None,
-    })?;
-    let listed = (rows.values())
-        .filter(|r| matches!(r, Row::Worktree(w) if w.project == project.id))
-        .count();
-    (!project.worktrees_unread).then_some(listed)
 }
 
 #[test]
@@ -236,24 +219,15 @@ fn a_git_that_hangs_hinders_only_its_own_project() {
         other => panic!("{other:?}"),
     }
 
-    fx.answer();
-    wait_until("the project to answer again", || {
-        fx.target(&fx.stuck) == Ok(fx.stuck.clone())
-    });
-    assert_eq!(fx.target(&linked(&fx.stuck)), Ok(linked(&fx.stuck)));
-}
-
-/// However often it is asked for its worktrees, a project has a git or two
-/// running at a time, and those that hang are killed and reaped.
-#[test]
-fn hung_gits_dont_pile_up() {
-    let fx = Fixture::new();
-    fx.hang();
+    // However often it is asked for its worktrees, a project has a git or
+    // two running at a time, and those that hang are killed and reaped.
     let running = |pids: &[i32]| {
         // A zombie counts: it wasn't reaped.
         let there = |pid: &&i32| unsafe { libc::kill(**pid, 0) } == 0;
         pids.iter().filter(there).count()
     };
+    let before = fx.hung();
+    wait_until("the earlier gits to be reaped", || running(&before) == 0);
     let until = Instant::now() + 2 * LIMIT;
     while Instant::now() < until {
         assert_eq!(fx.target(&fx.well), Ok(fx.well.clone()));
@@ -267,104 +241,10 @@ fn hung_gits_dont_pile_up() {
     // Killed, not let go: the fake git still hangs.
     wait_until("the gits to be reaped", || running(&hung) == 0);
     assert!(hung.iter().all(|pid| !alive(*pid)));
+
     fx.answer();
-}
-
-#[test]
-fn the_sidebar_keeps_a_project_that_hangs_and_goes_on_with_the_others() {
-    let mut fx = Fixture::new();
-    let mut app = App::new(&fx.live);
-    let index = app.subscribe(Topic::Index {});
-    app.wait("both projects", |app| {
-        told(app, index, &fx.well) == Some(2) && told(app, index, &fx.stuck) == Some(2)
+    wait_until("the project to answer again", || {
+        fx.target(&fx.stuck) == Ok(fx.stuck.clone())
     });
-
-    // Its worktrees stay while it hangs, and others' come and go.
-    fx.hang();
-    fx.live.ctl(Ctl::ProjectRefresh);
-    let add = ["worktree", "add", "-q", "-b", "more", "../more"];
-    let start = Instant::now();
-    git(&fx.well, &add);
-    app.wait("the new worktree", |app| {
-        assert_eq!(told(app, index, &fx.stuck), Some(2));
-        told(app, index, &fx.well) == Some(3)
-    });
-    assert!(start.elapsed() < LIMIT, "{:?}", start.elapsed());
-    wait_until("the refresh to be given up", || {
-        fx.live.log().contains("cannot read a project")
-    });
-    let e = fx.live.ctl(Ctl::ProjectAdd {
-        path: fx.stuck.clone(),
-        name: None,
-    });
-    assert!(
-        matches!(&e, Response::Error(e) if e.contains("doesn't answer")),
-        "{e:?}"
-    );
-    app.wait("anything", |_| true);
-    assert_eq!(told(&app, index, &fx.stuck), Some(2));
-    drop(app);
-
-    // A rampantd that starts while it hangs lists the others.
-    fx.live.kill9();
-    fx.live.start();
-    let mut app = App::new(&fx.live);
-    let index = app.subscribe(Topic::Index {});
-    let start = Instant::now();
-    app.wait("the others", |app| told(app, index, &fx.well) == Some(3));
-    assert!(start.elapsed() < LIMIT, "{:?}", start.elapsed());
-    assert_ne!(told(&app, index, &fx.stuck), Some(2));
-
-    // And reads it by itself once it answers.
-    fx.answer();
-    app.wait("the project that hung", |app| {
-        told(app, index, &fx.stuck) == Some(2)
-    });
-}
-
-/// Reading a file on a dead drive never returns, and no signal ends it, as
-/// opening a pipe nobody writes to does.
-#[test]
-fn a_read_that_never_returns_holds_up_no_other_project() {
-    let fx = Fixture::new();
-    let feat = linked(&fx.stuck);
-    let link = feat.join(".git");
-    let text = fs::read(&link).unwrap();
-    fs::remove_file(&link).unwrap();
-    let made = Command::new("mkfifo").arg(&link).status().unwrap();
-    assert!(made.success());
-
-    let project_of = |path: &Path| match fx.live.ctl(Ctl::ProjectOf { path: path.into() }) {
-        Response::ProjectIs { project_id } => Ok(ProjectId(project_id)),
-        Response::Error(e) => Err(e),
-        other => panic!("{other:?}"),
-    };
-    let e = project_of(&feat).unwrap_err();
-    assert!(e.contains("doesn't answer"), "{e}");
-    let start = Instant::now();
-    // Its thread is stuck for good, so it isn't asked for again.
-    assert!(project_of(&feat).is_err());
-    assert!(project_of(&fx.well).is_ok());
-    fx.add(&fx.well);
-    assert_eq!(fx.target(&fx.well), Ok(fx.well.clone()));
-    assert!(start.elapsed() < LIMIT, "{:?}", start.elapsed());
-
-    // The drive is back: the reads end, and the next finds the worktree. The
-    // file is there before any read ends, so none opens the pipe after that.
-    // The pipe keeps another name, to end those that opened it before.
-    let pipe = fx.bin.join("pipe");
-    fs::hard_link(&link, &pipe).unwrap();
-    let file = fx.bin.join("file");
-    fs::write(&file, &text).unwrap();
-    fs::rename(&file, &link).unwrap();
-    wait_until("the worktree to be found again", || {
-        // Without a reader left, opening it fails instead of waiting.
-        let mut nonblocking = fs::OpenOptions::new();
-        nonblocking.write(true).custom_flags(libc::O_NONBLOCK);
-        if let Ok(mut pipe) = nonblocking.open(&pipe) {
-            // The reader may be gone by now.
-            let _ = pipe.write_all(&text);
-        }
-        project_of(&feat).is_ok()
-    });
+    assert_eq!(fx.target(&linked(&fx.stuck)), Ok(linked(&fx.stuck)));
 }

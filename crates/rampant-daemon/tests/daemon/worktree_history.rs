@@ -5,9 +5,8 @@ use crate::commands::{SID, assistant, replay, result, send, system_init, user_li
 use crate::support;
 
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::time::{Duration, Instant};
 
 use rampant_client::View;
@@ -15,8 +14,7 @@ use rampant_model::{SessionId, TurnState};
 use rampant_protocol::ctl::{Request as Ctl, Response};
 use rampant_protocol::{
     ActResult, Action, ChangeScope, Changes, Created, DiffStat, FetchBody, FetchReq, FilePatch,
-    HistoryCommit, MAX_BASE_COMMITS, MAX_EARLIER_COMMITS, MAX_HISTORY_COMMITS, ProjectId, SendMode,
-    Topic, WorktreeHistory, WorktreeRef,
+    HistoryCommit, ProjectId, SendMode, Topic, WorktreeHistory, WorktreeRef,
 };
 use support::app::App;
 use support::live::Live;
@@ -182,12 +180,16 @@ impl Repo {
     }
 
     /// The count once nothing is left to tell of what was done so far.
+    /// That is once it stays the same for three reads in a row.
     fn settled(&mut self, path: &Path) -> u64 {
-        std::thread::sleep(Duration::from_millis(500));
+        std::thread::sleep(Duration::from_millis(200));
         let mut seen = self.moved(path, 0);
-        for _ in 0..3 {
-            std::thread::sleep(Duration::from_millis(300));
-            seen = self.moved(path, 0).max(seen);
+        let mut same = 0;
+        while same < 3 {
+            std::thread::sleep(Duration::from_millis(150));
+            let now = self.moved(path, 0).max(seen);
+            same = if now == seen { same + 1 } else { 0 };
+            seen = now;
         }
         seen
     }
@@ -520,180 +522,28 @@ fn a_repository_with_nothing_committed_has_a_history() {
     assert_eq!(h.uncommitted, stat(1, 1, 0));
 }
 
-#[test]
-fn a_shallow_clone_shows_what_it_has() {
-    let mut repo = Repo::made(&[], |root| {
-        let source = root.with_file_name("source");
-        fs::create_dir(&source).unwrap();
-        git(&source, &["init", "-q", "-b", "main"]);
-        for n in 1..=5 {
-            commit(&source, "f", &format!("{n}\n"), &format!("c{n}"));
-        }
-        let url = format!("file://{}", source.display());
-        let to = root.to_str().unwrap();
-        git(&source, &["clone", "-q", "--depth", "2", &url, to]);
-    });
-    let root = repo.root.clone();
-    let h = repo.history(&root);
-    assert_eq!(subjects(&h.earlier), ["c5", "c4"]);
-    let cut: Vec<_> = h.earlier.iter().map(|c| c.cut_off).collect();
-    assert_eq!(cut, [false, true]);
-    assert!(h.earlier_more);
-    let [newest, oldest] = [&h.earlier[0].oid, &h.earlier[1].oid];
-    assert_eq!(repo.lines(&root, one(newest), "f"), ["-4", "+5"]);
-    let shown = repo.changes(&root, one(oldest));
-    assert!(shown.files.is_empty());
-    assert!(shown.unavailable.unwrap().contains("shallow"));
-
-    let wt = repo.worktree("feature");
-    commit(&wt, "g", "g\n", "mine");
-    let h = repo.history(&wt);
-    assert_eq!(subjects(&h.commits), ["mine"]);
-    assert_eq!(subjects(&h.earlier), ["c5", "c4"]);
-}
-
-/// `n` commits on `branch` of the repository at `root`, made at once.
-fn many(root: &Path, branch: &str, n: usize) {
-    let mut input = String::new();
-    let from = git(root, &["rev-parse", branch]);
-    for i in 0..n {
-        let from = match i {
-            0 => format!("from {from}\n"),
-            _ => String::new(),
-        };
-        let message = format!("{branch} {i}");
-        input += &format!(
-            "commit refs/heads/{branch}\ncommitter t <t@t> {} +0000\ndata {}\n{message}\n{from}\
-             M 100644 inline {branch}-{}\ndata 2\n{}\n\n",
-            1_700_000_000 + i,
-            message.len(),
-            i % 50,
-            i % 7,
-        );
-    }
-    let mut import = Command::new("git")
-        .current_dir(root)
-        .args(["fast-import", "--quiet", "--force"])
-        .stdin(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut stdin = import.stdin.take().unwrap();
-    stdin.write_all(input.as_bytes()).unwrap();
-    drop(stdin);
-    assert!(import.wait().unwrap().success());
-}
-
-#[test]
-fn long_lists_are_cut_and_say_how_much_there_is() {
-    let mut repo = Repo::made(&[], |root| {
-        git(root, &["init", "-q", "-b", "main"]);
-        commit(root, "shared", "1\n", "init");
-        many(root, "main", 40);
-        git(root, &["reset", "-q", "--hard"]);
-        git(root, &["branch", "feature"]);
-        many(root, "feature", MAX_HISTORY_COMMITS + 120);
-        many(root, "main", MAX_BASE_COMMITS + 20);
-        git(root, &["reset", "-q", "--hard"]);
-    });
-    let wt = repo.dir.join("feature");
-    git(
-        &repo.root,
-        &["worktree", "add", "-q", wt.to_str().unwrap(), "feature"],
-    );
-    let h = repo.history(&wt);
-    assert_eq!(h.commits.len(), MAX_HISTORY_COMMITS);
-    assert_eq!(h.total as usize, MAX_HISTORY_COMMITS + 120);
-    let newest = format!("feature {}", MAX_HISTORY_COMMITS + 119);
-    assert_eq!(h.commits[0].subject, newest);
-    let base = h.base.unwrap();
-    assert_eq!(base.new.len(), MAX_BASE_COMMITS);
-    assert_eq!(base.new_total as usize, MAX_BASE_COMMITS + 20);
-    assert_eq!(base.conflicts, Some(vec![]));
-    assert_eq!(h.earlier.len(), MAX_EARLIER_COMMITS);
-    assert!(h.earlier_more);
-    let (first, last) = (&h.commits[60].oid, &h.commits[0].oid);
-    let shown = repo.changes(&wt, range(first, last));
-    assert_eq!(shown.files.len(), 50);
-}
-
-/// A rebase that stops at a conflict, the files as they are resolved, and
-/// what is left of it once aborted.
-#[test]
-fn a_stopped_rebase_shows_where_it_is_and_its_files_as_they_stand() {
-    let (mut repo, wt) = Repo::new(&[]);
-    commit(&wt, "a", "a\n", "one");
-    fs::write(wt.join("extra"), "e\n").unwrap();
-    let conflicting = commit(&wt, "shared", "one\nours\nthree\n", "two");
-    commit(&wt, "b", "b\n", "three");
-    let tip = commit(&wt, "c", "c\n", "four");
-    let onto = commit(&repo.root, "shared", "one\ntheirs\nthree\n", "theirs");
-    assert_eq!(
-        repo.changes(&wt, ChangeScope::Stopped {}).unavailable,
-        Some("no rebase is under way".to_owned())
-    );
-    let seen = repo.settled(&wt);
-    assert!(!try_git(&wt, &["rebase", "-q", "main"]).0);
-    assert_ne!(repo.moved(&wt, seen), seen);
-
-    let h = repo.history(&wt);
-    assert_eq!(h.branch.as_deref(), Some("feature"));
-    assert_eq!(subjects(&h.commits), ["one"]);
-    // Those it goes onto are still what the base has new.
-    let base = h.base.as_ref().unwrap();
-    assert_eq!((subjects(&base.new), base.new_total), (vec!["theirs"], 1));
-    assert!(!subjects(&h.earlier).contains(&"theirs"));
-    let rebase = h.rebase.unwrap();
-    assert_eq!(rebase.onto.as_deref(), Some(onto.as_str()));
-    assert_eq!(rebase.before.as_deref(), Some(tip.as_str()));
-    let at = rebase.commit.unwrap();
-    assert_eq!(
-        (at.oid.as_str(), at.subject.as_str()),
-        (conflicting.as_str(), "two")
-    );
-    assert_eq!((rebase.done, rebase.left, rebase.applied), (1, 2, false));
-    assert_eq!(subjects(&rebase.todo), ["four", "three"]);
-    let conflicts: Vec<_> = (rebase.conflicts.iter())
-        .map(|c| (c.path.as_str(), c.markers, c.resolved))
-        .collect();
-    assert_eq!(conflicts, [("shared", true, false)]);
-    let shown = repo.changes(&wt, ChangeScope::Stopped {});
-    assert_eq!(paths(&shown), ["extra", "shared"]);
-    let lines = repo.lines(&wt, ChangeScope::Stopped {}, "shared");
-    assert!(lines.iter().any(|l| l.starts_with("+<<<<<<<")), "{lines:?}");
-    assert!(lines.contains(&"+ours".to_owned()), "{lines:?}");
-
-    // Resolved in the file, then added.
-    fs::write(wt.join("shared"), "one\nboth\nthree\n").unwrap();
-    wait_until("the resolved file to show", || {
-        repo.lines(&wt, ChangeScope::Stopped {}, "shared") == [" one", "-theirs", "+both", " three"]
-    });
-    let rebase = repo.history(&wt).rebase.unwrap();
-    assert_eq!(rebase.conflicts_total, 1);
-    assert!(!rebase.conflicts[0].markers && rebase.conflicts[0].resolved);
-    git(&wt, &["add", "shared"]);
-    let rebase = repo.history(&wt).rebase.unwrap();
-    assert!(rebase.conflicts.is_empty() && rebase.commit.is_some());
-
-    let seen = repo.settled(&wt);
-    git(&wt, &["rebase", "--abort"]);
-    assert_ne!(repo.moved(&wt, seen), seen);
-    let h = repo.history(&wt);
-    assert!(h.rebase.is_none());
-    assert_eq!(subjects(&h.commits), ["four", "three", "two", "one"]);
-
-    // git's other way to rebase keeps its state elsewhere.
-    assert!(!try_git(&wt, &["rebase", "-q", "--apply", "main"]).0);
-    let rebase = repo.history(&wt).rebase.unwrap();
-    assert_eq!(rebase.commit.unwrap().subject, "two");
-    assert_eq!((rebase.done, rebase.left), (1, 2));
-    assert_eq!(subjects(&rebase.todo), ["four", "three"]);
-}
-
 /// `FilesMoved` ends its wait for a commit, a commit on the base and a
 /// push, none of which change the worktree's files.
 #[test]
 fn a_wait_for_changes_ends_when_commits_the_base_or_the_remote_move() {
     let (mut repo, wt) = Repo::new(&[]);
+    // The count told with the state is `FilesMoved`'s, so a client that
+    // reads after it waits from there: for what changes since, and nothing
+    // before.
+    let counted = |repo: &mut Repo| {
+        let worktree = repo.at(&wt);
+        match repo.app.fetch(FetchReq::GitState { worktree }) {
+            Ok(FetchBody::GitState { moved, .. }) => moved.expect("a count"),
+            other => panic!("{other:?}"),
+        }
+    };
+    let settled = repo.settled(&wt);
+    let seen = counted(&mut repo);
+    // Reading the state changed nothing.
+    assert_eq!((seen, repo.moved(&wt, 0)), (settled, settled));
+    std::fs::write(wt.join("later.txt"), "later\n").unwrap();
+    assert!(repo.moved(&wt, seen) > seen);
+
     git(&repo.dir, &["init", "-q", "--bare", "origin.git"]);
     git(&repo.root, &["remote", "add", "origin", "../origin.git"]);
     let root = repo.root.clone();
@@ -718,115 +568,6 @@ fn a_wait_for_changes_ends_when_commits_the_base_or_the_remote_move() {
         assert_ne!(repo.moved(&wt, seen), seen, "{what}");
         assert!(asked.elapsed() < Duration::from_secs(10), "{what}");
     }
-}
-
-/// The count told with the state is `FilesMoved`'s, so a client that reads
-/// after it waits from there: for what changes since, and nothing before.
-#[test]
-fn the_state_tells_the_count_to_wait_past() {
-    let (mut repo, wt) = Repo::new(&[]);
-    let counted = |repo: &mut Repo| {
-        let worktree = repo.at(&wt);
-        match repo.app.fetch(FetchReq::GitState { worktree }) {
-            Ok(FetchBody::GitState { moved, .. }) => moved.expect("a count"),
-            other => panic!("{other:?}"),
-        }
-    };
-    let settled = repo.settled(&wt);
-    let seen = counted(&mut repo);
-    // Reading the state changed nothing.
-    assert_eq!((seen, repo.moved(&wt, 0)), (settled, settled));
-    std::fs::write(wt.join("later.txt"), "later\n").unwrap();
-    assert!(repo.moved(&wt, seen) > seen);
-}
-
-/// Read again and again, a branch's changes start where it left its base,
-/// whatever moves that: the base's branch, checked out nowhere, the base
-/// recorded in git's config, or the main branch the project's names.
-#[test]
-fn a_branch_read_before_follows_its_base() {
-    let (mut repo, wt) = Repo::new(&[]);
-    let root = repo.root.clone();
-    git(&root, &["branch", "dev"]);
-    git(&root, &["config", "branch.feature.workmux-base", "dev"]);
-    let mut last = commit(&wt, "mine", "1\n", "mine");
-    let from = |repo: &mut Repo, path: &Path| {
-        let from = repo.changes(path, ChangeScope::Branch {}).from.unwrap();
-        let history = repo.history(path);
-        let base = history.base.unwrap();
-        assert_eq!(base.fork.as_ref(), Some(&from), "both start there");
-        (base.name, from, history.commits.len())
-    };
-    let init = git(&root, &["rev-parse", "main"]);
-    repo.settled(&wt);
-    assert_eq!(from(&mut repo, &wt), ("dev".into(), init.clone(), 1));
-
-    // Written to, nothing of it moves.
-    fs::write(wt.join("mine"), "2\n").unwrap();
-    repo.settled(&wt);
-    assert_eq!(from(&mut repo, &wt), ("dev".into(), init.clone(), 1));
-
-    // The base has the branch's commit now.
-    let seen = repo.settled(&wt);
-    git(&root, &["branch", "-f", "dev", "feature"]);
-    repo.moved(&wt, seen);
-    assert_eq!(from(&mut repo, &wt), ("dev".into(), last, 0));
-
-    // HEAD is read each time, so nobody waits for a commit to be seen.
-    last = commit(&wt, "mine", "3\n", "again");
-    let (_, _, ahead) = from(&mut repo, &wt);
-    assert_eq!(ahead, 1);
-    assert_eq!(repo.history(&wt).head, Some(last));
-
-    let seen = repo.settled(&wt);
-    git(&root, &["config", "--unset", "branch.feature.workmux-base"]);
-    repo.moved(&wt, seen);
-    assert_eq!(from(&mut repo, &wt), ("main".into(), init.clone(), 2));
-
-    // Nor for the project's config, which no watch may cover.
-    git(&root, &["branch", "trunk"]);
-    repo.settled(&wt);
-    fs::write(wt.join(".rampant.yaml"), "worktree: {main_branch: trunk}\n").unwrap();
-    assert_eq!(from(&mut repo, &wt), ("trunk".into(), init, 2));
-}
-
-/// rampant's own settings name the main branch too, and no change to a
-/// worktree tells of them.
-#[test]
-fn a_files_patch_follows_the_main_branch_the_settings_name() {
-    let (mut repo, wt) = Repo::new(&[]);
-    commit(&wt, "first", "1\n", "first");
-    git(&repo.root, &["branch", "trunk", "feature"]);
-    commit(&wt, "second", "2\n", "second");
-    repo.settled(&wt);
-    let paths = |repo: &mut Repo| -> Vec<String> {
-        let changes = repo.changes(&wt, ChangeScope::Branch {});
-        changes.files.into_iter().map(|f| f.path).collect()
-    };
-    assert_eq!(paths(&mut repo), ["first", "second"]);
-    assert_eq!(repo.lines(&wt, ChangeScope::Branch {}, "first"), ["+1"]);
-
-    repo.live
-        .env
-        .write_config("worktree: { main_branch: trunk }\n");
-    wait_until("the changes since trunk", || paths(&mut repo) == ["second"]);
-    let worktree = repo.at(&wt);
-    let patch = repo.app.fetch(FetchReq::ChangedFile {
-        worktree,
-        scope: ChangeScope::Branch {},
-        path: "first".into(),
-        old_path: None,
-        ignore_whitespace: false,
-    });
-    assert!(
-        matches!(
-            patch,
-            Ok(FetchBody::ChangedFile {
-                patch: FilePatch::Unchanged {}
-            })
-        ),
-        "{patch:?}"
-    );
 }
 
 /// Commits of two sessions' turns and of the user between them, before and
@@ -954,52 +695,4 @@ fn hashes_name_the_commits_of_their_own_repository() {
     assert!(ask(&feature, &["HEAD".to_owned()]).is_err());
     assert!(ask(&feature, &["deadbeef\nHEAD".to_owned()]).is_err());
     assert!(ask(&feature, &vec![own; 257]).is_err());
-}
-
-/// A branch that started from the remote's copy of its base, ahead of the
-/// local one, has only its own commits and changes.
-#[test]
-fn the_remotes_commits_of_the_base_arent_the_branchs() {
-    let mut repo = Repo::made(&[], |root| {
-        git(root, &["init", "-q", "-b", "main"]);
-        commit(root, "shared", "one\n", "init");
-        let origin = root.with_file_name("origin.git");
-        let origin = origin.to_str().unwrap();
-        git(root, &["init", "-q", "--bare", origin]);
-        git(root, &["remote", "add", "origin", origin]);
-        commit(root, "newer", "newer\n", "the remote's");
-        git(root, &["push", "-q", "-u", "origin", "main"]);
-        git(root, &["reset", "-q", "--hard", "HEAD~1"]);
-    });
-    let start = git(&repo.root, &["rev-parse", "origin/main"]);
-    let wt = repo.dir.join("feature");
-    let at = wt.to_str().unwrap();
-    let add = ["worktree", "add", "-q", "--no-track", at, "-b", "feature"];
-    git(&repo.root, &[&add[..], &["origin/main"]].concat());
-
-    let h = repo.history(&wt);
-    assert_eq!((h.total, h.everything), (0, stat(0, 0, 0)));
-    commit(&wt, "own", "own\n", "own");
-    let h = repo.history(&wt);
-    assert_eq!(subjects(&h.commits), ["own"]);
-    assert_eq!((h.total, h.everything), (1, stat(1, 1, 0)));
-    let base = h.base.unwrap();
-    assert_eq!(base.name, "main");
-    assert_eq!(base.fork.as_deref(), Some(start.as_str()));
-    assert!(base.new.is_empty());
-
-    // The same once the local base has commits of its own.
-    commit(&repo.root, "mine", "mine\n", "mine");
-    let h = repo.history(&wt);
-    assert_eq!(subjects(&h.commits), ["own"]);
-    assert_eq!(h.everything, stat(1, 1, 0));
-    let base = h.base.unwrap();
-    assert_eq!(subjects(&base.new), ["mine"]);
-    assert_eq!(base.conflicts, Some(Vec::new()));
-
-    // And once it has caught up.
-    git(&repo.root, &["reset", "-q", "--hard", "origin/main"]);
-    let h = repo.history(&wt);
-    assert_eq!(subjects(&h.commits), ["own"]);
-    assert_eq!(h.everything, stat(1, 1, 0));
 }

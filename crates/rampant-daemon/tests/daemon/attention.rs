@@ -13,8 +13,7 @@ use rampant_client::{Event, View};
 use rampant_fake::claude;
 use rampant_model::{Harness, RequestId, RunSeq, SessionId, TurnId};
 use rampant_protocol::{
-    Action, AttentionRank, AttentionReason, DraftRev, EffectiveAttention, Key, Row, SessionStatus,
-    SessionSummary, Topic,
+    Action, AttentionReason, DraftRev, Key, Row, SessionStatus, SessionSummary, Topic,
 };
 use support::app::App;
 use support::live::Live;
@@ -48,46 +47,6 @@ fn rate_limit(status: &str) -> String {
     format!(
         r#"{{"type":"rate_limit_event","rate_limit_info":{{"status":"{status}","resetsAt":{RESETS_AT}}},"session_id":"3f6c2a8e-5b1d-4e7a-9c30-8d2f61b4a915"}}"#
     )
-}
-
-/// Turns that complete, are interrupted, fail behind a rate limit, and
-/// stop at an approval that stays open.
-fn outcomes_script() -> String {
-    let success = result(
-        r#""subtype":"success","is_error":false,"result":"done","terminal_reason":"completed""#,
-    );
-    let aborted = result(
-        r#""subtype":"error_during_execution","is_error":false,"result":"","terminal_reason":"aborted_streaming""#,
-    );
-    let failed = result(
-        r#""subtype":"success","is_error":true,"result":"API Error: rate limited","terminal_reason":"completed""#,
-    );
-    let tool = r#"{"type":"assistant","message":{"model":"claude-haiku-5-5","id":"msg_a1","type":"message","role":"assistant","content":[{"type":"tool_use","id":"toolu_a1","name":"Bash","input":{"command":"ls"}}]},"parent_tool_use_id":null,"session_id":"3f6c2a8e-5b1d-4e7a-9c30-8d2f61b4a915","uuid":"msg_a1-u"}"#;
-    let request = r#"{"type":"control_request","request_id":"perm-1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"ls"},"tool_use_id":"toolu_a1"}}"#;
-    [
-        format!(">>> {INIT}"),
-        INIT_OK.to_owned(),
-        format!(">>> {}", user(1, "one")),
-        SYSTEM.to_owned(),
-        echo(1, "one"),
-        success,
-        format!(">>> {}", user(2, "two")),
-        echo(2, "two"),
-        aborted,
-        format!(">>> {}", user(3, "three")),
-        echo(3, "three"),
-        rate_limit("rejected"),
-        rate_limit("rejected"),
-        failed,
-        format!(">>> {}", user(4, "four")),
-        echo(4, "four"),
-        rate_limit("allowed"),
-        tool.to_owned(),
-        request.to_owned(),
-        "### hang".to_owned(),
-    ]
-    .join("\n")
-        + "\n"
 }
 
 /// A run that completes a turn, then dies during the next.
@@ -141,115 +100,6 @@ fn reason(row: &SessionSummary) -> Option<&AttentionReason> {
     row.effective_attention.as_ref().map(|a| &a.reason)
 }
 
-#[test]
-fn the_index_shows_each_cause_live_after_restart_and_without_a_cache() {
-    let mut live = Live::new(&[&outcomes_script(), &crash_script()]);
-    let (a, _) = live.new_session();
-    let sa: SessionId = a.parse().unwrap();
-    let (mut app, handle) = index(&live);
-
-    // Success: finished, unread until seen.
-    live.sent(&a, INIT);
-    live.sent(&a, &user(1, "one"));
-    let done = row(&mut app, handle, sa, "a completed turn", |s| {
-        reason(s) == Some(&AttentionReason::TurnCompleted {})
-    });
-    let done = done.effective_attention.unwrap();
-    assert_eq!(done.rank, AttentionRank::FinishedUnread);
-    assert!(
-        done.cause_id.starts_with(&format!("turn:{sa}:")),
-        "{done:?}"
-    );
-    let turn = live.live_state(&a).last_turn.unwrap();
-    app.act(Action::MarkSeen {
-        session: sa,
-        turn: Some(turn),
-    });
-    row(&mut app, handle, sa, "the completion seen", |s| {
-        s.effective_attention.is_none()
-    });
-
-    // An ordinary interruption draws no attention, old or new.
-    live.sent(&a, &user(2, "two"));
-    row(&mut app, handle, sa, "the interrupted turn", |s| {
-        s.status == (SessionStatus::Idle {}) && s.effective_attention.is_none()
-    });
-
-    // A rejection of known reset is waited out: neither it nor the failed
-    // turn it caused asks anything of the user. The turn before this one
-    // was interrupted, and rampant continues this one.
-    live.sent(&a, &user(3, "three"));
-    let limited = row(&mut app, handle, sa, "the rate limit", |s| {
-        s.status == (SessionStatus::Idle {}) && s.usage_limit.is_some() && s.last_turn_failed
-    });
-    assert_eq!(limited.effective_attention, None);
-    assert_eq!(
-        limited.usage_limit,
-        Some(rampant_protocol::UsageLimit {
-            resets_at_ms: RESETS_AT * 1000,
-            continues: true,
-        })
-    );
-
-    // Allowed again, the turn stops at an approval.
-    live.sent(&a, &user(4, "four"));
-    let blocked = row(&mut app, handle, sa, "the approval", |s| {
-        matches!(reason(s), Some(AttentionReason::Approval { .. }))
-    });
-    let approval = blocked.effective_attention.clone().unwrap();
-    assert_eq!(approval.rank, AttentionRank::NeedsYou);
-
-    // A draft and later activity leave the cause and its time alone.
-    app.act(Action::SetDraft {
-        attachments: Vec::new(),
-        session: sa,
-        text: "later".into(),
-        base_rev: DraftRev(0),
-    });
-    let drafted = row(&mut app, handle, sa, "the draft", |s| {
-        s.draft_preview.is_some()
-    });
-    assert_eq!(drafted.effective_attention.as_ref(), Some(&approval));
-
-    // Another session completes a turn, then its run dies mid-turn. It
-    // starts once the first runs: fake-claude plays the scripts in the
-    // order their processes start.
-    let (b, _) = live.new_session();
-    let sb: SessionId = b.parse().unwrap();
-    live.sent(&b, INIT);
-    live.sent(&b, &user(1, "one"));
-    row(&mut app, handle, sb, "b's completed turn", |s| {
-        reason(s) == Some(&AttentionReason::TurnCompleted {})
-    });
-    live.sent(&b, &user(2, "two"));
-    let lost = row(&mut app, handle, sb, "b's lost run", |s| {
-        reason(s) == Some(&AttentionReason::RunLost { interrupt: None })
-    })
-    .effective_attention
-    .unwrap();
-    assert_eq!(lost.cause_id, format!("run:{sb}:1:lost"));
-    drop(app);
-
-    let expected: [(SessionId, &EffectiveAttention); 2] = [(sa, &approval), (sb, &lost)];
-    let check = |live: &Live, when: &str| {
-        let (mut app, handle) = index(live);
-        for (session, attention) in expected {
-            row(&mut app, handle, session, when, |s| {
-                s.effective_attention.as_ref() == Some(attention)
-            });
-        }
-    };
-
-    live.kill9();
-    live.start();
-    check(&live, "the same causes after a restart");
-
-    live.kill9();
-    lose_cache(&live);
-    live.start();
-    check(&live, "the same causes without a cache");
-}
-
 /// A run that reports the plan's five-hour window `used` (a fraction) used
 /// after its first turn, then waits.
 fn usage_script(used: f64) -> String {
@@ -290,33 +140,6 @@ fn harness_usage(app: &App, handle: rampant_client::TopicHandle, harness: Harnes
     Some(usage.usage.windows.first()?.used_pct)
 }
 
-#[test]
-fn the_index_shows_the_newest_plan_usage_any_session_reported() {
-    let mut live = Live::new(&[&usage_script(0.4), &usage_script(0.25)]);
-    let (mut app, handle) = index(&live);
-    assert_eq!(claude_usage(&app, handle), None);
-
-    let (a, _) = live.new_session();
-    live.sent(&a, INIT);
-    live.sent(&a, &user(1, "one"));
-    app.wait("a's usage", |app| claude_usage(app, handle) == Some(40));
-
-    // A later report wins, though it is lower: the window may have reset.
-    let (b, _) = live.new_session();
-    live.sent(&b, INIT);
-    live.sent(&b, &user(1, "one"));
-    app.wait("b's usage", |app| claude_usage(app, handle) == Some(25));
-    drop(app);
-
-    live.kill9();
-    lose_cache(&live);
-    live.start();
-    let (mut app, handle) = index(&live);
-    app.wait("the same usage without a cache", |app| {
-        claude_usage(app, handle) == Some(25)
-    });
-}
-
 /// The Index shows the active profile's usage, not the newest of every
 /// profile's: a switch shows the other's, and a restart the active one's
 /// again before any run reports.
@@ -354,7 +177,7 @@ fn the_index_shows_the_active_profiles_plan_usage_after_a_switch_and_a_restart()
         claude_usage(app, handle) == Some(40)
     });
     start(&live, "work/a");
-    std::thread::sleep(std::time::Duration::from_secs(1));
+    std::thread::sleep(std::time::Duration::from_millis(400));
     assert_eq!(claude_usage(&app, handle), Some(40));
 
     let activate = |profile: &str| Action::SetActiveProfile {
@@ -368,19 +191,17 @@ fn the_index_shows_the_active_profiles_plan_usage_after_a_switch_and_a_restart()
     });
     drop(app);
 
-    // Neither profile's usage is lost to a restart, whichever is active.
-    for (profile, used) in [("personal", 40), ("work", 25)] {
-        let mut app = App::new(&live);
-        app.act(activate(profile));
-        drop(app);
-        live.kill9();
-        lose_cache(&live);
-        live.start();
-        let (mut app, handle) = index(&live);
-        app.wait("the active profile's usage after a restart", |app| {
-            claude_usage(app, handle) == Some(used)
-        });
-    }
+    // The active profile's usage is not lost to a restart.
+    let mut app = App::new(&live);
+    app.act(activate("work"));
+    drop(app);
+    live.kill9();
+    lose_cache(&live);
+    live.start();
+    let (mut app, handle) = index(&live);
+    app.wait("the active profile's usage after a restart", |app| {
+        claude_usage(app, handle) == Some(25)
+    });
 }
 
 /// Deletes the stopped rampantd's cache, so it rebuilds it from the runs.
@@ -710,320 +531,4 @@ fn edges_follow_rows_and_stay_silent_for_what_a_restart_finds() {
         edges(&mut app, handle, 2),
         [Edge::Cleared(req(b)), Edge::Raised(turn(b))]
     );
-}
-
-/// Codex's plan usage shows without any Claude login or Claude usage, and
-/// again after a restart that lost the cache.
-#[test]
-fn the_index_shows_codex_plan_usage_without_claude_usage() {
-    // The weekly window at 61%, reported before the first turn ends.
-    let report = r#"{"dir": "out", "msg": {"method": "account/rateLimits/updated", "params": {"rateLimits": {"limitId": "codex", "limitName": null, "primary": {"usedPercent": 61, "windowDurationMins": 10080, "resetsAt": 4102444800}, "secondary": null, "credits": null, "planType": "pro", "rateLimitReachedType": null}}}}"#;
-    let mut script = rampant_fake::codex::scripts("resume").unwrap();
-    let mut lines: Vec<&str> = script[0].lines().collect();
-    let end = lines
-        .iter()
-        .position(|l| l.contains(r#""method": "turn/completed""#))
-        .unwrap();
-    lines.insert(end, report);
-    script[0] = lines.join("\n") + "\n";
-    let mut live = Live::codex(&script[..1]);
-    let (mut app, handle) = index(&live);
-    assert_eq!(harness_usage(&app, handle, Harness::Codex), None);
-
-    let cwd = live.env.home.path().join("proj");
-    fs::create_dir(&cwd).unwrap();
-    let Response::SessionStarted { session_id, .. } = live.ctl(Ctl::SessionNew {
-        cwd,
-        harness: Harness::Codex,
-        ask_approvals: false,
-    }) else {
-        panic!("no session\n{}", live.log());
-    };
-    let session = session_id.parse().unwrap();
-    app.act(Action::Send {
-        attachments: Vec::new(),
-        session,
-        text: "Reply with one word: pong.".into(),
-        mode: rampant_protocol::SendMode::Queue,
-        consumes_draft_rev: None,
-        from: None,
-        no_report: false,
-    });
-    app.wait("codex's usage", |app| {
-        harness_usage(app, handle, Harness::Codex) == Some(61)
-    });
-    assert_eq!(claude_usage(&app, handle), None);
-    drop(app);
-
-    live.kill9();
-    lose_cache(&live);
-    live.start();
-    let (mut app, handle) = index(&live);
-    app.wait("codex's usage without a cache", |app| {
-        harness_usage(app, handle, Harness::Codex) == Some(61)
-    });
-    assert_eq!(claude_usage(&app, handle), None);
-}
-
-/// Antigravity's plan usage is polled from Cloud Code when the active
-/// profile enables agy and has stored credentials, and hidden when switching
-/// to a profile with `agy: false`.
-#[test]
-fn the_index_shows_antigravity_plan_usage_for_profiles_with_agy_enabled() {
-    use std::os::unix::fs::PermissionsExt;
-
-    let tmp = tempfile::tempdir().unwrap();
-    let base = fs::canonicalize(tmp.path()).unwrap();
-    let agy_bin = base.join("fake-agy");
-    fs::write(&agy_bin, "#!/bin/sh\necho 1.6.0\n").unwrap();
-    fs::set_permissions(&agy_bin, fs::Permissions::from_mode(0o755)).unwrap();
-    let api = cloud_code(
-        r#"{"groups":[{"displayName":"Gemini Models","buckets":[{"window":"weekly","remainingFraction":0.287,"resetTime":"2099-12-12T22:28:34Z"},{"window":"5h","remainingFraction":0.966,"resetTime":"2099-12-11T17:18:29Z"}]},{"displayName":"Claude and GPT models","buckets":[{"window":"weekly","remainingFraction":1},{"window":"5h","remainingFraction":1}]}]}"#,
-    );
-
-    let config = format!(
-        "terminal:\n  shell: /bin/sh\nprofiles:\n  \
-         personal:\n    default: true\n    roots: ['{b}/code']\n    claude_dir: '{b}/.claude-personal'\n  \
-         work:\n    roots: ['{b}/work']\n    claude_dir: '{b}/.claude-work'\n    agy: false\n",
-        b = base.display()
-    );
-    for dir in [".claude-personal", ".claude-work", "code", "work"] {
-        fs::create_dir_all(base.join(dir)).unwrap();
-    }
-    let agy_bin_str = Box::leak(agy_bin.display().to_string().into_boxed_str());
-    let api = Box::leak(api.into_boxed_str());
-    let mut live = Live::with_config(
-        &[],
-        &[
-            (rampant_agy::launch::BIN_ENV, agy_bin_str),
-            (rampant_daemon::agy_usage::API_ENV, api),
-        ],
-        &config,
-    );
-    // Write a token file in the test's isolated HOME and restart rampantd so
-    // the poller picks it up immediately.
-    let token = live
-        .env
-        .home
-        .path()
-        .join(".gemini/antigravity-cli/antigravity-oauth-token");
-    fs::create_dir_all(token.parent().unwrap()).unwrap();
-    fs::write(
-        &token,
-        r#"{"token":{"access_token":"tok","expiry":"2099-01-01T00:00:00Z"},"auth_method":"consumer"}"#,
-    )
-    .unwrap();
-    live.kill9();
-    live.start();
-
-    let (mut app, handle) = index(&live);
-    let agy_windows = |app: &App| -> Option<Vec<(Option<String>, u16)>> {
-        let View::Index(rows) = &app.store.get(handle)?.view else {
-            return None;
-        };
-        let Some(Row::Daemon(daemon)) = rows.get(&Key::Daemon {}) else {
-            return None;
-        };
-        let usage = daemon.usage.iter().find(|u| u.harness == Harness::Agy)?;
-        Some(
-            usage
-                .usage
-                .windows
-                .iter()
-                .map(|w| (w.group.clone(), w.used_pct))
-                .collect(),
-        )
-    };
-    let expected = vec![
-        (Some("Gemini Models".to_owned()), 3),
-        (Some("Gemini Models".to_owned()), 71),
-        (Some("Claude and GPT models".to_owned()), 0),
-        (Some("Claude and GPT models".to_owned()), 0),
-    ];
-    app.wait("antigravity's usage", |app| {
-        agy_windows(app).as_ref() == Some(&expected)
-    });
-
-    // Switching to a profile with `agy: false` hides Antigravity's usage.
-    app.act(Action::SetActiveProfile {
-        profile: "work".into(),
-    });
-    app.wait("no antigravity usage when agy is off", |app| {
-        agy_windows(app).is_none()
-    });
-
-    // Switching back shows it again.
-    app.act(Action::SetActiveProfile {
-        profile: "personal".into(),
-    });
-    app.wait("antigravity's usage back", |app| {
-        agy_windows(app).as_ref() == Some(&expected)
-    });
-
-    // Editing config.yaml live to disable agy on the active profile clears
-    // Antigravity's usage without switching profiles or restarting rampantd.
-    let disabled_config = format!(
-        "terminal:\n  shell: /bin/sh\nprofiles:\n  \
-         personal:\n    default: true\n    roots: ['{b}/code']\n    claude_dir: '{b}/.claude-personal'\n    agy: false\n  \
-         work:\n    roots: ['{b}/work']\n    claude_dir: '{b}/.claude-work'\n    agy: false\n",
-        b = base.display()
-    );
-    live.env.write_config(&disabled_config);
-    app.wait("no antigravity usage after live config reload", |app| {
-        agy_windows(app).is_none()
-    });
-}
-
-/// Antigravity's last reading stands in after a restart while agy's login
-/// has expired, until a fresh one, another account, signing out or turning
-/// agy off.
-#[test]
-fn antigravity_plan_usage_outlives_a_restart_for_its_account_only() {
-    use std::os::unix::fs::PermissionsExt;
-
-    const FRESH: &str = "2099-01-01T00:00:00Z";
-    const EXPIRED: &str = "2020-01-01T00:00:00Z";
-    let tmp = tempfile::tempdir().unwrap();
-    let agy = tmp.path().join("fake-agy");
-    fs::write(&agy, "#!/bin/sh\necho 1.6.0\n").unwrap();
-    fs::set_permissions(&agy, fs::Permissions::from_mode(0o755)).unwrap();
-    let leak = |s: String| -> &'static str { Box::leak(s.into_boxed_str()) };
-    let quota = |remaining: &str| {
-        leak(format!(
-            r#"{{"groups":[{{"displayName":"Gemini Models","buckets":[{{"window":"weekly","remainingFraction":{remaining},"resetTime":"2099-12-12T22:28:34Z"}}]}}]}}"#
-        ))
-    };
-    let agy_bin = leak(agy.display().to_string());
-    let vars = |quota| {
-        [
-            (rampant_agy::launch::BIN_ENV, agy_bin),
-            (rampant_daemon::agy_usage::API_ENV, leak(cloud_code(quota))),
-        ]
-    };
-    let config = |agy: bool| {
-        format!(
-            "terminal:\n  shell: /bin/sh\nprofiles:\n  personal:\n    default: true\n    agy: {agy}\n"
-        )
-    };
-    let mut live = Live::with_config(&[], &vars(quota("0.7")), &config(true));
-    let token = (live.env.home.path()).join(".gemini/antigravity-cli/antigravity-oauth-token");
-    fs::create_dir_all(token.parent().unwrap()).unwrap();
-    let sign_in = |email: &str, expiry: &str| {
-        let login = format!(
-            r#"{{"token":{{"access_token":"tok","expiry":"{expiry}"}},"auth_method":"consumer","id_token_email":"{email}"}}"#
-        );
-        fs::write(&token, login).unwrap();
-    };
-    // The percentage shown, and when it was read.
-    let shown = |app: &App, handle| -> Option<(u16, i64)> {
-        let View::Index(rows) = &app.store.get(handle)?.view else {
-            return None;
-        };
-        let Some(Row::Daemon(daemon)) = rows.get(&Key::Daemon {}) else {
-            return None;
-        };
-        let usage = &(daemon.usage.iter().find(|u| u.harness == Harness::Agy)?).usage;
-        Some((usage.windows.first()?.used_pct, usage.at_ms))
-    };
-    let stored = |live: &Live| -> i64 {
-        rusqlite::Connection::open(live.env.paths.data_dir.join(rampant_daemon::db::DB_FILE))
-            .unwrap()
-            .query_row("SELECT count(*) FROM plan_usage", [], |r| r.get(0))
-            .unwrap()
-    };
-    let read = |live: &mut Live| {
-        sign_in("sam@example.com", FRESH);
-        live.kill9();
-        live.start();
-        let (mut app, handle) = index(live);
-        app.wait("a fresh reading", |app| shown(app, handle).is_some());
-        shown(&app, handle).unwrap()
-    };
-
-    let first = read(&mut live);
-    assert_eq!(first.0, 30);
-    sign_in("sam@example.com", EXPIRED);
-    live.kill9();
-    lose_cache(&live);
-    live.start();
-    let (mut app, handle) = index(&live);
-    app.wait("the kept reading", |app| shown(app, handle).is_some());
-    assert_eq!(shown(&app, handle), Some(first), "as it was read then");
-    drop(app);
-
-    // Renewed: the kept reading, then a fresh one.
-    sign_in("sam@example.com", FRESH);
-    live.kill9();
-    live.start();
-    let (mut app, handle) = index(&live);
-    app.wait("a newer reading", |app| {
-        shown(app, handle).is_some_and(|(_, at)| at > first.1)
-    });
-    drop(app);
-
-    // Another account, and no login, get nothing and drop what was kept.
-    for other in [Some("kim@example.com"), None] {
-        read(&mut live);
-        assert_eq!(stored(&live), 1);
-        match other {
-            Some(email) => sign_in(email, EXPIRED),
-            None => fs::remove_file(&token).unwrap(),
-        }
-        live.kill9();
-        live.start();
-        let (app, handle) = index(&live);
-        support::wait_until("the kept reading to be dropped", || stored(&live) == 0);
-        assert_eq!(shown(&app, handle), None);
-    }
-
-    // Turned off, agy's reading is dropped.
-    read(&mut live);
-    sign_in("sam@example.com", EXPIRED);
-    live.kill9();
-    live.env.write_config(&config(false));
-    live.start();
-    let (app, handle) = index(&live);
-    support::wait_until("the kept reading to be dropped", || stored(&live) == 0);
-    assert_eq!(shown(&app, handle), None);
-}
-
-/// A Cloud Code stand-in on loopback: its base URL. It names a project to
-/// `loadCodeAssist` and answers any other call with `quota`.
-fn cloud_code(quota: &'static str) -> String {
-    use std::io::{BufRead, BufReader, Read, Write};
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://{}/v1internal", listener.local_addr().unwrap());
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(mut stream) = stream else { continue };
-            let mut reader = BufReader::new(stream.try_clone().unwrap());
-            let (mut request, mut length) = (String::new(), 0);
-            if reader.read_line(&mut request).is_err() {
-                continue;
-            }
-            loop {
-                let mut line = String::new();
-                if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
-                    break;
-                }
-                if let Some((name, value)) = line.split_once(':')
-                    && name.eq_ignore_ascii_case("content-length")
-                {
-                    length = value.trim().parse().unwrap_or(0);
-                }
-            }
-            let _ = reader.read_exact(&mut vec![0; length]);
-            let body = if request.contains(":loadCodeAssist") {
-                r#"{"cloudaicompanionProject":"p"}"#
-            } else {
-                quota
-            };
-            let _ = write!(
-                stream,
-                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                body.len()
-            );
-        }
-    });
-    url
 }

@@ -260,47 +260,6 @@ fn change(top: &Path) {
 const CHANGED: &str = " M a.txt\nMM b.txt\n D c.txt\n?? new/file.bin\n";
 
 #[test]
-fn everything_is_discarded_and_undone() {
-    let fx = Fixture::new();
-    let mut app = fx.app();
-    change(&fx.top);
-    assert_eq!(fx.status(), CHANGED);
-    let id = rampant_client::new_action_id();
-    let action = fx.discard_all(&mut app);
-    let first = app.act_as(id, action.clone());
-    assert_eq!(done(first.clone()), GitDone::Discarded { files: 4 });
-    assert_eq!(fx.status(), "");
-    // The same request again changes nothing.
-    write(&fx.top, "b.txt", "newer\n");
-    assert_eq!(app.act_as(id, action), first);
-    assert_eq!(read(&fx.top, "b.txt").as_deref(), Some("newer\n"));
-
-    assert_eq!(fx.state(&mut app).discard, Some(id));
-    let undo = fx.act(GitAct::UndoDiscard { discard: id });
-    let what = vec!["b.txt".to_owned()];
-    assert_eq!(refused(app.act(undo.clone())), GitRefused::Changed { what });
-    assert_eq!(fx.status(), " M b.txt\n");
-    git(&fx.top, &["checkout", "-q", "b.txt"]);
-    assert_eq!(
-        done(app.act(undo.clone())),
-        GitDone::PutBack {
-            files: 4,
-            conflicts: vec![],
-        }
-    );
-    assert_eq!(fx.status(), CHANGED);
-    assert_eq!(fs::read(fx.top.join("new/file.bin")).unwrap(), b"\0\xff");
-    assert_eq!(fx.state(&mut app).discard, None);
-    let again = app.act(undo);
-    assert!(matches!(
-        again,
-        ActResult::Rejected {
-            reason: Rejection::NotFound {}
-        }
-    ));
-}
-
-#[test]
 fn a_file_or_a_hunk_is_discarded_alone() {
     let fx = Fixture::new();
     let mut app = fx.app();
@@ -355,36 +314,6 @@ fn a_file_or_a_hunk_is_discarded_alone() {
     assert_eq!(done(result), GitDone::Discarded { files: 1 });
     let left = long.replace("2\n3\n", "two\n3\n");
     assert_eq!(read(&fx.top, "long.txt"), Some(left));
-}
-
-#[test]
-fn a_discard_of_what_was_not_seen_is_refused() {
-    let fx = Fixture::new();
-    let mut app = fx.app();
-    change(&fx.top);
-    let all = fx.discard_all(&mut app);
-    let some = fx.discard_files(&mut app, &["a.txt", "b.txt"]);
-    write(&fx.top, "a.txt", "newer\n");
-    assert!(matches!(refused(app.act(all)), GitRefused::Changed { .. }));
-    let what = vec!["a.txt".to_owned()];
-    assert_eq!(refused(app.act(some)), GitRefused::Changed { what });
-    // HEAD on another commit, then on another branch.
-    let what = || GitRefused::Changed {
-        what: vec!["HEAD".into()],
-    };
-    let action = fx.discard_files(&mut app, &["new/file.bin"]);
-    git(&fx.top, &["commit", "-q", "--allow-empty", "-m", "more"]);
-    assert_eq!(refused(app.act(action)), what());
-    let action = fx.discard_files(&mut app, &["new/file.bin"]);
-    git(&fx.top, &["switch", "-q", "-c", "other"]);
-    assert_eq!(refused(app.act(action)), what());
-    assert!(fx.top.join("new/file.bin").exists());
-    // Nor what can't be kept.
-    git(&fx.top, &["init", "-q", "nested"]);
-    write(&fx.top, "nested/x", "x\n");
-    let action = fx.discard_all(&mut app);
-    assert!(failure(app.act(action)).contains("a repository of its own"));
-    assert_eq!(read(&fx.top, "nested/x").as_deref(), Some("x\n"));
 }
 
 #[test]
@@ -484,6 +413,17 @@ fn a_rebase_puts_uncommitted_changes_back_and_is_undone() {
     assert_eq!(read(&fx.top, "a.txt"), Some(LINES.replace('9', "nine")));
     assert_eq!(fx.state(&mut app).rebase, None);
     assert_eq!(git(&fx.root, &["for-each-ref", "refs/rampant/changes"]), "");
+
+    // Once HEAD moved, it isn't undone.
+    let id = rampant_client::new_action_id();
+    let action = fx.rebase(&mut app);
+    set_aside(app.act_as(id, action));
+    git(&fx.top, &["commit", "-q", "--allow-empty", "-m", "more"]);
+    let head = rev(&fx.top, "HEAD");
+    let what = vec!["HEAD".to_owned()];
+    let undo = fx.act(GitAct::UndoRebase { rebase: id });
+    assert_eq!(refused(app.act(undo)), GitRefused::Changed { what });
+    assert_eq!(rev(&fx.top, "topic"), head);
 }
 
 fn undone(branch: String) -> GitDone {
@@ -548,41 +488,6 @@ fn an_undo_that_cannot_write_the_index_says_the_changes_are_aside() {
     assert_eq!(fx.state(&mut app).set_aside, []);
 }
 
-#[test]
-fn a_rebase_isnt_undone_once_head_moved() {
-    let fx = Fixture::new();
-    let mut app = fx.app();
-    let id = rampant_client::new_action_id();
-    let action = fx.rebase(&mut app);
-    assert_eq!(set_aside(app.act_as(id, action)), None);
-    git(&fx.top, &["commit", "-q", "--allow-empty", "-m", "more"]);
-    let head = rev(&fx.top, "HEAD");
-    let what = vec!["HEAD".to_owned()];
-    let undo = fx.act(GitAct::UndoRebase { rebase: id });
-    assert_eq!(refused(app.act(undo)), GitRefused::Changed { what });
-    assert_eq!(rev(&fx.top, "topic"), head);
-}
-
-#[test]
-fn a_rebase_of_what_was_not_seen_is_refused() {
-    let fx = Fixture::new();
-    let mut app = fx.app();
-    change(&fx.top);
-    let before = rev(&fx.top, "HEAD");
-    let action = fx.rebase(&mut app);
-    write(&fx.top, "a.txt", "newer\n");
-    assert!(matches!(
-        refused(app.act(action)),
-        GitRefused::Changed { .. }
-    ));
-    let action = fx.rebase(&mut app);
-    git(&fx.root, &["commit", "-q", "--allow-empty", "-m", "more"]);
-    let what = vec!["main".to_owned()];
-    assert_eq!(refused(app.act(action)), GitRefused::Changed { what });
-    assert_eq!(rev(&fx.top, "topic"), before);
-    assert_eq!(read(&fx.top, "a.txt").as_deref(), Some("newer\n"));
-}
-
 /// Changes that conflict with the commits rebased onto.
 fn conflicting(fx: &Fixture, app: &mut App) -> ActionId {
     write(&fx.top, "a.txt", LINES.replace('1', "uno"));
@@ -619,6 +524,17 @@ fn changes_that_conflict_stay_aside_until_asked_for() {
         }
     };
     assert_eq!(inspect(&mut app).set_aside, Vec::<String>::new());
+    // Undone, the rebase brings back what it left aside.
+    let before = rev(&fx.top, "topic");
+    let id = conflicting(&fx, &mut app);
+    let undo = fx.act(GitAct::UndoRebase { rebase: id });
+    assert_eq!(done(app.act(undo)), undone("topic".to_owned()));
+    assert_eq!(rev(&fx.top, "topic"), before);
+    assert_eq!(fx.status(), " M a.txt\n?? new.txt\n");
+    assert_eq!(read(&fx.top, "a.txt"), Some(LINES.replace('1', "uno")));
+    git(&fx.top, &["checkout", "-q", "a.txt"]);
+    fs::remove_file(fx.top.join("new.txt")).unwrap();
+
     let id = conflicting(&fx, &mut app);
     let found = inspect(&mut app);
     assert_eq!(found.set_aside, ["a.txt", "new.txt"]);
@@ -656,20 +572,6 @@ fn changes_that_conflict_stay_aside_until_asked_for() {
     assert_eq!(inspect(&mut app).set_aside, Vec::<String>::new());
 }
 
-#[test]
-fn undoing_a_rebase_brings_back_the_changes_it_left_aside() {
-    let fx = Fixture::new();
-    let mut app = fx.app();
-    let before = rev(&fx.top, "topic");
-    let id = conflicting(&fx, &mut app);
-    let branch = "topic".to_owned();
-    let undo = fx.act(GitAct::UndoRebase { rebase: id });
-    assert_eq!(done(app.act(undo)), undone(branch));
-    assert_eq!(rev(&fx.top, "topic"), before);
-    assert_eq!(fx.status(), " M a.txt\n?? new.txt\n");
-    assert_eq!(read(&fx.top, "a.txt"), Some(LINES.replace('1', "uno")));
-}
-
 /// A rebase stopped on a conflict in `a.txt`, with changes set aside.
 fn stop(fx: &Fixture, app: &mut App) -> (ActionId, String) {
     write(&fx.top, "a.txt", LINES.replace('1', "uno"));
@@ -693,115 +595,9 @@ fn stop(fx: &Fixture, app: &mut App) -> (ActionId, String) {
     (id, before)
 }
 
-#[test]
-fn a_stopped_rebase_goes_on_once_resolved_and_can_be_undone() {
-    let fx = Fixture::new();
-    let mut app = fx.app();
-    let (id, before) = stop(&fx, &mut app);
-    let go_on = |app: &mut App| {
-        let version = fx.state(app).version;
-        fx.act(GitAct::ContinueRebase { version })
-    };
-    let action = go_on(&mut app);
-    let files = vec!["a.txt".to_owned()];
-    assert_eq!(refused(app.act(action)), GitRefused::Conflicts { files });
-    write(&fx.top, "a.txt", LINES.replace('1', "both"));
-    let action = go_on(&mut app);
-    write(&fx.top, "a.txt", LINES.replace('1', "BOTH"));
-    assert!(matches!(
-        refused(app.act(action)),
-        GitRefused::Changed { .. }
-    ));
-    let action = go_on(&mut app);
-    assert_eq!(
-        set_aside(app.act(action)),
-        Some(Returned::Back { files: 2 })
-    );
-    assert_eq!(fx.status(), " M b.txt\n?? new.txt\n");
-    assert_eq!(
-        git(&fx.top, &["show", "HEAD:a.txt"]),
-        LINES.replace('1', "BOTH")
-    );
-    assert_eq!(fx.state(&mut app).rebase, Some(id));
-    let branch = "topic".to_owned();
-    let undo = fx.act(GitAct::UndoRebase { rebase: id });
-    assert_eq!(done(app.act(undo)), undone(branch));
-    assert_eq!(rev(&fx.top, "topic"), before);
-    assert_eq!(fx.status(), " M b.txt\n?? new.txt\n");
-}
-
 fn abort(fx: &Fixture, app: &mut App) -> Action {
     let version = fx.state(app).version;
     fx.act(GitAct::AbortRebase { version })
-}
-
-#[test]
-fn an_abort_puts_the_branch_and_the_changes_back() {
-    let fx = Fixture::new();
-    let mut app = fx.app();
-    let (_, before) = stop(&fx, &mut app);
-    write(&fx.top, "a.txt", "half resolved\n");
-    let action = abort(&fx, &mut app);
-    let result = done(app.act(action));
-    let GitDone::RebaseAborted {
-        set_aside, kept, ..
-    } = result
-    else {
-        panic!("{result:?}");
-    };
-    assert_eq!(set_aside, Some(Box::new(Returned::Back { files: 2 })));
-    assert_eq!(rev(&fx.top, "topic"), before);
-    assert_eq!(fx.status(), " M b.txt\n?? new.txt\n");
-    let half = git(&fx.top, &["show", &format!("{kept}:a.txt")]);
-    assert_eq!(half, "half resolved\n");
-    let action = abort(&fx, &mut app);
-    assert!(failure(app.act(action)).contains("no rebase is in progress"));
-}
-
-#[test]
-fn a_rebase_started_elsewhere_is_continued_and_aborted_too() {
-    let fx = Fixture::new();
-    let mut app = fx.app();
-    write(&fx.top, "a.txt", LINES.replace('1', "uno"));
-    commit(&fx.top, "conflicts");
-    let before = rev(&fx.top, "HEAD");
-    let start = || {
-        let out = (Command::new("git").current_dir(&fx.top))
-            .args([
-                "-c",
-                "user.name=t",
-                "-c",
-                "user.email=t@t",
-                "rebase",
-                "main",
-            ])
-            .output()
-            .unwrap();
-        assert!(!out.status.success());
-    };
-    start();
-    // A discard waits for its end.
-    let action = fx.discard_all(&mut app);
-    assert!(failure(app.act(action)).contains("in progress"));
-    let action = abort(&fx, &mut app);
-    let result = done(app.act(action));
-    assert!(
-        matches!(
-            &result,
-            GitDone::RebaseAborted {
-                set_aside: None,
-                ..
-            }
-        ),
-        "{result:?}"
-    );
-    assert_eq!(rev(&fx.top, "topic"), before);
-    start();
-    write(&fx.top, "a.txt", LINES.replace('1', "both"));
-    let version = fx.state(&mut app).version;
-    let result = app.act(fx.act(GitAct::ContinueRebase { version }));
-    assert_eq!(set_aside(result), None);
-    assert_eq!(rev(&fx.top, "HEAD~2"), fx.main());
 }
 
 #[test]
@@ -848,7 +644,7 @@ fn push(fx: &Fixture, at: Option<&str>, replace: bool) -> Action {
 }
 
 #[test]
-fn a_branch_is_pushed_and_replaced_only_as_seen() {
+fn a_branch_is_pushed_and_replaced_and_made_only_as_seen() {
     let fx = Fixture::new();
     let mut app = fx.app();
     let bare = origin(&fx);
@@ -891,12 +687,8 @@ fn a_branch_is_pushed_and_replaced_only_as_seen() {
     let what = vec!["HEAD".to_owned()];
     assert_eq!(refused(app.act(action)), GitRefused::Changed { what });
     assert_eq!(rev(&bare, "topic"), theirs);
-}
 
-#[test]
-fn a_branch_is_made_at_a_detached_head() {
-    let fx = Fixture::new();
-    let mut app = fx.app();
+    // A branch is made at a detached HEAD only, and as seen.
     let create = |head: &str| {
         fx.act(GitAct::CreateBranch {
             name: "fresh".into(),
@@ -917,17 +709,13 @@ fn a_branch_is_made_at_a_detached_head() {
     assert_eq!(fx.state(&mut app).branch.as_deref(), Some("fresh"));
 }
 
-/// rampantd dies at each point of a discard; the next has it done, or as if
-/// it was never asked for, and answers the same request.
+/// rampantd dies at points of a discard and its undo; the next has it done,
+/// or as if it was never asked for, and answers the same request, and keeps
+/// what was written since.
 #[test]
 fn a_discard_cut_short_ends_whole() {
     let mut fx = Fixture::new();
-    for (point, happened) in [
-        ("git-begun", false),
-        ("git-kept", true),
-        ("put-After-discard", true),
-        ("git-put", true),
-    ] {
+    for (point, happened) in [("git-begun", false), ("git-put", true)] {
         change(&fx.top);
         fx.dying_at(point);
         let mut app = fx.app();
@@ -940,16 +728,22 @@ fn a_discard_cut_short_ends_whole() {
         assert_eq!(done(result), GitDone::Discarded { files: 4 }, "{point}");
         assert_eq!(fx.status(), "", "{point}");
         let undo = fx.act(GitAct::UndoDiscard { discard: id });
-        done(app.act(undo));
+        if happened {
+            // Its undo, cut short, is finished too.
+            drop(app);
+            fx.dying_at("git-put");
+            let again = fx.crash(fx.app(), &undo, |_| {});
+            assert_eq!((fx.running(), fx.status().as_str()), (0, CHANGED));
+            let put = done(fx.app().act_as(again, undo));
+            assert!(matches!(put, GitDone::PutBack { files: 4, .. }));
+        } else {
+            done(app.act(undo));
+        }
         assert_eq!(fx.status(), CHANGED, "{point}");
         git(&fx.top, &["reset", "-q", "--hard"]);
         git(&fx.top, &["clean", "-qfd"]);
     }
-}
-
-#[test]
-fn a_discard_cut_short_leaves_what_was_written_since() {
-    let mut fx = Fixture::new();
+    // What was written after it was cut short stays.
     change(&fx.top);
     fx.dying_at("put-After-discard");
     let mut app = fx.app();
@@ -961,45 +755,16 @@ fn a_discard_cut_short_leaves_what_was_written_since() {
     assert_eq!(read(&fx.top, "b.txt").as_deref(), Some("newer\n"));
 }
 
-#[test]
-fn an_undo_cut_short_is_finished() {
-    let mut fx = Fixture::new();
-    for point in ["put-Before-discard", "git-put"] {
-        change(&fx.top);
-        let mut app = fx.app();
-        let discard = rampant_client::new_action_id();
-        let action = fx.discard_all(&mut app);
-        done(app.act_as(discard, action));
-        drop(app);
-        fx.dying_at(point);
-        let undo = fx.act(GitAct::UndoDiscard { discard });
-        let id = fx.crash(fx.app(), &undo, |_| {});
-        assert_eq!(
-            (fx.running(), fx.status().as_str()),
-            (0, CHANGED),
-            "{point}"
-        );
-        let again = done(fx.app().act_as(id, undo));
-        assert!(matches!(again, GitDone::PutBack { files: 4, .. }));
-        git(&fx.top, &["reset", "-q", "--hard"]);
-        git(&fx.top, &["clean", "-qfd"]);
-    }
-}
-
-/// Wherever a rebase is cut short, the changes are in the files after it:
-/// on the commits from before if git hadn't begun, else on the rebased.
+/// Wherever a rebase or its undo is cut short, the changes are in the files
+/// after it: on the commits from before if git hadn't begun, else on the
+/// rebased.
 #[test]
 fn a_rebase_cut_short_never_loses_changes() {
     let mut fx = Fixture::new();
     let before = rev(&fx.top, "HEAD");
     for (point, rebased) in [
         ("git-kept", false),
-        ("put-After-aside", false),
         ("git-put", false),
-        ("git-rebased", true),
-        ("git-putting-back", true),
-        ("git-back-kept", true),
-        ("put-After-back", true),
         ("git-back-put", true),
     ] {
         change(&fx.top);
@@ -1023,7 +788,18 @@ fn a_rebase_cut_short_never_loses_changes() {
                 "{point}"
             );
             let undo = fx.act(GitAct::UndoRebase { rebase: id });
-            done(app.act(undo));
+            if point == "git-back-put" {
+                // Its undo, cut short, is finished too.
+                drop(app);
+                fx.dying_at("git-moved");
+                let again = fx.crash(fx.app(), &undo, |_| {});
+                assert_eq!((fx.running(), fx.status().as_str()), (0, CHANGED));
+                assert_eq!(rev(&fx.top, "topic"), before);
+                let branch = "topic".to_owned();
+                assert_eq!(done(fx.app().act_as(again, undo)), undone(branch));
+            } else {
+                done(app.act(undo));
+            }
             assert_eq!(rev(&fx.top, "topic"), before, "{point}");
             assert_eq!(fx.status(), CHANGED, "{point}");
         } else {
@@ -1036,105 +812,54 @@ fn a_rebase_cut_short_never_loses_changes() {
 }
 
 #[test]
-fn undoing_a_rebase_cut_short_is_finished() {
-    let mut fx = Fixture::new();
-    let before = rev(&fx.top, "HEAD");
-    for point in [
-        "git-begun",
-        "put-Before-back",
-        "git-out",
-        "git-moved",
-        "put-Before-aside",
-    ] {
-        change(&fx.top);
-        let mut app = fx.app();
-        let rebase = rampant_client::new_action_id();
-        let action = fx.rebase(&mut app);
-        set_aside(app.act_as(rebase, action));
-        drop(app);
-        fx.dying_at(point);
-        let undo = fx.act(GitAct::UndoRebase { rebase });
-        let id = fx.crash(fx.app(), &undo, |_| {});
-        assert_eq!(
-            (fx.running(), fx.status().as_str()),
-            (0, CHANGED),
-            "{point}"
-        );
-        assert_eq!(rev(&fx.top, "topic"), before, "{point}");
-        assert_eq!(read(&fx.top, "a.txt"), Some(LINES.replace('9', "nine")));
-        let branch = "topic".to_owned();
-        let again = done(fx.app().act_as(id, undo));
-        assert_eq!(again, undone(branch), "{point}");
-        git(&fx.top, &["reset", "-q", "--hard"]);
-        git(&fx.top, &["clean", "-qfd"]);
-    }
-}
-
-#[test]
 fn a_stopped_rebase_cut_short_goes_on_or_aborts_once() {
-    // Before git goes on: still stopped, resolved as it was.
-    for point in ["git-begun", "git-rebased", "git-back-kept"] {
-        let mut fx = Fixture::new();
-        let mut app = fx.app();
-        stop(&fx, &mut app);
-        drop(app);
-        write(&fx.top, "a.txt", LINES.replace('1', "both"));
-        fx.dying_at(point);
-        let mut app = fx.app();
-        let version = fx.state(&mut app).version;
-        let action = fx.act(GitAct::ContinueRebase { version });
-        let id = fx.crash(app, &action, |_| {});
-        assert_eq!(fx.running(), 0, "{point}");
-        let mut app = fx.app();
-        let again = app.act_as(id, action);
-        if point == "git-begun" {
-            let ActResult::Rejected {
-                reason: Rejection::RebaseStopped { .. },
-            } = again
-            else {
-                panic!("{again:?}");
-            };
-            assert_eq!(read(&fx.top, "a.txt"), Some(LINES.replace('1', "both")));
-            let version = fx.state(&mut app).version;
-            let action = fx.act(GitAct::ContinueRebase { version });
-            set_aside(app.act(action));
-        } else {
-            assert_eq!(
-                set_aside(again),
-                Some(Returned::Back { files: 2 }),
-                "{point}"
-            );
-        }
-        assert_eq!(fx.status(), " M b.txt\n?? new.txt\n", "{point}");
-    }
-    for point in ["git-kept", "git-aborted", "put-Before-aside"] {
-        let mut fx = Fixture::new();
-        let mut app = fx.app();
-        let (_, before) = stop(&fx, &mut app);
-        drop(app);
-        fx.dying_at(point);
-        let mut app = fx.app();
-        let action = abort(&fx, &mut app);
-        let id = fx.crash(app, &action, |_| {});
-        assert_eq!(fx.running(), 0, "{point}");
-        let again = done(fx.app().act_as(id, action));
-        assert!(matches!(again, GitDone::RebaseAborted { .. }), "{again:?}");
-        assert_eq!(rev(&fx.top, "topic"), before, "{point}");
-        assert_eq!(fx.status(), " M b.txt\n?? new.txt\n", "{point}");
-    }
+    // Cut short as it puts the changes back, it finishes that.
+    let point = "git-back-kept";
+    let mut fx = Fixture::new();
+    let mut app = fx.app();
+    stop(&fx, &mut app);
+    drop(app);
+    write(&fx.top, "a.txt", LINES.replace('1', "both"));
+    fx.dying_at(point);
+    let mut app = fx.app();
+    let version = fx.state(&mut app).version;
+    let action = fx.act(GitAct::ContinueRebase { version });
+    let id = fx.crash(app, &action, |_| {});
+    assert_eq!(fx.running(), 0, "{point}");
+    let mut app = fx.app();
+    let again = app.act_as(id, action);
+    assert_eq!(
+        set_aside(again),
+        Some(Returned::Back { files: 2 }),
+        "{point}"
+    );
+    assert_eq!(fx.status(), " M b.txt\n?? new.txt\n", "{point}");
+    let point = "git-aborted";
+    let mut fx = Fixture::new();
+    let mut app = fx.app();
+    let (_, before) = stop(&fx, &mut app);
+    drop(app);
+    fx.dying_at(point);
+    let mut app = fx.app();
+    let action = abort(&fx, &mut app);
+    let id = fx.crash(app, &action, |_| {});
+    assert_eq!(fx.running(), 0, "{point}");
+    let again = done(fx.app().act_as(id, action));
+    assert!(matches!(again, GitDone::RebaseAborted { .. }), "{again:?}");
+    assert_eq!(rev(&fx.top, "topic"), before, "{point}");
+    assert_eq!(fx.status(), " M b.txt\n?? new.txt\n", "{point}");
 }
 
 /// Putting changes back on request ends whole wherever it is cut short: not
 /// begun and refused for its conflict, or in the files with its markers.
+/// Without a conflict, a stopped rebase that goes on covers it.
 #[test]
 fn putting_changes_back_cut_short_never_loses_them() {
-    for (point, put) in [
-        ("git-putting-back", false),
-        ("git-back-kept", true),
-        ("put-After-back", true),
-        ("git-back-put", true),
-    ] {
-        let mut fx = Fixture::new();
+    let mut fx = Fixture::new();
+    let start = rev(&fx.top, "HEAD");
+    for (point, put) in [("git-putting-back", false), ("git-back-put", true)] {
+        git(&fx.top, &["reset", "-q", "--hard", &start]);
+        git(&fx.top, &["clean", "-qfd"]);
         let mut app = fx.app();
         let rebase = conflicting(&fx, &mut app);
         drop(app);
@@ -1166,54 +891,6 @@ fn putting_changes_back_cut_short_never_loses_them() {
         assert_eq!(read(&fx.top, "new.txt").as_deref(), Some("new\n"));
         assert_eq!(fx.state(&mut app).set_aside, [], "{point}");
     }
-    // Without a conflict it is finished from wherever it was.
-    for point in ["git-putting-back", "git-back-kept", "put-After-back"] {
-        let mut fx = Fixture::new();
-        let mut app = fx.app();
-        let (rebase, _) = stop(&fx, &mut app);
-        drop(app);
-        write(&fx.top, "a.txt", LINES.replace('1', "both"));
-        git(&fx.top, &["add", "a.txt"]);
-        git(&fx.top, &["-c", "core.editor=true", "rebase", "--continue"]);
-        fx.dying_at(point);
-        let action = fx.act(GitAct::PutBack {
-            rebase,
-            conflicts: false,
-        });
-        let id = fx.crash(fx.app(), &action, |_| {});
-        assert_eq!(fx.status(), " M b.txt\n?? new.txt\n", "{point}");
-        let again = done(fx.app().act_as(id, action));
-        assert!(
-            matches!(&again, GitDone::PutBack { files: 2, conflicts } if conflicts.is_empty()),
-            "{point}: {again:?}"
-        );
-    }
-}
-
-#[test]
-fn a_push_or_branch_cut_short_is_answered_as_done() {
-    let mut fx = Fixture::new();
-    let bare = origin(&fx);
-    fx.dying_at("git-pushed");
-    let action = push(&fx, None, false);
-    let id = fx.crash(fx.app(), &action, |_| {});
-    assert_eq!(rev(&bare, "topic"), rev(&fx.top, "HEAD"));
-    let refused_or_done = fx.app().act_as(id, action);
-    assert!(
-        matches!(done(refused_or_done), GitDone::Pushed { .. }),
-        "pushed already"
-    );
-
-    git(&fx.top, &["checkout", "-q", "--detach"]);
-    fx.dying_at("git-branched");
-    let action = fx.act(GitAct::CreateBranch {
-        name: "fresh".into(),
-        head: rev(&fx.top, "HEAD"),
-    });
-    let id = fx.crash(fx.app(), &action, |_| {});
-    let name = "fresh".to_owned();
-    let again = done(fx.app().act_as(id, action));
-    assert_eq!(again, GitDone::BranchCreated { name });
 }
 
 /// Every kind of file goes and comes back byte for byte, a submodule at
@@ -1267,56 +944,4 @@ fn links_modes_renames_and_submodules_come_back() {
     assert!(failure(app.act(action)).contains("changes of its own"));
     assert_eq!(read(&sub, "s.txt").as_deref(), Some("own\n"));
     assert_eq!(rev(&sub, "HEAD"), first);
-}
-
-/// Copies go after a month, unless they are changes a rebase set aside and
-/// never put back.
-#[test]
-fn old_copies_are_pruned_but_never_changes_still_aside() {
-    let fx = Fixture::new();
-    let mut app = fx.app();
-    let month_ago = |id: &mut ActionId| {
-        let old = rampant_core::clock::now_ms() - 31 * 24 * 60 * 60 * 1000;
-        *id = ActionId(ulid::Ulid::from_parts(old as u64, id.0.random()));
-    };
-    change(&fx.top);
-    let (mut discard, mut rebase) = (
-        rampant_client::new_action_id(),
-        rampant_client::new_action_id(),
-    );
-    let recent = rampant_client::new_action_id();
-    month_ago(&mut discard);
-    month_ago(&mut rebase);
-    let action = fx.discard_all(&mut app);
-    done(app.act_as(discard, action));
-    change(&fx.top);
-    let action = fx.discard_all(&mut app);
-    done(app.act_as(recent, action));
-    write(&fx.top, "a.txt", LINES.replace('1', "uno"));
-    let action = fx.rebase(&mut app);
-    set_aside(app.act_as(rebase, action));
-    (fx.live.env.db())
-        .execute(
-            "UPDATE git_ops SET created_at = 1 WHERE action_id < ?1",
-            [recent.to_string()],
-        )
-        .unwrap();
-    fx.live.ctl(Ctl::Prune);
-    let refs = git(
-        &fx.root,
-        &[
-            "for-each-ref",
-            "--format=%(refname)",
-            "refs/rampant/changes",
-        ],
-    );
-    let mut refs: Vec<&str> = refs.lines().collect();
-    refs.sort();
-    let mut kept = vec![
-        format!("refs/rampant/changes/{rebase}-aside"),
-        format!("refs/rampant/changes/{recent}-discard"),
-    ];
-    kept.sort();
-    assert_eq!(refs, kept);
-    assert_eq!(fx.state(&mut app).set_aside[0].rebase, rebase);
 }

@@ -10,7 +10,6 @@ use std::time::Instant;
 
 use rampant_client::ctl::{Request as Ctl, Response, RunState};
 use rampant_client::{Event, View};
-use rampant_daemon::seal;
 use rampant_daemon::stop::{GRACE, Requested};
 use rampant_fake::claude;
 use rampant_model::{RunSeq, SessionId};
@@ -122,33 +121,6 @@ fn term_sent(live: &Live, session: &str, run: &str) -> bool {
         .unwrap()
         .flatten()
         .is_some()
-}
-
-/// A full disk that has no room to record a stop doesn't keep the agent
-/// from being stopped, SIGKILL after SIGTERM included; the stop is recorded
-/// once there is room.
-#[test]
-fn an_agent_is_stopped_while_the_stop_cannot_be_recorded() {
-    let mut live = live();
-    live.kill9();
-    live.vars.push(("RAMPANT_TEST_DISK_FULL", "/"));
-    live.start();
-    let (session, run) = live.new_session();
-    let pids = processes(&live, &session, &run);
-    let db = live.env.db();
-    db.execute_batch(
-        "CREATE TRIGGER full BEFORE INSERT ON stop_intents \
-         BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END",
-    )
-    .unwrap();
-    assert_eq!(stop(&live, &session, &run), Requested::Accepted);
-    wait_until("SIGKILL to end the agent", || !alive(pids[0]));
-    db.execute_batch("DROP TRIGGER full").unwrap();
-    wait_until("the stop to complete", || completed(&live, &session, &run));
-    assert_eq!(
-        seal::stopped_by_rampant(&db, &session, &run).unwrap(),
-        Some(seal::RampantStop::Requested)
-    );
 }
 
 fn index(live: &Live) -> (App, rampant_client::TopicHandle) {

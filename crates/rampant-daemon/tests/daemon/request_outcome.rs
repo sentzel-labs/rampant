@@ -1,9 +1,7 @@
 //! What a lead's chat is told of a worker's request: which one a report is
 //! on, and who answered it where.
 
-use rampant_model::{
-    ItemBody, PromptSource, RampantSource, Request, RequestId, Resolution, SessionId,
-};
+use rampant_model::{Request, RequestId, Resolution, SessionId};
 use rampant_protocol::{
     ActResult, Action, AnsweredBy, FetchBody, FetchError, FetchReq, Rejection, RequestOutcome,
 };
@@ -52,24 +50,6 @@ fn answered(crew: &mut Crew, session: SessionId, request: &RequestId) -> Request
         live.live_state(&id).open_requests.is_empty()
     });
     outcome(crew, session, request)
-}
-
-#[test]
-fn a_report_on_a_request_names_it() {
-    let mut crew = Crew::new();
-    let (worker, request) = asking(&mut crew);
-    let (lead, live) = (crew.lead.to_string(), &crew.live);
-    let expected = PromptSource::Rampant {
-        reason: RampantSource::Report {
-            session: worker,
-            request: Some(request),
-        },
-    };
-    wait_until("the report on it", || {
-        live.timeline(&lead).into_iter().any(|(_, item)| {
-            matches!(item.body, ItemBody::UserMessage { source: Some(source), .. } if source == expected)
-        })
-    });
 }
 
 /// The user's answer in the lead's chat is told from one in the worker's

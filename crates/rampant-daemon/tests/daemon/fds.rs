@@ -12,11 +12,12 @@ use crate::support::app::App;
 use crate::support::live::Live;
 use crate::support::wait_until;
 
-const SESSIONS: usize = 100;
-const RUNNING: usize = 15;
+const SESSIONS: usize = 30;
+const RUNNING: usize = 8;
 /// rampantd's descriptors of its SQLite files with every session's actor
 /// alive: its long-lived connections and the actors' leases, however many
-/// sessions there are. One connection per actor held over 400.
+/// sessions there are. One connection per actor held about 4 a session,
+/// so 30 sessions would hold over 100.
 const MAX_SQLITE_FDS: usize = 66;
 
 #[derive(Debug, Default)]

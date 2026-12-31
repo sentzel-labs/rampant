@@ -46,8 +46,13 @@ fn connect(live: &Live) -> (App, TopicHandle) {
     (app, topic)
 }
 
-/// A script of pretended simulators that show nothing.
-pub(crate) const BLANK: &str = r#"{"model": "iPhone 18", "system": "iOS 27.3"}"#;
+/// A script of pretended simulators that show one text: a device is
+/// ready once its interface shows something, and one that shows nothing
+/// is waited for.
+pub(crate) const BLANK: &str = r#"{"model": "iPhone 18", "system": "iOS 27.3", "start": "home",
+    "screen": {"width": 400.0, "height": 800.0, "scale": 3.0},
+    "screens": {"home": [{"id": 1, "class": "V", "kind": "Text", "identifier": "hi", "label": "Hi",
+        "frame": {"x": 0.0, "y": 0.0, "width": 400.0, "height": 40.0}, "traits": 0}]}}"#;
 
 /// Starts rampantd again with pretended simulators that follow `script`, after
 /// adding `devices` to its config if given.

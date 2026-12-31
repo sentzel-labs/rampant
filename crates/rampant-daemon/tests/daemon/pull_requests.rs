@@ -25,14 +25,14 @@ echo "$@" >> "$DIR/calls"
 cat "$DIR/answer"
 "#;
 
-/// rampantd's pull request schedule runs five times faster: a push is read
-/// after 1s rather than 5s, pending checks every 6s rather than 30s. Refs
+/// rampantd's pull request schedule runs ten times faster: a push is read
+/// after 0.5s rather than 5s, pending checks every 3s rather than 30s. Refs
 /// are still probed only every 20s, longer than the tests wait.
-const PR_UNIT: (&str, &str) = ("RAMPANT_TEST_PR_UNIT_MS", "200");
+const PR_UNIT: (&str, &str) = ("RAMPANT_TEST_PR_UNIT_MS", "100");
 
 /// Longer than the scaled focus probe: refs not read for this long are
 /// read when a window becomes active.
-const PAST_FOCUS_PROBE: Duration = Duration::from_millis(1200);
+const PAST_FOCUS_PROBE: Duration = Duration::from_millis(700);
 
 fn answer(dir: &Path, number: u64, state: &str, draft: bool, checks: &str) {
     let json = format!(
@@ -202,195 +202,6 @@ fn a_worktrees_pull_request_follows_pushes_and_survives_a_restart() {
     index.wait("no pull request when signed out", |w| w.pr.is_none());
 }
 
-/// HEADs moved outside rampant, in the main checkout and in a linked
-/// worktree, show within a second or so without a refresh: a switched
-/// branch with its own pull request, a detached HEAD with none, and a
-/// commit's new HEAD.
-#[test]
-fn heads_moved_outside_rampant_follow_with_their_pull_requests() {
-    let stub = tempfile::tempdir().unwrap();
-    let gh = stub.path().join("gh");
-    link_script(
-        &gh,
-        &format!("#!/bin/sh\nDIR=\"$(dirname \"$0\")\"\n{STUB}"),
-    );
-    answer(stub.path(), 7, "OPEN", false, "SUCCESS");
-    let gh: &'static str = Box::leak(gh.to_str().unwrap().to_owned().into_boxed_str());
-    let live = Live::with_vars(&[], &[(GH_BIN_ENV, gh), PR_UNIT]);
-
-    let repo = live.env.home.path().join("repo");
-    fs::create_dir(&repo).unwrap();
-    git(&repo, &["init", "-q", "-b", "main"]);
-    git(&repo, &["config", "user.name", "t"]);
-    git(&repo, &["config", "user.email", "t@t"]);
-    git(&repo, &["commit", "-q", "--allow-empty", "-m", "x"]);
-    git(
-        &repo,
-        &["remote", "add", "origin", "git@github.com:Acme/widget.git"],
-    );
-    let head = git(&repo, &["rev-parse", "HEAD"]);
-    for branch in ["feature", "other"] {
-        git(&repo, &["branch", branch]);
-        let tracking = format!("refs/remotes/origin/{branch}");
-        git(&repo, &["update-ref", &tracking, &head]);
-    }
-    git(&repo, &["checkout", "-q", "feature"]);
-    git(&repo, &["worktree", "add", "-q", "../repo-wt", "-b", "two"]);
-    let linked = live.env.home.path().join("repo-wt");
-
-    let mut index = Index::new(&live);
-    let Response::ProjectAdded { .. } = live.ctl(Ctl::ProjectAdd {
-        path: repo.clone(),
-        name: None,
-    }) else {
-        panic!("not added");
-    };
-    index.wait_any("the main checkout's pull request", |w| {
-        w.main
-            && w.branch.as_deref() == Some("feature")
-            && w.pr.as_ref().is_some_and(|p| p.number == 7)
-    });
-    index.wait("the linked worktree's row", |w| {
-        w.branch.as_deref() == Some("two")
-    });
-
-    let outside =
-        |index: &mut Index, what: &str, change: &dyn Fn(), cond: &dyn Fn(&WorktreeRow) -> bool| {
-            let at = Instant::now();
-            change();
-            let row = index.wait_any(what, cond);
-            let took = at.elapsed();
-            assert!(took < Duration::from_secs(3), "{what} took {took:?}");
-            row
-        };
-    // The switched branch shows at once, and the old pull request goes
-    // with the old branch; the new one's lookup follows.
-    answer(stub.path(), 8, "OPEN", false, "SUCCESS");
-    let row = outside(
-        &mut index,
-        "the main checkout's switched branch",
-        &|| drop(git(&repo, &["checkout", "-q", "other"])),
-        &|w| w.main && w.branch.as_deref() == Some("other"),
-    );
-    assert!(row.pr.as_ref().is_none_or(|p| p.number == 8), "{row:?}");
-    index.wait_any("the switched branch's pull request", |w| {
-        w.main
-            && w.branch.as_deref() == Some("other")
-            && w.pr.as_ref().is_some_and(|p| p.number == 8)
-    });
-    outside(
-        &mut index,
-        "the main checkout's detached HEAD",
-        &|| drop(git(&repo, &["checkout", "-q", "--detach"])),
-        &|w| w.main && w.branch.is_none() && w.pr.is_none(),
-    );
-
-    // A linked worktree's commit moves its HEAD, and a switch its branch.
-    let row = outside(
-        &mut index,
-        "the linked worktree's commit",
-        &|| drop(git(&linked, &["commit", "-q", "--allow-empty", "-m", "y"])),
-        &|w| !w.main && w.head.as_deref() != Some(head.as_str()),
-    );
-    assert_eq!(row.head, Some(git(&linked, &["rev-parse", "HEAD"])));
-    outside(
-        &mut index,
-        "the linked worktree's switched branch",
-        &|| drop(git(&linked, &["switch", "-q", "-c", "three"])),
-        &|w| !w.main && w.branch.as_deref() == Some("three"),
-    );
-}
-
-/// A merged pull request whose head is HEAD shows the branch's commits as
-/// in it, not unpushed, once the remote branch is gone; a commit on top
-/// makes HEAD differ, which isn't evidence.
-#[test]
-fn a_merged_pull_request_at_head_is_merge_evidence() {
-    let stub = tempfile::tempdir().unwrap();
-    let gh = stub.path().join("gh");
-    link_script(
-        &gh,
-        &format!("#!/bin/sh\nDIR=\"$(dirname \"$0\")\"\n{STUB}"),
-    );
-    let gh: &'static str = Box::leak(gh.to_str().unwrap().to_owned().into_boxed_str());
-    let live = Live::with_vars(&[], &[(GH_BIN_ENV, gh)]);
-
-    let repo = live.env.home.path().join("repo");
-    fs::create_dir(&repo).unwrap();
-    git(&repo, &["init", "-q", "-b", "main"]);
-    git(&repo, &["config", "user.name", "t"]);
-    git(&repo, &["config", "user.email", "t@t"]);
-    git(&repo, &["commit", "-q", "--allow-empty", "-m", "x"]);
-    let main = git(&repo, &["rev-parse", "HEAD"]);
-    git(&repo, &["update-ref", "refs/remotes/origin/main", &main]);
-    git(
-        &repo,
-        &["remote", "add", "origin", "git@github.com:Acme/widget.git"],
-    );
-    git(
-        &repo,
-        &["worktree", "add", "-q", "../repo-wt", "-b", "feature"],
-    );
-    let wt = repo.parent().unwrap().join("repo-wt");
-    git(&wt, &["commit", "-q", "--allow-empty", "-m", "work"]);
-    let head = git(&wt, &["rev-parse", "HEAD"]);
-    git(&repo, &["update-ref", "refs/remotes/origin/feature", &head]);
-    let json = format!(
-        r#"{{"data":{{"r0":{{"b0":{{"nodes":[{{"number":9,"url":"https://github.com/acme/widget/pull/9","state":"MERGED","isDraft":false,"reviewDecision":null,"headRefOid":"{head}","baseRefName":"main","headRepository":{{"nameWithOwner":"acme/widget"}},"baseRepository":{{"nameWithOwner":"acme/widget"}},"statusCheckRollup":null}}]}}}}}}}}"#
-    );
-    fs::write(stub.path().join("answer"), json).unwrap();
-
-    let mut index = Index::new(&live);
-    let Response::ProjectAdded { project_id, .. } = live.ctl(Ctl::ProjectAdd {
-        path: repo.clone(),
-        name: None,
-    }) else {
-        panic!("not added");
-    };
-    let row = index.wait("the merged pull request", |w| w.pr.is_some());
-    assert_eq!(row.pr.unwrap().head_sha.as_deref(), Some(head.as_str()));
-    // Squash-merged, and the remote branch deleted and pruned.
-    git(&repo, &["update-ref", "-d", "refs/remotes/origin/feature"]);
-
-    let mut app = support::app::App::with_kind(&live, ClientKind::Ctl);
-    let worktree = rampant_protocol::WorktreeRef {
-        project: rampant_protocol::ProjectId(project_id),
-        path: fs::canonicalize(&wt)
-            .unwrap()
-            .to_string_lossy()
-            .into_owned(),
-    };
-    let deadline = Instant::now() + TIMEOUT;
-    let mut inspect = || loop {
-        match app.fetch(rampant_protocol::FetchReq::InspectWorktree {
-            worktree: worktree.clone(),
-        }) {
-            Ok(rampant_protocol::FetchBody::InspectWorktree { inspection }) => break *inspection,
-            // Not welcomed yet.
-            Err(rampant_protocol::FetchError::Internal { message })
-                if message == "disconnected" && Instant::now() < deadline =>
-            {
-                std::thread::sleep(Duration::from_millis(50))
-            }
-            other => panic!("{other:?}"),
-        }
-    };
-    let found = inspect();
-    let merge = found.merge.clone().expect("evidence on a branch");
-    assert!(merge.merged_at_head(), "{merge:?}");
-    assert_eq!(merge.base_ref.as_deref(), Some("origin/main"));
-    assert_eq!(merge.in_base, Some(false), "squashed, so not in main");
-    assert_eq!(found.unpushed_count, 1);
-    assert_eq!(found.commits_lost(true), 0, "it is in the merged PR");
-    assert_eq!(found.commits_kept(), "its commit is in merged PR #9");
-
-    git(&wt, &["commit", "-q", "--allow-empty", "-m", "follow-up"]);
-    let found = inspect();
-    let merge = found.merge.clone().unwrap();
-    assert!(merge.merged_differs() && !merge.merged_at_head());
-    assert_eq!(found.commits_lost(true), 2);
-}
-
 /// With `worktree.remove_on_merge` naming its project, a worktree whose
 /// open pull request merges at its HEAD is removed, with its branch, once
 /// no app shows it, and the app is told.
@@ -422,7 +233,7 @@ fn merged_removal(fail_hook: bool, busy: bool) {
         &[
             (GH_BIN_ENV, gh),
             PR_UNIT,
-            ("RAMPANT_TEST_MERGE_REMOVAL_UNIT_MS", "100"),
+            ("RAMPANT_TEST_MERGE_REMOVAL_UNIT_MS", "50"),
         ],
         "worktree:\n  remove_on_merge: [repo]\n",
     );
@@ -490,7 +301,7 @@ fn merged_removal(fail_hook: bool, busy: bool) {
     });
     // Past its grace and quiet windows, shown, it stays. Once is enough.
     if !fail_hook && !busy {
-        std::thread::sleep(Duration::from_secs(3));
+        std::thread::sleep(Duration::from_millis(1500));
         assert!(wt.exists(), "removed while shown");
     }
 

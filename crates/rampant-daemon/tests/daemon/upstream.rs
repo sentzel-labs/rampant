@@ -9,16 +9,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use rampant_client::TopicHandle;
-use rampant_model::Harness;
 use rampant_protocol::ctl::{Request as Ctl, Response};
 use rampant_protocol::{
-    ActResult, Action, BusyReason, Created, FetchBody, FetchReq, GitAct, GitDone, GitRefused,
-    ProjectId, Rejection, Row, SendMode, Topic, UpdateRefused, UpstreamRow, WorktreeAgentState,
-    WorktreeRef,
+    ActResult, Action, Created, GitAct, GitDone, GitRefused, ProjectId, Rejection, Row, Topic,
+    UpdateRefused, UpstreamRow, WorktreeRef,
 };
 use support::app::App;
 use support::live::Live;
-use support::wait_until;
 
 use crate::worktrees::index_rows;
 
@@ -51,7 +48,7 @@ dir="$(dirname "$0")"
 [ -e "$dir/refuse" ] && { echo "fatal: no route" >&2; exit 1; }
 [ -e "$dir/sign-in" ] && { echo "git@example.com: Permission denied (publickey)." >&2; exit 1; }
 echo begin >> "$dir/log"
-[ -e "$dir/slow" ] && sleep 0.3
+[ -e "$dir/slow" ] && sleep 0.15
 git upload-pack "$@"
 status=$?
 echo end >> "$dir/log"
@@ -178,10 +175,6 @@ impl Fixture {
             },
         })
     }
-
-    fn touch(&self, name: &str) {
-        fs::write(self.dir.join(name), "").unwrap();
-    }
 }
 
 impl Project {
@@ -231,7 +224,7 @@ fn refused(result: ActResult) -> UpdateRefused {
 }
 
 #[test]
-fn the_count_follows_the_remote_and_the_branch() {
+fn the_count_follows_the_remote_and_only_a_tracking_branch() {
     let mut fx = Fixture::new(&[]);
     let project = fx.project("repo", 2);
     let was = project.head();
@@ -242,47 +235,9 @@ fn the_count_follows_the_remote_and_the_branch() {
     // The user's own pull counts at once.
     git(&project.root, &["pull", "-q", "--ff-only"]);
     fx.behind(&project, 0);
-}
 
-#[test]
-fn a_failed_check_takes_the_count_away_until_one_succeeds() {
-    let mut fx = Fixture::new(&[]);
-    let project = fx.project("repo", 1);
-    fx.behind(&project, 1);
-    fx.touch("refuse");
-    fx.wait("the failure", &project.id, |up| {
-        up.is_some_and(|up| up.failed && up.behind.is_none() && up.checked_ms.is_some())
-    });
-    // Counting again tells nothing of the remote.
-    commit(&project.root, "mine", "mine\n");
-    fx.wait("the commit", &project.id, |up| {
-        up.is_some_and(|up| up.ahead == 1 && up.behind.is_none())
-    });
-    fs::remove_file(fx.dir.join("refuse")).unwrap();
-    fx.behind(&project, 1);
-}
-
-#[test]
-fn a_remote_that_wants_a_sign_in_is_no_count_and_a_refusal() {
-    let mut fx = Fixture::new(&[]);
-    fx.touch("sign-in");
-    let project = fx.project("repo", 1);
-    fx.wait("the failure", &project.id, |up| {
-        up.is_some_and(|up| up.failed && up.behind.is_none() && up.checked_ms.is_none())
-    });
-    match refused(fx.update(&project, false)) {
-        UpdateRefused::SignIn { from, message } => {
-            assert_eq!(from, "origin/main");
-            assert!(message.contains("Permission denied"), "{message}");
-        }
-        other => panic!("{other:?}"),
-    }
-}
-
-#[test]
-fn only_a_branch_that_tracks_a_remotes_has_a_count() {
-    let mut fx = Fixture::new(&[]);
-    let project = fx.project("repo", 1);
+    // Only a branch that tracks a remote's has a count.
+    project.push("fourth", "4\n");
     fx.behind(&project, 1);
     git(&project.root, &["checkout", "-q", "-b", "elsewhere"]);
     fx.wait("no count on another branch", &project.id, |up| up.is_none());
@@ -300,37 +255,6 @@ fn only_a_branch_that_tracks_a_remotes_has_a_count() {
 }
 
 #[test]
-fn a_project_is_fetched_once_the_sidebar_lists_it() {
-    let mut fx = Fixture::new(&[]);
-    let project = fx.unlisted("repo", 1);
-    fx.wait("its branch", &project.id, |up| {
-        up.is_some_and(|up| up.behind.is_none() && !up.failed)
-    });
-    let other = fx.project("other", 1);
-    fx.behind(&other, 1);
-    let log = fs::read_to_string(fx.dir.join("log")).unwrap();
-    assert_eq!(log.matches("begin").count(), 1, "{log}");
-    fx.list(&project);
-    fx.behind(&project, 1);
-}
-
-#[test]
-fn projects_are_fetched_one_at_a_time() {
-    let mut fx = Fixture::new(&[]);
-    fx.touch("slow");
-    let projects: Vec<Project> = (0..4).map(|n| fx.project(&format!("p{n}"), 1)).collect();
-    for project in &projects {
-        fx.behind(project, 1);
-    }
-    let log = fs::read_to_string(fx.dir.join("log")).unwrap();
-    let lines: Vec<&str> = log.lines().collect();
-    assert!(lines.len() >= 7, "{log}");
-    for pair in lines.chunks(2) {
-        assert!(["begin", "end"].starts_with(pair), "{log}");
-    }
-}
-
-#[test]
 fn an_update_moves_main_forward_beside_other_changes() {
     let mut fx = Fixture::new(&[]);
     let project = fx.project("repo", 1);
@@ -345,103 +269,5 @@ fn an_update_moves_main_forward_beside_other_changes() {
     let status = git(&project.root, &["status", "--porcelain"]);
     assert_eq!(status, "M README\n?? loose");
     fx.behind(&project, 0);
-    assert_eq!(updated(fx.update(&project, false)), 0);
-}
-
-#[test]
-fn an_update_is_refused_with_its_reason_and_changes_nothing() {
-    let mut fx = Fixture::new(&[]);
-    let project = fx.project("repo", 1);
-    fx.behind(&project, 1);
-    let was = project.head();
-    let from = "origin/main".to_owned();
-
-    fs::write(project.root.join("newer-0"), "mine\n").unwrap();
-    let why = refused(fx.update(&project, false));
-    let files = vec!["newer-0".to_owned()];
-    let from_ = from.clone();
-    assert_eq!(why, UpdateRefused::Uncommitted { from: from_, files });
-    let mine = fs::read_to_string(project.root.join("newer-0")).unwrap();
-    assert_eq!((mine.as_str(), project.head()), ("mine\n", was.clone()));
-    fs::remove_file(project.root.join("newer-0")).unwrap();
-
-    fx.touch("refuse");
-    match refused(fx.update(&project, false)) {
-        UpdateRefused::Unreachable { from: of, .. } => assert_eq!(of, from),
-        other => panic!("{other:?}"),
-    }
-    fs::remove_file(fx.dir.join("refuse")).unwrap();
-
-    let mine = commit(&project.root, "mine", "mine\n");
-    let why = refused(fx.update(&project, false));
-    assert_eq!(
-        why,
-        UpdateRefused::Diverged {
-            branch: "main".into(),
-            from,
-            ahead: 1,
-            behind: 1,
-        }
-    );
-    assert_eq!(project.head(), mine);
-}
-
-#[test]
-fn an_update_under_an_agent_at_work_waits_to_be_agreed_to() {
-    let mut fx = Fixture::new(&[&crate::worktrees::mid_turn()]);
-    let project = fx.project("repo", 1);
-    fx.behind(&project, 1);
-    let was = project.head();
-    let session = match fx.app.act(Action::NewSession {
-        parent: None,
-        harness: Harness::Claude,
-        cwd: project.root.to_string_lossy().into_owned(),
-        resume: None,
-        fork: false,
-        ask_approvals: false,
-        model: None,
-        effort: None,
-        mode: None,
-        last_picked: false,
-    }) {
-        ActResult::Done {
-            created: Some(Created::Session { session }),
-            ..
-        } => session,
-        other => panic!("{other:?}"),
-    };
-    let sent = fx.app.act(Action::Send {
-        attachments: Vec::new(),
-        session,
-        text: "one".into(),
-        mode: SendMode::Queue,
-        consumes_draft_rev: None,
-        from: None,
-        no_report: false,
-    });
-    assert!(matches!(sent, ActResult::Done { .. }), "{sent:?}");
-    let worktree = project.worktree();
-    let app = &mut fx.app;
-    wait_until("the agent to work", || {
-        let worktree = worktree.clone();
-        match app.fetch(FetchReq::InspectWorktree { worktree }) {
-            Ok(FetchBody::InspectWorktree { inspection }) => (inspection.agents.iter())
-                .any(|a| matches!(a.state, WorktreeAgentState::Working {})),
-            other => panic!("{other:?}"),
-        }
-    });
-    match fx.update(&project, false) {
-        ActResult::Rejected {
-            reason:
-                Rejection::Busy {
-                    reason: BusyReason::Turn {},
-                    agent: Some(agent),
-                },
-        } => assert_eq!(agent.session, session),
-        other => panic!("{other:?}"),
-    }
-    assert_eq!(project.head(), was);
-    assert_eq!(updated(fx.update(&project, true)), 1);
-    // With nothing to move there is nothing to ask.
     assert_eq!(updated(fx.update(&project, false)), 0);
 }

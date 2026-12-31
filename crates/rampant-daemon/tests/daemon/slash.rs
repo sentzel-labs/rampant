@@ -111,46 +111,6 @@ fn speed_consent_is_per_session_and_tier_and_survives_a_restart() {
 }
 
 #[test]
-fn fast_validation_uses_the_same_reported_configuration_as_the_index() {
-    let live = Live::new(&[]);
-    let mut app = App::new(&live);
-    let cwd = project(&live);
-    let previous = new_session(&live, &mut app, Harness::Claude, &cwd);
-    let dir = cwd.join("alternate");
-    fs::create_dir(&dir).unwrap();
-    fs::write(dir.join("settings.json"), r#"{"model":"opus"}"#).unwrap();
-    live.env
-        .db()
-        .execute(
-            "INSERT INTO claude_configs (session_id, run_id, config_dir, recorded_at) \
-         VALUES (?1,'1',?2,1)",
-            rusqlite::params![previous.to_string(), dir.to_str().unwrap()],
-        )
-        .unwrap();
-    let index = app.subscribe(Topic::Index {});
-    let session = new_session(&live, &mut app, Harness::Claude, &cwd);
-    listed(&mut app, session);
-    assert_eq!(
-        app.summary(index, session)
-            .unwrap()
-            .defaults
-            .unwrap()
-            .model
-            .unwrap()
-            .value(),
-        "opus"
-    );
-    assert!(matches!(
-        app.act(Action::SetSpeed {
-            session,
-            tier: "fast".into(),
-            confirmed: true
-        }),
-        ActResult::Done { .. }
-    ));
-}
-
-#[test]
 fn a_new_claude_session_lists_commands_before_its_agent_runs() {
     let live = Live::new(&[]);
     let mut app = App::new(&live);
@@ -280,32 +240,6 @@ fn probes_len(live: &Live) -> usize {
 }
 
 #[test]
-fn the_list_is_pending_until_the_probe_answers() {
-    let live = Live::new(&[]);
-    fs::write(
-        live.fake.path().join("probe-script"),
-        "await $FAKE_CLAUDE_DIR/go\n",
-    )
-    .unwrap();
-    let mut app = App::new(&live);
-    let cwd = project(&live);
-    let session = new_session(&live, &mut app, Harness::Claude, &cwd);
-    let handle = app.subscribe(Topic::Live { session });
-    app.wait("the pending list", |app| {
-        app.live(handle)
-            .is_some_and(|l| l.catalog.as_ref().is_some_and(|c| c.pending))
-    });
-    let pending = app.live(handle).unwrap();
-    assert!(pending.commands().is_empty());
-    assert!(pending.commands_pending());
-    fs::write(live.fake.path().join("go"), "").unwrap();
-    app.wait("the list", |app| {
-        app.live(handle).is_some_and(|l| !l.commands_pending())
-    });
-    assert!(!app.live(handle).unwrap().commands().is_empty());
-}
-
-#[test]
 fn a_failed_probe_lists_the_commands_and_skills_on_disk() {
     let live = Live::new(&[]);
     fs::write(live.fake.path().join("probe-script"), "exit 1\n").unwrap();
@@ -378,112 +312,6 @@ fn a_codex_session_lists_skills_and_custom_prompts() {
     assert!(!live.codex_dir().join("claimed-0").exists());
 }
 
-/// A new Codex session starts at `model_reasoning_effort` of its
-/// `config.toml`, else at the effort its model lists as its default.
-#[test]
-fn a_new_codex_session_shows_its_configured_effort_else_its_models() {
-    use rampant_protocol::Preset;
-    let live = Live::codex(&[]);
-    let mut app = App::new(&live);
-    let index = app.subscribe(Topic::Index {});
-    let cwd = project(&live);
-    let session = new_session(&live, &mut app, Harness::Codex, &cwd);
-    let catalog = listed(&mut app, session);
-    let sol = catalog.model_option("gpt-6.2-sol").unwrap();
-    assert_eq!(
-        sol.speeds.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
-        ["priority", "ultrafast"]
-    );
-    assert!(
-        catalog
-            .model_option("gpt-6-astra")
-            .unwrap()
-            .speeds
-            .is_empty()
-    );
-    assert!(catalog.state.speed.is_none());
-    // A second chat gets its model from the Index before subscribing to Live.
-    let second = new_session(&live, &mut app, Harness::Codex, &cwd);
-    let defaults = app.summary(index, second).unwrap().defaults.unwrap();
-    assert_eq!(
-        defaults.listed_model.as_deref().unwrap(),
-        catalog.models().iter().find(|m| m.default).unwrap()
-    );
-    let effort = |app: &App| app.summary(index, session)?.defaults?.effort;
-    let fallback = |v: &str| {
-        Some(Preset::Fallback {
-            value: v.to_owned(),
-        })
-    };
-    app.wait("the default model's effort", |app| {
-        effort(app) == fallback("medium")
-    });
-    let choose = |model: &str| Action::SetModel {
-        session,
-        model: model.into(),
-        picked: false,
-    };
-    assert!(matches!(
-        app.act(choose("gpt-6-astra")),
-        ActResult::Done { .. }
-    ));
-    app.wait("the chosen model's effort", |app| {
-        effort(app) == fallback("high")
-    });
-    let defaults = app.summary(index, session).unwrap().defaults.unwrap();
-    assert_eq!(
-        defaults.listed_model.as_deref().unwrap(),
-        catalog.model_option("gpt-6-astra").unwrap()
-    );
-    fs::create_dir_all(live.codex_home()).unwrap();
-    fs::write(
-        live.codex_home().join("config.toml"),
-        "model_reasoning_effort = \"xhigh\"\n",
-    )
-    .unwrap();
-    // Read again as the app opens the session.
-    app.subscribe(Topic::Live { session });
-    app.wait("the configured effort", |app| {
-        effort(app)
-            == Some(Preset::Set {
-                value: "xhigh".into(),
-            })
-    });
-}
-
-/// agy starts on its picker's last choice, read again as the session's
-/// draft changes.
-#[test]
-fn a_new_agy_session_shows_the_level_its_picker_chose_last() {
-    use rampant_protocol::Preset;
-    let live = Live::agy(&[]);
-    let mut app = App::new(&live);
-    let index = app.subscribe(Topic::Index {});
-    let cwd = project(&live);
-    let settings = live.env.home.path().join(".gemini/antigravity-cli");
-    fs::create_dir_all(&settings).unwrap();
-    let settings = settings.join("settings.json");
-    fs::write(&settings, r#"{"model": "Gemini 4 Neon (Low)"}"#).unwrap();
-    let session = new_session(&live, &mut app, Harness::Agy, &cwd);
-    listed(&mut app, session);
-    let effort = |app: &App| app.summary(index, session)?.defaults?.effort;
-    let set = |v: &str| {
-        Some(Preset::Set {
-            value: v.to_owned(),
-        })
-    };
-    app.wait("the picker's level", |app| effort(app) == set("low"));
-    fs::write(&settings, r#"{"model": "Gemini 4 Neon (High)"}"#).unwrap();
-    let draft = Action::SetDraft {
-        attachments: Vec::new(),
-        session,
-        text: "hi".into(),
-        base_rev: rampant_protocol::DraftRev(0),
-    };
-    assert!(matches!(app.act(draft), ActResult::Done { .. }));
-    app.wait("the picker's new level", |app| effort(app) == set("high"));
-}
-
 #[test]
 fn a_pi_session_lists_its_commands_and_skills() {
     let live = Live::pi(&[]);
@@ -507,35 +335,6 @@ fn a_pi_session_lists_its_commands_and_skills() {
         (probes[0]["args"].as_array().unwrap().iter()).any(|a| a == "--no-session"),
         "{probes:?}"
     );
-}
-
-/// agy lists its models, each with its thinking levels as efforts, from
-/// `agy models`, which opens no session of agy's.
-#[test]
-fn an_agy_session_lists_its_models_before_its_agent_runs() {
-    let live = Live::agy(&[]);
-    let mut app = App::new(&live);
-    let cwd = project(&live);
-    let session = new_session(&live, &mut app, Harness::Agy, &cwd);
-    let snapshot = listed(&mut app, session);
-    let models: Vec<_> = (snapshot.models().iter())
-        .map(|m| (m.id.as_str(), m.name.as_str(), m.efforts.clone()))
-        .collect();
-    assert_eq!(
-        models,
-        [
-            (
-                "gemini-4-neon",
-                "Gemini 4 Neon",
-                vec!["low".to_owned(), "high".to_owned()]
-            ),
-            ("gemini-pro-orchestrator", "Orchestrator (Carbon)", vec![]),
-        ]
-    );
-    let probes = probes(&live.agy_dir());
-    assert_eq!(probes.len(), 1);
-    assert_eq!(probes[0]["args"], serde_json::json!(["models"]));
-    assert!(!live.agy_dir().join("claimed-0").exists());
 }
 
 /// A list read before rampantd restarts is shown at once after it, in

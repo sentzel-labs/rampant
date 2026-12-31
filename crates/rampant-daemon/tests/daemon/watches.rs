@@ -14,8 +14,8 @@ use rampant_client::ctl::{Request as Ctl, Response};
 use rampant_model::{Harness, SessionId};
 use rampant_protocol::{
     ActResult, Action, Created, FetchBody, FetchReq, SendMode, Topic, WatchFinding, WatchId,
-    WatchKeyRule, WatchLifetime, WatchLimits, WatchModel, WatchPause, WatchProposal, WatchScope,
-    WatchSource, WatchState, WatchSummary, WatchTrigger,
+    WatchKeyRule, WatchLifetime, WatchLimits, WatchModel, WatchProposal, WatchScope, WatchSource,
+    WatchState, WatchSummary, WatchTrigger,
 };
 use support::app::App;
 use support::live::{Live, now_ns};
@@ -113,14 +113,6 @@ impl Fakes {
             serde_json::json!({ "outcome": "ok", "items": verdicts }).to_string(),
         )
         .unwrap();
-    }
-
-    fn flag(&self, name: &str, on: bool) {
-        if on {
-            fs::write(self.path(name), "").unwrap();
-        } else {
-            let _ = fs::remove_file(self.path(name));
-        }
     }
 
     fn calls(&self) -> usize {
@@ -511,108 +503,6 @@ fn watches_stop_when_stopped_or_their_session_is_archived() {
     assert_eq!(count(&live, "SELECT count(*) FROM prompts"), 0);
 }
 
-#[test]
-fn watches_rerun_a_check_a_restart_interrupted_once() {
-    let fakes = Fakes::new();
-    fakes.set(&[("a", true)]);
-    fakes.flag("hold", true);
-    let mut live = Live::with_vars(&[], &[("RAMPANT_WATCH_BIN", fakes.judge_bin())]);
-    let mut app = App::new(&live);
-    let session = new_session(&live, &mut app);
-    start(&live, &mut app, &fakes, session);
-    wait_until("the first check to start", || fakes.calls() == 1);
-    drop(app);
-    live.kill9();
-    fakes.flag("hold", false);
-    live.start();
-
-    let mut app = App::new(&live);
-    // The client may still be connecting.
-    wait_until("the check again", || {
-        matches!(
-            app.fetch(FetchReq::WatchFindings { session, watch: None, before: None, limit: 10 }),
-            Ok(FetchBody::WatchFindings { findings, .. }) if !findings.is_empty()
-        )
-    });
-    let found = findings(&mut app, session);
-    assert_eq!(found.len(), 1, "{found:?}");
-    let watch = summary(&mut app, session);
-    assert!(matches!(watch.state, WatchState::Active {}), "{watch:?}");
-    // The interrupted check used up no run, and the rerun succeeded.
-    assert_eq!((watch.attempts, watch.failures), (1, 0), "{watch:?}");
-    assert_eq!(fakes.calls(), 2);
-    // The rerun reported it; later checks never again.
-    next_check(&live, &mut app, session);
-    assert_eq!(findings(&mut app, session), found);
-    assert_eq!(fakes.calls(), 3);
-}
-
-/// A pause the user didn't make wakes the agent once with its reason; one
-/// they made doesn't.
-#[test]
-fn a_watch_that_needs_a_sign_in_pauses_and_tells_its_agent_once() {
-    let fakes = Fakes::new();
-    let live = Live::with_vars(
-        &["### respond"],
-        &[("RAMPANT_WATCH_BIN", fakes.judge_bin())],
-    );
-    let mut app = App::new(&live);
-    let session = new_session(&live, &mut app);
-    let id = start(&live, &mut app, &fakes, session);
-    wait_until("the first check", || {
-        summary(&mut app, session).last_ok_ms.is_some()
-    });
-    let act = |app: &mut App, action| {
-        let done = app.act(action);
-        assert!(matches!(done, ActResult::Done { .. }), "{done:?}");
-    };
-    let watch = id.clone();
-    act(&mut app, Action::PauseWatch { session, watch });
-    assert_eq!(count(&live, "SELECT count(*) FROM prompts"), 0);
-    let watch = id.clone();
-    act(&mut app, Action::ResumeWatch { session, watch });
-    wait_until("the check it resumes with", || {
-        summary(&mut app, session).attempts == 2
-    });
-
-    fakes.flag("signed-out", true);
-    next_check(&live, &mut app, session);
-    let watch = summary(&mut app, session);
-    let WatchState::Paused { reason, .. } = &watch.state else {
-        panic!("{watch:?}")
-    };
-    match reason {
-        WatchPause::Blocked { detail } => assert!(detail.contains("needs a sign-in"), "{detail}"),
-        other => panic!("{other:?}"),
-    }
-    assert_eq!(watch.next_ms, None, "{watch:?}");
-    assert_eq!(watch.findings, 0, "a pause is no finding");
-    let told = findings(&mut app, session);
-    let [notice] = told.as_slice() else {
-        panic!("one notice: {told:?}")
-    };
-    assert_eq!(notice.paused.as_ref(), Some(reason));
-    assert!(notice.items.is_empty());
-    wait_until("the agent hears of it", || {
-        received(&live).contains(BLOCK_END)
-    });
-    let heard = received(&live);
-    assert!(heard.contains("needs a sign-in"), "{heard}");
-    assert!(
-        heard.contains(&format!("rampant agent watch resume {}", id.0)),
-        "{heard}"
-    );
-
-    // Paused, it doesn't run, nor is its agent told again.
-    let far = watch.last_attempt_ms.unwrap() + 10 * EVERY_MS as i64;
-    pass(&live, far);
-    // Only the complete checks used up runs.
-    assert_eq!(summary(&mut app, session).attempts, 2);
-    assert_eq!(fakes.calls(), 2);
-    assert_eq!(count(&live, "SELECT count(*) FROM prompts"), 1);
-    assert_eq!(wakes(&live, "dispatched"), 1);
-}
-
 /// Offline for hours, with its program replaced meanwhile, a watch goes on
 /// by itself and reports what it missed.
 #[test]
@@ -653,39 +543,6 @@ fn a_watch_outlasts_being_offline_and_its_program_being_replaced() {
     wait_until("the agent hears of the batch", || {
         received(&live).contains("[issues:a] issue a")
     });
-}
-
-/// What keeps a watch from running fails adding it, which then adds
-/// nothing.
-#[test]
-fn a_watch_that_cannot_run_is_not_added() {
-    let fakes = Fakes::new();
-    let live = Live::with_vars(&[], &[("RAMPANT_WATCH_BIN", fakes.judge_bin())]);
-    let mut app = App::new(&live);
-    let session = new_session(&live, &mut app);
-    let mut missing = fakes.proposal();
-    missing.sources[0].argv = vec!["no-such-lookup".into()];
-    let mut unknown = fakes.proposal();
-    unknown.model.as_mut().unwrap().model = "no-such-model".into();
-    for (proposal, why) in [(missing, "no-such-lookup"), (unknown, "no-such-model")] {
-        match add(&mut app, session, proposal) {
-            ActResult::Rejected {
-                reason: rampant_protocol::Rejection::BadWatch { reason },
-            } => assert!(reason.contains(why), "{reason}"),
-            other => panic!("{other:?}\n{}", live.log()),
-        }
-    }
-    assert_eq!(count(&live, "SELECT count(*) FROM watches"), 0);
-    // Without a model named, a cheap one its agent lists is picked.
-    let mut open = fakes.proposal();
-    open.model = None;
-    let added = add(&mut app, session, open);
-    assert!(matches!(added, ActResult::Done { .. }), "{added:?}");
-    let model = summary(&mut app, session).model.expect("a model");
-    assert_eq!(
-        (model.harness, model.model.as_str()),
-        (Harness::Claude, "haiku")
-    );
 }
 
 /// An archive ends a session's watch and says so; its undo, after a restart

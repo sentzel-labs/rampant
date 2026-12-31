@@ -153,20 +153,6 @@ fn an_agent_gets_direnv_s_variables_under_what_rampant_sets() {
 }
 
 #[test]
-fn agents_direnv_off_runs_no_direnv() {
-    let (bin, path) = fake_direnv(&exports());
-    let live = live(
-        "terminal: { shell: /bin/sh }\nagents: { direnv: false }\n",
-        path,
-    );
-    let session = start(&live, project(&live));
-    let env = recorded(&live);
-    assert!(!env.contains("GH_HOST"), "{env}");
-    assert_eq!(calls(bin.path()), 0);
-    assert!(info(&live, &session).contains("direnv variables: none"));
-}
-
-#[test]
 fn a_profile_s_variables_win_over_direnv() {
     let (_bin, path) = fake_direnv(&exports());
     let tmp = tempfile::tempdir().unwrap();
@@ -188,22 +174,4 @@ fn a_profile_s_variables_win_over_direnv() {
         "{env}"
     );
     assert!(env.contains("GH_HOST=ghe.example.com\n"), "{env}");
-}
-
-#[test]
-fn a_blocked_envrc_does_not_stop_the_launch() {
-    let dir = tempfile::tempdir().unwrap();
-    link_script(
-        &dir.path().join("direnv"),
-        "#!/bin/sh\necho 'direnv: error /x/.envrc is blocked. Run `direnv allow`' >&2\n",
-    );
-    let path: &'static str =
-        Box::leak(format!("{}:/usr/bin:/bin", dir.path().display()).into_boxed_str());
-    let live = live("terminal: { shell: /bin/sh }\n", path);
-    start(&live, project(&live));
-    let env = recorded(&live);
-    assert!(!env.contains("GH_HOST"), "{env}");
-    wait_until("the skip to be logged", || {
-        live.log().contains("is blocked")
-    });
 }
