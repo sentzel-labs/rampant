@@ -1,8 +1,8 @@
 //! The wall clock rampant shows times against, which a demo can set.
 //!
 //! With [`ENV`] naming a file that holds milliseconds since the epoch,
-//! [`now_ms`] reads that instead of the system clock, so `scripts/demo-app`
-//! can date what it sets up and then hold the clock still while it takes
+//! [`now_ms`] reads that instead of the system clock, so a demo can date
+//! what it sets up and then hold the clock still while it takes
 //! screenshots. A missing or unreadable file is the system clock. The file
 //! is read again at most every [`REREAD`], so the demo sees a change it
 //! makes within that.

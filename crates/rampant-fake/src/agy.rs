@@ -67,7 +67,7 @@ pub const SCENARIOS: Scenarios = &[
     ),
     ("signed-out", &[&["scenarios/signed-out.ndjson"]]),
     ("old-version", &[&["scenarios/old-version.ndjson"]]),
-    // What scripts/demo-app's atlas agents play: an idle turn with a
+    // What a demo's agents play: an idle turn with a
     // subagent, a refused request and a failed edit; a form of three
     // questions; and a command waiting for approval.
     ("demo-idle", &[&["scenarios/demo-idle.ndjson"]]),

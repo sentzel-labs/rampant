@@ -980,7 +980,7 @@ impl<W: Write> Agent<'_, W> {
                 let tool = self.tool_use("Skill", json!({"skill": "deploy-preview"}));
                 self.tool_result(&tool, "<tool_use_error>Unknown skill: deploy-preview</tool_use_error>", true);
                 let just = self.tool_use("Bash", json!({"command": "just --list"}));
-                self.tool_result(&just, "check\ndemo-app\nrelease", false);
+                self.tool_result(&just, "check\ninstall\nrelease", false);
                 self.text(&format!("`{SKILL}` can only be started by you; run `/{SKILL} sidebar project grouping` and I'll follow it."));
                 self.success();
             }

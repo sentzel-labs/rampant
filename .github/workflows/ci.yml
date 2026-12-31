@@ -36,10 +36,6 @@ jobs:
         with:
           tool: cargo-deny@0.19.9,cargo-machete@0.10.1,cargo-nextest@0.9.59,just@1.42.4
           fallback: none
-      # Runs demo-app, which the checks type-check and test.
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.5.0
       - name: Install source-only tools
         run: cargo install checkle --version '=0.1.2' --locked
       - name: Check dependency advisories and licenses
@@ -128,9 +124,6 @@ jobs:
       - name: Install the file picker's tools (macOS)
         if: runner.os == 'macOS'
         run: brew install fd fzf
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.5.0
       - name: Check shell scripts
         run: just shellcheck
       - name: Run public script fixtures
@@ -138,4 +131,3 @@ jobs:
           scripts/test-rampant-file-picker
           scripts/test-install-sh
           python3 -I scripts/test-linux-install
-          scripts/test-demo-code

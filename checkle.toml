@@ -17,10 +17,6 @@ name = "linux-install"
 command = ["python3", "-I", "scripts/test-linux-install"]
 
 [[check]]
-name = "text-roles"
-command = ["scripts/check-text-roles"]
-
-[[check]]
 name = "harness-dirs"
 command = ["scripts/check-harness-dirs"]
 
@@ -32,10 +28,6 @@ command = ["scripts/test-rampant-file-picker"]
 [[check]]
 name = "install-sh"
 command = ["scripts/test-install-sh"]
-
-[[check]]
-name = "agent-visible-guard"
-command = ["scripts/test-agent-visible-guard"]
 
 [[check]]
 name = "bench"
@@ -71,20 +63,6 @@ command = ["scripts/test-windows-cc"]
 [[check]]
 name = "prepare-check"
 command = ["scripts/test-prepare-check"]
-
-# demo-app's code, which Bun runs.
-[[check]]
-name = "demo-types"
-command = ["scripts/check-demo-types"]
-
-[[check]]
-name = "demo-code"
-command = ["scripts/test-demo-code"]
-
-# `just ui` and demo-app's commands, without a worker or a demo.
-[[check]]
-name = "ui-test"
-command = ["python3", "scripts/ui_test.py"]
 
 [[check]]
 name = "local-check-route"
@@ -141,18 +119,13 @@ command = ["python3", "-I", "scripts/test-claude-cargo-guard"]
 name = "readonly"
 checks = [
   "shared-features",
-  "text-roles",
   "harness-dirs",
   "bundle-files",
   "linux-install",
   "file-picker",
   "install-sh",
-  "agent-visible-guard",
   "claude-cargo-guard",
   "bench",
-  "demo-types",
-  "demo-code",
-  "ui-test",
   "test-procs",
   "prepare-check",
   "local-check-route",

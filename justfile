@@ -43,10 +43,6 @@ install-worker-tools:
 check-fast-readonly:
     @checkle run fast-readonly
 
-# Exercise hidden showcase demos on Linux and scan the captures on macOS
-ui *args:
-    @python3 -I scripts/ui.py "$@"
-
 # Run clippy and fail on any warnings
 clippy:
     @checkle run clippy
@@ -119,11 +115,6 @@ upgrade-test *args:
 # throwaway channel, and check rampantd, live runs and the app's relaunch
 update-test *args:
     scripts/update-test "$@"
-
-# Run rampant-app on a throwaway channel with a fixture project and fake agents;
-# agents use `scripts/demo-app up --control` instead, which stays offscreen
-demo-app:
-    scripts/demo-app
 
 # Benchmark rampant on a scaled fixture: `just bench run`, then `compare` or
 # `report` its JSON (see `scripts/bench --help`)

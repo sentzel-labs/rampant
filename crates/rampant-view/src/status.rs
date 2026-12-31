@@ -21,8 +21,8 @@ pub struct BarState<U> {
     /// The window has nothing to show yet, and says itself how the
     /// connection is.
     pub launching: bool,
-    /// The channel, unless it is `stable` or a demo's (`scripts/demo-app`),
-    /// which stays out of its screenshots.
+    /// The channel, unless it is `stable` or a demo's, which stays out of
+    /// its screenshots.
     pub channel: Option<String>,
     /// The sidebar's agents; unknown until the index is.
     pub agents: Option<Summary>,
