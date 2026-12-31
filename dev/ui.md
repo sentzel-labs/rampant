@@ -1,342 +1,203 @@
-# Working on the UI
+# Working on the terminal UI
 
-For the GPUI crates: `rampant-app`, `rampant-editor`, `rampant-markup-view`, `rampant-terminal-view` and `rampant-ui`.
+Rampant's UI is `rampant-tui` (`crates/rampant-tui`), a ratatui app on
+crossterm. `rampant` with no command, `rampant tui` and `rampant open` start
+it on the channel's rampantd. It is rampantd's UI client
+(`ClientKind::App`): one per channel, holding the channel's UI lock. What it
+shows comes from rampantd's topics; what it does goes back as actions and
+fetches. The crate's `lib.rs` lists its modules.
+
+What isn't drawing lives in crates without a UI toolkit, shared with rampantd
+and the CLI: `rampant-view` (the sidebar's model and folds, the workspace's
+tabs and layout actions, drafts, the changes panel's rows, history's
+filters, usage figures, notification rules, the status bar and the
+settings rows), `rampant-client` (the socket, topic views and leases),
+`rampant-keymap`, `rampant-theme`, `rampant-terminal-model` and
+`rampant-text`. Put logic there when a test can check it without a
+terminal.
+
+## App, Effect and View
+
+- **`App`** (`app.rs`) holds the state. `App::update` takes one `Event`
+  (a key, a paste, a mouse event, a resize, rampantd's events, a tick) and
+  returns `Effect`s; `App::flush` takes in what a batch of rampantd's
+  events changed. Neither does I/O.
+- **`Effect`** is everything the runtime does for the app: subscribe and
+  unsubscribe topics, send an action or a fetch, copy (OSC 52), ring the
+  bell, post a notification (OSC 9/777), tell rampantd what is showing and
+  where the user is, run an external program with the TUI suspended, open
+  a URL in the system browser, answer an agent's page request, pause and
+  resume the connection for a relaunch.
+- **The runtime** (`runtime.rs`) owns the `App` and the `rampant_client::Client`
+  in a `Driver`, carries out the effects, and draws. `event.rs` merges the
+  terminal's input and rampantd's events onto one channel; `term.rs` sets
+  the terminal up and restores it, also on a panic.
+- **`View`** (`views/mod.rs`) is what the main pane, a split pane or an
+  overlay shows. A view names the topics it reads (`View::topics`), which
+  the app holds while it is open (`sync.rs` counts holds), hears when they
+  change, draws from what `Ctx` lends it, takes keys and pastes no binding
+  took and the commands it handles first, and says what it wants through
+  `Out`: effects for the runtime and `Ui` changes (open an overlay, close,
+  focus) for the app. A new kind of view is a file and an arm in
+  `views::open`.
+- **Drawing** (`ui.rs`) lays out the sidebar, banners, the main area (the
+  selected worktree's tab strip and split panes from the `Workspace`
+  topic, `shell/`), the footer (`status/`), and over them the undo toast,
+  the overlay and the prefix's card of keys.
+- **Keys** (`keys.rs`): the prefix key arms the prefix and the next key
+  runs a command of the keymap or leads a sequence; direct keys run theirs
+  without it. What no binding takes goes to the focused pane, then to the
+  TUI's own keys. Commands go to the overlay, then the main view, then
+  `commands.rs` and `shell/commands.rs`. A command the TUI doesn't handle
+  says so in the footer.
+
+rampantd owns the layout and the selection: the main area follows the
+`Workspace` topic, so `rampant ctl layout` and `rampant pane` changes show
+at once. A session asked for but not yet placed shows by itself
+(`Shell::loose`) until rampantd puts it in a pane.
+
+### What the terminal can't show
+
+`external/` hands it to other programs: local pages to the system browser
+(`open`, `xdg-open`), the worktree's iOS Simulator to Simulator.app (macOS),
+`rampant://` links pasted or passed by `rampant open <link>` through the
+channel's app socket (`rampant_core::app_instance`), pictures in the
+terminal's graphics (kitty, iTerm2, sixel, else half blocks) or the system's
+viewer, and the clipboard. Agents' `rampant browser` calls never reach the
+TUI: rampantd answers them on a headless browser (`crates/rampant-browser`).
 
 ## Changing what is on screen
 
-- Never clear what is on screen to load it again: keep the old version until the new one is ready. An icon, list or figure whose slot is empty for even a frame blinks.
-- When you change how something looks or behaves, find every other place that shows it (ordinary row, worker row, tab, menu, palette) and change those too, or say in the report why not.
+- Never clear what is on screen to load it again: keep the old version until
+  the new one is ready. A list or figure whose place is empty for a frame
+  blinks.
+- When you change how something looks or behaves, find every other place
+  that shows it (sidebar line, worker row, tab, menu, palette, status
+  details) and change those too, or say in the report why not.
+- Take colours from `Theme` (`theme.rs`), never literal `Color`s: it maps
+  the configured `rampant_theme` scheme to the terminal's colour depth
+  (true colour, 256 or 16, from `COLORTERM` and `TERM`), mixing translucent
+  colours over the scheme's background. `ui.theme: system` follows the
+  terminal's background, which the TUI asks for with OSC 11.
+- Widths are cells, not characters: measure with `unicode-width`, and keep
+  escape sequences out of ratatui cells (they break its width accounting).
+- Keep the footer's message short; anything that needs the user stays a
+  banner until dismissed (`shell/banner.rs`). Undo for a routine action
+  (archive, snooze, remove) is a toast (`shell/toast.rs`).
 
-## Styling
+## Notifications
 
-- `rampant_ui::tokens` (`crates/rampant-ui/src/tokens.rs`) holds the app's design tokens: colours, font families, text roles, radii, spacing, heights, icon sizes and timings. rampant-app reaches them through `style`. Take colours, fonts, radii and icon sizes from it rather than writing literals, adding a token when a design needs a new value; use its spacing and heights rather than ad hoc sizes.
-- Style text by role with `.ty(style::ty::ROLE)` (`ROLE.mono()` for mono), never `.text_size`, `.font_family` or `.font_features`: a role sets the size, a whole-pixel line height, the family and its figures or ligatures. `scripts/check-text-roles`, part of `just check`, enforces this. Pick the role by what the text is, not by a pixel size; `tokens::ty` lists the roles and what each is for. Editors take `design_size()` and `design_line()`.
-- Text of different roles in a row shares a baseline through `.ty_beside(role, base, cx)` in a row that centres its children, never `.items_baseline()`: GPUI's text reports no baseline, so `items_baseline` lines up the bottoms of the children's lines and smaller text sits low. `scripts/check-text-roles` rejects `items_baseline`.
-- One line of text beside another role's in a row takes `.beside(role, base)` last in its chain where the two must meet to the device pixel, such as a verb and the command after it. `.ty_beside`'s move is rounded apart from the text and can leave a pixel between them at some text sizes; `.beside` needs `base` to be the row's tallest text, whose line height it takes.
-- Tooltips go through rampant-app's `tooltip` module. A control that does what a command does names it with `tooltip::command(label, cmd, cx)`, which draws the key the keymap in force gives it as caps after the label; don't write a key into the label.
-- Key caps (`⇧⌘I`, `⌃F`, `esc`) take a UI role, never `.mono()`: the system font draws ⌘ ⇧ ⌥ ⌃ at its letters' size, while mono fonts draw them small and light or leave them to a fallback, so a cap's modifiers and key look mismatched.
-- `rampant_ui::tokens::color` reads the active `ColorScheme` from a main-thread thread-local (zero allocation and zero locking — never read colour tokens from background threads). Adding a new colour token means adding it to `ColorScheme` across all built-in schemes in `crates/rampant-theme/src/`, and to its GPUI mirror in `crates/rampant-ui/src/scheme/mod.rs`.
-- `rampant_ui::theme::color_revision` increments monotonically only when the resolved theme changes (not on zoom or font updates); cached views, markdown/diff styles, syntax highlighters and `TextSelection` colours must invalidate on `color_revision` (in `rampant-app`, reuse `style::ColorRevision`, `style::observe_theme_colors` and `style::refresh_found_colors`). Never use hardcoded `rgb`, `rgba`, `gpui::black()`, `gpui::white()`, or `Palette::dark()` for UI surfaces — take colours from `style` (or `rampant_ui::theme::palette(cx)` / `Palette::current()`).
+The TUI posts banners through the terminal it runs in
+(`notify/osc.rs`): OSC 9 or OSC 777, whichever the terminal the environment
+names reads, wrapped for tmux's `allow-passthrough` inside tmux.
+`RAMPANT_TUI_NOTIFY` (`osc9`, `osc777` or `off`) overrides the guess, and the
+status details say which is in use. A terminal that reads neither
+ignores them, and a click on one can't bring the TUI forward.
 
-## Terminal font
+Banners are off until the user turns them on in the status details (`s` in
+the sidebar), kept per channel. `notifications.banners` (`everything` or
+`needs_you`) says which alerts show one, and `notifications.sound` which
+ring the terminal's bell; `none` silences a kind. The rules are
+`rampant_view::notify::policy`: rampantd's attention edges gather per
+session for a moment, then the session's `Index` row decides; a muted
+project raises nothing; a banner needs its agent out of view, and a sound
+needs the terminal not to have the focus. What a banner says is
+`rampant_view::notify::content`: the session's title, the project and
+branch (and the profile when several are configured), and what happened.
+A finish reported to the agent that prompted it raises nothing: rampantd
+leaves it out of the session's attention (`crates/rampant-daemon/src/finish.rs`).
 
-`terminal.font_family` in Rampant's `config.yaml` takes precedence, including
-lists and channel overrides. If no configured family is installed, Rampant
-looks for an installed monospaced family in Ghostty, then Alacritty. This
-also works without a Rampant config. The fallback stays JetBrains Mono, SF
-Mono, then Menlo. Only the family is inherited. It applies to terminals,
-code, diffs and tool output. Interface text, font sizes and line heights
-keep their own settings.
+## Editors and other programs
 
-With `$XDG_CONFIG_HOME` defaulting to `~/.config`, Rampant checks these files
-in order.
+`editor` in config.yaml opens a worktree or a file at a line
+(`external/editor.rs`); without it, `VISUAL`, then `EDITOR`, then `vi`.
+`editor.in` says where it runs: a terminal split, a new terminal tab, a
+popup, or a program of its own. A terminal editor opens in a new terminal
+tab by default. A popup suspends the TUI until the editor ends, as does
+any program it runs on the terminal (`Effect::Run`), such as a pager on a
+log.
 
-- Ghostty appends `font-family` entries from `$XDG_CONFIG_HOME/ghostty/config`
-  and `config.ghostty`, then on macOS the same two names under
-  `~/Library/Application Support/com.mitchellh.ghostty/`. An empty
-  assignment clears earlier entries. The first usable family wins.
-- Alacritty supplies `font.normal.family` from the first existing file among
-  `$XDG_CONFIG_HOME/alacritty/alacritty.toml`, `$XDG_CONFIG_HOME/alacritty.toml`,
-  `~/.config/alacritty/alacritty.toml` and `~/.alacritty.toml`.
+## Tests
 
-Only direct settings in regular files up to 256 KiB count. Rampant skips
-Ghostty includes, Alacritty imports and legacy YAML. Inheritance requires
-installed font enumeration, currently available on macOS.
+### Unit tests
 
-rampantd checks at startup and whenever it reloads Rampant's config. It watches
-only the Rampant file. After editing a terminal config, save Rampant's config or
-restart rampantd to refresh open terminals. `rampant config show` reads the files
-afresh and labels an inherited family `ghostty` or `alacritty`.
+Most tests build an `App` from rows (`testing.rs`), feed it events and
+check its state, its effects and what it draws into ratatui's
+`TestBackend`, without a rampantd. Each module keeps its own `tests.rs`.
 
-## Linux desktop actions
+### Against a real rampantd
 
-**Reveal in File Manager** asks the desktop's FileManager1 service to
-select the worktree or file. If that fails, Rampant tries the desktop
-portal's OpenDirectory request, then desktop launchers such as `xdg-open`
-and `gio open` to open the worktree or the file's parent folder. The
-keymap command is `reveal-in-finder` on both platforms.
-
-Set `editor` in config.yaml to a command such as `code --new-window`.
-Quote executable paths containing spaces. A broken setting gives an
-error. With no setting, Rampant tries known editors in `VISUAL`, then
-`EDITOR`. Terminal editors open in a worktree tab. For other commands
-such as custom wrappers, use the explicit setting.
-
-Automatic discovery checks `zed`, `zeditor`, `cursor`, `code`, `codium`,
-`subl`, `kate`, `kwrite`, `gedit` and `gnome-text-editor` in order. It
-searches absolute PATH entries, then `~/.local/bin`, `/usr/local/bin`,
-`/usr/bin` and `/snap/bin`. Editors vary in support for opening folders.
-
-Rampant hands browser links to desktop launchers and falls back to the
-OpenURI portal. When all handlers fail, Rampant shows a banner. On Wayland,
-the new window may open in the background because these requests have no
-activation token. The project picker runs inside Rampant. Pasting an image
-or dropping an image file into the composer attaches it. Dropping other
-files inserts escaped paths. For clipboard offers containing both text
-and an image, GPUI prefers text on Wayland and images on X11.
-
-### Linux release checks
-
-On virtual KWin with Wayland and Xwayland, a GPUI probe exercised text
-and PNG clipboard offers, a mixed file drop from GTK, fake file manager,
-editor and browser handlers, and file chooser selection, cancellation
-and a missing portal. The chooser test covered GPUI directly. Controlled
-demos suppress external launches and use synthetic input.
-
-Before release, check both a real Wayland session and native X11. Verify
-file selection, folder fallback, browser focus, the configured editor's
-line position, and composer paste and drop from the installed desktop
-apps. Include mixed clipboard formats and large file lists. GPUI reads
-only the first 4 KiB of X11 drop data.
-
-## Agent banner content
-
-An agent's banner is titled with its session's title. The subtitle names
-the project and branch, and the profile when several are configured and
-it isn't the default. The body says what happened: the start of the final
-reply for a finished turn, `Approve Bash: <command>` for an approval, the
-question asked, or why the turn failed or the agent stopped. Text is cut
-to about two lines. Banners of one project share a notification thread,
-so macOS stacks them together. Clicking one opens its agent. The content
-is built in `crates/rampant-app/src/notifications/content.rs`.
-
-## Which alerts show
-
-`notifications.banners` is `everything` or `needs_you`. The second leaves
-out finished turns and shell notifications, and goes by the attention's
-rank, as the needs-you count does. It says nothing about sounds.
-
-A project's **Mute notifications**, in its menu and the palette
-(`mute-project`), stops its banners and sounds, those of agents that need
-the user too. Unread marks and every count stay. rampantd keeps it with the
-project (`projects.muted`, `ProjectRow::muted`), so it survives a restart
-and the project being closed and opened again. An agent goes by its own
-project, not its lead's, and one without a project is never muted. Muting
-takes back the banners showing, and what a muted project raises is spent,
-so unmuting brings nothing back. The rules are in
-`crates/rampant-app/src/notifications/policy.rs`.
-
-## Linux notification banners
-
-Turn on **Notification banners** in Settings → Notifications, or choose
-**Turn on notification banners** in the command palette. The choice is
-saved per channel and starts off. Turn the setting off, or use **Turn off
-notification banners** in the same palette, to stop them.
-
-While Rampant is running, an agent that needs you or finishes an unread turn
-can send a banner. An agent visible in the focused window stays quiet, as
-do snoozed and archived agents. So does a finish that is reported to the
-agent that prompted it: rampantd leaves it out of the session's attention
-(`crates/rampant-daemon/src/finish.rs`), so banners, sounds, the unread mark
-and every count agree without the app deciding anything. The sidebar shows
-such an agent with the finished mark in grey. A banner's summary is the session's
-title, and its text is the project and branch line followed by what
-happened (see Agent banner content). Shell notifications stay out of
-Linux banners. Rampant requests silent delivery and doesn't set a launcher
-badge.
-
-The desktop's freedesktop notification service controls delivery. If it's
-missing or refuses a banner, Rampant skips that alert and tries again on the
-next one. Repeated alerts for a session in the same channel replace its
-banner when supported. On desktops with notification actions, clicking
-opens that agent and asks the window manager for focus. The window may
-only request attention, especially on Wayland without an activation token.
-If the agent is gone or archived, Rampant says so. After Rampant quits, clicks
-on old banners in desktop history can't launch it or select an agent.
-
-The Linux notification test requires `dbus-daemon`. It starts a private
-bus without service activation and runs a fake notification service there.
-
-## Notification sounds
-
-On macOS, choose **rampant → Turn On Notification Banners…** in the bundled
-app. Banners are silent by default. To give each kind its own sound, add
-this to `~/.config/rampant/config.yaml` and save it. Changes apply to the
-next banner.
-
-```yaml
-notifications:
-  sound:
-    needs_you: Glass
-    finished: Ping
-    shell: Pop
-channels:
-  dev-foo:
-    notifications:
-      sound:
-        finished: none
-```
-
-`needs_you` includes questions, approvals and failures. `finished` is
-for an unread completed turn. `shell` is for notifications from programs
-in a terminal (OSC 9 or 777). Use `none` to silence one kind, including
-in a channel override.
-
-Use the built-in name without a path or extension. The choices are `Basso`,
-`Blow`, `Bottle`, `Frog`, `Funk`, `Glass`, `Hero`, `Morse`, `Ping`, `Pop`,
-`Purr`, `Sosumi`, `Submarine` and `Tink`. An invalid choice leaves the
-inherited value in effect. Check for errors with `rampant config check` and
-see the effective values with `rampant config show`.
-
-For a custom sound, put a short audio file in `~/Library/Sounds` and set
-the value to its filename, for example `finished: chime.wav`. Use a
-`.wav`, `.aiff` or `.caf` file under 30 seconds in a
-[format supported by macOS notifications](https://developer.apple.com/documentation/usernotifications/unnotificationsound).
-To convert an MP3 to a PCM WAV, run
-`afconvert chime.mp3 -f WAVE -d LEI16 ~/Library/Sounds/chime.wav`.
-
-The app plays the built-in names from `/System/Library/Sounds`; the
-bundle holds no sound files, so the updater can reject every link in a
-release archive. A missing file leaves the sound silent. Sounds follow the same
-rules as banners, so a visible session gets neither. Focus and System
-Settings → Notifications can silence them. Linux accepts the settings
-but ignores them.
-
-## Motion
-
-What hover reveals eases in over `motion::FADE` (120 ms) instead of popping: give the hover group (a `.group(name)` that is unique on screen, not shared by every row) a `Hover::probe(name)` child, and its revealed element `Hover::revealed(el, &name)` in place of `.invisible().group_hover(…)` (`rampant_ui::fade`). An element the app mounts on hover state takes `Hover::appearance` and `Hover::appearing`. They fade in and go at once, and ask for frames only while the pointer is on the group and the fade runs. Reduce Motion and the demo's frozen clock turn them off, so tests and screenshots see elements at once. Hover tints are GPUI hover styles and stay instant.
-
-An agent's status glyph, in the sidebar and on its tab, crossfades into the next over `motion::GLYPH`, and the sidebar row of one that was working and now is done, needs the user or has failed takes a tint in that status's colour (20%) that decays over `motion::TINT` (`status_fade.rs`). The shell notes a change when a model it already showed is replaced by one that differs, so first paints, reconnects, re-sorts and scrolling never fire it. The one exception is a launch: the resting glyphs of the last run's rows cross into the live ones (see [Launching](#launching)). Frames are asked for only while a fade or tint runs.
-
-A prompt the user sends in a chat fades in while rising `motion::LAND_RISE` over `motion::LAND`, and the composer's Send and Stop crossfade over `motion::SWAP`. Only what this view saw go out animates (`ChatView::landing`); prompts loaded or scrolled to draw at rest, and the transcript's own jump and row heights stay instant.
-
-The steps of a server's install (`servers/progress.rs`) sit on a rail that fills as each ends in a checkmark: its disc pops in slightly past its size, the mark is drawn, and after the last one the list's border glows once over `motion::TINT`. Steps that end together show 180 ms apart. Only the drawing trails: buttons and headings follow the install itself, and a failure shows at once, without the pop.
-
-A file on its way into the composer takes its tile's place and size at once, so the composer changes height once (`chat/attachments/importing.rs`). The tile is empty, in the composer's tone, and shows a spinner only after `motion::SLOW_ANSWER`. Its picture is decoded before the attachment lands and fades in over the empty tile (`rampant_ui::fade::filling`). Files read within two frames show no empty tile at all.
-
-A scroll area with a clipped viewport shows soft shadows at the edges past which it has more content (`rampant_ui::scroll_edges`): add `scroll_edges(&handle)` after an area whose view keeps a `ScrollHandle`, `ListState` or `UniformListScrollHandle`, or wrap a handle-less `Stateful<Div>` in `shaded(…)`. They fade in like hover reveals, and only then ask for frames. The chat transcript uses `skip_initial_fade()` when its timeline loads so switching chats shows the shadow at its current strength immediately.
-
-## Launching
-
-The first frame shows the last run's sidebar, tab strip and theme at half
-strength, from `afterimage.json` in the channel's data directory
-(`afterimage.rs`), until rampantd's rows and workspace are in (`shell/dimmed.rs`).
-
-- It is a picture. The shell's model stays empty until the live rows come, so
-  nothing that acts, saves or looks for what is gone reads the last run's rows.
-  They take no clicks, and a click on one isn't kept for later. Search, History
-  and Settings work and aren't dimmed.
-- What goes stale the soonest isn't in it. Agents are drawn at rest, and pull
-  request checks and diff counts are grey.
-- The live rows take over in place and brighten over 200 ms, those that are new
-  fade in and those that went fade out. Just after rampantd starts they wait, at
-  most 800 ms, until projects' worktrees are read. The main area waits at most
-  150 ms for its chat, then fades in, or shows at once if the launch was
-  quick enough that there was no wait to see.
-- There is one thing to look at in the main area. The logo shows after 600 ms,
-  or 1 s over a dimmed sidebar, and what the launch waits for shows under it
-  600 ms later. The logo is gone before the content fades in. An error page
-  takes the place of both.
-- Reduce Motion swaps the rows and the content at once, and the logo stands
-  still.
-
-The file holds session titles, so only the user can read it. A session that is
-deleted leaves it at once, or as soon as the next launch has rampantd's rows. It
-holds the active profile's rows, is written at most every 5 s and on quitting,
-and is ignored if another version of the app wrote it. Bump `VERSION` in
-`afterimage.rs` when its form changes.
-
-## Toasts and banners
-
-Say that a routine action went as asked (removed, merged, rebased, copied) with a toast, `Shell::toast` (`crates/rampant-app/src/toast.rs`): one line at the main area's bottom right, with at most one action, which goes by itself after 5 s, 8 s with an action, and holds while the pointer is on it. It never takes focus. A failure, a refusal or something that needs the user stays a banner (`Notice` in `shell.rs`) until dismissed, as do the connection, config and crash banners.
-
-## Running the app
-
-`just demo-app` runs rampant-app against a demo fixture. A window launched from a background shell opens behind other windows, and GPUI doesn't draw a covered window, so captures show its first frame (an empty window) however far it got. Check the app's stderr instead: it prints `rampant-app: welcomed by rampantd on channel <channel>` and then `rampant-app: ready on channel <channel>`.
-
-Each launch also logs when it reached a stage, on stderr as `rampant-app: launch: <stage> +<ms since the app started> ms` and in the channel's data directory in `launch.log`, whose lines start with the Unix time in milliseconds. The stages are `spawn` (only if no rampantd listened), `socket`, `welcome`, `index`, `workspace` and `timeline` (the first chat's, if one is open). rampantd says in `rampantd.log` when it had its environment, was serving and had recovered: `rampantd: startup: <stage> +<ms since it started> ms`.
-
-`scripts/demo-app` needs [Bun](https://bun.sh) 1.5 or later, on PATH or in `~/.bun/bin`. Its code is `scripts/demo/`, which runs without installing anything. `scripts/check-demo-types` type-checks it and `scripts/test-demo-code` runs its unit tests. `scripts/ui_test.py` tests its commands and `just ui` without a demo. `just check` runs all three.
-
-To drive the window offscreen, start it with `scripts/demo-app --control --state DIR` (debug builds only). See `scripts/demo-app --help` for input and capture commands. `scripts/demo-app up --control --scenario showcase --state DIR` (DIR outside `$HOME`) starts a realistic, seeded demo with a frozen clock, and `scripts/demo-app shoot` takes its scenes to PNGs, failing if any of the user's own strings show up in them.
-
-In a hidden debug window, `wait-id` waits up to three seconds for a named control to paint and prints its bounds in points (`x= y= width= height=`). `click-id` waits the same way, moves the pointer to the center and clicks only if the bounds stay the same after hover. Both commands reject duplicate IDs, clipped controls and covered centers immediately.
+`crates/rampant-tui/tests/` drives a `Driver` headless (`Driver::pump`)
+against a real rampantd on a channel of its own, with the fake harnesses of
+`crates/rampant-fake`: connecting and the UI lock, the chat and approvals,
+the new agent flow, the changes panel, the pickers, terminals and remote
+servers. Run them with the rest of the crate's tests:
 
 ```sh
-scripts/demo-app click-id --state "$state" history
-scripts/demo-app wait-id --state "$state" history-close
+scripts/nextest --locked -p rampant-tui
 ```
 
-Only controls marked with `dev_control::target` participate. See `scripts/demo-app --help` for the IDs. For example, `search-query` appears when the search field has focus, so a script can wait for it before typing.
+### The control socket
 
-For behaviour checks, `scripts/demo-app up --control --state DIR` routes to the Linux worker by default and returns once the app is ready; pass `--local` when you need the Mac (see [routed demos](routed-checks.md#routed-demos)). The safety rules for demos are in `AGENTS.md`.
+`rampant-tui --control SOCKET` serves a dev control socket
+(`control/mod.rs`): a JSON object a line each way, by which agents and
+tests read the frame as text and press keys. `--headless` draws into a
+`TestBackend` instead of the terminal (120×40 unless `--size WxH`), so no
+tty is needed. The requests are `screen` (the rows as text, the cursor,
+and with `styles` each row's runs of one style), `keys` (`"C-f ?"`),
+`type`, `paste`, `resize` (headless only), `wait` (until text appears or
+disappears, or the screen is still for a while) and `state` (the
+connection, focus, the sidebar's selection, the open view and overlay,
+the prefix, the footer's message, the size). The socket is served on the
+loop, between events.
 
-### Named worktree URLs
+`scripts/demo-tui` builds the binaries and runs `rampant-tui --control
+--headless` on a throwaway channel: its own `HOME` under
+`/tmp/rampant-tui.XXXXXX`, a git project `alpha` with a worktree on
+`feature/login`, and two fake Claude Code agents, one that answered a
+prompt. It prints `demo-tui: socket PATH` once connected, writes the
+fixture to `DIR/demo.env`, and with `-- COMMAND` runs the command with
+`RAMPANT_TUI_SOCKET` and `RAMPANT_TUI_DEMO` set, then tears everything
+down. `scripts/tui_control.py` is a client of the socket:
 
-Run `scripts/test-demo-urls` on a machine with embedded browser support.
-It starts a local hidden showcase, serves three pages from two worktrees,
-and reads the process menus with `scripts/demo-app port-menus`. Copy targets
-are checked before clipboard dispatch. The palette's open goes to the
-controlled app's URL recorder. The browser picker loads a real localhost page.
-HTTP and WebSocket clients connect directly to loopback with the advertised
-Host, so this doesn't check the system browser's DNS or proxy settings.
-The test reassigns a port while a WebSocket is open, moves a live server
-outside its checkout and tears down the fixture on exit.
+```sh
+scripts/demo-tui -- sh -c 'python3 scripts/tui_control.py "$RAMPANT_TUI_SOCKET" "{\"op\":\"state\"}"'
+```
 
-## Offscreen regression tests on Cachy
+### Scenarios
 
-Run `just ui` from the Mac for the full suite, or select a scenario with
-`just ui --scenario terminal`. Each scenario drives a fresh hidden showcase
-through `scripts/demo-app`, or the demo its `DEMO` arguments name. The app uses GPUI's headless WGPU renderer and
-Cosmic Text on Linux. Keep native coverage for AppKit, window focus,
-macOS fonts and performance. Even with the demo clock frozen, the memory
-readout can change and a shell title can update asynchronously from
-`shell` to `zsh`. Assert painted state and inspect the
-images instead of comparing whole-frame hashes across runs.
+`python3 scripts/tui_test.py` runs every scenario in `scripts/tui_scenarios/`
+against a fresh `demo-tui` (`--no-build` reuses the binaries, `--size WxH`
+sets the screen; name scenarios to run only those). A failed step prints
+the screen as it was.
 
-| Scenario | What to look for |
+| Scenario | What it checks |
 | --- | --- |
-| `browser` | Open a loopback page beside a new fake Claude chat. Drag and reset the divider, resize the window, maximise the page over the chat and put it back, rest on a sidebar row so that its hover card opens beside the page and then over it, mark the card and send a note, then check that the draft survives. Click, type and scroll in the page, cancel Annotate, resize the window while a busy page is being captured, split a second chat's page down and drag it, then get refused navigating away from loopback and annotate the page anyway. The note's picture must have the window's pixels per point and detail finer than a point. Inspect the note popover, the crop in the chat and the warning line. |
-| `changes_commit` | Ask the agent to commit by click and by key, with the list open and closed: one idle, one at work, and a new one where the agent is archived. The button is gone once all is committed and while the base has new commits with the list closed. |
-| `browser_logins` | Sign in to a local app beside one chat: a chat in another worktree of the project is signed in, one in another project isn't. Clear browser data from the palette signs out both open pages of the project and leaves the other project signed in. |
-| `browser_shots` | While another chat shows, an agent takes pictures of its page: signed in though never shown, at the size it has, a phone's and a desktop's, with a fade-in ended, and in light and dark. It waits for text and an element that come and go. The window doesn't change. Another size or theme is refused once the page shows, which is then in its usual theme at the pane's size with its animations running. |
-| `changes_discard` | In the lab, with a repository the scenario fills: discard a hunk, a file and everything in the maximised changes panel, and undo each. Git's status and the files' bytes are checked after every step. |
-| `changes_live` | The agent edits and commits while the panel is open and scrolled: the line being read stays and Uncommitted becomes the commit. A commit referred to in the chat is what the agent receives. |
-| `changes_look` | Everything, Last turn, Uncommitted, a commit, a range, by turn and the base's commits, by click, stepper and key, with the list closed and open, beside the chat and maximised. |
-| `changes_push` | Push, replace pushed commits and be refused after someone else pushed, against a local bare remote; create a branch from a detached HEAD; merge into the base. |
-| `changes_rebase` | Rebase with uncommitted changes and undo it; one that stops, is resolved by the agent and continues; one aborted; changes set aside that conflict, put back with markers and undone. |
-| `diagnostics` | Open from Settings, the config banner and the doctor alias. Check the first and last groups with filters pinned, the broken demo config, report previews, an unavailable demo socket, cancellation and recovery. |
-| `merges` | In the lab, with a live clock: a lead's four workers and one agent of its own merge into `main` behind a pre-merge check that the scenario holds open. Check the queue, a failed check while its agent works and once it stopped, the second try, a conflict, a question, a worktree's own heading, and the count of landings on `main`, which goes by itself 30 seconds after the last. |
-| `navigation` | Select invoice, open a loaded History preview, return to invoice, then search for passkey and open an untitled agent in that worktree. |
-| `review` | Deny a fake approval, expand the folded turn to see the receipt, then switch from source to test and wait for the selected patch to load. |
-| `showcase` | Inspect overview, approval, diff review, focus mode, palette and History after the same settling intervals as the screenshot workflow. |
-| `terminal` | Open an invoice shell and check the output row and fresh prompt. The typed command has two spaces between arguments and its output has one. |
-| `worker_approvals` | In the lab, with a live clock: a lead's three workers wait at once. Allow the oldest above the lead's composer, check that a click as the next takes its place answers nothing, answer one in its own chat, and check that the lead's own request sits below its workers'. |
+| `changes` | The changes panel opens beside the main area and maximises; an edit in the worktree shows in its tree and diff; a comment on a line goes to the worktree's agent. |
+| `chat` | An agent's transcript shows its earlier reply; a prompt from the composer gets its answer; an approval is answered from the dock with the prefix's approve key. |
+| `connects` | The TUI connects, lists the seeded project and agents, and opening an agent shows it. |
+| `history` | An agent archived from the palette leaves the sidebar; the archived sessions' list reads and restores it; History and the usage page open and close. |
+| `launch` | The prefix's `a n` opens a new agent tab with the launch sheet; a prompt there makes a worktree named from it, and its agent takes the tab. |
+| `links` | A pasted `rampant://` link opens its agent; the sidebar's `o` asks for one; another installation's link says so; `toggle-browser` says when there is no page. |
+| `navigation` | Back and forward retrace the agents shown. |
+| `prefix_card` | The prefix arms, `?` opens the card of every key, Escape closes it. |
+| `settings` | The settings page writes a setting through rampantd; the theme picker previews and keeps the configured theme on Escape. |
+| `status_details` | The footer is the status bar; `s` opens its details, where banners turn on; `p` peeks at an agent and `w` lists processes. |
 
-Use the showcase's generated session IDs for `worktree-agent-<session>`
-and `worktree-untitled-selected-<session>`. Wait for `history-preview` for
-loaded text and `search-selected-<query>` for an indexed hit. Use a single
-public, ID-safe search token. In the paused showcase, `approval-denied`
-checks the expanded receipt. `diff-file-N` and `diff-selected-N` use
-zero-based indices. Inspect patch content in the shots. For a terminal,
-click `new-shell-<worktree basename>` and wait for `terminal-ready`,
-`terminal-input` and `terminal-output` in sequence. These targets depend on
-the showcase prompt and the specific command in `terminal.py`.
+A scenario is `scripts/tui_scenarios/NAME.py` with `run(tui)`, using the
+socket's requests (`tui.screen()`, `tui.keys(...)`, `tui.type(...)`,
+`tui.paste(...)`, `tui.wait(appears=..., disappears=...)`, `tui.state()`),
+`tui.seed` (the fixture's `demo.env`), `with tui.step(label):` and
+`tui.check(ok, message)`. No registration is needed. Keep step names and
+messages free of private data.
 
-The `changes_*` scenarios share `scripts/ui_git.py`, which fills the
-worktree of a lab agent and asks git what was done to it. The panel tells
-what it has drawn by `changes-shows-<what>` (`all`, `last`,
-`uncommitted`, `commit-N`, `commits-A-to-B`, `turn-N`) and
-`changes-files-<count>`, and that it has read the base's new commits by
-`changes-base-has-<count>`. A control that can't be used now is named
-`<id>-blocked`, so waiting for `<id>` waits until it can.
+```python
+def run(tui):
+    with tui.step("open the palette"):
+        tui.keys("C-f", ":")
+        tui.wait(appears="Commands")
+```
 
-The `browser` scenario serves its page from the batch on `127.0.0.1` and
-needs a worker build with WebKitGTK 4.1 (2.42 or later to build, 2.52 or
-later to show pages) and GTK 3's `broadwayd`. Without them the app builds
-without the Linux page and the case stops at `browser-ready`. The page reports loads, sizes, clicks,
-keys and scrolls back to the scenario, and the scenario decodes the
-note's PNG and layout from the fake Claude's `received-*` log. A hidden
-window is never active, so after Annotate is cancelled the page doesn't
-get the keys back until it is clicked. To reproduce a step by hand, start
-a showcase, then use `scripts/demo-app browser --state "$state" URL
-SESSION [right|down|left|up]` and `scroll --state "$state" X Y -- DX DY`,
-and press Annotate with `keys --state "$state" ctrl-shift-m`, its Linux
-key. Wait for `browser-ready`, which shows while the live page can be
-annotated, `browser-page`, `browser-divider`,
-`browser-frozen`, `browser-note` and `browser-blocked`, which shows with
-the "Only local web pages" line. Stop it with `scripts/demo-app down`,
-which also ends the page's WebKit processes.
-
-See [routed checks](routed-checks.md#offscreen-ui-batches) for repeats,
-private captures, cleanup and adding scenarios.
+To look at a change by hand, run `scripts/demo-tui` in one terminal and
+drive it with `scripts/tui_control.py` from another, or start
+`rampant-tui` on a dev channel in a real terminal.
