@@ -2,9 +2,10 @@
 """Generate THIRD_PARTY_LICENSES, the notices of the crates rampant ships, with
 cargo-about into target/third-party-licenses, and print its path.
 
-Every distribution carries the file: scripts/assemble-bundle puts it in a
-macOS bundle's Contents/Resources, scripts/linux-release/package in the
-Linux archive and scripts/install-linux beside the installed programs.
+Every distribution carries the file beside the binaries:
+scripts/macos-release-build and scripts/linux-release/package put it in the
+release archives, and scripts/install and scripts/install-linux in the
+installed tree.
 
 The file is regenerated only when its inputs change: the external and
 vendored packages in Cargo.lock, the cargo-about version and the config and

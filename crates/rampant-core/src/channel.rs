@@ -666,7 +666,6 @@ mod tests {
             "/src/rampant__worktrees/scaffold/target/debug/rampant",
             "/src/rampant__worktrees/scaffold/target/test/debug/deps/rampant_core-0123abcd",
             "/src/rampant__worktrees/scaffold/target/fixtures/bin/rampantd-1-2",
-            "/src/rampant__worktrees/scaffold/target/dev-bundle/Rampant.app/Contents/MacOS/rampant-app",
         ] {
             assert_eq!(dev(exe), Ok(channel("dev-scaffold")), "{exe}");
         }

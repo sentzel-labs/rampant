@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Fails if a binary the workspace builds, or a rampant-* helper script in
 # scripts/, is missing from what scripts/bundle-files lists for any system,
-# and so from every distribution, or if LICENSE, which the bundle carries, is missing or empty.
+# and so from every distribution, or if LICENSE, which every distribution
+# carries, is missing or empty.
 # rampant-fake's binaries, the test fixtures, and rampant-release, the
 # maintainer's release tool, don't ship. Extra arguments go to cargo (e.g.
 # --locked).
@@ -28,14 +29,14 @@ status=0
 while IFS= read -r name; do
   [[ -n "$name" ]] || continue
   if ! grep -qxF "$name" <<<"$bundled"; then
-    echo "error: $name is built but not in the bundle" >&2
+    echo "error: $name is built but not in the distributions" >&2
     status=1
   fi
 done <<<"$built"
 while IFS= read -r name; do
   [[ -n "$name" ]] || continue
   if ! grep -qxF "$name" <<<"$bundled"; then
-    echo "error: scripts/$name is not in the bundle" >&2
+    echo "error: scripts/$name is not in the distributions" >&2
     status=1
   fi
 done <<<"$scripts_dir"
@@ -43,7 +44,7 @@ if ((status)); then
   echo 'add it to scripts/bundle-files, or move a test fixture to rampant-fake' >&2
 fi
 if [[ ! -s LICENSE ]]; then
-  echo "error: LICENSE is missing or empty, so the bundle can't carry it" >&2
+  echo "error: LICENSE is missing or empty, so the distributions can't carry it" >&2
   status=1
 fi
 exit "$status"

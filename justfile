@@ -51,40 +51,10 @@ clippy:
 test:
     @checkle run test
 
-# Build and run rampant-app on this checkout's dev-<worktree> channel, ignoring
-# RAMPANT_CHANNEL. rampantd, the shims and rampant are built next to it, where the app
-# finds them.
-dev-app:
-    scripts/agent-visible-guard "run the dev app"
-    cargo build -p rampant -p rampant-daemon -p rampant-shim -p rampant-device-shim -p rampant-tui
-    env -u RAMPANT_CHANNEL cargo run -p rampant-app
-
-# Build rampant-app into a dev .app bundle for this checkout's channel and open
-# it, so notifications and the Dock badge work
-dev-app-bundle *args:
-    scripts/dev-bundle "$@" app
-
-# Build the notification and Dock badge example into a dev .app bundle and
-# open it
-notify-example *args:
-    scripts/dev-bundle "$@" notify-example
-
-# Build the release Rampant.app, signed with the identity
-# `just signing-identity` creates (ad hoc without it), into target/package
-# (see `scripts/package --help`); it replaces a bundle there in one rename
-package *args:
-    scripts/package "$@"
-
-# Generate THIRD_PARTY_LICENSES with cargo-about into target/, as packaging
-# does (see `scripts/third-party-licenses --help`)
+# Generate THIRD_PARTY_LICENSES with cargo-about into target/, as the
+# releases do (see `scripts/third-party-licenses --help`)
 third-party-licenses *args:
     scripts/third-party-licenses "$@"
-
-# Create, once, the self-signed code signing identity in the login keychain
-# that bundles are signed with, so macOS keeps a bundle's privacy permissions
-# across builds (see `scripts/signing-identity --help`)
-signing-identity *args:
-    scripts/signing-identity "$@"
 
 # Install or upgrade rampant's binaries in ~/.local/lib, with a CLI link in
 # ~/.local/bin (see scripts/install --help)
@@ -100,9 +70,9 @@ uninstall *args:
 release version:
     scripts/release "$1"
 
-# After `just release`, before pushing the tag: build, sign and notarize the
-# macOS app on this Mac, upload it and name it in the tag, so the release needs
-# no macOS runner
+# After `just release`, before pushing the tag: build the macOS binaries
+# tarball on this Mac (signed and notarized when the Developer ID is there),
+# upload it and name it in the tag, so the release needs no macOS runner
 release-macos-build tag *args:
     scripts/macos-release-build prepare "$@"
 

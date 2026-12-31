@@ -9,8 +9,7 @@
 //!
 //! Each channel has its own scheme ([`scheme_for_channel`]): `rampant` for
 //! stable, `rampant-<channel>` for any other, so a link opens in the
-//! installation it was copied from and no other. The packaging scripts
-//! (scripts/url-scheme) map a channel to its scheme the same way.
+//! installation it was copied from and no other.
 //!
 //! Parsing is strict: a link is one of the shapes above, read as written,
 //! with no other fields, no user, port or empty parts, and a path that is

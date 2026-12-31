@@ -84,9 +84,9 @@ zerofrom-derive.opt-level = 0
 # fifth faster. Alacritty ships with the same setting.
 #
 # Line tables give panic backtraces `file:line` frames (rampant_core::crash).
-# Packed, they go to a `<binary>.dSYM` next to each binary, which
-# scripts/assemble-bundle ships beside it in the bundle, where the
-# symbolizer looks for it.
+# Packed, they go to a `<binary>.dSYM` next to each binary, where the
+# symbolizer looks for it; scripts/macos-release-build packs them into the
+# macOS release's debug symbols archive.
 [profile.release]
 lto = "thin"
 debug = "line-tables-only"
