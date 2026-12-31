@@ -185,19 +185,6 @@ install_macos() {
     log_success "Installed $tree"
   fi
   link_cli "$cli"
-  # Installations before the terminal UI were Rampant.app.
-  local app
-  for app in "$HOME/Applications/Rampant.app" /Applications/Rampant.app; do
-    [[ -d "$app" ]] || continue
-    log_warning "$app is the desktop app rampant had before its terminal UI; quit it and delete it"
-    # A newer rampant replaces the app's rampantd; agents keep running.
-    "$cli" ctl upgrade </dev/null >/dev/null 2>&1 || true
-    if [[ -f "$HOME/Library/LaunchAgents/com.sentzel.rampant.rampantd.plist" ]]; then
-      log_warning "Your LaunchAgent runs the app's rampantd; have it run this one with:"
-      echo "  rampant ctl launch-agent install"
-    fi
-    break
-  done
   echo
   log_success "rampant $("$cli" --version | awk '{ print $2 }') is installed. Open it in a terminal with:"
   echo "  rampant"

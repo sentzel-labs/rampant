@@ -21,8 +21,7 @@ import time
 from urllib.parse import quote
 
 # How long a rampantd that was just started may take to answer, and the pause
-# between two checks. The app waits as long (SERVICE_START_TIMEOUT in
-# rampant-app's servers module).
+# between two checks.
 START_TIMEOUT = 20
 START_POLL = 0.5
 # What an install that fails says of itself, rather than with a traceback.
@@ -30,21 +29,9 @@ FAILURES = (OSError, ValueError, subprocess.SubprocessError)
 
 PROGRAMS = ("rampant", "rampantd", "rampant-shim", "rampant-tui", "rampant-file-picker")
 HEADLESS_PROGRAMS = ("rampant", "rampantd", "rampant-shim")
-# Stable's desktop identity. Other channels add their name, as
-# Channel::desktop_id in rampant-core does. Trees installed with the desktop
-# app name their desktop entry and icons by it.
-APP_ID = "com.sentzel.rampant"
 # License notices, installed beside the programs. An install from a
 # checkout goes without THIRD_PARTY_LICENSES when cargo-about is missing.
 NOTICES = ("LICENSE", "THIRD_PARTY_LICENSES")
-# What a tree installed with the desktop app also holds, which an upgrade
-# takes over and removes with the links to it: the app, its page helper,
-# its desktop entry, the app icon at each hicolor size and, before the
-# PNG-only icon, rampant.svg, linked as the scalable icon and recorded
-# third in .rampant-links.
-DESKTOP_FILES = ("rampant-app", "rampant-webkit", "rampant.desktop", "rampant.svg")
-ICONS = {f"rampant-{size}.png": f"{size}x{size}" for size in (32, 48, 64, 128, 256, 512)}
-LEGACY_ICON = "rampant.svg"
 
 
 def replace(new, app):
@@ -111,8 +98,6 @@ def stage(sources, new, channel, links):
 
 
 FILES = {*PROGRAMS, *NOTICES, ".rampant-channel", ".rampant-links"}
-# A tree installed with the desktop app.
-DESKTOP_TREE = {*FILES, *DESKTOP_FILES, *ICONS}
 HEADLESS_FILES = {*HEADLESS_PROGRAMS, *NOTICES, ".rampant-channel", ".rampant-links",
                   ".rampant-headless"}
 
@@ -735,55 +720,14 @@ def unlink(link, target):
         link.unlink()
 
 
-def refresh(data):
-    """Tells desktop caches about changed entries and icons. Best effort:
-    the files are in place either way, and most desktops notice them."""
-    hicolor = data / "icons/hicolor"
-    try:
-        os.utime(hicolor)
-    except OSError:
-        pass
-    # Only refresh caches that exist. A new one would go stale for every
-    # other program that changes these directories without refreshing it.
-    applications = data / "applications"
-    commands = {applications / "mimeinfo.cache": ["update-desktop-database", "-q", applications],
-                hicolor / "icon-theme.cache": ["gtk-update-icon-cache", "-q", "-t", "-f", hicolor]}
-    for cache, command in commands.items():
-        if cache.is_file() and shutil.which(command[0]):
-            try:
-                subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                               stderr=subprocess.DEVNULL, timeout=30)
-            except (OSError, subprocess.SubprocessError):
-                pass
-
-
 def install(args):
     channel = args.channel
     if not re.fullmatch("[a-z0-9][a-z0-9_-]{0,47}", channel):
         raise ValueError(f"invalid channel: {channel}")
     name = "rampant" if channel == "stable" else f"rampant-{channel}"
-    identity = APP_ID if channel == "stable" else f"{APP_ID}.{channel}"
     app = args.dest.resolve() / name
     command = args.bin_dir.resolve() / name
     manifest = json.dumps([str(command)])
-    # A tree installed with the desktop app also linked its entry and icons
-    # into the data home, and recorded the entry, and the scalable icon, in
-    # .rampant-links. An upgrade or uninstall takes them over and removes
-    # them, given the XDG_DATA_HOME they were installed with.
-    data = Path(os.environ.get("XDG_DATA_HOME", ""))
-    if not data.is_absolute():
-        data = Path.home() / ".local/share"
-    entry = (data / "applications").resolve() / f"{identity}.desktop"
-    legacy = (data / "icons/hicolor/scalable/apps").resolve() / f"{identity}.svg"
-    desktop = {
-        entry: app / "rampant.desktop",
-        legacy: app / LEGACY_ICON,
-        **{(data / f"icons/hicolor/{size}/apps").resolve() / f"{identity}.png": app / icon
-           for icon, size in ICONS.items()},
-    }
-    desktop_manifests = (json.dumps([str(command), str(entry)]),
-                         json.dumps([str(command), str(entry), str(legacy)]))
-    manifests = (manifest, *desktop_manifests)
     for path in (app, command):
         if not path.is_absolute() or not str(path).isprintable() or ":" in str(path):
             raise ValueError(f"unsupported installation path: {path!r}")
@@ -799,18 +743,15 @@ def install(args):
             fcntl.flock(lock, fcntl.LOCK_EX)
         existing = os.path.lexists(app)
         if existing:
-            check_owned(app, channel, manifests, DESKTOP_TREE)
-        with_desktop = existing and (app / ".rampant-links").read_text() in desktop_manifests
+            check_owned(app, channel, manifest)
         link_missing = not os.path.lexists(command)
         if not link_missing and (not command.is_symlink()
                                  or os.readlink(command) != str(app / "rampant")):
             raise ValueError(f"refusing to change an unrelated file: {command}")
         if args.uninstall:
             unlink(command, app / "rampant")
-            if with_desktop:
-                remove_desktop(desktop, data)
             if existing:
-                discard(app, DESKTOP_TREE)
+                discard(app)
             print(f"Uninstalled {app}. Kept channel data and settings.")
             return
 
@@ -832,7 +773,7 @@ def install(args):
         try:
             stage(sources, new, channel, manifest)
             if existing:
-                check_owned(app, channel, manifests, DESKTOP_TREE)
+                check_owned(app, channel, manifest)
             else:
                 new.rename(app)
                 published = True
@@ -852,31 +793,18 @@ def install(args):
                 discard(new)
             raise
         if existing:
-            # The desktop app's links point into the tree just replaced.
-            if with_desktop:
-                remove_desktop(desktop, data)
             try:
-                check_owned(old, channel, manifests, DESKTOP_TREE)
-                discard(old, DESKTOP_TREE)
+                check_owned(old, channel, manifest)
+                discard(old)
             except (OSError, ValueError) as error:
                 print(f"Kept previous tree at {old}: {error}", file=sys.stderr)
         print(f"Installed {app}. Run {name} in a terminal to open it.")
-        if with_desktop:
-            print("The desktop app is gone: Rampant runs in the terminal now.")
         found = shutil.which(name)
         if not found or not command.samefile(found):
             print(f"Put {command.parent} first on PATH to run {name}.")
     finally:
         if lock is not None:
             os.close(lock)
-
-
-def remove_desktop(links, data):
-    """Removes the desktop app's entry and icons, `links` to their files in
-    the tree, where they still point there, and tells desktop caches."""
-    for link, target in links.items():
-        unlink(link, target)
-    refresh(data)
 
 
 def main():

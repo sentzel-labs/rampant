@@ -206,10 +206,8 @@ if [[ -L "$link" && "$(readlink "$link")" == "$cli" ]]; then
 elif [[ ! -e "$link" && ! -L "$link" ]]; then
   ln -s "$cli" "$link"
   echo "linked $link -> $cli"
-elif [[ -L "$link" && "$(readlink "$link")" == */"$name/rampant" ]] ||
-  [[ -L "$link" && "$(readlink "$link")" == *.app/Contents/MacOS/rampant ]]; then
-  # The channel's tree at another destination, or its app bundle from
-  # before the terminal UI.
+elif [[ -L "$link" && "$(readlink "$link")" == */"$name/rampant" ]]; then
+  # The channel's tree at another destination.
   ln -sfh "$cli" "$link"
   echo "relinked $link -> $cli"
 else
@@ -225,9 +223,6 @@ if $linked; then
       ;;
   esac
 fi
-# Installations before the terminal UI were an app bundle.
-if [[ "$channel" == stable ]]; then app="$HOME/Applications/Rampant.app"; else app="$HOME/Applications/Rampant ($channel).app"; fi
-[[ ! -d "$app" ]] || echo "$app is the desktop app from before the terminal UI; quit it and delete it"
 
 uninstall_cmd=(just uninstall)
 [[ "$channel" == stable ]] || uninstall_cmd+=(--channel "$channel")

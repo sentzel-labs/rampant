@@ -1009,7 +1009,6 @@ mod linux {
                 channel: CHANNEL.into(),
                 dest: h.join("lib"),
                 bin_dir: h.join("bin"),
-                data_home: None,
             }
         );
         assert_eq!(setup.version(), "rampant 0.2.0\n");

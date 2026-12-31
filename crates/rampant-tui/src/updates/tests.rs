@@ -53,7 +53,6 @@ fn target() -> Target {
         channel: "stable".into(),
         dest: PathBuf::from("/opt"),
         bin_dir: PathBuf::from("/usr/local/bin"),
-        data_home: None,
     }
 }
 

@@ -33,10 +33,6 @@ with tempfile.TemporaryDirectory() as tmp:
     data = home / "share"
     app = dest / "rampant-canary"
     command = bin_dir / app.name
-    svg = data / "icons/hicolor/scalable/apps/com.sentzel.rampant.canary.svg"
-    entry = data / "applications/com.sentzel.rampant.canary.desktop"
-    pngs = {data / f"icons/hicolor/{size}/apps/com.sentzel.rampant.canary.png": name
-            for name, size in installer["ICONS"].items()}
     settings = home / ".config/rampant/config.yaml"
     settings.parent.mkdir(parents=True)
     settings.write_text("keep")
@@ -60,33 +56,6 @@ with tempfile.TemporaryDirectory() as tmp:
         assert settings.read_text() == "keep"
         return result.stdout
 
-    def with_desktop(svg_icon=False):
-        """Gives the canary tree the shape installers with the desktop app
-        left: the app and its page helper, its desktop entry and icons
-        linked into the data home, and the entry recorded in .rampant-links,
-        with, before the PNG-only icon, the scalable SVG."""
-        for name in ("rampant-app", "rampant-webkit"):
-            (app / name).write_text("#!/bin/sh\n")
-            (app / name).chmod(0o755)
-        (app / "rampant.desktop").write_text("[Desktop Entry]\n")
-        links = {entry: app / "rampant.desktop"}
-        for png, name in pngs.items():
-            (app / name).write_bytes(b"\x89PNG\r\n\x1a\n")
-            links[png] = app / name
-        if svg_icon:
-            (app / "rampant.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"/>\n')
-            links[svg] = app / "rampant.svg"
-        for link, target in links.items():
-            link.parent.mkdir(parents=True, exist_ok=True)
-            link.symlink_to(target)
-        recorded = [command, entry, svg] if svg_icon else [command, entry]
-        (app / ".rampant-links").write_text(json.dumps([str(p) for p in recorded]))
-
-    def without_desktop():
-        """Whether the tree and the data home are free of the desktop app."""
-        return ({p.name for p in app.iterdir()} == installed
-                and not any(os.path.lexists(p) for p in (entry, svg, *pngs)))
-
     run(channel="../other", ok=False)
     assert "PATH" in run()
     run("--u", ok=False)
@@ -95,33 +64,17 @@ with tempfile.TemporaryDirectory() as tmp:
     assert command.resolve() == app / "rampant"
     # The updater reads the recorded links and expects exactly these.
     assert json.loads((app / ".rampant-links").read_text()) == [str(command)]
-    assert without_desktop()
+    assert {p.name for p in app.iterdir()} == installed
     for name in installer["NOTICES"]:
         assert (app / name).read_bytes() == (tree / name).read_bytes()
-    # A tree installed with the desktop app loses it, its entry and its
-    # icons on upgrade, and an existing icon cache learns of it.
-    cache = data / "icons/hicolor/icon-theme.cache"
-    refresh = shutil.which("gtk-update-icon-cache", path="/usr/bin:/bin")
-    for svg_icon in (False, True):
-        with_desktop(svg_icon)
-        if refresh:
-            subprocess.run([refresh, "-q", "-t", "-f", cache.parent], check=True)
-            os.utime(cache, (0, 0))
-        assert "The desktop app is gone" in run()
-        if refresh:
-            assert cache.stat().st_mtime > 0
-        assert without_desktop(), {p.name for p in app.iterdir()}
-        assert json.loads((app / ".rampant-links").read_text()) == [str(command)]
-    # Another file in the entry's place stays.
-    with_desktop()
-    entry.unlink()
-    entry.write_text("unrelated")
-    run()
-    assert entry.read_text() == "unrelated"
-    entry.unlink()
-    assert without_desktop()
     run(channel="other")
     run()
+    # A tree holding files of no installation, such as an app's, is left
+    # alone.
+    (app / "rampant-app").write_text("#!/bin/sh\n")
+    run(ok=False)
+    run("--uninstall", ok=False)
+    (app / "rampant-app").unlink()
     before = app.stat().st_ino
     daemon = tree / "rampantd"
     original = daemon.read_bytes()
@@ -161,16 +114,8 @@ with tempfile.TemporaryDirectory() as tmp:
     run()
     assert app.stat().st_ino != before
     assert subprocess.check_output([app / "rampant-file-picker"]) == b"upgraded\n"
-    # Uninstalling a tree installed with the desktop app removes it and its
-    # links, but not another file in an icon's place.
-    with_desktop(svg_icon=True)
-    kept = next(iter(pngs))
-    kept.unlink()
-    kept.write_text("unrelated")
     run("--uninstall")
-    assert kept.read_text() == "unrelated"
-    kept.unlink()
-    assert not any(os.path.lexists(p) for p in (app, command, entry, svg, *pngs))
+    assert not any(os.path.lexists(p) for p in (app, command))
     assert (bin_dir / "rampant-other").is_file()
     shutil.rmtree(dest)
     run("--uninstall", channel="other")
@@ -310,16 +255,14 @@ exit 0
     assert "Environment=RAMPANT_CHANNEL=srv" in unit_text
     assert "--user daemon-reload" in hlog.read_text()
     assert "--user enable --now rampantd-srv.service" in hlog.read_text()
-    assert not (happ / "rampant-app").exists()
-    assert not (happ / "rampant.desktop").exists()
 
     # Refuses to overwrite a headless install with a full one.
-    bad_desktop = subprocess.run(
+    full = subprocess.run(
         [tree / "install", "--channel", "srv", "--dest", hdest, "--bin-dir", hbin],
         env=dict(HOME=tmp, PATH="/usr/bin:/bin", XDG_DATA_HOME=str(data), XDG_CONFIG_HOME=str(hcfg)),
         capture_output=True, text=True,
     )
-    assert bad_desktop.returncode != 0, bad_desktop
+    assert full.returncode != 0, full
 
     # Upgrade rollback when systemctl restart fails restores previous binaries & unit.
     hbuild("build2")

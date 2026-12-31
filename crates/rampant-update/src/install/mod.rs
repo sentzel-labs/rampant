@@ -95,14 +95,12 @@ pub enum Target {
     /// A tree `install.sh` installed on macOS.
     MacTree { tree: PathBuf },
     /// A tree `install-linux` installed, with the options that installed
-    /// it. `data_home` is the `XDG_DATA_HOME` of a tree installed with the
-    /// desktop app, whose entry and icons an update removes.
+    /// it.
     LinuxTree {
         tree: PathBuf,
         channel: String,
         dest: PathBuf,
         bin_dir: PathBuf,
-        data_home: Option<PathBuf>,
     },
 }
 
