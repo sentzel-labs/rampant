@@ -37,7 +37,7 @@ impl Actor {
             let app = app.id;
             self.browser_calls.insert(call, Asked { app, reply });
         } else {
-            let _ = reply.send(Err("the Rampant app disconnected".into()));
+            let _ = reply.send(Err("Rampant's UI disconnected".into()));
         }
     }
 

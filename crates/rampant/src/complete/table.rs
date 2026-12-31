@@ -192,7 +192,7 @@ pub fn values(path: &[&str], arg: &Arg) -> Option<Values> {
         (_, "preset") => Preset,
         (_, "model") => Model,
         (_, "effort") => Effort,
-        // The app fills these in over SSH.
+        // The terminal UI fills these in over SSH.
         (
             ["bridge"],
             "channel"

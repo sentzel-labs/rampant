@@ -252,9 +252,9 @@ enum Command {
         #[arg(long)]
         after: bool,
     },
-    /// Replace the app's stored UI state
+    /// Replace the terminal UI's stored state
     SetUiState { ui_state: String },
-    /// Register the repository holding a path, as the app's project
+    /// Register the repository holding a path, as the terminal UI's project
     /// picker does, and print its project
     OpenProject { path: std::path::PathBuf },
     /// Create a worktree on branch `name`, as the project's .rampant.yaml

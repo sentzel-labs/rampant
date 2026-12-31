@@ -167,7 +167,7 @@ pub struct Terminal {
     /// the user's Ghostty config ([`ghostty`]) into [`Terminal::ghostty`]
     /// and gives `terminal.cursor_blink` Ghostty's `cursor-style-blink`
     /// (on unless `false`) unless rampant's file sets it. Without a
-    /// Ghostty config terminals keep the app theme's colours, with a
+    /// Ghostty config terminals keep Rampant's theme colours, with a
     /// warning. Default `app`.
     pub theme: TerminalThemeSetting,
     /// The colours and sources `terminal.theme: ghostty` found; `None`

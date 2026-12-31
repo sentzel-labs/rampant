@@ -95,7 +95,7 @@ pub(super) fn review(
     if !i.set_aside.is_empty() {
         text.push_str(
             "  what a rebase set aside isn't in the snapshot: it stays in the repository \
-             with nothing pointing to it; put it back first, in the app's Changes panel\n",
+             with nothing pointing to it; put it back first, in the Changes panel\n",
         );
     }
     if let Some(ignored) = &impact.ignored {

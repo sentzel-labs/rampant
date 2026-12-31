@@ -501,7 +501,7 @@ fn unfinished(
     ]
 }
 
-/// Run from the desktop app. Resolve the current channel unless the caller already has its paths.
+/// Run from the terminal UI. Resolve the current channel unless the caller already has its paths.
 /// Progress contains only finished groups. The final snapshot is returned.
 pub fn run(
     paths: Option<ChannelPaths>,

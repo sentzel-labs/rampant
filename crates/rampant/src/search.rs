@@ -1,4 +1,4 @@
-//! `rampant ctl search`: searches every harness's past sessions, as the app's
+//! `rampant ctl search`: searches every harness's past sessions, as the terminal UI's
 //! palette does, and prints each hit as a line of JSON.
 
 use std::time::Instant;

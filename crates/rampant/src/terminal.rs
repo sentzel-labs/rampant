@@ -95,7 +95,7 @@ enum Command {
     /// Run a command in a new background tab or split beside your chat
     /// and print its IDs. By default the tab opens at the end of the
     /// worktree's tabs. The command keeps running after the agent, the
-    /// app and rampantd stop. Its pane closes once it ends, unless it fails
+    /// terminal UI and rampantd stop. Its pane closes once it ends, unless it fails
     /// as it starts or
     /// `--remain-on-exit` keeps it showing its exit status. With `--wait`,
     /// it waits for the command to end, prints its output and exits with its

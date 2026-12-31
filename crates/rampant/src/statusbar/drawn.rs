@@ -1,4 +1,4 @@
-//! A status bar item's picture outside the app: in words, for whoever can't
+//! A status bar item's picture outside the terminal UI: in words, for whoever can't
 //! see the bar, and as the line of JSON a program would print for it.
 
 use rampant_model::status_bar::{Align, Art, GraphStyle, Paint, Picture, Piece, Shape};

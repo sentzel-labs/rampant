@@ -1,5 +1,5 @@
 //! `rampant history`: searches every harness's past sessions and lists them a
-//! page at a time, both as the app's History does, and shows one's
+//! page at a time, both as the terminal UI's History does, and shows one's
 //! conversation, paged by turns.
 //!
 //! A session rampant runs is named by its agent address; any other by
@@ -53,7 +53,7 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// List past sessions of every harness a page at a time, as the app's
+    /// List past sessions of every harness a page at a time, as the terminal UI's
     /// History does: every session, most recently active first, or those
     /// that match the words as in `search`, best match first
     List {
@@ -245,7 +245,7 @@ fn list(
     Ok(())
 }
 
-/// A page of what the app's History lists, best match first.
+/// A page of what the terminal UI's History lists, best match first.
 fn browse(
     ctx: &mut Ctx<'_>,
     query: &str,

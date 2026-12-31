@@ -133,7 +133,7 @@ enum Command {
     /// without tool calls unless --tools. A run of heartbeat wakes before
     /// the latest turn folds into one entry. `<agent>#<n>`, as a prompt's
     /// `@session:<id>#<n>` names it, prints turn n alone: its prompt and
-    /// reply, counting turns from 1 as the app's chat does. Marks nothing
+    /// reply, counting turns from 1 as the terminal UI's chat does. Marks nothing
     /// seen
     Read {
         agent: String,
@@ -290,7 +290,7 @@ enum Command {
     },
     /// Stop an agent's running turn
     Interrupt { agent: String },
-    /// Archive an agent, as the app does: it leaves the list and its run
+    /// Archive an agent, as the terminal UI does: it leaves the list and its run
     /// stops; its queued prompts are kept as stashed drafts; restore brings
     /// it back
     Archive {
@@ -337,7 +337,7 @@ enum Command {
         #[command(flatten)]
         opts: relocate::MoveOpts,
     },
-    /// Remove an agent's worktree as the app's "Remove worktree…" does, and
+    /// Remove an agent's worktree as the terminal UI's "Remove worktree…" does, and
     /// its branch unless --keep-branch: its agents are archived and its
     /// terminals closed, and a snapshot keeps its work for 30 days. Prints
     /// what it would lose and stop, and stops there unless -f or there

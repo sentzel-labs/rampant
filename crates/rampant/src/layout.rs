@@ -385,7 +385,7 @@ pub fn run(paths: &ChannelPaths, layout: Layout) -> Result<bool> {
     rampantd.send(id, Action::Layout(action))
 }
 
-/// Shows `worktree` in the app as its project picker opens one: a new
+/// Shows `worktree` in the terminal UI as its project picker opens one: a new
 /// shell tab, started in `cwd` or the worktree's root, if it has no tabs,
 /// and the worktree selected. A project with no tabs or sessions isn't
 /// listed, so the shell is what puts it in the sidebar.

@@ -1,7 +1,7 @@
 //! `rampant statusbar`: what stands in the status bar, and the user's own
 //! items in it, each a program in the `statusbar` folder beside the config
 //! file. rampantd runs those the config lists for the bar while a client
-//! follows them, as the app does and as these commands do for as long as
+//! follows them, as the terminal UI does and as these commands do for as long as
 //! they take.
 
 use std::collections::BTreeMap;
@@ -583,7 +583,7 @@ fn warned(warnings: &[String]) -> String {
     out
 }
 
-/// What `check` says first, which the app looks for in an agent's output to
+/// What `check` says first, which the terminal UI looks for in an agent's output to
 /// show the item's card.
 fn verdict_line(file: &str, drawn: bool) -> String {
     let verdict = if drawn { "drawn" } else { "failed" };

@@ -23,7 +23,7 @@ pub struct RemoveOpts {
     pub allow_processes: bool,
 }
 
-/// Removes `worktree` as the app's remove sheet does: by rampantd's
+/// Removes `worktree` as the terminal UI's remove sheet does: by rampantd's
 /// inspection and its token, with rampantd archiving the agents and closing
 /// the terminals there first. Stops, printing what it found, where the
 /// sheet would wait for the user: when work exists only there or

@@ -3,7 +3,7 @@
 //! flag, the `--agent` preset, the agent session running the command,
 //! `agents.default_harness`, else Claude. The model and effort are taken
 //! from their flags, else the preset, else left to the harness's own
-//! settings, as for a new chat in the app: never from the calling
+//! settings, as for a new chat in the terminal UI: never from the calling
 //! session.
 
 use anyhow::Result;

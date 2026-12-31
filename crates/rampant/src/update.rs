@@ -141,7 +141,10 @@ pub(crate) fn run(paths: &ChannelPaths, cmd: &UpdateCmd) -> Result<ExitCode> {
     if !cmd.json {
         print!("{handover}");
         if app_open {
-            println!("The rampant app is open: quit and reopen it to use rampant {version}.");
+            println!(
+                "Rampant's terminal UI is open: quit it and run `rampant` again to use \
+                 rampant {version}."
+            );
         }
     } else {
         println!(

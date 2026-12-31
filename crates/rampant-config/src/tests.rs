@@ -923,12 +923,12 @@ fn bad_keys_and_popups_are_errors_that_leave_the_default() {
         #[cfg(not(target_os = "macos"))]
         (
             "keys: { prefix_key: ctrl-v }",
-            "keys.prefix_key: \"ctrl-v\" can't be the prefix: the app needs it",
+            "keys.prefix_key: \"ctrl-v\" can't be the prefix: Rampant needs it",
         ),
         #[cfg(target_os = "macos")]
         (
             "keys: { prefix_key: cmd-v }",
-            "keys.prefix_key: \"cmd-v\" can't be the prefix: the app needs it",
+            "keys.prefix_key: \"cmd-v\" can't be the prefix: Rampant needs it",
         ),
         (
             "keys: { prefix_key: f }",
@@ -2222,7 +2222,7 @@ fn ghostty_problems_are_warnings_on_terminal_theme() {
         shown[0].starts_with("config.yaml:2: warning: terminal.theme: no Ghostty config in "),
         "{shown:?}"
     );
-    assert!(shown[0].ends_with("; terminals use the app theme's colours"));
+    assert!(shown[0].ends_with("; terminals use Rampant's theme colours"));
     let config = parsed.config.unwrap();
     assert_eq!(config.terminal.ghostty, None);
     assert!(!config.terminal.cursor_blink);

@@ -342,7 +342,7 @@ impl Setup {
                         "The Rampant on {host} is older than this one. Update it to this version? Its agents keep running."
                     ),
                     SkewKind::ServerOlder => format!(
-                        "The Rampant on {host} is older than this one and belongs to the desktop app there. Update it there."
+                        "The Rampant on {host} is older than this one and is that machine's own installation. Update it there."
                     ),
                     SkewKind::DesktopOlder => format!(
                         "{host} runs a newer Rampant than this one. Update Rampant here to use it."

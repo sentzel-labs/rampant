@@ -70,7 +70,8 @@ enum Commands {
     Terminal(terminal::Terminal),
     /// Inspect and arrange the panes of a worktree
     Pane(pane::Pane),
-    /// Show a local web page in a chat split
+    /// Open a chat's local web page in the user's browser, and read or use
+    /// it in rampant's headless browser
     #[command(subcommand)]
     Browser(browser::Command),
     /// List, check and control your own status bar items, the programs in
@@ -90,8 +91,8 @@ enum Commands {
     /// Check this installation and channel and print a shareable report
     Doctor(doctor::Args),
     /// Print a guide for agents using rampant: by default the main one,
-    /// on agents, history and the rest; `browser` for reading and using a
-    /// page beside a chat, `terminal` for running commands in terminals,
+    /// on agents, history and the rest; `browser` for opening, reading and
+    /// using a chat's local page, `terminal` for running commands in terminals,
     /// `device` for an iOS Simulator of the worktree's own, off unless
     /// `devices.enabled` is set,
     /// `coordinator` for running work across agents,

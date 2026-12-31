@@ -864,7 +864,7 @@ pub fn check_prefix_key(key: &str) -> Result<(), String> {
     };
     let key_id = canonical(key);
     if key_id == QUIT_KEY || reserved.contains(&key_id.as_str()) {
-        return Err(format!("{key:?} can't be the prefix: the app needs it"));
+        return Err(format!("{key:?} can't be the prefix: Rampant needs it"));
     }
     Ok(())
 }

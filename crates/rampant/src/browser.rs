@@ -1,6 +1,6 @@
-//! Ask the running app to show a local preview beside a chat, and read or
-//! act on the chat's page in rampantd's headless browser, which goes to the
-//! same address.
+//! Ask the running terminal UI to open a chat's local page in the user's
+//! browser, and read or act on the chat's page in rampantd's headless
+//! browser, which goes to the same address.
 
 use std::path::PathBuf;
 
@@ -16,17 +16,17 @@ use rampant_protocol::{
 #[derive(clap::Subcommand)]
 pub enum Command {
     /// Open a page for a chat: the other commands read and use it in
-    /// rampant's headless browser, and the user's preview shows it, beside
-    /// the chat in the app. With no URL, show the user the current page or
-    /// the list of local dev servers. Other chats keep their focus.
-    /// Example: rampant browser open 5173 --agent feature-x/2 --split left
+    /// rampant's headless browser, and the terminal UI opens it in the
+    /// user's browser. With no URL, open the current page for the user
+    /// again, or list the local dev servers to choose from.
+    /// Example: rampant browser open 5173 --agent feature-x/2
     Open {
         /// A local HTTP(S) URL, localhost:PORT or a port number
         url: Option<String>,
         #[command(flatten)]
         target: Target,
-        /// Place the browser relative to the chat. Defaults to right for
-        /// a new split and keeps an existing split on its current side.
+        /// Where a UI that shows pages beside the chat puts it. The
+        /// terminal UI opens pages in the user's browser and ignores it.
         #[arg(long, value_enum)]
         split: Option<crate::Split>,
     },
@@ -301,7 +301,7 @@ fn screenshot(
     let reply = call(paths, &target, command)?;
     let taken = match reply.picture {
         Some(id) => received(paths, &id).context("cannot save the screenshot")?,
-        // The app wrote it, on this machine.
+        // The terminal UI wrote it, on this machine.
         None => PathBuf::from(reply.text),
     };
     let Some(path) = path else {
@@ -351,10 +351,10 @@ fn open(
         if opened {
             println!(
                 "Opened the page for {target}. `rampant browser` commands read and use it in \
-                 rampant's headless browser; the user's preview shows it when they view that chat."
+                 rampant's headless browser; the terminal UI opens it in the user's browser."
             );
         } else {
-            println!("Asked to show {target}'s page to the user when they view that chat.");
+            println!("Asked the terminal UI to open {target}'s page in the user's browser.");
         }
     };
     match crate::request(paths, ctl::Request::OpenBrowser(open))? {
@@ -365,8 +365,8 @@ fn open(
         ctl::Response::BrowserUnconfirmed => {
             requested(session, target.agent);
             println!(
-                "The Rampant app didn't confirm that it shows the page to the user, as an older \
-                 app doesn't."
+                "Rampant's UI didn't confirm that it opened the page for the user, as an older \
+                 one doesn't."
             );
             Ok(())
         }

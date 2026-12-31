@@ -513,7 +513,7 @@ impl crate::Merge<'_> {
                 }
             }
             warn(format!(
-                "no Ghostty config in {}; terminals use the app theme's colours",
+                "no Ghostty config in {}; terminals use Rampant's theme colours",
                 dirs.join(" or ")
             ));
             return env.config_files();

@@ -10,7 +10,7 @@
 //! `~/Library/LaunchAgents` loaded with `launchctl bootstrap`, which works
 //! without a Developer ID signature or a Login Items approval.
 //!
-//! While the job is loaded, the app and `rampant ctl start` start rampantd with
+//! While the job is loaded, the terminal UI and `rampant ctl start` start rampantd with
 //! `launchctl kickstart` ([`daemon::kickstart_launch_agent`]) rather than
 //! as their own child, so a rampantd that replaced an older one stays under
 //! launchd too; without the job they start it themselves. `rampantd.lock`
@@ -314,7 +314,7 @@ fn config_file(
 /// finds `claude` and the tools agents run where the installing shell
 /// does, and `config_home` as its `XDG_CONFIG_HOME` and `config` as its
 /// [`CONFIG_ENV`] so it reads the config file `rampant config` there edits,
-/// logging where a rampantd the app starts does.
+/// logging where a rampantd the terminal UI starts does.
 fn render(
     paths: &ChannelPaths,
     label: &str,

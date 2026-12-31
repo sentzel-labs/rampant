@@ -29,7 +29,7 @@ pub(super) struct MoveOpts {
     with_changes: bool,
 }
 
-/// Moves `agent`, the caller itself by default, as the app's "Move to
+/// Moves `agent`, the caller itself by default, as the terminal UI's "Move to
 /// worktree" does. The caller goes on by itself in the new worktree.
 pub(super) fn run(ctx: &mut Ctx<'_>, agent: Option<&str>, opts: MoveOpts) -> Result<()> {
     let agent = match agent {

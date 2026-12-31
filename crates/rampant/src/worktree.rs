@@ -1,5 +1,5 @@
 //! `rampant ctl worktree`: inspects a worktree, lists a project's removed
-//! worktrees, and removes one after inspecting it, as the app does.
+//! worktrees, and removes one after inspecting it, as the terminal UI does.
 //!
 //! `rampant worktree`: creates a worktree ([`crate::add`]), lists a project's removed worktrees and restores one,
 //! and cleans up the worktrees that could go, for people.

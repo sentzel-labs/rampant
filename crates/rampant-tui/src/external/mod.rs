@@ -55,12 +55,12 @@ pub fn command(app: &mut App, cmd: Cmd, out: &mut Out) -> bool {
         ),
         Cmd::AnnotatePage | Cmd::ToggleBrowserNotes => out.message(
             Tone::Plain,
-            "Page notes need the desktop app: pages open in your browser",
+            "There are no page notes: pages open in your browser",
         ),
         Cmd::ToggleDevice | Cmd::ChooseDevice | Cmd::CloseDevice => device::command(app, cmd, out),
         Cmd::LookBackDevice | Cmd::InspectDevice => out.message(
             Tone::Plain,
-            "The device's look-back and inspector need the desktop app",
+            "There is no device look-back or inspector: the device shows in Simulator.app",
         ),
         _ => return false,
     }

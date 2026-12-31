@@ -111,7 +111,7 @@ pub(crate) enum Ctl {
     /// Print a session's hover preview as JSON: its latest prompt and
     /// assistant text, and what blocks it, without marking it seen
     Peek { session: String },
-    /// Search every harness's past sessions, as the app's ⌘K does, and
+    /// Search every harness's past sessions, as the terminal UI's search does, and
     /// print the hits as JSON lines
     Search {
         /// Words to find; the last matches as a prefix
@@ -146,9 +146,9 @@ pub(crate) enum Ctl {
         #[arg(long, default_value_t = 50)]
         tail: u32,
     },
-    /// Send an action, as the app does, and print its result as JSON
+    /// Send an action, as the terminal UI does, and print its result as JSON
     Act(act::Act),
-    /// Send a fetch, as the app does, and print its answer as JSON: the
+    /// Send a fetch, as the terminal UI does, and print its answer as JSON: the
     /// body, or `{"error": …}` and exit with failure
     Fetch {
         /// The request as JSON, such as

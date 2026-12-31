@@ -1,4 +1,4 @@
-//! `rampant ctl peek`: fetches a session's hover preview, as the app does, and
+//! `rampant ctl peek`: fetches a session's hover preview, as the terminal UI does, and
 //! prints it as JSON. It subscribes to nothing and marks nothing seen.
 
 use anyhow::{Result, bail};

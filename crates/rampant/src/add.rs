@@ -36,7 +36,7 @@ pub struct Args {
     /// Create the worktree without an agent; it opens on a shell
     #[arg(long, conflicts_with_all = ["prompt", "preset", "harness"])]
     no_agent: bool,
-    /// Leave the app on what it shows rather than switching to the
+    /// Leave the terminal UI on what it shows rather than switching to the
     /// worktree, as always when an agent runs this
     #[arg(long)]
     background: bool,
@@ -110,7 +110,7 @@ pub fn run(paths: &ChannelPaths, args: Args) -> Result<()> {
             path: path.to_owned(),
         };
         if let Err(e) = layout::open_worktree(paths, worktree, None) {
-            eprintln!("rampant: created, but not shown in the app: {e:#}");
+            eprintln!("rampant: created, but not shown in the terminal UI: {e:#}");
         }
     };
     let mut steps = 0;
