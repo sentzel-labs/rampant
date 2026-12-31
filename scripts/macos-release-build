@@ -85,30 +85,31 @@ binaries() {
   done < <(scripts/bundle-files --names Darwin)
 }
 
-# Packs TREE, a rampant-macos directory, into the new directory OUT as a
+# Packs TREE, a rampant-macos directory, into OUT, a new empty directory, as a
 # release: the archive with SHA256SUMS inside and its checksum beside it,
 # the debug symbols DSYM copied in, and checks the archive as a download
 # and the updater do, with TOOL, rampant-release.
 pack() {
   local tree=$1 out=$2 dsym=$3 tool=$4 archive check
-  mkdir "$out"
   rm -f "$tree/SHA256SUMS"
   (cd "$tree" && shasum -a 256 ./* >SHA256SUMS)
   archive="$out/rampant-$version-macos-aarch64.tar.gz"
-  # No extended attributes or AppleDouble files: the binaries' signatures
-  # are inside them.
-  COPYFILE_DISABLE=1 /usr/bin/tar --no-xattrs --no-mac-metadata -czf "$archive" \
+  # No extended attributes, and with COPYFILE_DISABLE no AppleDouble files:
+  # the binaries' signatures are inside them. Options GNU tar knows too, so
+  # scripts/test-release-publication runs this on Linux.
+  COPYFILE_DISABLE=1 /usr/bin/tar --no-xattrs -czf "$archive" \
     -C "$(dirname "$tree")" "$root_name"
   cp "$dsym" "$out/"
   (cd "$out" && for file in *.tar.gz; do shasum -a 256 "$file" >"$file.sha256"; done)
 
   # What a download and the updater get: only the tree's directory and
-  # regular files.
+  # regular files, none of them AppleDouble.
   python3 -I -c '
 import sys, tarfile
 root = sys.argv[2]
 for m in tarfile.open(sys.argv[1]):
-    if not (m.isdir() or m.isreg()) or not (m.name == root or m.name.startswith(root + "/")):
+    if (not (m.isdir() or m.isreg()) or not (m.name == root or m.name.startswith(root + "/"))
+            or m.name.rsplit("/", 1)[-1].startswith("._")):
         sys.exit(f"unexpected archive entry: {m.name}")
 ' "$archive" "$root_name"
   check="$(mktemp -d)"
@@ -185,6 +186,7 @@ build() {
 
 sign() {
   local from=$1 out=$2 work tree dsym
+  mkdir "$out"
   read_version
   work="$(mktemp -d)"
   # A workflow artifact loses the executable bit, which tar restores.

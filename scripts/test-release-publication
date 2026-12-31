@@ -641,17 +641,34 @@ class Version(unittest.TestCase):
 
 
 class MacosBuild(unittest.TestCase):
-    """scripts/macos-release-build with stand-ins for the compiler, gh and
-    curl, from a build made here to the files a release gets."""
+    """scripts/macos-release-build with stand-ins for the compiler, codesign,
+    gh, curl and the signing scripts, from a build made here to the files a
+    release gets."""
 
+    BINARIES = ["rampant", "rampantd", "rampant-shim", "rampant-tui", "rampant-device-shim"]
     TOOLS = {
-        "uname": 'echo "Darwin arm64"',
+        "uname": 'if [[ "$*" == -s ]]; then echo Darwin; else echo "Darwin arm64"; fi',
         "caffeinate": "",
         "rustup": '''mkdir -p "$STORE/toolchain" && cp "$(dirname "$0")/toolchain-cargo" "$STORE/toolchain/cargo"
             echo "$STORE/toolchain/cargo"''',
         "cargo": "echo wrapper ran >&2; exit 1",
+        # The release build, then rampant-release, which logs what it is
+        # asked to check.
         "toolchain-cargo": '''mkdir -p target/release
-            printf '#!/bin/sh\\necho "updater $1 ${2##*/} $3 $4 $5 $6" >>"$STORE/steps"\\n' >target/release/rampant-release''',
+            if [[ " $* " == *" -p rampant-release "* ]]; then
+              printf '#!/bin/sh\\necho "updater $1 ${2##*/} $3 $4" >>"$STORE/steps"\\n' >target/release/rampant-release
+              exit 0
+            fi
+            [[ "$RAMPANT_RELEASE $RAMPANT_BUILD_ID $RAMPANT_BUILD_SEQ" == "1 0.2.0 17" ]]
+            [[ -z "${RAMPANT_CHANNEL:-}${RUSTFLAGS:-}" ]]
+            for name in @BINARIES@; do
+              printf '#!/bin/sh\\necho "%s 0.2.0"\\n' "$name" >"target/release/$name"
+              mkdir -p "target/release/$name.dSYM/Contents/Resources/DWARF"
+              echo dwarf >"target/release/$name.dSYM/Contents/Resources/DWARF/$name"
+            done
+            [[ ! -e "$STORE/dirty" ]] || echo x >stray''',
+        # Logs each signature's identifier and file.
+        "codesign": '''if [[ "$1" != --verify ]]; then file="${*: -1}"; echo "codesign ${*: -2:1} ${file##*/}" >>"$STORE/codesign"; fi''',
         # Keeps uploads in $STORE, as `gh release upload` does.
         "gh": '''echo "$*" >>"$STORE/log"
             case "$1 $2" in
@@ -664,22 +681,18 @@ class MacosBuild(unittest.TestCase):
     }
     SCRIPTS = {
         "release-version": 'printf "version=0.2.0\\nbuild_seq=17\\n" >>"$GITHUB_OUTPUT"',
-        "bundle-files": "echo rampant; echo rampant-file-picker",
-        "package": '''[[ "$RAMPANT_RELEASE $RAMPANT_BUILD_ID $RAMPANT_BUILD_SEQ $RAMPANT_SIGNING_IDENTITY" == "1 0.2.0 17 -" ]]
-            [[ -z "${RAMPANT_CHANNEL:-}${RUSTFLAGS:-}" && "$1 $2" == "--no-symbols --out" ]]
-            mkdir -p "$3/Rampant.app" target/release/rampant.dSYM/Contents/Resources/DWARF
-            echo app >"$3/Rampant.app/app"; echo dwarf >target/release/rampant.dSYM/Contents/Resources/DWARF/rampant
-            [[ ! -e "$STORE/dirty" ]] || echo x >stray''',
-        # Each leaves a mark in the app, and fails when $STORE/no-NAME exists.
+        "third-party-licenses": '''mkdir -p target/third-party-licenses
+            echo notices >target/third-party-licenses/THIRD_PARTY_LICENSES
+            echo "$PWD/target/third-party-licenses/THIRD_PARTY_LICENSES"''',
+        "rampant-file-picker": "",
+        # Each leaves a mark in rampant, and fails when $STORE/no-NAME exists.
         "sign-macos-release": '''echo "sign ${1##*/}" >>"$STORE/steps"
             [[ ! -e "$STORE/no-sign" ]] || { echo "no identity" >&2; exit 1; }
-            [[ "$1" == --check ]] || echo signed >>"$1/app"''',
+            [[ "$1" == --check ]] || echo "# signed" >>"$1/rampant"''',
         "notarize-macos-release": '''echo "notarize ${1##*/}" >>"$STORE/steps"
             [[ ! -e "$STORE/no-notary" ]] || { echo "no credentials" >&2; exit 1; }
             [[ "$1" == --check ]] || { [[ ! -e "$STORE/rejected" ]] || { echo "not accepted" >&2; exit 1; }
-              echo notarized >>"$1/app"; }''',
-        "verify-macos-release": '''[[ "$1" == --notarized && "$(tail -1 "$2/app")" == notarized ]]
-            echo verify >>"$STORE/steps"''',
+              echo "# notarized" >>"$1/rampant"; }''',
     }
 
     def setUp(self):
@@ -689,12 +702,16 @@ class MacosBuild(unittest.TestCase):
         self.repo, self.store = self.dir / "repo", self.dir / "store"
         (self.dir / "tmp").mkdir()
         self.store.mkdir()
-        for where, files in ((self.dir / "bin", self.TOOLS), (self.repo / "scripts", self.SCRIPTS)):
+        tools = {**self.TOOLS, "toolchain-cargo": self.TOOLS["toolchain-cargo"].replace(
+            "@BINARIES@", " ".join(self.BINARIES))}
+        for where, files in ((self.dir / "bin", tools), (self.repo / "scripts", self.SCRIPTS)):
             where.mkdir(parents=True)
             for name, body in files.items():
                 (where / name).write_text(f"#!/usr/bin/env bash\nset -eu\n{body}\n")
                 (where / name).chmod(0o755)
-        shutil.copy(ROOT / "scripts/macos-release-build", self.repo / "scripts")
+        for name in ("macos-release-build", "bundle-files"):
+            shutil.copy(ROOT / "scripts" / name, self.repo / "scripts")
+        (self.repo / "LICENSE").write_text("license\n")
         (self.repo / ".gitignore").write_text("/target\n/dist\n")
         self.git("init", "-q", "--bare", self.dir / "origin", cwd=self.dir)
         self.git("init", "-q")
@@ -722,7 +739,7 @@ class MacosBuild(unittest.TestCase):
         else:
             self.assertNotEqual(done.returncode, 0, said)
             self.assertIn(fails, said)
-        return done.stdout
+        return said
 
     def pinned(self, ref=f"refs/tags/{TAG}", **more):
         out = self.dir / "output"
@@ -730,19 +747,21 @@ class MacosBuild(unittest.TestCase):
         self.run_build("pinned", GITHUB_REF=ref, GITHUB_OUTPUT=str(out), **more)
         return out.read_text().removeprefix("pinned=").strip()
 
-    def test_signed_release_reaches_the_runner(self):
-        commit = self.git("rev-parse", "HEAD")
-        self.run_build("prepare", TAG, RAMPANT_CHANNEL="dev", RUSTFLAGS="-Ctarget-cpu=native")
-        self.assertEqual(self.git("cat-file", "-t", TAG), "tag")
-        self.assertEqual(self.git("rev-parse", f"{TAG}^{{commit}}"), commit)
-        self.assertEqual(self.git("ls-remote", "origin"), "", "prepare pushed something")
+    def steps(self):
+        return (self.store / "steps").read_text().splitlines()
+
+    def released(self):
+        """The tree of the macOS archive the runner fetches for the tag,
+        after checking what the publishing job takes from it."""
         self.git("push", "-q", "origin", TAG)
         # What actions/checkout leaves.
         self.git("tag", "-f", TAG, "HEAD")
         checksum = self.pinned()
         self.assertRegex(checksum, "^[0-9a-f]{64}$")
         self.run_build("fetch", checksum, "dist")
-        # What the publishing job takes from a macOS run, checksums included.
+        self.assertEqual((self.store / "urls").read_text().strip(),
+                         f"https://github.com/{REPO}/releases/download/macos-builds/rampant-macos-build-{checksum}.tar")
+        # The archives and their checksums, and no rampant-release.
         dist = self.repo / "dist"
         self.assertEqual(sorted(path.name for path in dist.iterdir()), sorted(
             f"rampant-{VERSION}-{suffix}.tar.gz{end}" for suffix in FILES["macos"] for end in ("", ".sha256")))
@@ -750,15 +769,56 @@ class MacosBuild(unittest.TestCase):
             checksum_line = f"{hashlib.sha256(archive.read_bytes()).hexdigest()}  {archive.name}\n"
             self.assertEqual((dist / f"{archive.name}.sha256").read_text(), checksum_line)
         subprocess.run(["tar", "-xzf", dist / f"rampant-{VERSION}-macos-aarch64.tar.gz", "-C", self.dir], check=True)
-        self.assertEqual((self.dir / "Rampant.app/app").read_text(), "app\nsigned\nnotarized\n")
-        self.assertEqual((self.store / "steps").read_text().splitlines(), [
-            "sign --check", "notarize --check", "sign Rampant.app", "notarize Rampant.app", "verify",
-            f"updater verify-archive rampant-{VERSION}-macos-aarch64.tar.gz --version {VERSION} --build-seq 17"])
-        self.assertEqual((self.store / "urls").read_text().strip(),
-                         f"https://github.com/{REPO}/releases/download/macos-builds/rampant-macos-build-{checksum}.tar")
+        tree = self.dir / "rampant-macos"
+        files = [*self.BINARIES, "rampant-file-picker", "LICENSE", "THIRD_PARTY_LICENSES"]
+        self.assertEqual(sorted(path.name for path in tree.iterdir()), sorted([*files, "SHA256SUMS"]))
+        sums = (tree / "SHA256SUMS").read_text()
+        for name in files:
+            self.assertIn(f"{hashlib.sha256((tree / name).read_bytes()).hexdigest()}  ./{name}\n", sums)
+        dsyms = subprocess.run(["tar", "-tzf", dist / f"rampant-{VERSION}-macos-aarch64-dsym.tar.gz"],
+                               check=True, capture_output=True, text=True).stdout.splitlines()
+        for name in self.BINARIES:
+            self.assertIn(f"{name}.dSYM/Contents/Resources/DWARF/{name}", dsyms)
+        return tree
+
+    def test_signed_release_reaches_the_runner(self):
+        commit = self.git("rev-parse", "HEAD")
+        self.run_build("prepare", TAG, RAMPANT_CHANNEL="dev", RUSTFLAGS="-Ctarget-cpu=native")
+        self.assertEqual(self.git("cat-file", "-t", TAG), "tag")
+        self.assertEqual(self.git("rev-parse", f"{TAG}^{{commit}}"), commit)
+        self.assertEqual(self.git("ls-remote", "origin"), "", "prepare pushed something")
+        tree = self.released()
+        self.assertEqual((tree / "rampant").read_text().splitlines()[-2:], ["# signed", "# notarized"])
+        # Checked as the updater does once built, signed ad hoc, and again
+        # once signed and notarized.
+        verify = f"updater verify-archive rampant-{VERSION}-macos-aarch64.tar.gz --version {VERSION}"
+        self.assertEqual(self.steps(), [
+            verify, "sign --check", "sign rampant-macos", "notarize --check", "notarize rampant-macos", verify])
+        self.assertEqual((self.store / "codesign").read_text().splitlines(),
+                         [f"codesign com.sentzel.rampant.{name} {name}" for name in self.BINARIES])
         create = [line for line in (self.store / "log").read_text().splitlines() if line.startswith("release create")]
         self.assertEqual(len(create), 1)
         self.assertIn("--prerelease --latest=false", create[0])
+
+    def test_without_a_developer_id(self):
+        (self.store / "no-sign").touch()
+        self.assertIn("stay signed ad hoc", self.run_build("prepare", TAG))
+        tree = self.released()
+        self.assertEqual((tree / "rampant").read_text(), '#!/bin/sh\necho "rampant 0.2.0"\n')
+        self.assertEqual(self.steps()[1:], ["sign --check"])
+
+    def test_without_notary_credentials(self):
+        (self.store / "no-notary").touch()
+        self.assertIn("signed but not notarized", self.run_build("prepare", TAG))
+        tree = self.released()
+        self.assertEqual((tree / "rampant").read_text().splitlines()[-1], "# signed")
+
+    def test_rejected_notarization_goes_nowhere(self):
+        before = self.git("rev-parse", TAG)
+        (self.store / "rejected").touch()
+        self.run_build("prepare", TAG, fails="not accepted")
+        self.assertEqual(self.git("rev-parse", TAG), before)
+        self.assertNotIn("upload", (self.store / "log").read_text())
 
     def test_tag_without_a_build(self):
         self.git("push", "-q", "origin", TAG)
@@ -770,19 +830,6 @@ class MacosBuild(unittest.TestCase):
         self.run_build("prepare", TAG, "--no-upload")
         self.assertEqual(self.git("rev-parse", TAG), before)
         self.assertFalse((self.store / "log").exists())
-
-    def test_unsigned_build_goes_nowhere(self):
-        before = self.git("rev-parse", TAG)
-        for blocker, said, built in (("no-sign", "no identity", False), ("no-notary", "no credentials", False),
-                                     ("rejected", "not accepted", True)):
-            with self.subTest(blocker):
-                (self.store / blocker).touch()
-                self.run_build("prepare", TAG, fails=said)
-                (self.store / blocker).unlink()
-                # Missing credentials show before the build, which is slow.
-                self.assertEqual((self.repo / "target").exists(), built)
-                self.assertEqual(self.git("rev-parse", TAG), before)
-                self.assertNotIn("upload", (self.store / "log").read_text())
 
     def test_altered_download(self):
         self.run_build("prepare", TAG)
