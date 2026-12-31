@@ -1218,14 +1218,12 @@ mod tests {
 
     /// Runs with the Mac's zone set to New York (one process per test under
     /// nextest, so the variable is the test's own).
-    #[cfg(unix)]
     fn in_new_york() {
         // SAFETY: nothing else in this process reads the environment
         // concurrently.
         unsafe { std::env::set_var("TZ", "America/New_York") };
     }
 
-    #[cfg(unix)]
     fn at(date: &str) -> i64 {
         chrono::NaiveDateTime::parse_from_str(date, "%Y-%m-%d %H:%M")
             .unwrap()
@@ -1236,7 +1234,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn a_daily_interval_is_a_day_of_elapsed_time_across_a_dst_change() {
         in_new_york();
         let day = 86_400_000;
@@ -1257,7 +1254,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn a_zone_change_moves_pending_cron_times_to_the_new_zone() {
         in_new_york();
         let dir = tempfile::tempdir().unwrap();

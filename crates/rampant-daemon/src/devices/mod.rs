@@ -30,7 +30,6 @@ mod builds;
 mod cleanup;
 mod copies;
 mod core;
-#[cfg(unix)]
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod detach;
 mod drive;
@@ -51,7 +50,7 @@ mod simctl;
 mod slim;
 mod snapshot;
 mod store;
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests;
 
 use std::collections::BTreeMap;

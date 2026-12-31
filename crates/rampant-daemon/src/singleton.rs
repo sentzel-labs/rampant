@@ -7,17 +7,14 @@
 //! it is still the socket this rampantd bound.
 
 use rampant_core::ipc::IpcListener;
-#[cfg(unix)]
 use std::fs;
 use std::io;
-#[cfg(unix)]
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use rampant_core::channel::ChannelPaths;
 pub use rampant_core::daemon::{DaemonLock, LOCK_FILE, SOCKET};
 
-#[cfg(unix)]
 use rampant_core::daemon::{TMP_PREFIX, TMP_SUFFIX, temporary_socket};
 
 /// The published `rampantd.sock`. Dropping it unlinks the path if it still
@@ -26,26 +23,13 @@ use rampant_core::daemon::{TMP_PREFIX, TMP_SUFFIX, temporary_socket};
 pub struct SocketGuard {
     pub listener: IpcListener,
     path: PathBuf,
-    #[cfg(unix)]
     id: (u64, u64),
 }
 
 impl SocketGuard {
-    /// The first pipe instance reserves the name. The pipe DACL controls
-    /// access and there is no filesystem entry to rename or unlink.
-    #[cfg(windows)]
-    pub fn publish(paths: &ChannelPaths, _lock: &DaemonLock) -> io::Result<Self> {
-        let path = paths.socket_path(SOCKET).map_err(io::Error::other)?;
-        Ok(Self {
-            listener: IpcListener::bind(&path)?,
-            path,
-        })
-    }
-
     /// Binds a temporary socket in the runtime directory and renames it to
     /// `rampantd.sock`, replacing whatever is there. Only the holder of the
     /// [`DaemonLock`] may call this.
-    #[cfg(unix)]
     pub fn publish(paths: &ChannelPaths, _lock: &DaemonLock) -> io::Result<Self> {
         let dir = paths.ensure_runtime_dir()?.to_owned();
         let path = paths.socket_path(SOCKET).map_err(io::Error::other)?;
@@ -75,14 +59,6 @@ impl SocketGuard {
     }
 }
 
-#[cfg(windows)]
-impl Drop for SocketGuard {
-    fn drop(&mut self) {
-        self.listener.close();
-    }
-}
-
-#[cfg(unix)]
 impl Drop for SocketGuard {
     fn drop(&mut self) {
         if fs::symlink_metadata(&self.path).is_ok_and(|m| (m.dev(), m.ino()) == self.id) {
@@ -91,7 +67,7 @@ impl Drop for SocketGuard {
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use rampant_core::channel::Channel;
 

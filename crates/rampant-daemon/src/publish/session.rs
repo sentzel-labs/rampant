@@ -1787,7 +1787,6 @@ mod tests {
 
     /// A reply far over the frame cap is published as a preview that
     /// carries its length, and the snapshot encodes into one frame.
-    #[cfg(unix)]
     #[test]
     fn an_oversized_reply_is_published_as_a_preview() {
         use rampant_core::ipc::IpcStream;
@@ -1863,7 +1862,6 @@ mod tests {
 
     /// Streaming text is appended until it outgrows its preview; the row
     /// is then sent again, cut, and later appends aren't sent.
-    #[cfg(unix)]
     #[test]
     fn a_reply_streaming_past_its_preview_is_sent_cut_once() {
         use rampant_core::ipc::IpcStream;
@@ -2086,7 +2084,6 @@ mod tests {
 
     /// A live subscription opened in the same actor turn as a state change
     /// doesn't keep the change from subscriptions already open.
-    #[cfg(unix)]
     #[test]
     fn a_new_live_subscription_does_not_swallow_a_change() {
         use rampant_core::ipc::IpcStream;
@@ -2155,7 +2152,6 @@ mod tests {
 
     /// A subscription dropped while its subscribe waited for the actor
     /// gets nothing more.
-    #[cfg(unix)]
     #[test]
     fn an_unsubscribe_behind_its_subscribe_drops_it_from_the_connection() {
         use rampant_core::ipc::IpcStream;
@@ -2235,7 +2231,6 @@ mod tests {
 
     /// A failed read of the durable state keeps the last one, and the
     /// next use reads it again; with none read yet, nothing is published.
-    #[cfg(unix)]
     #[test]
     fn a_failed_control_read_publishes_nothing_empty() {
         use rampant_core::ipc::IpcStream;

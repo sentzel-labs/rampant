@@ -34,8 +34,6 @@ const SWEEP: Duration = Duration::from_secs(30);
 /// Where the projects' browser profiles are, in the data directory.
 const DIR: &str = "headless-browser";
 
-const NOT_HERE: &str = "rampant's headless browser, which `rampant browser` commands use, runs on \
-                        macOS and Linux only for now. Test the page another way, such as with curl.";
 const NO_PAGE: &str =
     "No page is open in this chat's browser. Open one with `rampant browser open <port or URL>`.";
 
@@ -163,9 +161,6 @@ impl Browsers {
             return Ok(chrome.clone());
         }
         tabs.chromes.remove(store);
-        if cfg!(not(unix)) {
-            return Err(NOT_HERE.into());
-        }
         let exe = find::browser(&self.inner.places)?;
         let (profile, scratch) = match store {
             Store::Project(project) => {
@@ -343,7 +338,6 @@ mod tests {
         assert_eq!(browsers.running(), 0);
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_browser_that_doesnt_start_says_why() {
         use std::os::unix::fs::PermissionsExt;

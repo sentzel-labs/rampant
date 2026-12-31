@@ -441,9 +441,7 @@ impl Watches {
     ) -> Result<notify::RecommendedWatcher, String> {
         let mut routes = Routes::new(common, members, self.state.clone(), self.moved.clone());
         // Asking git what it ignores takes a while, so not on the backend's
-        // thread: what changes meanwhile is asked together after. Windows
-        // delivers changes in an I/O completion callback, where running git
-        // can block further completions, including pipe reads.
+        // thread: what changes meanwhile is asked together after.
         let (send, receive) = std::sync::mpsc::channel();
         std::thread::Builder::new()
             .name("watch".into())
@@ -759,9 +757,6 @@ impl Ignored {
             self.asks += 1;
         }
         let mut cmd = self.tools.command(&self.tools.git);
-        #[cfg(windows)]
-        cmd.current_dir(&self.top);
-        #[cfg(unix)]
         cmd.arg("-C").arg(&self.top);
         // Told of every path, with the pattern that decides it.
         cmd.args(["check-ignore", "-z", "--stdin", "--verbose"])
@@ -850,15 +845,6 @@ fn common_change(event: &notify::Event, common: &Path) -> Option<Change> {
         return Some(Change::Shared);
     }
     if matches!(event.kind, EventKind::Access(_)) {
-        return Some(Change::None);
-    }
-    #[cfg(windows)]
-    if matches!(
-        event.kind,
-        EventKind::Modify(notify::event::ModifyKind::Any)
-    ) && !event.paths.is_empty()
-        && event.paths.iter().all(|p| p.is_dir())
-    {
         return Some(Change::None);
     }
     match event.paths.as_slice() {
@@ -1492,7 +1478,6 @@ mod tests {
 
     /// Git gives up at a path beyond a symbolic link or in a submodule: it
     /// counts, and the paths asked with it are still told apart.
-    #[cfg(unix)]
     #[test]
     fn a_path_git_cannot_tell_of_counts_alone() {
         let (_tmp, top) = repo();
@@ -1569,7 +1554,6 @@ mod tests {
 
     /// npm's workspaces link each of the project's packages from an ignored
     /// directory: a package's files still count, whichever is listed first.
-    #[cfg(unix)]
     #[test]
     fn a_directory_linked_from_an_ignored_one_counts() {
         let (_tmp, top) = repo();

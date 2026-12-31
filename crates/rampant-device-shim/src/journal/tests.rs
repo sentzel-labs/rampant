@@ -636,7 +636,6 @@ fn nothing_follows_the_end() {
 }
 
 #[test]
-#[cfg(unix)]
 fn segments_are_the_users_alone() {
     use std::os::unix::fs::PermissionsExt;
     let tmp = tempfile::tempdir().unwrap();

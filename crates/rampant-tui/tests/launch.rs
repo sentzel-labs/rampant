@@ -3,8 +3,6 @@
 //! a prompt written there makes a worktree named from it, and the agent
 //! started in it takes the blank tab's place and answers.
 
-#![cfg(unix)]
-
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;

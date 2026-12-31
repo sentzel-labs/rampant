@@ -182,5 +182,5 @@ fn fetch(root: &Path, of: &Tracked, by: Instant, ctx: &mut StepCtx<'_>) -> Resul
     hooks::watch_git(cmd, &label, left, ctx)
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests;

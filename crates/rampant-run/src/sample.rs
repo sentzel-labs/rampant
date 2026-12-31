@@ -28,9 +28,6 @@ pub struct Proc {
 
 /// Every process on the system the kernel describes to this user.
 pub fn processes() -> io::Result<Vec<Proc>> {
-    #[cfg(windows)]
-    return os::snapshot(None);
-    #[cfg(unix)]
     Ok(os::all_pids()?
         .into_iter()
         .filter(|&pid| pid > 1)
@@ -63,12 +60,6 @@ pub fn coalition(pid: i32) -> Option<u64> {
     }
 }
 
-/// The session of `pid`, or `None` if it is gone.
-#[cfg(windows)]
-pub fn sid(_: i32) -> Option<i32> {
-    None
-}
-#[cfg(unix)]
 pub fn sid(pid: i32) -> Option<i32> {
     // SAFETY: no preconditions.
     let sid = unsafe { libc::getsid(pid) };
@@ -214,14 +205,6 @@ pub fn logical_cpus() -> Option<u32> {
     os::logical_cpus()
 }
 
-/// Milliseconds on a clock that keeps counting while the machine sleeps,
-/// from an arbitrary start.
-#[cfg(windows)]
-pub fn monotonic_ms() -> i64 {
-    // SAFETY: GetTickCount64 takes no arguments.
-    unsafe { windows_sys::Win32::System::SystemInformation::GetTickCount64() as i64 }
-}
-#[cfg(unix)]
 pub fn monotonic_ms() -> i64 {
     let mut ts = libc::timespec {
         tv_sec: 0,
@@ -232,7 +215,7 @@ pub fn monotonic_ms() -> i64 {
     ts.tv_sec * 1000 + ts.tv_nsec / 1_000_000
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
 

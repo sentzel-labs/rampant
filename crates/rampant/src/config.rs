@@ -51,11 +51,7 @@ struct File {
 
 impl File {
     fn locate() -> Result<Self> {
-        let home = rampant_core::os::home_dir().context(if cfg!(windows) {
-            "USERPROFILE is not set"
-        } else {
-            "HOME is not set"
-        })?;
+        let home = rampant_core::os::home_dir().context("HOME is not set")?;
         Ok(Self {
             path: rampant_config::path(|name| std::env::var_os(name), &home),
             home,

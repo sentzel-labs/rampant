@@ -165,7 +165,6 @@ pub(crate) fn refusal(answer: BulkFrame) -> SshError {
     .into()
 }
 
-#[cfg(unix)]
 pub(crate) fn read_answer(
     stdout: &std::process::ChildStdout,
     stall: Duration,
@@ -174,18 +173,5 @@ pub(crate) fn read_answer(
     use std::os::unix::io::AsRawFd;
     let frame =
         crate::bridge::polled::read_bulk_frame(stdout.as_raw_fd(), stall, || false, canceled)?;
-    frame.ok_or_else(|| io::Error::from(io::ErrorKind::UnexpectedEof).into())
-}
-
-#[cfg(not(unix))]
-pub(crate) fn read_answer(
-    stdout: &std::process::ChildStdout,
-    _stall: Duration,
-    canceled: &AtomicBool,
-) -> Result<BulkFrame, SshError> {
-    if canceled.load(Ordering::Acquire) {
-        return Err(io::Error::from(io::ErrorKind::Interrupted).into());
-    }
-    let frame = crate::bridge::read_bulk_frame(&mut crate::bridge::readable(stdout)?)?;
     frame.ok_or_else(|| io::Error::from(io::ErrorKind::UnexpectedEof).into())
 }

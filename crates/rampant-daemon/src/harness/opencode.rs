@@ -503,7 +503,6 @@ mod tests {
         assert!(crate::launch::is_secret(key));
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_session_is_moved_in_opencode_s_store() {
         use std::os::unix::fs::PermissionsExt;

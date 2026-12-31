@@ -1,4 +1,3 @@
-#![cfg(unix)]
 //! The lifecycle on throwaway repositories, with an environment built from
 //! scratch so the user's git and workmux configuration never leak in.
 //! Hooks run through a `hook_shell` that records each call.

@@ -28,7 +28,6 @@ use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::io::{BufRead, BufReader, Read as _, Write};
-#[cfg(unix)]
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -760,35 +759,12 @@ pub(crate) fn run(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    #[cfg(unix)]
     command.process_group(0);
     rampant_core::spawn::reset_signal_mask(&mut command);
-    #[cfg(windows)]
-    let (job, mut child) = rampant_run::procs::Job::spawn(&mut command)
-        .map_err(|e| format!("cannot start {program}: {e}"))?;
-    #[cfg(unix)]
     let mut child = rampant_core::spawn::spawn(&mut command)
         .map_err(|e| format!("cannot start {program}: {e}"))?;
-    #[cfg(unix)]
     let pid = child.id() as libc::pid_t;
-    #[cfg(unix)]
     let mut stdin = child.stdin.take();
-    #[cfg(windows)]
-    let mut stdin = {
-        // Keep the deadline thread responsive even if the child never reads.
-        let mut pipe = child.stdin.take().expect("piped");
-        let (tx, rx) = mpsc::sync_channel::<Vec<u8>>(16);
-        thread::Builder::new()
-            .spawn(move || {
-                for bytes in rx {
-                    if pipe.write_all(&bytes).and_then(|()| pipe.flush()).is_err() {
-                        break;
-                    }
-                }
-            })
-            .map_err(|e| format!("cannot write to {program}: {e}"))?;
-        Some(tx)
-    };
     let stdout = child.stdout.take().expect("piped");
     let mut stderr = child.stderr.take().expect("piped");
     // Bounded, so an agent printing faster than it is read waits.
@@ -824,15 +800,6 @@ pub(crate) fn run(
         let _ = said_tx.send(String::from_utf8_lossy(&kept).trim().to_owned());
     });
     // A write that fails ends the writing.
-    #[cfg(windows)]
-    let write = |stdin: &mut Option<mpsc::SyncSender<Vec<u8>>>, bytes: &[u8]| {
-        if let Some(tx) = stdin
-            && tx.try_send(bytes.to_vec()).is_err()
-        {
-            *stdin = None;
-        }
-    };
-    #[cfg(unix)]
     let write = |stdin: &mut Option<std::process::ChildStdin>, bytes: &[u8]| {
         if let Some(pipe) = stdin
             && pipe.write_all(bytes).and_then(|()| pipe.flush()).is_err()
@@ -903,23 +870,12 @@ pub(crate) fn run(
         } else {
             Duration::ZERO
         };
-    #[cfg(windows)]
-    {
-        while Instant::now() < grace && matches!(child.try_wait(), Ok(None)) {
-            thread::sleep(Duration::from_millis(20));
-        }
-        drop(job);
-    }
-    #[cfg(unix)]
     while !exited(pid) && Instant::now() < grace {
         thread::sleep(Duration::from_millis(20));
     }
     // SAFETY: the group is the agent's own, led by the child, which isn't
     // reaped yet, so its ID is no one else's.
-    #[cfg(unix)]
-    unsafe {
-        libc::killpg(pid, libc::SIGKILL)
-    };
+    unsafe { libc::killpg(pid, libc::SIGKILL) };
     let status = child.wait().ok();
     // A process that left the group may hold stderr open.
     let said = said
@@ -938,7 +894,6 @@ pub(crate) fn run(
 }
 
 /// Whether child `pid` has exited, leaving it to be reaped.
-#[cfg(unix)]
 fn exited(pid: libc::pid_t) -> bool {
     // SAFETY: waitid writes only `info`; WNOWAIT leaves the child to wait.
     unsafe {
@@ -987,7 +942,7 @@ fn stamp(paths: &[PathBuf]) -> u64 {
     hash.finish()
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -1142,26 +1097,6 @@ mod tests {
         std::fs::write(&skill, "three").unwrap();
         assert_ne!(one, stamp(&sources));
     }
-}
-#[cfg(all(test, windows))]
-#[test]
-fn probe_deadline_includes_blocked_input() {
-    let start = Instant::now();
-    let result = run(
-        &[
-            "cmd.exe".into(),
-            "/d".into(),
-            "/c".into(),
-            "ping -n 5 127.0.0.1".into(),
-        ],
-        &std::env::vars().collect(),
-        &std::env::current_dir().unwrap(),
-        &vec![b'a'; 1 << 20],
-        Box::new(|_| Read::More),
-        Duration::from_millis(250),
-    );
-    assert!(result.is_err());
-    assert!(start.elapsed() < Duration::from_secs(3));
 }
 
 #[cfg(test)]

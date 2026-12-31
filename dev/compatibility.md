@@ -65,8 +65,7 @@ new binary in its place, on the same terminal with the same arguments.
 `tui-relaunch.json` in the channel's data directory records the rampantd
 build it restarted for: each is tried once, and a TUI refused again says so
 and waits for the user. A refusal by an older rampantd, for another channel
-or for `UiLocked` never restarts it. Windows can't execute in place, so
-there the TUI runs the new binary on the same console and exits with it.
+or for `UiLocked` never restarts it.
 
 rampantd takes no save from a UI it refused. Drafts are rampantd's already;
 what else is typed and isn't with rampantd waits in `tui-unsaved.json` beside

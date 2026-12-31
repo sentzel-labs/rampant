@@ -721,5 +721,5 @@ fn run_for(
     };
     report
 }
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests;

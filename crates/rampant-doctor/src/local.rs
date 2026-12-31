@@ -13,7 +13,6 @@ fn executable(path: &Path) -> bool {
     let Ok(meta) = path.metadata() else {
         return false;
     };
-    #[cfg(unix)]
     {
         if rustix::fs::access(path, rustix::fs::Access::EXEC_OK).is_err() {
             return false;

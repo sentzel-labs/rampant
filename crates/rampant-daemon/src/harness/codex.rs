@@ -1032,7 +1032,6 @@ mod tests {
         assert_eq!(Codex.handshake(&ctx, &live), Next::Failed);
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_launch_sets_the_approvals() {
         let tmp = tempfile::tempdir().unwrap();

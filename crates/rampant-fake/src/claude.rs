@@ -55,8 +55,5 @@ pub fn fake_claude() -> &'static Path {
 
 /// Encode the checkout as one directory name under the fixture's projects.
 pub fn project_name(cwd: &str) -> String {
-    #[cfg(windows)]
-    return cwd.replace(['/', '.', '\\', ':'], "-");
-    #[cfg(unix)]
     cwd.replace(['/', '.'], "-")
 }

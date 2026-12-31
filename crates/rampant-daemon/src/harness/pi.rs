@@ -773,7 +773,6 @@ mod tests {
 
     /// Pi works in the directory its session's file names, so a session is
     /// resumed as it is only there, and goes on in a fork elsewhere.
-    #[cfg(unix)]
     #[test]
     fn a_session_of_another_directory_goes_on_in_a_fork() {
         use std::os::unix::fs::PermissionsExt;
@@ -815,7 +814,6 @@ mod tests {
         assert_eq!(argv(None), ["--session", &file]);
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_launch_carries_the_rampant_skill_and_names_a_resumed_session() {
         let tmp = tempfile::tempdir().unwrap();

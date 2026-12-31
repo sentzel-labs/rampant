@@ -1,4 +1,3 @@
-#![cfg(unix)]
 //! The headless archive resolver against a `file://` feed laid out as
 //! GitHub serves releases, signed with a throwaway minisign key.
 

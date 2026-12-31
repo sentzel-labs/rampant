@@ -346,15 +346,9 @@ impl SubagentRecord {
     }
 }
 
-#[cfg(unix)]
 fn file_id(meta: &fs::Metadata) -> (u64, u64, u64) {
     use std::os::unix::fs::MetadataExt;
     (meta.dev(), meta.ino(), meta.len())
-}
-
-#[cfg(not(unix))]
-fn file_id(meta: &fs::Metadata) -> (u64, u64, u64) {
-    (0, 0, meta.len())
 }
 
 #[cfg(test)]

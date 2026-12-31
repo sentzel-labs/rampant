@@ -391,7 +391,6 @@ impl Files<'_> {
         }
         // Its name is on the disk before the other file goes.
         rampant_core::os::sync_dir(dir)?;
-        // On Windows a file that is open may not be gone once deleted.
         drop(new.raw);
         remove_if_there(&raw)?;
         Ok(Packing::Done {
@@ -1166,7 +1165,6 @@ mod tests {
     }
 
     /// A write that fails partway, as on a disk that filled up meanwhile.
-    #[cfg(unix)]
     #[test]
     fn a_disk_that_fills_up_meanwhile_leaves_the_output() {
         let s = Setup::new();
@@ -1236,7 +1234,6 @@ mod tests {
 
     /// Killed with SIGKILL at any moment, a pass leaves the whole output, and
     /// the passes after it finish.
-    #[cfg(unix)]
     #[test]
     fn output_survives_a_pass_killed_at_any_moment() {
         const AT: &str = "RAMPANT_TEST_SLIM_KILLED";

@@ -374,13 +374,10 @@ fn stamp(top: &Path, path: &str) -> String {
             let modified = (meta.modified().ok())
                 .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
                 .map(|t| t.as_nanos());
-            #[cfg(unix)]
             let more = {
                 use std::os::unix::fs::MetadataExt;
                 (meta.mode(), meta.ino(), meta.ctime(), meta.ctime_nsec())
             };
-            #[cfg(not(unix))]
-            let more = meta.permissions().readonly();
             format!(
                 "{:?} {} {modified:?} {more:?}",
                 meta.file_type(),
@@ -475,13 +472,10 @@ pub(crate) fn hash_bytes(tools: &Tools, top: &Path, bytes: &[u8]) -> Result<Stri
 /// A link's target as git keeps it.
 fn target(path: &Path) -> std::io::Result<Vec<u8>> {
     let target = fs::read_link(path)?;
-    #[cfg(unix)]
     {
         use std::os::unix::ffi::OsStringExt;
         Ok(target.into_os_string().into_vec())
     }
-    #[cfg(not(unix))]
-    Ok(target.to_string_lossy().replace('\\', "/").into_bytes())
 }
 
 /// The files at `paths` under `root`, their bytes written as blobs, each
@@ -509,13 +503,10 @@ fn read(
                     oid: hash_bytes(tools, top, &target(&at).map_err(|e| named(path, e))?)?,
                 },
                 Some(meta) if meta.is_file() => {
-                    #[cfg(unix)]
                     let permissions = {
                         use std::os::unix::fs::PermissionsExt;
                         Some(meta.permissions().mode() & 0o7777)
                     };
-                    #[cfg(not(unix))]
-                    let permissions: Option<u32> = None;
                     regular.push((path.clone(), permissions, before));
                     let at = at.to_str().ok_or("the worktree's path isn't UTF-8")?;
                     absolute.push(at.to_owned());
@@ -1414,7 +1405,6 @@ fn write_file(
 ) -> std::io::Result<()> {
     let mut options = fs::File::options();
     options.write(true).create_new(true);
-    #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(match (permissions, executable) {
@@ -1423,29 +1413,21 @@ fn write_file(
             (None, false) => 0o666,
         });
     }
-    #[cfg(not(unix))]
-    let _ = executable;
     let mut file = options.open(at)?;
     blobs.copy(oid, &mut file)?;
-    #[cfg(unix)]
     if let Some(mode) = permissions {
         use std::os::unix::fs::PermissionsExt;
         // Whatever the umask took.
         file.set_permissions(fs::Permissions::from_mode(mode))?;
     }
-    #[cfg(not(unix))]
-    let _ = permissions;
     Ok(())
 }
 
 fn link(target: &[u8], at: &Path) -> std::io::Result<()> {
-    #[cfg(unix)]
     {
         use std::os::unix::ffi::OsStrExt;
         std::os::unix::fs::symlink(std::ffi::OsStr::from_bytes(target), at)
     }
-    #[cfg(windows)]
-    std::os::windows::fs::symlink_file(String::from_utf8_lossy(target).as_ref(), at)
 }
 
 /// Checks out `commit` in the submodule at `dir`: on `branch` if that is

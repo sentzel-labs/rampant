@@ -1,4 +1,3 @@
-#![cfg(unix)]
 //! Worktree diff stats against disposable repositories.
 
 #![allow(clippy::disallowed_methods)]

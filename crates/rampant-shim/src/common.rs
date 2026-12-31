@@ -9,16 +9,13 @@ use std::collections::VecDeque;
 use std::fs;
 use std::io::{self, BufReader};
 use std::net::Shutdown;
-#[cfg(unix)]
 use std::os::fd::{AsRawFd, RawFd};
-#[cfg(unix)]
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command};
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-#[cfg(unix)]
 use std::{
     io::{Read, Write},
     time::Instant,
@@ -54,9 +51,7 @@ pub(crate) const DRAIN_GRACE: Duration = Duration::from_secs(5);
 pub(crate) const CLIENT_GRACE: Duration = Duration::from_secs(2);
 /// How long leftovers of an agent get to end after SIGTERM, within
 /// [`DRAIN_GRACE`].
-#[cfg(unix)]
 const LEFTOVER_GRACE: Duration = Duration::from_secs(1);
-#[cfg(unix)]
 const LEFTOVER_POLL: Duration = Duration::from_millis(50);
 const HELLO_TIMEOUT: Duration = Duration::from_secs(10);
 pub(crate) const SOCKET_WRITE_TIMEOUT: Duration = Duration::from_secs(10);
@@ -83,12 +78,10 @@ impl Startup {
     /// check runs under the lock, so recovery's decision and the shim's are
     /// never both acted on.
     pub fn begin(dir: &Path, kind: ShimKind) -> Result<Self, String> {
-        #[cfg(unix)]
         host::detach()?;
         let lock = SessionLock::try_acquire(dir)
             .map_err(|e| format!("cannot lock {}: {e}", dir.display()))?
             .ok_or_else(|| format!("another shim holds the lock in {}", dir.display()))?;
-        #[cfg(unix)]
         host::redirect_stdio(dir)?;
         for name in [CHILD, EXIT, ABANDONED] {
             if dir.join(name).exists() {
@@ -125,7 +118,6 @@ impl Startup {
 }
 
 /// The byte that lets a held child exec.
-#[cfg(unix)]
 const RELEASE: u8 = b'G';
 /// Test builds only: a path the shim writes the held child's pid to before
 /// recording it, then waits until the file is removed.
@@ -143,7 +135,6 @@ const TEST_HOLD_ENV: &str = "RAMPANT_SHIM_TEST_HOLD_CHILD";
 /// The gate runs after the command's other `pre_exec` hooks, so the child's
 /// process group and session are set up when its pid is recorded; the pid
 /// and start time don't change across exec.
-#[cfg(unix)]
 pub(crate) fn spawn_recorded(
     dir: &Path,
     mut command: Command,
@@ -226,7 +217,7 @@ fn record(dir: &Path, pid: i32, intent: &Intent, boot_uuid: String) -> Result<Ch
         run_token: intent.run_token.clone(),
         coalition: sample::coalition(pid),
     };
-    #[cfg(all(debug_assertions, unix))]
+    #[cfg(debug_assertions)]
     hold_for_test(pid);
     // A terminal's record names the boot it ran in, so it is no use after
     // a restart, whatever was synced.
@@ -259,7 +250,6 @@ pub(crate) fn unrecord(dir: &Path) {
 /// spawn: a failed spawn reports to the shim through a pipe, and a child
 /// that can't (its shim is gone) aborts. A shim that is still there reads
 /// the child as spawned and reports from its side why it never ran.
-#[cfg(unix)]
 fn hold_before_exec([ready_rx, ready_tx, gate_rx, gate_tx]: [RawFd; 4]) -> io::Result<()> {
     // SAFETY: the descriptors are the child's copies of the gate pipes,
     // which nothing else in the child uses; `pid` and `byte` are valid for
@@ -291,7 +281,6 @@ fn hold_before_exec([ready_rx, ready_tx, gate_rx, gate_tx]: [RawFd; 4]) -> io::R
 /// launcher or the shim may ignore, and an empty signal mask: both survive
 /// exec, and `Command` passes the mask on. Async-signal-safe, for
 /// `pre_exec`.
-#[cfg(unix)]
 pub(crate) fn reset_child_signals() {
     // SAFETY: signal, sigemptyset and sigprocmask are async-signal-safe and
     // `none` is initialized by sigemptyset before use.
@@ -317,7 +306,6 @@ pub(crate) fn reset_child_signals() {
 }
 
 /// Blocks until `pid` has exited, leaving it unreaped.
-#[cfg(unix)]
 pub(crate) fn wait_exited(pid: i32) -> io::Result<()> {
     loop {
         let mut info = std::mem::MaybeUninit::<libc::siginfo_t>::zeroed();
@@ -343,7 +331,6 @@ pub(crate) fn wait_exited(pid: i32) -> io::Result<()> {
 /// SIGTERMs what is left of the run after the child is gone: processes
 /// carrying its run token, and the rest of `session` while its leader lives.
 /// Apps opened with macOS's `open` are left running.
-#[cfg(unix)]
 pub(crate) fn terminate_leftovers(info: &ChildInfo, session: i32) {
     match procs::terminate_leftovers(
         &info.run_token,
@@ -361,7 +348,6 @@ pub(crate) fn terminate_leftovers(info: &ChildInfo, session: i32) {
 /// [`terminate_leftovers`], and the `strays` the child left outside its
 /// session, then SIGKILLs what is still left after [`LEFTOVER_GRACE`]: an
 /// agent's background tasks end with it, even ones that ignore SIGTERM.
-#[cfg(unix)]
 pub(crate) fn end_leftovers(info: &ChildInfo, session: i32, strays: &[sample::Proc]) {
     let left = |sig| {
         procs::signal_leftovers(
@@ -401,59 +387,6 @@ pub(crate) fn end_leftovers(info: &ChildInfo, session: i32, strays: &[sample::Pr
     }
 }
 
-#[cfg(windows)]
-pub(crate) fn spawn_recorded(
-    dir: &Path,
-    mut command: Command,
-    intent: &Intent,
-    boot_uuid: String,
-    job: &procs::Job,
-) -> Result<(Child, ChildInfo), String> {
-    use windows_sys::Win32::System::Threading::{CREATE_NO_WINDOW, CREATE_SUSPENDED};
-
-    procs::Job::protect_shim().map_err(|e| format!("cannot protect shim children: {e}"))?;
-    let flags = CREATE_SUSPENDED | CREATE_NO_WINDOW;
-    let mut child = rampant_core::spawn::spawn_with_flags(&mut command, flags)
-        .map_err(|e| format!("cannot start {:?}: {e}", command.get_program()))?;
-    let result = resume_recorded(
-        dir,
-        intent,
-        boot_uuid,
-        job,
-        &child,
-        child.id() as i32,
-        || procs::resume(&child),
-    );
-    match result {
-        Ok(info) => Ok((child, info)),
-        Err(error) => {
-            let _ = child.kill();
-            let _ = child.wait();
-            unrecord(dir);
-            Err(error)
-        }
-    }
-}
-
-#[cfg(windows)]
-pub(crate) fn resume_recorded(
-    dir: &Path,
-    intent: &Intent,
-    boot: String,
-    job: &procs::Job,
-    child: &impl std::os::windows::io::AsRawHandle,
-    pid: i32,
-    resume: impl FnOnce() -> io::Result<()>,
-) -> Result<ChildInfo, String> {
-    #[cfg(debug_assertions)]
-    hold_for_test(pid);
-    job.assign(child)
-        .map_err(|e| format!("cannot assign child to job: {e}"))?;
-    let info = record(dir, pid, intent, boot)?;
-    resume().map_err(|e| format!("cannot resume child: {e}"))?;
-    Ok(info)
-}
-
 pub(crate) fn now_us() -> u64 {
     if rampant_core::clock::frozen() {
         return rampant_core::clock::now_ms().max(0) as u64 * 1000;
@@ -485,7 +418,6 @@ pub(crate) fn close_behind(
 /// refusal to reply with. Only the controller may signal, and not once the
 /// child has exited. `before` runs once the signal is allowed, just ahead of
 /// it, with the caller's state still held.
-#[cfg(unix)]
 pub(crate) fn signal_group(
     may_signal: bool,
     child_exited: bool,

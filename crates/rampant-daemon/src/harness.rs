@@ -956,12 +956,7 @@ pub(crate) fn find_bin(
     override_bin: Option<&std::ffi::OsStr>,
     env: &BTreeMap<String, String>,
 ) -> Result<String, String> {
-    #[cfg(unix)]
     use crate::launch::is_executable;
-    #[cfg(windows)]
-    let extensions = env.get("PATHEXT").map(String::as_str);
-    #[cfg(windows)]
-    let is_executable = |path: &Path| crate::launch::executable_on(path, extensions);
     let program = match override_bin {
         Some(bin) => {
             let bin = std::path::absolute(bin)
@@ -975,14 +970,7 @@ pub(crate) fn find_bin(
             let path = env.get("PATH").map_or("", String::as_str);
             std::env::split_paths(path)
                 .filter(|dir| dir.is_absolute())
-                .find_map(|dir| {
-                    #[cfg(unix)]
-                    return Some(dir.join(name)).filter(|bin| is_executable(bin));
-                    #[cfg(windows)]
-                    crate::launch::executable_extensions(extensions)
-                        .map(|ext| dir.join(format!("{name}{ext}")))
-                        .find(|bin| bin.is_file())
-                })
+                .find_map(|dir| Some(dir.join(name)).filter(|bin| is_executable(bin)))
                 .ok_or_else(|| format!("no {name} on PATH {path:?}"))?
         }
     };

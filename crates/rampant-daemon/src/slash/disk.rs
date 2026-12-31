@@ -580,17 +580,13 @@ fn agy_skills(dir: &Path, within: Option<&Path>) -> Vec<AgentCommand> {
 /// The text of regular file `path`, if it is no longer than [`MAX_FILE`].
 fn read(path: &Path) -> Option<String> {
     use std::io::Read as _;
-    #[cfg(unix)]
     use std::os::unix::fs::OpenOptionsExt;
     // Not blocking on a FIFO, and checked as opened.
-    #[cfg(unix)]
     let file = fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NONBLOCK)
         .open(path)
         .ok()?;
-    #[cfg(windows)]
-    let file = fs::File::open(path).ok()?;
     if !file.metadata().ok()?.is_file() {
         return None;
     }
@@ -830,7 +826,6 @@ mod tests {
         // Linked from inside the workspace, and from outside it.
         skill(&repo.join("vendor/inside"), "name: inside");
         skill(&tmp.path().join("outside"), "name: outside");
-        #[cfg(unix)]
         {
             use std::os::unix::fs::symlink;
             symlink(
@@ -861,9 +856,7 @@ mod tests {
             ("under".into(), s("_agent"), Project),
             ("unders".into(), s("_agents"), Project),
         ];
-        if cfg!(unix) {
-            want.insert(3, ("inside".into(), None, Project));
-        }
+        want.insert(3, ("inside".into(), None, Project));
         assert_eq!(agy_listed(&paths), want);
         assert!(agy_sources(&paths).contains(&repo.join("sub/_agent/skills")));
         assert!(!agy_sources(&paths).contains(&above.join(".agents/skills")));
@@ -939,7 +932,6 @@ mod tests {
         );
         // The user's skills may be linked from anywhere.
         skill(&tmp.path().join("elsewhere"), "name: linked");
-        #[cfg(unix)]
         std::os::unix::fs::symlink(
             tmp.path().join("elsewhere"),
             home.join(".agents/skills/linked"),
@@ -969,9 +961,7 @@ mod tests {
             ("on-skill".into(), s("on"), plugin("on")),
             ("rampant".into(), s("the guide"), User),
         ];
-        if cfg!(unix) {
-            want.insert(3, ("linked".into(), None, User));
-        }
+        want.insert(3, ("linked".into(), None, User));
         assert_eq!(agy_listed(&paths), want);
         assert!(
             all.iter()

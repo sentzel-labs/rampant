@@ -12,7 +12,6 @@
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read};
-#[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -46,7 +45,6 @@ pub(crate) fn extract_from(
     let mut remaining = MAX_BYTES;
     let mut dirs = fs::DirBuilder::new();
     dirs.recursive(true);
-    #[cfg(unix)]
     dirs.mode(0o755);
     // Raw entries, because the tar crate splits PAX records at newlines,
     // which binary attribute values contain.
@@ -102,7 +100,6 @@ pub(crate) fn extract_from(
         remaining = remaining
             .checked_sub(size)
             .ok_or_else(|| invalid(format!("more than {MAX_BYTES} bytes")))?;
-        #[cfg(unix)]
         let executable = entry.header().mode().map_err(invalid)? & 0o111 != 0;
         if let Some(parent) = path.parent() {
             dirs.create(parent)
@@ -110,7 +107,6 @@ pub(crate) fn extract_from(
         }
         let mut options = OpenOptions::new();
         options.write(true).create_new(true);
-        #[cfg(unix)]
         options.mode(if executable { 0o755 } else { 0o644 });
         let mut file = options
             .open(&path)
@@ -155,20 +151,6 @@ fn entry_path(raw: &Path, root: &str) -> Result<PathBuf> {
     for component in components {
         match component {
             Component::Normal(name) => {
-                #[cfg(windows)]
-                {
-                    let part = name.to_string_lossy();
-                    let stem = part.split('.').next().unwrap_or("").to_ascii_uppercase();
-                    if part.contains(':')
-                        || part.ends_with([' ', '.'])
-                        || matches!(stem.as_str(), "AUX" | "NUL" | "CON" | "PRN")
-                        || ((stem.starts_with("COM") || stem.starts_with("LPT"))
-                            && stem.len() == 4
-                            && stem.as_bytes()[3].is_ascii_digit())
-                    {
-                        return Err(invalid(format!("invalid Windows path {}", raw.display())));
-                    }
-                }
                 path.push(name);
             }
             _ => return Err(invalid(format!("{} leaves the archive", raw.display()))),
@@ -212,10 +194,7 @@ impl Extensions {
         for (key, value) in pax_records(&data)? {
             match key {
                 "path" => {
-                    #[cfg(unix)]
                     let path = <std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(value);
-                    #[cfg(windows)]
-                    let path = std::str::from_utf8(value).map_err(invalid)?;
                     extensions.path = Some(PathBuf::from(path));
                 }
                 "size" => {
@@ -410,7 +389,6 @@ pub(crate) mod tests {
         let (dir, result) = extract_bytes(&bytes);
         let root = result.unwrap();
         assert_eq!(root, dir.path().join("Rampant.app"));
-        #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt as _;
             let mode = |p: &str| fs::metadata(root.join(p)).unwrap().permissions().mode() & 0o777;

@@ -349,7 +349,6 @@ mod tests {
             open_link("rampant", Path::new("relative/dir")),
             Err(LinkError::Unrepresentable(_))
         ));
-        #[cfg(unix)]
         {
             use std::os::unix::ffi::OsStrExt as _;
             let bad = std::ffi::OsStr::from_bytes(b"/a\xff");

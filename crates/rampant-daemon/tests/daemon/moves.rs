@@ -497,7 +497,6 @@ fn a_create_that_fails_moves_nothing_and_is_tried_again_or_given_up() {
 }
 
 /// git makes the branch before it finds that it can't make the directory.
-#[cfg(unix)]
 #[test]
 fn a_create_that_cannot_make_its_directory_leaves_no_branch_in_the_way() {
     use std::os::unix::fs::PermissionsExt;

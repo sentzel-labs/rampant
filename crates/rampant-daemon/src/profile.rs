@@ -41,29 +41,6 @@ impl Profile {
 
     /// The configured profile `profile`.
     pub fn configured(profile: rampant_config::Profile) -> Self {
-        #[cfg(windows)]
-        let profile = {
-            let mut profile = profile;
-            profile.env = profile
-                .env
-                .into_iter()
-                .filter_map(|(key, value)| {
-                    let key = key.to_ascii_uppercase();
-                    if key.starts_with("RAMPANT_")
-                        || matches!(
-                            key.as_str(),
-                            Harness::CLAUDE_CONFIG_ENV
-                                | Harness::PI_CONFIG_ENV
-                                | Harness::CODEX_CONFIG_ENV
-                        )
-                    {
-                        return None;
-                    }
-                    Some((key, value))
-                })
-                .collect();
-            profile
-        };
         Self {
             id: profile.id.clone(),
             configured: Some(profile),

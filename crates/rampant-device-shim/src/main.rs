@@ -18,12 +18,6 @@ fn main() -> ExitCode {
     }
 }
 
-#[cfg(unix)]
 fn serve(dir: &std::path::Path) -> Result<(), rampant_device_shim::StartError> {
     rampant_device_shim::main(dir)
-}
-
-#[cfg(not(unix))]
-fn serve(_: &std::path::Path) -> Result<(), &'static str> {
-    Err("no device can be driven on this system")
 }

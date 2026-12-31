@@ -238,7 +238,6 @@ fn is_host_and_port(value: &str) -> bool {
 
 /// The OS hostname reported by `gethostname`, when available and UTF-8.
 pub fn hostname() -> Option<String> {
-    #[cfg(unix)]
     {
         let mut buf = [0u8; 256];
         // SAFETY: gethostname writes at most `buf.len()` bytes into `buf`.
@@ -249,10 +248,6 @@ pub fn hostname() -> Option<String> {
         let end = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
         let name = std::str::from_utf8(&buf[..end]).ok()?.trim();
         (!name.is_empty()).then(|| name.to_owned())
-    }
-    #[cfg(not(unix))]
-    {
-        None
     }
 }
 

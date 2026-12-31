@@ -507,7 +507,7 @@ pub const DEFAULT_PREFIX: &[(&str, &str)] = &[
     ("t", "select-theme"),
 ];
 
-/// Linux and Windows reserve these chords even in a terminal, but for the
+/// Linux reserves these chords even in a terminal, but for the
 /// Alt ones. Plain Ctrl letters, Alt chords and function keys belong to the
 /// running program.
 #[cfg(not(target_os = "macos"))]
@@ -530,20 +530,11 @@ pub const DEFAULT_DIRECT: &[(&str, &str)] = &[
     ("ctrl-shift-t", "new-agent-tab"),
     ("ctrl-shift-n", "new-shell-tab"),
     // On Linux every Ctrl+Shift letter is taken or reserved (IBus has
-    // Ctrl+Shift+U), so the Ctrl+Alt defaults live here. Windows reads
-    // Ctrl+Alt as AltGr, which types letters on many layouts, so it has
-    // none.
-    #[cfg(not(windows))]
+    // Ctrl+Shift+U), so the Ctrl+Alt defaults live here.
     ("ctrl-alt-n", "new-worktree"),
-    #[cfg(not(windows))]
     ("ctrl-alt-e", "open-file"),
-    #[cfg(not(windows))]
     ("ctrl-alt-f", "search-files"),
-    #[cfg(windows)]
-    ("ctrl-shift-u", "open-file"),
     // The letters are used up there too.
-    #[cfg(windows)]
-    ("ctrl-shift-f3", "search-files"),
     ("ctrl-shift-w", "close-pane"),
     ("ctrl-shift-b", "toggle-changes"),
     ("ctrl-shift-x", "toggle-sidebar"),

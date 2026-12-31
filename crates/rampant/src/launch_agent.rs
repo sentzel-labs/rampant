@@ -451,11 +451,7 @@ mod tests {
             Path::new("/Users/u/Library/LaunchAgents/com.sentzel.rampant.rampantd.pkg-1.plist")
         );
         assert_eq!(agent.target(), "gui/501/com.sentzel.rampant.rampantd.pkg-1");
-        let xdg = if cfg!(windows) {
-            "C:/Users/u/.xdg"
-        } else {
-            "/Users/u/.xdg"
-        };
+        let xdg = "/Users/u/.xdg";
         let plist = render(
             &paths,
             &agent.label,
@@ -505,7 +501,6 @@ mod tests {
         }
     }
 
-    #[cfg(unix)]
     #[test]
     fn the_job_runs_the_opt_link_only_when_it_names_the_same_rampantd() {
         let tmp = tempfile::tempdir().unwrap();
@@ -530,11 +525,7 @@ mod tests {
 
     #[test]
     fn the_config_file_is_taken_absolute_and_only_when_set() {
-        let config = if cfg!(windows) {
-            "C:/etc/rampant.yaml"
-        } else {
-            "/etc/rampant.yaml"
-        };
+        let config = "/etc/rampant.yaml";
         let cwd = || Ok(PathBuf::from("/Users/u/src"));
         let file = |v: &str| config_file(Some(v.into()), cwd).unwrap();
         assert_eq!(file(config).unwrap(), Path::new(config));

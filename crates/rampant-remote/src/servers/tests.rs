@@ -975,7 +975,6 @@ fn the_installer_s_reason_comes_first_and_its_details_after_it() {
     assert!(error.message.contains("Lost the connection to build"));
 }
 
-#[cfg(unix)]
 #[test]
 fn what_a_server_s_shell_prints_first_is_no_part_of_an_answer() {
     use std::os::unix::fs::PermissionsExt as _;
@@ -1013,7 +1012,6 @@ fn what_a_server_s_shell_prints_first_is_no_part_of_an_answer() {
 }
 
 /// Runs the server's side of an install, without SSH.
-#[cfg(unix)]
 #[test]
 fn no_unpacked_files_stay_on_the_server() {
     use std::process::{Command, Stdio};

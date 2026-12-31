@@ -94,12 +94,6 @@ pub fn run(
         .split_first()
         .ok_or_else(|| StepError::failed("hook_shell is empty"))?;
     let program = Path::new(program);
-    #[cfg(windows)]
-    let bash = (program == Path::new("bash"))
-        .then(|| git_bash(ctx.tools))
-        .flatten();
-    #[cfg(windows)]
-    let program = bash.as_deref().unwrap_or(program);
     let mut cmd = ctx.tools.command(program);
     cmd.args(args)
         .arg(command)
@@ -109,20 +103,6 @@ pub fn run(
         cmd.env(key, value);
     }
     watch(cmd, label(command), ctx)
-}
-
-/// Git for Windows typically puts only its cmd directory on PATH.
-/// Resolve its Bash sibling without adding Unix tools to other commands.
-#[cfg(windows)]
-fn git_bash(tools: &Tools) -> Option<std::path::PathBuf> {
-    let (_, path) = tools
-        .env
-        .iter()
-        .find(|(k, _)| k.eq_ignore_ascii_case("PATH"))?;
-    std::env::split_paths(path)
-        .filter(|dir| dir.is_absolute() && dir.ends_with("cmd") && dir.join("git.exe").is_file())
-        .filter_map(|dir| Some(dir.parent()?.join("bin/bash.exe")))
-        .find(|shell| shell.is_file())
 }
 
 /// The first non-blank line of `command`, trimmed, or `command` itself if

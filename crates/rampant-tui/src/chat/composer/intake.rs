@@ -201,15 +201,9 @@ pub fn is_plain_file(path: &Path) -> bool {
     std::fs::metadata(path).is_ok_and(|m| m.is_file() && !executable(&m))
 }
 
-#[cfg(unix)]
 fn executable(meta: &std::fs::Metadata) -> bool {
     use std::os::unix::fs::PermissionsExt as _;
     meta.permissions().mode() & 0o111 != 0
-}
-
-#[cfg(not(unix))]
-fn executable(_: &std::fs::Metadata) -> bool {
-    false
 }
 
 /// Attaches the video at `path`, which must be an absolute path to a

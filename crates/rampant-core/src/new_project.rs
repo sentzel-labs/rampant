@@ -168,19 +168,6 @@ fn holds_repositories(dir: &Path) -> bool {
     })
 }
 
-#[cfg(windows)]
-fn writable(dir: &Path) -> bool {
-    use std::os::windows::fs::OpenOptionsExt;
-    use windows_sys::Win32::Storage::FileSystem::{
-        FILE_ADD_SUBDIRECTORY, FILE_FLAG_BACKUP_SEMANTICS,
-    };
-    std::fs::File::options()
-        .access_mode(FILE_ADD_SUBDIRECTORY)
-        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
-        .open(dir)
-        .is_ok()
-}
-#[cfg(unix)]
 fn writable(dir: &Path) -> bool {
     use rustix::fs::Access;
     rustix::fs::access(dir, Access::WRITE_OK | Access::EXEC_OK).is_ok()
@@ -190,10 +177,6 @@ fn writable(dir: &Path) -> bool {
 pub fn tilde(path: &Path, home: Option<&Path>) -> String {
     match home.and_then(|h| path.strip_prefix(h).ok()) {
         Some(rest) if rest.as_os_str().is_empty() => "~".into(),
-        #[cfg(windows)]
-        Some(rest) if path.as_os_str().as_encoded_bytes().contains(&b'\\') => {
-            format!(r"~\{}", rest.display())
-        }
         Some(rest) => format!("~/{}", rest.display()),
         None => path.display().to_string(),
     }
@@ -201,7 +184,6 @@ pub fn tilde(path: &Path, home: Option<&Path>) -> String {
 
 #[cfg(test)]
 mod tests {
-    #[cfg(unix)]
     use std::fs;
 
     use super::*;
@@ -220,7 +202,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn a_path_says_what_can_be_made_there() {
         let tmp = tempfile::tempdir().unwrap();
         let home = fs::canonicalize(tmp.path()).unwrap();

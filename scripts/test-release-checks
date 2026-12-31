@@ -27,7 +27,7 @@ loader.exec_module(rc)
 ci_runs = rc.ci_runs
 
 FULL, SHELL, APP = "Full checks", "Public shell fixtures (macos-latest)", "macOS"
-UBUNTU, WINDOWS = "Public shell fixtures (ubuntu-latest)", "Windows workspace"
+UBUNTU = "Public shell fixtures (ubuntu-latest)"
 CI_YML = (SCRIPTS.parent / ".github/workflows/ci.yml").read_text()
 
 
@@ -35,9 +35,10 @@ def fixture(run_id):
     return json.loads((FIXTURES / f"{run_id}.json").read_text())
 
 
-# The fixtures' run predates the desktop app's removal from CI: its
-# "Desktop app" job is now "macOS", and "Desktop app (Linux)" is gone.
-RENAMED = {"Desktop app": APP, "Desktop app (Linux)": None}
+# The fixtures' run predates the desktop app's and Windows' removal from
+# CI: its "Desktop app" job is now "macOS", and "Desktop app (Linux)" and
+# "Windows workspace" are gone.
+RENAMED = {"Desktop app": APP, "Desktop app (Linux)": None, "Windows workspace": None}
 
 
 def as_now(jobs):
@@ -70,7 +71,7 @@ def raw(name, state="passed", queued=5, runner=None):
 def attempt(**states):
     """CI's jobs, all passed except those given as KEY=(state, queued)."""
     keys = {"full": FULL, "shell": SHELL, "app": APP,
-            "ubuntu": UBUNTU, "windows": WINDOWS}
+            "ubuntu": UBUNTU}
     return [raw(name, *states.get(key, ("passed", 5))) for key, name in keys.items()]
 
 
@@ -227,8 +228,8 @@ class Verdict(unittest.TestCase):
         self.check(report(ran, shell="passed"), "wait", SHELL, None, "rerun it")
 
     def test_no_local_equivalent(self):
-        runs = [run_of(attempt(windows=("never_ran", 902)), completed=True)]
-        self.check(report(runs), "wait", WINDOWS, None, "no local equivalent")
+        runs = [run_of(attempt(ubuntu=("never_ran", 902)), completed=True)]
+        self.check(report(runs), "wait", UBUNTU, None, "no local equivalent")
         self.assertEqual(report(runs)["start"], [])
 
     def test_several_runs_of_a_commit(self):
@@ -245,7 +246,7 @@ class Verdict(unittest.TestCase):
     def test_unlisted_and_unknown_jobs(self):
         self.check(report([]), "wait")
         some = attempt()[:-1]
-        self.check(report([run_of(some)]), "wait", WINDOWS, None, "doesn't list")
+        self.check(report([run_of(some)]), "wait", UBUNTU, None, "doesn't list")
         with self.assertRaises(rc.CheckError):
             report([run_of(some, completed=True)])
         with self.assertRaises(rc.CheckError):
@@ -482,12 +483,12 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual((done.returncode, done.stdout), (2, ""))
         self.assertIn("macOS app", done.stderr)
         path = self.repo / ".github/workflows/ci.yml"
-        path.write_text(CI_YML.replace("name: Windows workspace", "name: Windows"))
+        path.write_text(CI_YML.replace("name: macOS\n", "name: macOS app\n"))
         self.sha = self.commit()
         self.hosted(attempt())
         done = self.cli("start")
         self.assertEqual(done.returncode, 2)
-        self.assertIn("name different jobs: Windows, Windows workspace", done.stderr)
+        self.assertIn("name different jobs: macOS, macOS app", done.stderr)
 
     def test_gh_fails(self):
         self.hosted(attempt())

@@ -56,8 +56,6 @@ pub fn platform() -> Option<&'static str> {
         Some("macos-aarch64")
     } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
         Some("linux-x86_64")
-    } else if cfg!(all(windows, target_arch = "x86_64")) {
-        Some("windows-x86_64")
     } else {
         None
     }

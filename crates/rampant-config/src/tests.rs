@@ -4,11 +4,7 @@ use std::time::Duration;
 
 use super::*;
 
-pub(super) const HOME: &str = if cfg!(windows) {
-    "C:/home/u"
-} else {
-    "/home/u"
-};
+pub(super) const HOME: &str = "/home/u";
 
 fn parse(text: &str) -> Parsed {
     super::parse(text, "dev-x", Path::new(HOME))
@@ -16,18 +12,6 @@ fn parse(text: &str) -> Parsed {
 
 fn config(text: &str) -> Config {
     parse(text).config.unwrap()
-}
-
-#[cfg(windows)]
-#[test]
-fn terminal_shell_requires_a_native_executable() {
-    let dir = tempfile::tempdir().unwrap();
-    for (extension, accepted) in [("CmD", false), ("bat", false), ("EXE", true), ("com", true)] {
-        let path = dir.path().join(format!("my shell.{extension}"));
-        fs::write(&path, "").unwrap();
-        let yaml = format!("terminal: {{ shell: '{}' }}", path.display());
-        assert_eq!(!parse(&yaml).has_errors(), accepted, "{yaml}");
-    }
 }
 
 fn rendered(parsed: &Parsed) -> Vec<String> {
@@ -273,12 +257,10 @@ fn wrong_values_of_each_kind_are_errors() {
             "terminal: { shell: sh }",
             "terminal.shell: expected an absolute path, not \"sh\"",
         ),
-        #[cfg(unix)]
         (
             "terminal: { shell: /nonexistent/sh }",
             "terminal.shell: /nonexistent/sh: No such file or directory (os error 2)",
         ),
-        #[cfg(unix)]
         (
             "terminal: { shell: /etc }",
             "terminal.shell: /etc is not an executable file",
@@ -428,7 +410,6 @@ fn only_the_running_channel_entry_is_checked() {
 }
 
 #[test]
-#[cfg(unix)]
 fn paths_expand_home() {
     assert_eq!(
         expand_home("~/bin/sh", Path::new(HOME)),

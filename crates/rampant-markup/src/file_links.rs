@@ -34,25 +34,6 @@ const OPAQUE_SCHEMES: [&str; 8] = [
     "urn",
 ];
 
-/// Drive paths may have a leading slash in a file URL. Exclude network
-/// shares, device prefixes, drive-relative paths and alternate streams.
-#[cfg(windows)]
-pub fn local_drive_path(path: &str) -> Option<&str> {
-    use std::path::Path;
-    let path = path.strip_prefix('/').unwrap_or(path);
-    match Path::new(path).components().next()? {
-        std::path::Component::Prefix(prefix)
-            if matches!(prefix.kind(), std::path::Prefix::Disk(_))
-                && Path::new(path).is_absolute()
-                && !path[2..].contains(':')
-                && !path.contains(char::is_control) =>
-        {
-            Some(path)
-        }
-        _ => None,
-    }
-}
-
 /// The byte ranges of the words of plain `text` that may cite a file or a
 /// commit, each without the punctuation around it.
 pub fn candidates(text: &str) -> Vec<Range<usize>> {
@@ -106,20 +87,6 @@ pub fn parse(token: &str, plain: bool) -> Option<Cite> {
             let (path, line) = split_fragment(rest)?;
             (percent_decode(path)?, line)
         }
-        #[cfg(windows)]
-        None if matches!(
-            token.as_bytes(),
-            [b'a'..=b'z' | b'A'..=b'Z', b':', b'/' | b'\\', ..]
-        ) =>
-        {
-            let rest = &token[2..];
-            let (path, line) = if rest.contains('#') {
-                split_fragment(rest)?
-            } else {
-                split_colon_line(rest)?
-            };
-            (token[..2 + path.len()].to_owned(), line)
-        }
         None => {
             if token.contains("://") || has_scheme(token) {
                 return None;
@@ -131,14 +98,6 @@ pub fn parse(token: &str, plain: bool) -> Option<Cite> {
             (path.to_owned(), line)
         }
     };
-    #[cfg(windows)]
-    if let Some(drive) = local_drive_path(&path) {
-        let path = drive.replace('\\', "/");
-        if path.ends_with('/') || (plain && line.is_none() && !looks_like_file(&path)) {
-            return None;
-        }
-        return Some(Cite { path, line });
-    }
     if path.is_empty() || path.ends_with('/') || path.starts_with('~') || path.contains(':') {
         return None;
     }
@@ -159,11 +118,6 @@ pub fn resolve(
     inside: &str,
     exists: impl Fn(&str) -> bool,
 ) -> Option<String> {
-    #[cfg(windows)]
-    if let Some(drive) = local_drive_path(path) {
-        let rel = std::path::Path::new(drive).strip_prefix(root).ok()?;
-        return normalize(&rel.to_str()?.replace('\\', "/")).filter(|rel| exists(rel));
-    }
     let root = root.trim_end_matches('/');
     if path.starts_with('/') {
         let rel = path.strip_prefix(root)?.strip_prefix('/')?;
@@ -349,23 +303,6 @@ mod tests {
         let text = "In d00fd0c, (0ab12cd) and #d00fd0c or 1234567.";
         let found: Vec<&str> = candidates(text).into_iter().map(|r| &text[r]).collect();
         assert_eq!(found, ["d00fd0c", "0ab12cd"]);
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn drive_citations_keep_line_numbers() {
-        for token in ["C:/repo/src/main.rs:42", r"C:\repo\src\main.rs#L42"] {
-            assert_eq!(parse(token, true), cite("C:/repo/src/main.rs", Some(42)));
-        }
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn drive_citations_resolve_in_their_worktree() {
-        let file = parse("file:///C:/repo/src/main.rs#L42", true).unwrap();
-        let found = |root| resolve(&file.path, root, "", |p| p == "src/main.rs");
-        assert_eq!(found(r"C:\repo").as_deref(), Some("src/main.rs"));
-        assert_eq!(found(r"D:\repo"), None);
     }
 
     fn cite(path: &str, line: Option<u32>) -> Option<Cite> {

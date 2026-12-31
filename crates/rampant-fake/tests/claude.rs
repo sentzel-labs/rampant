@@ -2,7 +2,6 @@
 //! with the crate's framing and protocol code.
 
 use std::io::{Read, Write};
-#[cfg(unix)]
 use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
 use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
@@ -22,7 +21,6 @@ use support::{Init, control_request, control_success, permission_allow};
 
 const MAX_RECORD: usize = 1 << 20;
 const TIMEOUT: Duration = Duration::from_secs(10);
-#[cfg(unix)]
 const SESSION: &str = "3f6c2a8e-5b1d-4e7a-9c30-8d2f61b4a915";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -341,7 +339,6 @@ fn approval_stays_pending_until_answered() {
 }
 
 #[test]
-#[cfg(unix)]
 fn resume_keeps_the_session_id() {
     let dir = installed("resume");
     let (mut first, _) = Fake::initialized(dir.path(), &[]);

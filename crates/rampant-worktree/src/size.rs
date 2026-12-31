@@ -6,7 +6,6 @@
 
 use std::collections::HashSet;
 use std::fs;
-#[cfg(unix)]
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -131,7 +130,6 @@ impl<'a> Walk<'a> {
     /// what the walk skips.
     fn count(&mut self, top: &Path) -> Result<Count, String> {
         let meta = fs::symlink_metadata(top).map_err(|e| format!("{}: {e}", top.display()))?;
-        #[cfg(unix)]
         let dev = meta.dev();
         let mut count = Count::default();
         if self.spent() {
@@ -168,10 +166,7 @@ impl<'a> Walk<'a> {
                         continue;
                     }
                 };
-                #[cfg(unix)]
                 let other_device = meta.dev() != dev;
-                #[cfg(windows)]
-                let other_device = false;
                 if other_device || self.skip.iter().any(|s| path == *s) {
                     continue;
                 }
@@ -184,11 +179,6 @@ impl<'a> Walk<'a> {
         Ok(count)
     }
 
-    #[cfg(windows)]
-    fn blocks(&mut self, meta: &fs::Metadata) -> u64 {
-        meta.len()
-    }
-    #[cfg(unix)]
     fn blocks(&mut self, meta: &fs::Metadata) -> u64 {
         if !meta.is_dir() && meta.nlink() > 1 && !self.inodes.insert((meta.dev(), meta.ino())) {
             return 0;
@@ -197,7 +187,7 @@ impl<'a> Walk<'a> {
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::os::unix::fs::symlink;

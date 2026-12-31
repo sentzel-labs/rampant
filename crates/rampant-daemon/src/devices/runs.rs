@@ -201,7 +201,6 @@ fn unfinished(runs: &Path) -> Vec<String> {
 
 /// Ends a run rampantd has no connection to, with the shim that serves it.
 fn end_unfollowed(dir: &Path) {
-    #[cfg(unix)]
     if let Ok(Status::Served(Some(info))) = run::status(dir) {
         let shim = rampant_run::sample::proc(info.pid).filter(|p| p.start_us == info.start_us);
         if let Some(shim) = shim {
@@ -770,9 +769,6 @@ impl Run {
             Err(_) => command.stderr(Stdio::null()),
         };
         rampant_core::spawn::reset_signal_mask(&mut command);
-        #[cfg(windows)]
-        let child = rampant_core::spawn::detached(&mut command);
-        #[cfg(unix)]
         let child = rampant_core::spawn::spawn(&mut command);
         let mut child = child.map_err(|e| format!("cannot start {}: {e}", bin.display()))?;
         // It takes the run's lock at once, or ends.

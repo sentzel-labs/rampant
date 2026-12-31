@@ -46,7 +46,6 @@ use std::collections::{HashMap, VecDeque};
 use std::fs::File;
 use std::io::{self, Read, Write};
 use std::net::Shutdown;
-#[cfg(unix)]
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -67,11 +66,9 @@ use crate::common::{
     self, BUILD_ID, CLIENT_GRACE, DRAIN_GRACE, Hello, MAX_EVENTS, SOCKET_WRITE_TIMEOUT, Service,
     Startup, close_behind, now_us, refused,
 };
-#[cfg(unix)]
 use crate::common::{signal_group, wait_exited};
 use rampant_run::fence::Fence;
 use rampant_run::procs;
-#[cfg(unix)]
 use rampant_run::sample;
 use rampant_run::session_dir::{
     self, ChildInfo, ERR, EXIT, ExitInfo, IN_LOG, INTENT, IdxRecord, InRecord, Intent, KEEPS_SAVED,
@@ -100,17 +97,7 @@ pub fn run(dir: &Path) -> Result<(), String> {
         .try_clone()
         .map_err(|e| e.to_string())?;
     let files = SpoolFiles::open(dir, &startup.intent.sync_markers)?;
-    #[cfg(windows)]
-    let job = procs::Job::create(&startup.intent.run_token)
-        .map_err(|e| format!("cannot create job: {e}"))?;
-    let (mut child, info) = spawn(
-        dir,
-        &startup.intent,
-        startup.boot_uuid.clone(),
-        #[cfg(windows)]
-        &job,
-    )?;
-    #[cfg(unix)]
+    let (mut child, info) = spawn(dir, &startup.intent, startup.boot_uuid.clone())?;
     let child_pid = info.pid;
 
     let (stdin_tx, stdin_rx) = mpsc::channel();
@@ -133,10 +120,7 @@ pub fn run(dir: &Path) -> Result<(), String> {
         drain_saves: AtomicBool::new(false),
         private: AtomicBool::new(false),
         private_claude: AtomicBool::new(false),
-        #[cfg(unix)]
         strays: Mutex::new(Vec::new()),
-        #[cfg(windows)]
-        job,
     });
 
     let (done_tx, done_rx) = mpsc::channel();
@@ -174,14 +158,8 @@ pub fn run(dir: &Path) -> Result<(), String> {
 
     // Wait without reaping, so `Signal` can't reach a reused group: it
     // checks `child_exited`, which is set before the child is reaped.
-    #[cfg(windows)]
-    let status = child
-        .wait()
-        .map_err(|e| format!("cannot wait for the child: {e}"))?;
-    #[cfg(unix)]
     wait_exited(child_pid).map_err(|e| format!("cannot wait for the child: {e}"))?;
     shim.child_exited();
-    #[cfg(unix)]
     let status = child
         .wait()
         .map_err(|e| format!("cannot reap the child: {e}"))?;
@@ -191,12 +169,7 @@ pub fn run(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn spawn(
-    dir: &Path,
-    intent: &Intent,
-    boot_uuid: String,
-    #[cfg(windows)] job: &procs::Job,
-) -> Result<(Child, ChildInfo), String> {
+fn spawn(dir: &Path, intent: &Intent, boot_uuid: String) -> Result<(Child, ChildInfo), String> {
     let (program, args) = intent
         .argv
         .split_first()
@@ -212,9 +185,7 @@ fn spawn(
     if let Some(cwd) = &intent.cwd {
         command.current_dir(cwd);
     }
-    #[cfg(unix)]
     command.process_group(0);
-    #[cfg(unix)]
     // SAFETY: reset_child_signals is async-signal-safe.
     unsafe {
         command.pre_exec(|| {
@@ -222,14 +193,7 @@ fn spawn(
             Ok(())
         });
     }
-    common::spawn_recorded(
-        dir,
-        command,
-        intent,
-        boot_uuid,
-        #[cfg(windows)]
-        job,
-    )
+    common::spawn_recorded(dir, command, intent, boot_uuid)
 }
 
 /// The session's files, opened before the child starts so nothing fallible
@@ -333,10 +297,7 @@ struct Shim {
     /// signaled, such as the tool commands agy starts in sessions of
     /// their own: they outlive the child and lose their ancestry with it,
     /// so `finish` ends them by this list.
-    #[cfg(unix)]
     strays: Mutex<Vec<sample::Proc>>,
-    #[cfg(windows)]
-    job: procs::Job,
 }
 
 /// What a queued write counts against [`STDIN_BUDGET`]: its bytes, and
@@ -1181,28 +1142,17 @@ impl Shim {
     /// form answer. No lock is held while waiting for capacity. A torn JSON
     /// frame must never be completed by the next write.
     fn settle(&self, stdin: &mut Option<ChildStdin>, bytes: &[u8], s: &Settlement) -> bool {
-        #[cfg(unix)]
         use std::os::fd::AsRawFd;
         let Some(pipe) = stdin.as_mut() else {
             return false;
         };
-        #[cfg(unix)]
         let fd = pipe.as_raw_fd();
-        #[cfg(unix)]
         // SAFETY: this thread is the sole owner of the live pipe descriptor.
         let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
-        #[cfg(unix)]
         if flags < 0 || unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) } < 0 {
             return false;
         }
-        #[cfg(unix)]
         let atomic = libc::PIPE_BUF;
-        #[cfg(windows)]
-        let atomic = 4096;
-        #[cfg(windows)]
-        if !pipe_mode(pipe, windows_sys::Win32::System::Pipes::PIPE_NOWAIT) {
-            return false;
-        }
         let mut sent = 0;
         let mut resolved = false;
         loop {
@@ -1227,12 +1177,6 @@ impl Shim {
                 bytes.len() - 2
             };
             match pipe.write(&bytes[sent..end]) {
-                Ok(0) if cfg!(windows) => {
-                    drop(st);
-                    drop(spool);
-                    drop(redactor);
-                    thread::sleep(Duration::from_millis(10));
-                }
                 Ok(0) => break,
                 Ok(n) => {
                     sent += n;
@@ -1256,10 +1200,7 @@ impl Shim {
             }
         }
         // SAFETY: the pipe stays open through restoration of its original flags.
-        #[cfg(unix)]
         let failed = unsafe { libc::fcntl(fd, libc::F_SETFL, flags) } < 0;
-        #[cfg(windows)]
-        let failed = !pipe_mode(pipe, windows_sys::Win32::System::Pipes::PIPE_WAIT);
         if failed || (sent > 0 && !resolved) {
             stdin.take();
         }
@@ -1430,24 +1371,6 @@ impl Shim {
             Request::SendSignal { .. } => unreachable!("normalized by serve"),
             Request::Signal { sig } => {
                 let st = self.state();
-                #[cfg(windows)]
-                let refusal = if st.fence.controller != Some(id) {
-                    Some(refused(Refusal::NotController, None, "not the controller"))
-                } else if st.child_exited {
-                    Some(refused(Refusal::ChildExited, None, "child exited"))
-                } else {
-                    if sig == 0 {
-                        return;
-                    }
-                    self.job.terminate().err().map(|e| {
-                        refused(
-                            Refusal::Unavailable,
-                            None,
-                            format!("cannot send signal {sig}: {e}"),
-                        )
-                    })
-                };
-                #[cfg(unix)]
                 let refusal = signal_group(
                     st.fence.controller == Some(id),
                     st.child_exited,
@@ -1706,7 +1629,6 @@ impl Shim {
     /// held and the child not yet exited: the child is unreaped until
     /// `child_exited` is set, which takes the state, so its pid can't name
     /// another process during the walk.
-    #[cfg(unix)]
     fn signal_strays(&self, sig: i32) {
         let found = match procs::descendants(self.info.pid) {
             Ok(found) => found,
@@ -1749,13 +1671,7 @@ impl Shim {
         // Leftovers may hold the output pipes open, so end them before
         // waiting for the drains.
         // SAFETY: no preconditions. The shim leads its session.
-        #[cfg(windows)]
-        if let Err(e) = self.job.terminate() {
-            log!("cannot end leftovers: {e}");
-        }
-        #[cfg(unix)]
         let strays = std::mem::take(&mut *self.strays.lock().unwrap());
-        #[cfg(unix)]
         common::end_leftovers(&self.info, unsafe { libc::getsid(0) }, &strays);
         let mut deadline = Instant::now() + DRAIN_GRACE;
         let mut open = 3;
@@ -1805,10 +1721,7 @@ impl Shim {
             .map(|b| b.out_offset);
         let exit = ExitInfo {
             status: status.code(),
-            #[cfg(unix)]
             signal: status.signal(),
-            #[cfg(windows)]
-            signal: None,
             final_offset,
             spool_broken_at,
             ran_ms: None,
@@ -1952,27 +1865,6 @@ fn queue(st: &mut State, id: u64, event: Event) {
     st.fence.release(id);
 }
 
-#[cfg(windows)]
-fn pipe_mode(pipe: &ChildStdin, mode: u32) -> bool {
-    use std::os::windows::io::AsRawHandle;
-    use windows_sys::Win32::System::Pipes::SetNamedPipeHandleState;
-    // SAFETY: the writer owns the pipe and mode lives for the call.
-    unsafe {
-        SetNamedPipeHandleState(
-            pipe.as_raw_handle(),
-            &mode,
-            std::ptr::null(),
-            std::ptr::null(),
-        ) != 0
-    }
-}
-
-#[cfg(windows)]
-fn mono_ns() -> u64 {
-    rampant_run::sample::monotonic_ms() as u64 * 1_000_000
-}
-
-#[cfg(unix)]
 fn mono_ns() -> u64 {
     let mut ts = libc::timespec {
         tv_sec: 0,

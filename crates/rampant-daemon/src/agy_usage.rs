@@ -23,7 +23,7 @@
 use rampant_core::os::MetadataExt;
 use std::collections::BTreeMap;
 use std::io::Write;
-#[cfg(any(target_os = "macos", all(test, unix)))]
+#[cfg(any(target_os = "macos", test))]
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -725,7 +725,7 @@ pub fn parse_cli_version(text: &str) -> Option<(u64, u64, u64)> {
     None
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
 

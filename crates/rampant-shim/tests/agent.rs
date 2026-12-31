@@ -1,5 +1,3 @@
-#![cfg(unix)]
-
 //! Runs `rampant-shim --agent` over `fake-claude` and talks to it through its
 //! socket as rampantd and the UI would.
 

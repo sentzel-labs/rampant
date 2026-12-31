@@ -186,7 +186,6 @@ mod tests {
             std::fs::create_dir(&bin).unwrap();
             let claude = bin.join("claude");
             std::fs::write(&claude, "#!/bin/sh\n").unwrap();
-            #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
                 std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755)).unwrap();

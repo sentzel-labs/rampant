@@ -51,7 +51,6 @@ pub mod card;
 pub mod changes;
 pub mod chat;
 pub mod commands;
-#[cfg(unix)]
 pub mod control;
 pub mod diagnostics;
 pub mod event;

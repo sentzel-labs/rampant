@@ -599,7 +599,7 @@ fn answer(shared: &Arc<Shared>, request: Request) -> Response {
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use rampant_model::{Item, ItemBody, ItemId, ItemStatus, ScopeId};
 

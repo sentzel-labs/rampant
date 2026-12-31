@@ -61,8 +61,6 @@ name = "rampantd"
 path = "src/bin/rampantd.rs"
 test = false
 
-[build-dependencies]
-rampant-build = { path = "../rampant-build", features = ["windows-icon"] }
 
 [dev-dependencies]
 rampant-client = { path = "../rampant-client" }
@@ -74,5 +72,3 @@ proptest.workspace = true
 libc.workspace = true
 rustix = { workspace = true, features = ["fs"] }
 
-[target.'cfg(windows)'.dependencies]
-windows-sys = { workspace = true, features = ["Win32_System_Console"] }

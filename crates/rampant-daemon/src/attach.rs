@@ -885,7 +885,6 @@ mod tests {
         assert!(check(&paths, "", &[tiff]).is_err());
     }
 
-    #[cfg(unix)]
     #[test]
     fn check_refuses_links_long_names_and_too_much() {
         let home = tempfile::tempdir().unwrap();

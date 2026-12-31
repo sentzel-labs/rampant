@@ -254,9 +254,6 @@ impl InRecord {
 /// A new [`Intent::run_token`]: 128 random bits in hex.
 pub fn new_run_token() -> io::Result<String> {
     let mut bytes = [0u8; 16];
-    #[cfg(windows)]
-    getrandom::fill(&mut bytes).map_err(io::Error::other)?;
-    #[cfg(unix)]
     // SAFETY: `bytes` is valid for its length, which getentropy allows.
     if unsafe { libc::getentropy(bytes.as_mut_ptr().cast(), bytes.len()) } != 0 {
         return Err(io::Error::last_os_error());
@@ -348,8 +345,6 @@ fn write_replacing(dir: &Path, name: &str, bytes: &[u8], durable: bool) -> io::R
         if durable {
             file.sync_all()?;
         }
-        #[cfg(windows)]
-        drop(file);
         fs::rename(&tmp, dir.join(name))?;
         if durable {
             rampant_core::os::sync_dir(dir)?;
@@ -675,7 +670,6 @@ mod tests {
             .map(|e| e.unwrap().file_name())
             .collect();
         assert_eq!(names, [EXIT]);
-        #[cfg(unix)]
         {
             let mode = fs::metadata(tmp.path().join(EXIT)).unwrap().permissions();
             assert_eq!(

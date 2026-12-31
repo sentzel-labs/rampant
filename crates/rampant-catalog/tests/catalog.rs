@@ -1,4 +1,3 @@
-#![cfg(unix)]
 //! Project resolution and worktree listing against disposable repositories.
 
 #![allow(clippy::disallowed_methods)]

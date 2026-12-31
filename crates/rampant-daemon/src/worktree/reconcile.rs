@@ -230,35 +230,6 @@ pub(super) fn hook_token(attempt: ActionId) -> String {
     format!("worktree-{attempt}")
 }
 
-/// Stops what is left of the hooks of a run a previous rampantd started on or
-/// after `started_ms`: the process group of the hook running then, if
-/// `group`'s pid still names the process that started at its time, and
-/// every process carrying `token`, which finds descendants of hooks that
-/// have exited, but not those whose environment macOS withholds.
-#[cfg(windows)]
-pub(super) fn stop_orphans(group: Option<(i32, u64)>, _: Option<&str>, _: i64) {
-    // The unnamed job dies with rampantd. Check the recorded identity in
-    // case termination is still in progress.
-    if let Some((pid, start_us)) = group {
-        use rampant_run::procs::{STOP_GRACE, Stop, stop_trees};
-        match stop_trees(
-            &[Stop {
-                pid,
-                start_us,
-                ask: rampant_core::os::Signal::Terminate.raw(),
-            }],
-            |_| false,
-            STOP_GRACE,
-        ) {
-            Err(e) => eprintln!("rampantd: cannot stop orphan hook {pid}: {e}"),
-            Ok((_, left)) if !left.is_empty() => {
-                eprintln!("rampantd: orphan hook processes still running: {left:?}")
-            }
-            _ => {}
-        }
-    }
-}
-#[cfg(unix)]
 pub(super) fn stop_orphans(group: Option<(i32, u64)>, token: Option<&str>, started_ms: i64) {
     let mut group = group
         .filter(|&(pid, start_us)| rampant_worktree::procs::start_us(pid) == Some(start_us))

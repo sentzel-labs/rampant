@@ -25,7 +25,7 @@ use crate::agent::digest::age;
 use crate::rampantd::Rampantd;
 
 pub mod drawn;
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod guide;
 
 /// How long `check` waits for a program's first line.
@@ -677,13 +677,10 @@ fn saved_ms(path: &Path) -> i64 {
     let written = (meta.modified().ok())
         .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
         .map_or(0, |since| since.as_millis() as i64);
-    #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt as _;
         written.max(meta.ctime() * 1000 + meta.ctime_nsec() / 1_000_000)
     }
-    #[cfg(not(unix))]
-    written
 }
 
 /// Checks the first line of stdin as a program's.

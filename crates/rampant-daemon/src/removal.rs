@@ -892,25 +892,16 @@ fn tmux(pid: i32) -> Option<bool> {
 }
 
 /// How long a tmux server gets to list its panes.
-#[cfg(unix)]
 const TMUX_WAIT: Duration = Duration::from_secs(1);
 
 /// The windows of the panes of tmux servers, asked once per server.
 #[derive(Default)]
 struct TmuxPanes {
     /// By server pid: its panes' shells' pids and their windows' names.
-    #[cfg(unix)]
     servers: HashMap<i32, Vec<(i32, String)>>,
 }
 
 impl TmuxPanes {
-    /// The name of the window whose pane process `pid` is the shell of,
-    /// if a tmux server of this user started it.
-    #[cfg(windows)]
-    fn window(&mut self, _: i32) -> Option<String> {
-        None
-    }
-    #[cfg(unix)]
     fn window(&mut self, pid: i32) -> Option<String> {
         // SAFETY: no preconditions.
         let uid = unsafe { libc::geteuid() };
@@ -923,7 +914,6 @@ impl TmuxPanes {
     /// [`Self::window`], with the server's socket named by the pane's
     /// environment or else found in `dirs`: macOS withholds the
     /// environment of its own shells.
-    #[cfg(unix)]
     fn window_in(&mut self, pid: i32, dirs: &[PathBuf]) -> Option<String> {
         // SAFETY: no preconditions.
         let uid = unsafe { libc::geteuid() };
@@ -958,7 +948,6 @@ impl TmuxPanes {
 /// The panes of the tmux server `server` listening on `socket`, by their
 /// shells' pids, with their windows' names; `None` if another server or
 /// none answers there within [`TMUX_WAIT`].
-#[cfg(unix)]
 fn tmux_panes(server: i32, socket: &Path) -> Option<Vec<(i32, String)>> {
     use std::io::Read as _;
     let mut cmd = std::process::Command::new(procs::exe_path(server)?);
@@ -1041,10 +1030,6 @@ fn stop(shared: &Shared, action: &Action) -> Result<(), rampant_protocol::Reject
     }
     // Only what an inspection would list: working inside it, not rampant's.
     let (inside, _complete) = rampant_worktree::procs::working_in(&dir);
-    #[cfg(windows)]
-    if !_complete && inside.is_empty() && !processes.is_empty() {
-        return Err(Rejection::Unsupported {});
-    }
     let mut roots = Vec::new();
     for target in processes {
         if !inside
@@ -1368,10 +1353,7 @@ fn drain(
             for &(pid, start_us) in doomed {
                 if sample::proc(pid).is_some_and(|p| !p.zombie && p.start_us == start_us) {
                     // SAFETY: a process of this user, by pid and start time.
-                    #[cfg(unix)]
-                    unsafe {
-                        libc::kill(pid, rampant_core::os::Signal::Kill.raw())
-                    };
+                    unsafe { libc::kill(pid, rampant_core::os::Signal::Kill.raw()) };
                     waiting.push(format!("process {pid}"));
                 }
             }
@@ -1394,7 +1376,7 @@ fn drain(
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
 

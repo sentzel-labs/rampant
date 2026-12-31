@@ -50,7 +50,6 @@ pub fn socket(paths: &ChannelPaths) -> Vec<Finding> {
         let path = p
             .socket_path(rampant_core::daemon::SOCKET)
             .map_err(io::Error::other)?;
-        #[cfg(unix)]
         {
             use std::os::unix::fs::{FileTypeExt, MetadataExt};
             let dir = std::fs::symlink_metadata(&p.runtime_dir)?;
@@ -74,11 +73,7 @@ pub fn socket(paths: &ChannelPaths) -> Vec<Finding> {
             "socket",
             "Runtime socket",
             Pass,
-            if cfg!(unix) {
-                "Private directory and owned socket"
-            } else {
-                "Endpoint resolved"
-            },
+            "Private directory and owned socket",
         )
         .detail(path.display()),
         Err(e) => {

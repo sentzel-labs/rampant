@@ -206,16 +206,10 @@ pub fn exec(args: &[String]) -> anyhow::Error {
     };
     let mut command = std::process::Command::new(&exe);
     command.args(args);
-    #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt as _;
         let e = command.exec();
         anyhow::Error::new(e).context(format!("run {}", exe.display()))
-    }
-    #[cfg(not(unix))]
-    match command.status() {
-        Ok(status) => std::process::exit(status.code().unwrap_or(0)),
-        Err(e) => anyhow::Error::new(e).context(format!("run {}", exe.display())),
     }
 }
 

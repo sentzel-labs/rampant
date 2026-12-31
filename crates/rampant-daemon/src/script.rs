@@ -1,22 +1,17 @@
 //! Personal shortcuts run on the control connection's worker. Scripts can
 //! call rampantd while it waits, including to reserve independent PTY runs.
 use std::collections::BTreeMap;
-#[cfg(unix)]
 use std::io::Read;
-#[cfg(unix)]
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::Path;
 use std::process::Command;
-#[cfg(unix)]
 use std::process::Stdio;
 use std::sync::{
     RwLock,
     atomic::{AtomicBool, Ordering},
 };
-#[cfg(unix)]
 use std::thread;
 use std::time::Duration;
-#[cfg(unix)]
 use std::time::Instant;
 
 use crate::{Shared, launch, layout, profile, terminal};
@@ -35,29 +30,6 @@ impl Running {
         drop(self.active.write().unwrap());
     }
 
-    #[cfg(windows)]
-    fn execute(&self, command: &mut Command, limit: Duration) -> Result<(), String> {
-        let _running = self.active.read().unwrap();
-        if self.closing.load(Ordering::Acquire) {
-            return Err("rampantd is stopping".into());
-        }
-        let mut run =
-            rampant_catalog::proc::Run::spawn(command.stdin(std::process::Stdio::null()), 0)
-                .map_err(|e| e.to_string())?;
-        let reason = match run
-            .wait_until(limit, &self.closing)
-            .map_err(|e| e.to_string())?
-        {
-            Some(status) if status.success() => return Ok(()),
-            Some(status) => format!("exited with status {}", status.code().unwrap()),
-            None if self.closing.load(Ordering::Acquire) => "rampantd is stopping".into(),
-            None => format!("timed out after {}s", limit.as_secs()),
-        };
-        let log = run.log();
-        let bytes = log.text.as_bytes();
-        script_error(reason, &bytes[bytes.len().saturating_sub(8192)..])
-    }
-    #[cfg(unix)]
     fn execute(&self, command: &mut Command, limit: Duration) -> Result<(), String> {
         let _running = self.active.read().unwrap();
         if self.closing.load(Ordering::Acquire) {
@@ -130,7 +102,6 @@ fn script_error(reason: String, bytes: &[u8]) -> Result<(), String> {
 
 // A descendant may keep stderr open after the script exits. Read available
 // bytes without waiting for EOF, yielding periodically to check the deadline.
-#[cfg(unix)]
 fn drain(pipe: &mut std::io::PipeReader, kept: &mut Vec<u8>) -> bool {
     let mut buf = [0; 8192];
     for _ in 0..64 {
@@ -234,11 +205,7 @@ pub(crate) fn run(shared: &Shared, call: &Launch, definition: Definition) -> Res
     // Directory setup can run user code and take time. Recheck before spawning.
     context(shared, call, definition)?;
     let mut cmd = Command::new(shell);
-    let cmd_shell = cfg!(windows)
-        && Path::new(cmd.get_program())
-            .file_name()
-            .is_some_and(|s| s.eq_ignore_ascii_case("cmd.exe"));
-    cmd.arg(if cmd_shell { "/c" } else { "-c" })
+    cmd.arg("-c")
         .arg(script.command)
         .current_dir(cwd)
         .env_clear()
@@ -283,7 +250,6 @@ mod tests {
         assert_eq!(env.keys().collect::<Vec<_>>(), ["PATH"]);
     }
     #[test]
-    #[cfg(unix)]
     fn script_errors_survive_a_child_inheriting_stderr() {
         let mut cmd = Command::new("/bin/sh");
         cmd.args(["-c", "sleep 1 & echo failed-to-start >&2; exit 9"]);
@@ -302,7 +268,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn drains_noisy_stderr_and_stops_a_stubborn_process_group() {
         let running = Running::default();
         let mut cmd = Command::new("/bin/sh");
@@ -323,17 +288,4 @@ mod tests {
                 .contains("timed out")
         );
     }
-}
-#[cfg(all(test, windows))]
-#[test]
-fn shortcut_reports_stderr_and_status() {
-    let mut cmd = Command::new("cmd.exe");
-    use std::os::windows::process::CommandExt;
-    cmd.raw_arg("/d /c echo detail 1>&2 & exit /b 7");
-    assert_eq!(
-        Running::default()
-            .execute(&mut cmd, Duration::from_secs(10))
-            .unwrap_err(),
-        "exited with status 7 — detail"
-    );
 }

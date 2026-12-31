@@ -457,7 +457,7 @@ impl Node {
 }
 
 /// `read` runs a stub `gh`, a shell script.
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use std::os::unix::fs::PermissionsExt;
 

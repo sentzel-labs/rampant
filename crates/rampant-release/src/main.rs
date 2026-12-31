@@ -4,9 +4,7 @@
 //! the updater would. See `dev/releasing.md`.
 
 use std::fs;
-#[cfg(any(unix, test))]
 use std::io::Write as _;
-#[cfg(unix)]
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -281,16 +279,9 @@ fn release_date(notes: &str, version: &Version) -> Option<String> {
         .date
 }
 
-#[cfg(windows)]
-fn keygen(_: &Path) -> Result<(), String> {
-    Err("release key generation requires Unix file permissions".into())
-}
-
-#[cfg(unix)]
 use write_keypair as keygen;
 
 // Tests generate disposable keys in a private fixture directory.
-#[cfg(any(unix, test))]
 fn write_keypair(dir: &Path) -> Result<(), String> {
     let pair = minisign::KeyPair::generate_unencrypted_keypair(minisign::KeyAlgorithm::Ed25519)
         .map_err(|e| e.to_string())?;
@@ -307,10 +298,7 @@ fn write_keypair(dir: &Path) -> Result<(), String> {
     ] {
         let path = dir.join(name);
         let mut options = fs::OpenOptions::new();
-        #[cfg(unix)]
         options.mode(mode);
-        #[cfg(windows)]
-        let _ = mode;
         options
             .write(true)
             .create_new(true)

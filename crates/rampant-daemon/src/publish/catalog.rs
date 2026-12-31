@@ -1636,7 +1636,7 @@ fn project_where(db: &Connection, filter: &str, value: &str) -> Result<Option<Pr
     .map_err(|e| e.to_string())
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use std::fs;
 

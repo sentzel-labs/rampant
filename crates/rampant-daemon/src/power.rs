@@ -17,10 +17,8 @@
 //! is wanted after each message it handles ([`wanted`]), and looks again
 //! every [`CHECK`] while it is.
 
-#[cfg(unix)]
 use std::os::unix::process::CommandExt;
 use std::process::Child;
-#[cfg(unix)]
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -120,20 +118,12 @@ fn end(mut child: Child) {
     // the holder isn't reaped, nor after it while anything is left in the
     // group; with nothing left, the signal finds no one, unless the ID was
     // given out again in the moment since.
-    #[cfg(unix)]
     if let Ok(pid) = libc::pid_t::try_from(child.id()) {
         unsafe { libc::killpg(pid, libc::SIGKILL) };
     }
     let _ = child.wait();
 }
 
-/// Starts the process that holds the assertion until its group is killed
-/// or rampantd exits.
-#[cfg(windows)]
-fn hold() -> std::io::Result<Child> {
-    Err(std::io::ErrorKind::Unsupported.into())
-}
-#[cfg(unix)]
 fn hold() -> std::io::Result<Child> {
     let mut command = holder(&std::process::id().to_string());
     rampant_core::spawn::spawn(
@@ -152,7 +142,7 @@ fn holder(rampantd: &str) -> Command {
     command
 }
 
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(not(target_os = "macos"))]
 fn holder(rampantd: &str) -> Command {
     let mut command = Command::new("systemd-inhibit");
     command.args([
@@ -168,7 +158,7 @@ fn holder(rampantd: &str) -> Command {
     command
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
 

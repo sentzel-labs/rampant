@@ -756,12 +756,8 @@ fn session_rules(rules: &[rampant_model::PermissionRule]) -> Value {
 /// read, such as `grep`; naming the directory as an additional one covers
 /// only the tools.
 fn allow_settings(texts: &Path, rules: &[rampant_model::PermissionRule]) -> String {
-    // A rule's path is absolute after two slashes, and names a Windows
-    // drive as a directory.
-    let mut path = texts.display().to_string();
-    if cfg!(windows) {
-        path = format!("/{}", path.replace('\\', "/").replacen(':', "", 1));
-    }
+    // A rule's path is absolute after two slashes.
+    let path = texts.display().to_string();
     let texts = rampant_model::PermissionRule {
         tool: "Read".into(),
         content: Some(format!("/{path}/**")),
@@ -1062,7 +1058,6 @@ fn check(
 
 #[cfg(test)]
 mod tests {
-    #[cfg(unix)]
     use std::fs;
 
     use super::*;
@@ -1257,7 +1252,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn kept_rules_go_back_as_settings_in_claude_syntax() {
         let rule = |tool: &str, content: Option<&str>| rampant_model::PermissionRule {
             tool: tool.into(),
@@ -1281,7 +1275,6 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     #[test]
     fn claude_argv_streams_json_with_stdio_permission_prompts() {
         let tmp = tempfile::tempdir().unwrap();

@@ -639,13 +639,8 @@ pub fn run(n: usize, stdin: impl BufRead + Send + 'static, stdout: &mut impl Wri
 
 /// Ends the background command `child` and what it started.
 fn stop(child: &mut std::process::Child) {
-    #[cfg(windows)]
-    let _ = child.kill();
     // SAFETY: the child leads a session, so its group is its own.
-    #[cfg(unix)]
-    unsafe {
-        libc::killpg(child.id() as i32, libc::SIGTERM)
-    };
+    unsafe { libc::killpg(child.id() as i32, libc::SIGTERM) };
     let _ = child.wait();
 }
 

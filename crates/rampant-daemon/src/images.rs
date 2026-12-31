@@ -286,18 +286,10 @@ fn unchanged(path: &Path, at_ms: i64) -> Option<()> {
     (fits && changed_ms(&meta)? <= at_ms && size_of(path).is_some()).then_some(())
 }
 
-#[cfg(unix)]
 fn changed_ms(meta: &Metadata) -> Option<i64> {
     use std::os::unix::fs::MetadataExt;
     let ms = |s: i64, ns: i64| s * 1000 + ns / 1_000_000;
     Some(ms(meta.mtime(), meta.mtime_nsec()).max(ms(meta.ctime(), meta.ctime_nsec())))
-}
-
-#[cfg(not(unix))]
-fn changed_ms(meta: &Metadata) -> Option<i64> {
-    let at = meta.modified().ok()?.max(meta.created().ok()?);
-    let since = at.duration_since(SystemTime::UNIX_EPOCH).ok()?;
-    i64::try_from(since.as_millis()).ok()
 }
 
 /// Makes directory `target` in `dir`, holding file `name` as `write`

@@ -112,7 +112,6 @@ fn a_push_that_got_there_before_is_done() {
     assert_eq!(theirs(bare.path()), head(dir));
 }
 
-#[cfg(unix)]
 #[test]
 fn a_hook_s_refusal_is_told() {
     use std::os::unix::fs::PermissionsExt;
@@ -127,7 +126,6 @@ fn a_hook_s_refusal_is_told() {
     assert!(why.contains("no pushing today"), "{why}");
 }
 
-#[cfg(unix)]
 #[test]
 fn ssh_is_told_not_to_ask() {
     use std::os::unix::fs::PermissionsExt;

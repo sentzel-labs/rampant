@@ -31,7 +31,6 @@ proptest = "1"
 ratatui = { version = "0.30", default-features = false }
 rusqlite = "0.44"
 rustix = "1"
-windows-sys = "0.61.2"
 semver = "1"
 serde = "1"
 serde_bytes = "0.11"

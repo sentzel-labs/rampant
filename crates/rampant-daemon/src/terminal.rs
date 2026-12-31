@@ -1302,7 +1302,6 @@ fn start(
     launch::managed_env(&shared.paths, &mut env, None);
     env.insert("SHELL".to_owned(), shell.clone());
     env.insert("TERM".to_owned(), "xterm-256color".to_owned());
-    #[cfg(unix)]
     let argv = match program {
         Program::Shell if config.terminal.shell_integration => {
             crate::shell_integration::login(&shared.paths.data_dir, &shell, &mut env)
@@ -1316,17 +1315,6 @@ fn start(
         kind: ShimKind::Pty,
         run_token,
         channel: shared.paths.channel.to_string(),
-        #[cfg(windows)]
-        argv: match program {
-            Program::Shell => vec![shell],
-            Program::Command(command) => {
-                let cmd = Path::new(&shell)
-                    .file_name()
-                    .is_some_and(|s| s.eq_ignore_ascii_case("cmd.exe"));
-                vec![shell, if cmd { "/c" } else { "-c" }.into(), command.clone()]
-            }
-        },
-        #[cfg(unix)]
         argv,
         cwd: Some(cwd.to_owned()),
         env: env
@@ -1386,19 +1374,6 @@ pub(crate) fn shell(configured: Option<&Path>) -> Result<String, String> {
         .map_err(|s| format!("the shell {s:?} is not UTF-8"))
 }
 
-/// The login shell of the user rampantd runs as, if the user has one.
-#[cfg(windows)]
-fn login_shell() -> Option<PathBuf> {
-    std::env::var_os("PATH")
-        .and_then(|path| {
-            std::env::split_paths(&path)
-                .filter(|dir| dir.is_absolute())
-                .map(|dir| dir.join("pwsh.exe"))
-                .find(|file| file.is_file())
-        })
-        .or_else(|| std::env::var_os("COMSPEC").map(PathBuf::from))
-}
-#[cfg(unix)]
 fn login_shell() -> Option<PathBuf> {
     use std::ffi::CStr;
     use std::os::unix::ffi::OsStrExt;
@@ -1555,7 +1530,6 @@ mod tests {
         assert!(!closes_on(lost, true, Some(&long)));
     }
 
-    #[cfg(unix)]
     #[test]
     fn no_run_starts_through_a_link_into_a_worktree_being_removed() {
         let dir = tempfile::tempdir().unwrap();

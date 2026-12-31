@@ -3,8 +3,6 @@
 //! an approval the agent asks for appears in the dock and the prefix's
 //! approve key answers it.
 
-#![cfg(unix)]
-
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;

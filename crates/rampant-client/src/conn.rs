@@ -1436,7 +1436,7 @@ fn write_loop(mut stream: IpcStream, rx: &Receiver<Vec<u8>>, queued: &Queued, ti
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
 

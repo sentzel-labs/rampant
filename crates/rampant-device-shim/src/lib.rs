@@ -41,9 +41,6 @@
 //! - upkeep: syncs the journal and trims the media once a second;
 //! - one for the action in progress.
 
-// Only the process, which needs Unix, uses most of it.
-#![cfg_attr(not(unix), allow(dead_code, unused_imports))]
-
 #[macro_use]
 mod log;
 mod backend;
@@ -58,7 +55,6 @@ mod secrets;
 mod server;
 mod shim;
 mod simulator;
-#[cfg(unix)]
 mod startup;
 mod steps;
 
@@ -66,6 +62,5 @@ pub use backend::{Backend, BackendError, Host, Keyboard, Media, Outcome, TextFoc
 pub use clock::{Clock, Halt};
 pub use journal::RecoverError;
 pub use secrets::{Certainty, Secrets};
-#[cfg(unix)]
 pub use startup::{StartError, main, run};
 pub use steps::{StepError, Steps};

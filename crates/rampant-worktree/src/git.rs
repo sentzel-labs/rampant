@@ -3,9 +3,7 @@
 
 use std::ffi::OsStr;
 use std::io;
-#[cfg(unix)]
 use std::os::fd::AsRawFd;
-#[cfg(unix)]
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::Path;
 use std::process::{Command, ExitStatus, Output};
@@ -29,7 +27,6 @@ pub fn leased(tools: &Tools, dir: &Path) -> Command {
     // A daemon or a detached gc git started would hold the lease long
     // after the command.
     cmd.args(["-c", "core.fsmonitor=false", "-c", "gc.auto=0"]);
-    #[cfg(unix)]
     if let Some(lease) = tools.lease.clone() {
         // SAFETY: fcntl is async-signal-safe, and only clears the
         // close-on-exec flag of the child's copy of the lease's fd, which
@@ -322,9 +319,6 @@ impl Error {
     pub(crate) fn not_started(message: String, _e: &io::Error) -> Self {
         Self {
             message,
-            #[cfg(windows)]
-            cut_short: false,
-            #[cfg(unix)]
             cut_short: matches!(_e.raw_os_error(), Some(libc::EAGAIN | libc::ENOMEM)),
         }
     }
@@ -333,9 +327,6 @@ impl Error {
     pub(crate) fn ended(message: String, _status: ExitStatus) -> Self {
         Self {
             message,
-            #[cfg(windows)]
-            cut_short: false,
-            #[cfg(unix)]
             cut_short: _status.signal().is_some(),
         }
     }
@@ -495,7 +486,7 @@ pub(crate) fn branch_exists_by(
     .is_some())
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::fs::File;

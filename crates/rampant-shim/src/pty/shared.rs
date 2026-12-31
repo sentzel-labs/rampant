@@ -52,30 +52,16 @@
 
 use rampant_core::ipc::IpcStream;
 use std::collections::{HashMap, VecDeque};
-#[cfg(unix)]
 use std::fs::File;
-#[cfg(unix)]
 type Writer = File;
-#[cfg(windows)]
-type Writer = io::PipeWriter;
 use std::io::{self, Read, Write};
 use std::net::Shutdown;
-#[cfg(unix)]
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
-#[cfg(windows)]
-#[path = "windows.rs"]
-mod windows;
-#[cfg(windows)]
-use windows::Master;
-#[cfg(unix)]
 type Master = OwnedFd;
-#[cfg(unix)]
 use crate::common::{DRAIN_GRACE, signal_group, wait_exited};
-#[cfg(unix)]
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
-#[cfg(unix)]
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
@@ -132,7 +118,6 @@ const REPLY_RESERVE: usize = 64 * 1024;
 const MAX_LOCKED_READ: usize = 64 * 1024;
 
 /// What a batch of reads from the PTY found.
-#[cfg(unix)]
 struct Batch {
     /// The PTY's other side closed, or reading it failed.
     ended: bool,
@@ -170,10 +155,6 @@ pub fn run(dir: &Path) -> Result<(), String> {
         cell_width: 0,
         cell_height: 0,
     };
-    #[cfg(windows)]
-    let (master, reader, writer, child, info) =
-        windows::spawn(dir, &startup.intent, startup.boot_uuid.clone(), geometry)?;
-    #[cfg(unix)]
     let (master, reader, writer, mut child, info, wake, stop) = {
         let (master, slave) = open_pty(geometry).map_err(|e| format!("cannot open a PTY: {e}"))?;
         let clone = |fd: &OwnedFd| fd.try_clone().map(File::from).map_err(|e| e.to_string());
@@ -184,7 +165,6 @@ pub fn run(dir: &Path) -> Result<(), String> {
         (master, reader, writer, child, info, wake, stop)
     };
     let spawned = Instant::now();
-    #[cfg(unix)]
     let child_pid = info.pid;
 
     let core = Core::with_history(cols, rows, history);
@@ -198,9 +178,6 @@ pub fn run(dir: &Path) -> Result<(), String> {
     thread::spawn({
         let shim = shim.clone();
         move || {
-            #[cfg(windows)]
-            shim.read_pipe(reader);
-            #[cfg(unix)]
             shim.read_pty(reader, wake);
             let _ = read_done_tx.send(());
         }
@@ -214,19 +191,10 @@ pub fn run(dir: &Path) -> Result<(), String> {
         move || common::accept(shim, listener)
     });
 
-    #[cfg(windows)]
-    let status = child.wait().map_err(|e| e.to_string())?;
-    #[cfg(unix)]
     wait_exited(child_pid).map_err(|e| format!("cannot wait for the child: {e}"))?;
     let ran = spawned.elapsed();
     shim.state().child_exited = true;
     shim.writes.close();
-    #[cfg(windows)]
-    {
-        shim.master.close();
-        let _ = read_done.recv_timeout(common::DRAIN_GRACE);
-    }
-    #[cfg(unix)]
     let status = {
         // The unreaped child keeps its session ID from being reused.
         common::terminate_leftovers(&shim.info, child_pid);
@@ -242,7 +210,6 @@ pub fn run(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(unix)]
 fn drain_reader(done: mpsc::Receiver<()>, stop: &AtomicBool, peer: IpcStream, grace: Duration) {
     if done.recv_timeout(grace).is_err() {
         log!("the PTY is still open after the child exited; closing it");
@@ -256,7 +223,6 @@ fn drain_reader(done: mpsc::Receiver<()>, stop: &AtomicBool, peer: IpcStream, gr
 
 /// Opens a PTY pair of the given size. Neither end is inherited by
 /// children: the child gets the slave as its stdio explicitly.
-#[cfg(unix)]
 fn open_pty(geometry: Geometry) -> io::Result<(OwnedFd, OwnedFd)> {
     let (mut master, mut slave) = (-1, -1);
     let mut size = geometry.winsize();
@@ -300,7 +266,6 @@ fn open_pty(geometry: Geometry) -> io::Result<(OwnedFd, OwnedFd)> {
 /// the slave as its controlling terminal, and records it. The shim's copies
 /// of the slave are closed before this returns, so the PTY ends when the
 /// child's side does.
-#[cfg(unix)]
 fn spawn(
     dir: &Path,
     intent: &Intent,
@@ -348,9 +313,6 @@ fn spawn(
 /// turned away may be tried again.
 fn write_pty(mut pty: Writer, queue: &WriteQueue, room: impl Fn()) {
     while let Some(bytes) = queue.next() {
-        #[cfg(windows)]
-        let written = pty.write_all(&bytes);
-        #[cfg(unix)]
         let written = write_all(&mut pty, &bytes);
         if queue.done(bytes.len()) {
             room();
@@ -364,7 +326,6 @@ fn write_pty(mut pty: Writer, queue: &WriteQueue, room: impl Fn()) {
 }
 
 /// Writes all of `bytes` to the nonblocking PTY, waiting for room.
-#[cfg(unix)]
 fn write_all(pty: &mut File, mut bytes: &[u8]) -> io::Result<()> {
     while !bytes.is_empty() {
         match pty.write(bytes) {
@@ -382,7 +343,6 @@ fn write_all(pty: &mut File, mut bytes: &[u8]) -> io::Result<()> {
     Ok(())
 }
 
-#[cfg(unix)]
 fn poll_fd(fd: &impl AsRawFd, events: libc::c_short) -> libc::pollfd {
     libc::pollfd {
         fd: fd.as_raw_fd(),
@@ -392,14 +352,12 @@ fn poll_fd(fd: &impl AsRawFd, events: libc::c_short) -> libc::pollfd {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-#[cfg(unix)]
 enum ReaderEvent {
     Output,
     Deadline,
     Stop,
 }
 
-#[cfg(unix)]
 fn wait_reader(
     stop: &AtomicBool,
     more: bool,
@@ -432,7 +390,6 @@ fn wait_reader(
     }
 }
 
-#[cfg(unix)]
 fn poll_reader(pty: &File, wake: &IpcStream, timeout: libc::c_int) -> io::Result<ReaderEvent> {
     let mut fds = [poll_fd(pty, libc::POLLIN), poll_fd(wake, libc::POLLIN)];
     // SAFETY: fds contains two valid pollfds.
@@ -480,7 +437,6 @@ impl Geometry {
     }
 
     /// The PTY's size. Pixel sizes are those of the whole text area.
-    #[cfg(unix)]
     fn winsize(self) -> libc::winsize {
         libc::winsize {
             ws_row: self.rows,
@@ -507,7 +463,6 @@ struct Shim {
     /// Query replies are being dropped because the program isn't reading.
     dropping_replies: AtomicBool,
     next_gen: AtomicU64,
-    #[cfg(unix)]
     stop_reading: AtomicBool,
     /// The terminal's modes as of the last output published, which input
     /// is encoded for without waiting for the terminal's lock.
@@ -795,7 +750,6 @@ impl Shim {
             writes: WriteQueue::new(WRITE_BUDGET, REPLY_RESERVE),
             dropping_replies: AtomicBool::new(false),
             next_gen: AtomicU64::new(0),
-            #[cfg(unix)]
             stop_reading: AtomicBool::new(false),
             mode,
         }
@@ -889,7 +843,6 @@ impl Shim {
 
     /// Feeds PTY output to the terminal until the PTY ends, or until
     /// the drain grace runs out once the child is gone.
-    #[cfg(unix)]
     fn read_pty(&self, pty: File, wake: IpcStream) {
         if let Err(e) = self.read_until_end(pty, wake) {
             log!("cannot poll the PTY: {e}");
@@ -901,7 +854,6 @@ impl Shim {
         self.publish(Some(&term), 0, out);
     }
 
-    #[cfg(unix)]
     fn read_until_end(&self, mut pty: File, wake: IpcStream) -> io::Result<()> {
         let mut buf = vec![0; MAX_LOCKED_READ];
         let mut next_meta = Instant::now() + META_INTERVAL;
@@ -946,7 +898,6 @@ impl Shim {
 
     /// Reads and parses what the PTY has, up to [`MAX_LOCKED_READ`] bytes
     /// under one lock of the terminal, and publishes it once.
-    #[cfg(unix)]
     fn read_batch(&self, pty: &mut File, buf: &mut [u8]) -> Batch {
         let mut term = self.term();
         let mut out = Vec::new();
@@ -1058,12 +1009,8 @@ impl Shim {
                 out_offset: out_end,
             }));
         }
-        #[cfg(windows)]
-        let name = windows::foreground(self.info.pid).map(|(_, name)| name);
         // SAFETY: the master is open.
-        #[cfg(unix)]
         let pgid = unsafe { libc::tcgetpgrp(self.master.as_raw_fd()) };
-        #[cfg(unix)]
         let name = (pgid > 0).then(|| proc_name(pgid)).flatten();
         if name.is_some() && name != reported.fg {
             reported.fg.clone_from(&name);
@@ -1531,10 +1478,7 @@ impl Shim {
         term.core.resize(geometry.cols, geometry.rows, &mut out);
         term.core
             .set_cell_size(geometry.cell_width, geometry.cell_height);
-        #[cfg(windows)]
-        self.master.resize(geometry);
         // SAFETY: the master is open and the winsize is valid.
-        #[cfg(unix)]
         if unsafe {
             libc::ioctl(
                 self.master.as_raw_fd(),
@@ -1558,9 +1502,6 @@ impl Shim {
         };
         let exit = ExitInfo {
             status: status.code(),
-            #[cfg(windows)]
-            signal: None,
-            #[cfg(unix)]
             signal: status.signal(),
             final_offset,
             spool_broken_at: None,
@@ -1848,13 +1789,6 @@ impl Service for Shim {
                 self.reply(id, rows);
             }
             Request::SendSignal { .. } => unreachable!("normalized by serve"),
-            #[cfg(windows)]
-            Request::Signal { sig } => self.windows_signal(id, role, sig, None),
-            #[cfg(windows)]
-            Request::SignalForeground { sig, pgid } => {
-                self.windows_signal(id, role, sig, Some(pgid))
-            }
-            #[cfg(unix)]
             Request::Signal { sig } => {
                 let st = self.state();
                 let refusal = signal_group(
@@ -1869,7 +1803,6 @@ impl Service for Shim {
                     self.reply(id, event);
                 }
             }
-            #[cfg(unix)]
             Request::SignalForeground { sig, pgid } => {
                 let st = self.state();
                 let refusal = if role != Role::Controller || st.fence.controller != Some(id) {
@@ -1955,12 +1888,11 @@ fn proc_cwd(pid: i32) -> Option<String> {
 }
 
 /// The name of process `pid`, if it can be read.
-#[cfg(unix)]
 fn proc_name(pid: i32) -> Option<String> {
     rampant_run::sample::proc(pid).map(|p| p.name)
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
 

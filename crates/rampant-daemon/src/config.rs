@@ -129,7 +129,7 @@ impl Settings {
     }
 
     /// Reads the file at `path`.
-    #[cfg(all(test, unix))]
+    #[cfg(test)]
     pub(crate) fn at(path: PathBuf, channel: &str) -> Self {
         let settings = Self {
             path: Some(path),
@@ -287,7 +287,6 @@ impl Settings {
         edit: &dyn Fn(&str, &str, &Path) -> Result<String, String>,
     ) -> Result<bool, String> {
         use std::io::Write;
-        #[cfg(unix)]
         use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
         let path = self
             .path
@@ -318,7 +317,6 @@ impl Settings {
         // credentials.
         let create = || {
             let mut options = rampant_core::os::private_file();
-            #[cfg(unix)]
             if let Some(p) = &perms {
                 options.mode(p.mode() & 0o7777);
             }

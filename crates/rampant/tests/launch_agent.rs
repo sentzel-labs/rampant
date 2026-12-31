@@ -1,6 +1,5 @@
 //! What clients and rampantd do while `rampant ctl launch-agent install` holds
 //! the channel's lock.
-#![cfg(unix)]
 
 use std::path::Path;
 use std::process::{Command, Stdio};

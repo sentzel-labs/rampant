@@ -2,8 +2,6 @@
 //! one in the project's worktree, the pane attaches to it, what is typed
 //! runs, and the shell sees the pane's size.
 
-#![cfg(unix)]
-
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;

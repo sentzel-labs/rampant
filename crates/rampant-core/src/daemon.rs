@@ -177,10 +177,8 @@ pub fn rampantd_bin() -> io::Result<PathBuf> {
 /// the database, spools and transcript copies live there. One another
 /// user owns is left as it is.
 pub fn ensure_data_dir(dir: &Path) -> io::Result<()> {
-    #[cfg(unix)]
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
     crate::os::private_dir().recursive(true).create(dir)?;
-    #[cfg(unix)]
     {
         let meta = fs::metadata(dir)?;
         let mine = meta.uid() == rustix::process::geteuid().as_raw();
@@ -223,12 +221,8 @@ pub fn spawn_rampantd(paths: &ChannelPaths) -> io::Result<Child> {
         .stdin(Stdio::null())
         .stdout(log.try_clone()?)
         .stderr(log);
-    #[cfg(unix)]
     crate::os::detach(&mut command);
-    #[cfg(unix)]
     let result = crate::spawn::spawn(&mut command);
-    #[cfg(windows)]
-    let result = crate::spawn::detached(&mut command);
     result.map_err(|e| {
         io::Error::new(
             e.kind(),
@@ -265,7 +259,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn the_data_dir_is_its_owners_alone() {
         use std::os::unix::fs::PermissionsExt;
         let tmp = tempfile::tempdir().unwrap();

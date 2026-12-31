@@ -3,7 +3,6 @@
 //! this machine reaches as `localhost`.
 
 use std::net::IpAddr;
-#[cfg(unix)]
 use std::net::{Ipv4Addr, Ipv6Addr};
 
 /// A listening socket of a process.
@@ -17,7 +16,6 @@ pub struct Listener {
 
 /// Bound where `localhost` reaches it: the loopback address, or every
 /// address.
-#[cfg(unix)]
 pub(crate) fn local(addr: IpAddr) -> bool {
     addr == IpAddr::V4(Ipv4Addr::LOCALHOST)
         || addr == IpAddr::V6(Ipv6Addr::LOCALHOST)
@@ -56,12 +54,6 @@ impl ListenReader {
 /// Check the reverse TCP tuple in the server's descriptors. A listening
 /// descriptor alone cannot distinguish wildcard shadowing or SO_REUSEPORT.
 pub fn accepted(pid: i32, stream: &std::net::TcpStream) -> bool {
-    #[cfg(windows)]
-    {
-        let _ = (pid, stream);
-        false
-    }
-    #[cfg(unix)]
     {
         let (Ok(server), Ok(client)) = (stream.peer_addr(), stream.local_addr()) else {
             return false;
@@ -79,7 +71,7 @@ pub fn accepted(pid: i32, stream: &std::net::TcpStream) -> bool {
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use std::net::TcpListener;
 

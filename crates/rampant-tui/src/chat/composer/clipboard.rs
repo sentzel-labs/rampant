@@ -3,7 +3,6 @@
 //! the system for the picture itself:
 //! `osascript` on macOS, `wl-paste` under Wayland, `xclip` under X.
 
-#[cfg(unix)]
 use std::process::{Command, Stdio};
 
 /// The largest image taken.
@@ -38,7 +37,7 @@ fn read() -> Result<Vec<u8>, String> {
     Ok(Vec::new())
 }
 
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(not(target_os = "macos"))]
 fn read() -> Result<Vec<u8>, String> {
     let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
     let (program, args): (&str, &[&str]) = match wayland {
@@ -59,11 +58,6 @@ fn read() -> Result<Vec<u8>, String> {
         Ok(_) => Ok(Vec::new()),
         Err(_) => Err(format!("Pasting an image needs {program}")),
     }
-}
-
-#[cfg(not(unix))]
-fn read() -> Result<Vec<u8>, String> {
-    Err("Pasting an image from the clipboard isn't in the TUI here: paste its file's path".into())
 }
 
 #[cfg(target_os = "macos")]

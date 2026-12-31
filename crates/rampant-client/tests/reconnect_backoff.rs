@@ -1,4 +1,3 @@
-#![cfg(unix)]
 //! A peer that welcomes a client and then closes the connection at once
 //! must not reset the reconnect backoff: each attempt waits longer, and the
 //! failure is reported instead of looping silently.

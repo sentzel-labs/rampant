@@ -90,10 +90,7 @@ pub(crate) fn snapshot(dir: &Path) -> Vec<String> {
                 dirs.push(path);
                 continue;
             } else {
-                #[cfg(unix)]
                 let mode = std::os::unix::fs::MetadataExt::mode(&meta);
-                #[cfg(not(unix))]
-                let mode = 0;
                 format!("{mode:o} {:?}", fs::read(&path).unwrap())
             };
             out.push(format!("{} {what}", path.display()));

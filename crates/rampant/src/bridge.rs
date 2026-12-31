@@ -912,17 +912,11 @@ fn take_incoming(paths: &ChannelPaths, stall: Duration) -> io::Result<BulkStored
 
 /// The client's next frame, waited for as long as `stall`.
 fn next_bulk_frame(stall: Duration) -> io::Result<Option<BulkFrame>> {
-    #[cfg(unix)]
     {
         use std::os::unix::io::AsRawFd;
         let stop = AtomicBool::new(false);
         let stdin = io::stdin().as_raw_fd();
         rampant_client::bridge::polled::read_bulk_frame(stdin, stall, || false, &stop)
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = stall;
-        read_bulk_frame(&mut io::stdin().lock())
     }
 }
 
@@ -1401,7 +1395,6 @@ fn read_stdin_loop(
     mode: BridgeMode,
     hb_timeout: Duration,
 ) -> ExitCode {
-    #[cfg(unix)]
     {
         use std::os::unix::io::AsRawFd;
         let stdin_fd = io::stdin().as_raw_fd();
@@ -1425,24 +1418,6 @@ fn read_stdin_loop(
                 {
                     return ExitCode::SUCCESS;
                 }
-                Err(e) => {
-                    eprintln!("rampant bridge: stdin error: {e}");
-                    return ExitCode::FAILURE;
-                }
-            };
-            state.note_client_activity();
-            if !dispatch_client_frame(state, ipc_writer, mode, frame) {
-                return ExitCode::SUCCESS;
-            }
-        }
-    }
-    #[cfg(not(unix))]
-    {
-        let mut stdin = io::stdin().lock();
-        loop {
-            let frame = match rampant_client::bridge::read_bridge_frame(&mut stdin) {
-                Ok(Some(frame)) => frame,
-                Ok(None) => return ExitCode::SUCCESS,
                 Err(e) => {
                     eprintln!("rampant bridge: stdin error: {e}");
                     return ExitCode::FAILURE;
@@ -1769,22 +1744,16 @@ fn run_transfer_upload(
     }
 
     let stdin = io::stdin();
-    #[cfg(unix)]
     let stdin_fd = {
         use std::os::unix::io::AsRawFd;
         stdin.as_raw_fd()
     };
-    #[cfg(not(unix))]
-    let mut stdin_lock = stdin.lock();
     let stop = AtomicBool::new(false);
     let hb_timeout = timing.heartbeat_timeout;
     let mut pinged = Instant::now();
     loop {
-        #[cfg(unix)]
         let read_res =
             rampant_client::bridge::polled::read_bulk_frame(stdin_fd, hb_timeout, || false, &stop);
-        #[cfg(not(unix))]
-        let read_res = rampant_client::bridge::read_bulk_frame(&mut stdin_lock);
         let frame = match read_res {
             Ok(Some(f)) => f,
             Ok(None) => {
@@ -2202,13 +2171,11 @@ fn run_transfer_download(
 fn try_lock_transfer(path: &Path) -> io::Result<Option<File>> {
     let mut opts = OpenOptions::new();
     opts.create(true).write(true).read(true);
-    #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
         opts.mode(0o600);
     }
     let file = opts.open(path)?;
-    #[cfg(unix)]
     {
         use std::os::unix::io::AsRawFd;
         // SAFETY: `file.as_raw_fd()` is a valid open file descriptor.
@@ -2226,7 +2193,6 @@ fn try_lock_transfer(path: &Path) -> io::Result<Option<File>> {
 
 fn ensure_private_dir(dir: &Path) -> io::Result<()> {
     fs::create_dir_all(dir)?;
-    #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
@@ -2237,7 +2203,6 @@ fn ensure_private_dir(dir: &Path) -> io::Result<()> {
 fn open_part_file(path: &Path, offset: u64) -> io::Result<File> {
     let mut opts = OpenOptions::new();
     opts.create(true).write(true);
-    #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
         opts.mode(0o600);

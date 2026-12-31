@@ -239,27 +239,22 @@ pub enum SoundPlatform {
     /// The freedesktop sound theme's sounds, files in
     /// `~/.local/share/sounds`.
     Linux,
-    /// The sound scheme's event sounds, files in `%LOCALAPPDATA%\rampant\sounds`.
-    Windows,
 }
 
 impl SoundPlatform {
     /// The platform this is built for.
     pub const CURRENT: Self = if cfg!(target_os = "macos") {
         Self::MacOs
-    } else if cfg!(windows) {
-        Self::Windows
     } else {
         Self::Linux
     };
 
-    const ALL: [Self; 3] = [Self::MacOs, Self::Linux, Self::Windows];
+    const ALL: [Self; 2] = [Self::MacOs, Self::Linux];
 
     fn label(self) -> &'static str {
         match self {
             Self::MacOs => "macOS",
             Self::Linux => "Linux",
-            Self::Windows => "Windows",
         }
     }
 
@@ -268,7 +263,6 @@ impl SoundPlatform {
         match self {
             Self::MacOs => NotificationSound::MACOS,
             Self::Linux => NotificationSound::FREEDESKTOP,
-            Self::Windows => NotificationSound::WINDOWS,
         }
     }
 
@@ -277,7 +271,6 @@ impl SoundPlatform {
         match self {
             Self::MacOs => "Glass, Ping or Pop",
             Self::Linux => "message-new-instant, complete or bell",
-            Self::Windows => "SystemNotification, SystemAsterisk or Notification.IM",
         }
     }
 
@@ -286,7 +279,6 @@ impl SoundPlatform {
         match self {
             Self::MacOs => &["wav", "aiff", "caf"],
             Self::Linux => &["wav", "oga", "ogg", "flac"],
-            Self::Windows => &["wav"],
         }
     }
 
@@ -295,7 +287,6 @@ impl SoundPlatform {
         match self {
             Self::MacOs => "~/Library/Sounds",
             Self::Linux => "~/.local/share/sounds",
-            Self::Windows => "%LOCALAPPDATA%\\rampant\\sounds",
         }
     }
 }
@@ -347,19 +338,6 @@ impl NotificationSound {
         ("dialog-question", "Question"),
         ("completion-success", "Success"),
         ("dialog-warning", "Warning"),
-    ];
-
-    /// Windows's sound scheme events, played by alias.
-    pub const WINDOWS: &[(&str, &str)] = &[
-        ("SystemAsterisk", "Asterisk"),
-        ("Notification.Reminder", "Calendar reminder"),
-        ("SystemHand", "Critical stop"),
-        ("SystemDefault", "Default beep"),
-        ("SystemExclamation", "Exclamation"),
-        ("Notification.IM", "Instant message"),
-        ("Notification.Mail", "New mail"),
-        ("SystemNotification", "Notification"),
-        ("SystemQuestion", "Question"),
     ];
 
     pub fn name(&self) -> &str {
@@ -753,9 +731,6 @@ mod sound_tests {
             ("chime.ogg", Linux),
             ("chime.flac", Linux),
             ("A chime.wav", Linux),
-            ("SystemNotification", Windows),
-            ("Notification.IM", Windows),
-            ("chime.WAV", Windows),
         ] {
             assert_eq!(parse(text, platform).as_deref(), Ok(text), "{text}");
         }
@@ -776,11 +751,6 @@ mod sound_tests {
             err.starts_with("\"complete\" is a Linux sound; on macOS"),
             "{err}"
         );
-        let err = parse("SystemHand", Linux).unwrap_err();
-        assert!(
-            err.starts_with("\"SystemHand\" is a Windows sound"),
-            "{err}"
-        );
     }
 
     #[test]
@@ -792,7 +762,6 @@ mod sound_tests {
              in ~/.local/share/sounds"
         );
         assert!(parse("chime.oga", MacOs).is_err());
-        assert!(parse("chime.ogg", Windows).is_err());
         for bad in ["../x.wav", "/tmp/x.wav", ".wav", "", "Nope"] {
             assert!(parse(bad, Linux).is_err(), "{bad}");
         }

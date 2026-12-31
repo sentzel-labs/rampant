@@ -196,14 +196,12 @@ fn output(check: &Check, args: &[&str]) -> Option<(bool, String)> {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt as _;
         command.process_group(0);
     }
     rampant_core::spawn::reset_signal_mask(&mut command);
     let child = rampant_core::spawn::spawn(&mut command).ok()?;
-    #[cfg(unix)]
     let pid = child.id() as libc::pid_t;
     let (tx, rx) = mpsc::channel();
     thread::Builder::new()
@@ -228,7 +226,6 @@ fn output(check: &Check, args: &[&str]) -> Option<(bool, String)> {
             );
             // SAFETY: the group is the check's own, led by the child, which
             // the waiting thread hasn't reaped, so its ID is no one else's.
-            #[cfg(unix)]
             unsafe {
                 libc::killpg(pid, libc::SIGKILL);
             }
@@ -302,7 +299,6 @@ mod tests {
         assert!(!signed_out(Harness::OpenCode, false, "Not logged in"));
     }
 
-    #[cfg(unix)]
     fn script(dir: &std::path::Path, body: &str) -> String {
         use std::os::unix::fs::PermissionsExt as _;
         let path = dir.join("agent");
@@ -311,7 +307,6 @@ mod tests {
         path.to_str().unwrap().to_owned()
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_check_runs_the_harness_with_the_profiles_environment() {
         let dir = tempfile::tempdir().unwrap();
@@ -350,7 +345,6 @@ echo 'Logged in using ChatGPT'"#,
         );
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_check_that_fails_or_hangs_leaves_it_signed_in() {
         let dir = tempfile::tempdir().unwrap();

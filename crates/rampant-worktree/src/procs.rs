@@ -18,15 +18,6 @@ pub struct Process {
     pub cwd: PathBuf,
 }
 
-/// This user's live processes whose working directory is `dir` or below
-/// it, `dir` being canonical. This process and its children are left out:
-/// rampantd's own git commands come and go. `complete` is false if some
-/// process couldn't be read.
-#[cfg(windows)]
-pub fn working_in(_: &Path) -> (Vec<Process>, bool) {
-    (vec![], false)
-}
-#[cfg(unix)]
 pub fn working_in(dir: &Path) -> (Vec<Process>, bool) {
     let me = std::process::id() as i32;
     // SAFETY: no preconditions.
@@ -151,7 +142,7 @@ pub fn start_us(pid: i32) -> Option<u64> {
     sample::proc(pid).filter(|p| !p.zombie).map(|p| p.start_us)
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::process::Command;

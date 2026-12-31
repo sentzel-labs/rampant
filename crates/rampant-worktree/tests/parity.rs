@@ -1,4 +1,3 @@
-#![cfg(unix)]
 //! rampant's worktree lifecycle against workmux's, differentially.
 //!
 //! Each case builds two identical throwaway repositories. One gets

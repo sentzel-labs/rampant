@@ -24,7 +24,6 @@ fn test_daemon(
     fs::create_dir(home.path().join(".claude")).unwrap();
     let fake_claude = fake_bin.join("claude");
     fs::write(&fake_claude, "#!/bin/sh\nexit 0\n").unwrap();
-    #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(&fake_claude, fs::Permissions::from_mode(0o755)).unwrap();
@@ -267,7 +266,6 @@ fn prepare_import_reserve_setup_collision_and_receipt_lookup() {
     fs::copy(&src_bundle, dst_dir.join("tx-flow-1.bundle")).unwrap();
 
     // Malicious hook in destination repo must NOT run during import.
-    #[cfg(unix)]
     let hook_marker = {
         use std::os::unix::fs::PermissionsExt;
         let marker = dest_repo.join("hook-executed");
@@ -293,7 +291,6 @@ fn prepare_import_reserve_setup_collision_and_receipt_lookup() {
             ..
         }
     ));
-    #[cfg(unix)]
     assert!(!hook_marker.exists(), "git hook ran during bundle import");
 
     // Branch collision with existing `main` is refused.

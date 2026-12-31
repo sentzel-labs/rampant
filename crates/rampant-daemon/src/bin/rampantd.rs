@@ -14,7 +14,6 @@ mod stderr;
 
 use std::process::ExitCode;
 use std::sync::mpsc;
-#[cfg(unix)]
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -29,13 +28,6 @@ const SCRATCH_DIR: &str = "tmp";
 const DEMO_IDLE_ENV: &str = "RAMPANT_DEMO_IDLE_SECS";
 
 fn main() -> ExitCode {
-    #[cfg(windows)]
-    if std::env::var_os("HOME").is_none()
-        && let Some(home) = std::env::var_os("USERPROFILE")
-    {
-        // SAFETY: startup is single-threaded.
-        unsafe { std::env::set_var("HOME", home) };
-    }
     let started = std::time::Instant::now();
     let stage = |what: &str| {
         eprintln!(
@@ -46,7 +38,6 @@ fn main() -> ExitCode {
     rampant_core::startup("rampantd", rampant_build::BUILD_ID);
     // A desktop session's or launchd's PATH often lacks what the user's
     // shell adds.
-    #[cfg(unix)]
     if rampant_daemon::shell_env::wanted() {
         // SAFETY: no other thread has started yet.
         unsafe { rampant_daemon::shell_env::adopt() };
@@ -54,7 +45,6 @@ fn main() -> ExitCode {
     // Block the stop signals in every thread, so the waiter below is the
     // only one to receive them and shutdown runs `Daemon`'s cleanup.
     // SAFETY: `set` is initialized by sigemptyset before use.
-    #[cfg(unix)]
     let set = unsafe {
         let mut set = std::mem::zeroed::<libc::sigset_t>();
         libc::sigemptyset(&mut set);
@@ -112,39 +102,6 @@ fn main() -> ExitCode {
         daemon.epoch()
     );
     let (stop_tx, stop_rx) = mpsc::channel();
-    #[cfg(windows)]
-    static STOPPED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    #[cfg(windows)]
-    {
-        use windows_sys::Win32::System::Console::{
-            CTRL_BREAK_EVENT, CTRL_C_EVENT, SetConsoleCtrlHandler,
-        };
-        static STOP: std::sync::OnceLock<mpsc::Sender<()>> = std::sync::OnceLock::new();
-        unsafe extern "system" fn stop(event: u32) -> i32 {
-            if !STOP.get().is_some_and(|tx| tx.send(()).is_ok()) {
-                return 0;
-            }
-            // On close, Windows tears down the process when this handler returns.
-            if !matches!(event, CTRL_C_EVENT | CTRL_BREAK_EVENT) {
-                let deadline = std::time::Instant::now() + Duration::from_secs(4);
-                while !STOPPED.load(std::sync::atomic::Ordering::Acquire)
-                    && std::time::Instant::now() < deadline
-                {
-                    std::thread::sleep(Duration::from_millis(10));
-                }
-            }
-            1
-        }
-        let _ = STOP.set(stop_tx.clone());
-        // SAFETY: the handler and sender live for the process lifetime.
-        if unsafe { SetConsoleCtrlHandler(Some(stop), 1) } == 0 {
-            eprintln!(
-                "rampantd: console handler: {}",
-                std::io::Error::last_os_error()
-            );
-        }
-    }
-    #[cfg(unix)]
     thread::spawn({
         let stop_tx = stop_tx.clone();
         move || {
@@ -174,8 +131,6 @@ fn main() -> ExitCode {
     let _ = stop_rx.recv();
     eprintln!("rampantd: shutting down");
     drop(daemon);
-    #[cfg(windows)]
-    STOPPED.store(true, std::sync::atomic::Ordering::Release);
     ExitCode::SUCCESS
 }
 

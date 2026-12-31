@@ -10,7 +10,6 @@
 use std::time::Duration;
 
 /// How long the terminal may take to answer.
-#[cfg(unix)]
 const WAIT: Duration = Duration::from_millis(300);
 
 /// Whether the terminal says its background is light; `None` when it
@@ -21,7 +20,6 @@ pub fn query() -> Option<bool> {
 }
 
 /// The terminal's answer to the queries, as far as it came in [`WAIT`].
-#[cfg(unix)]
 fn ask() -> Option<Vec<u8>> {
     use std::io::Write as _;
     use std::os::fd::AsRawFd as _;
@@ -64,15 +62,8 @@ fn ask() -> Option<Vec<u8>> {
     Some(answer)
 }
 
-#[cfg(not(unix))]
-fn ask() -> Option<Vec<u8>> {
-    let _ = Duration::ZERO;
-    None
-}
-
 /// Whether `answer` holds the device attributes' answer, `ESC [ ? … c`,
 /// which comes after the colour's.
-#[cfg_attr(not(unix), allow(dead_code))]
 fn attributes_answered(answer: &[u8]) -> bool {
     let Some(at) = answer.windows(3).position(|w| w == b"\x1b[?") else {
         return false;

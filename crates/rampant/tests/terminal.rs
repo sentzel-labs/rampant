@@ -1,4 +1,3 @@
-#![cfg(unix)]
 //! `rampant terminal create` against a live rampantd.
 
 mod support;

@@ -694,7 +694,7 @@ fn bounded(text: &str) -> String {
     observations::plain(text, observations::MAX_REASON)
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use rampant_protocol::{WatchKeyRule, WatchLifetime, WatchLimits, WatchProposal, WatchTrigger};

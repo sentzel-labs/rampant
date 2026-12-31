@@ -550,7 +550,7 @@ fn no_new_problems(before: &Parsed, after: &Parsed) -> bool {
 pub(crate) fn roots_unwritable(text: &str, root: Option<&Node>, home: &Path) -> bool {
     // The first of `/x`, `/x/x`, … the list doesn't hold, so the probe
     // edits.
-    let mut probe = PathBuf::from(if cfg!(windows) { r"C:\" } else { "/" });
+    let mut probe = PathBuf::from("/");
     loop {
         probe.push("x");
         match edit_roots(text, root, home, &probe, true) {
@@ -1477,9 +1477,7 @@ mod tests {
             ("~/srv/a: b", "\"~/srv/a: b\""),
             ("~/srv/a,b", "\"~/srv/a,b\""),
             ("~/srv/[x]", "\"~/srv/[x]\""),
-            #[cfg(unix)]
             ("/srv/\"q\"\\", "/srv/\"q\"\\"),
-            #[cfg(unix)]
             ("/srv/\"q\" #\\", "\"/srv/\\\"q\\\" #\\\\\""),
             // Plain where quotes and backslashes read as themselves.
             ("~/srv/\"q\"\\end", "~/srv/\"q\"\\end"),
@@ -1655,11 +1653,7 @@ mod tests {
         };
         assert_eq!(lock(""), (None, "none".to_owned()));
         assert_eq!(lock("project_roots: []\n").0, None);
-        let drive = if cfg!(windows) { "C:" } else { "" };
-        assert_eq!(
-            lock(&format!("project_roots:\n  - {drive}/x\n  - {drive}/x/x\n")).0,
-            None
-        );
+        assert_eq!(lock("project_roots:\n  - /x\n  - /x/x\n").0, None);
         assert_eq!(lock("project_roots: [~/a]  # mine\n").0, None);
         assert_eq!(lock("project_roots: [~/a,\n  ~/b]\n").0, Some(Lock::Form));
         assert_eq!(

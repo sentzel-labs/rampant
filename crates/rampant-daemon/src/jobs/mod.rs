@@ -269,12 +269,6 @@ pub fn spawn(
         .spawn(move || Worker::new(shared, global, me).run(&rx));
 }
 
-/// This user's processes.
-#[cfg(windows)]
-fn read_table() -> Option<Table> {
-    None
-}
-#[cfg(unix)]
 fn read_table() -> Option<Table> {
     match sample::processes() {
         Ok(procs) => {
@@ -1637,7 +1631,6 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     #[test]
     fn same_process_shadow_is_ambiguous() {
         use std::{
@@ -1691,7 +1684,6 @@ sys.stdin.readline()
     }
 
     #[test]
-    #[cfg(unix)]
     fn ownership_failures_send_nothing_and_leave_http_retries_intact() {
         use std::io::{Read, Write};
         let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();

@@ -26,7 +26,7 @@
 
 mod folder;
 mod program;
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests;
 
 use std::cell::RefCell;
@@ -1056,7 +1056,6 @@ fn in_ms(wait: Duration) -> i64 {
 
 /// How a program that didn't end well ended, for the user.
 fn how_it_ended(status: ExitStatus) -> String {
-    #[cfg(unix)]
     {
         use std::os::unix::process::ExitStatusExt;
         if let Some(signal) = status.signal() {

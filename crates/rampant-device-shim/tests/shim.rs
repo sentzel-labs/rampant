@@ -1,5 +1,3 @@
-#![cfg(unix)]
-
 //! Runs `rampant-device-shim` over a scripted device and talks to it through
 //! its socket as rampantd and the app would.
 

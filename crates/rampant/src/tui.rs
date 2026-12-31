@@ -45,24 +45,10 @@ pub fn run(args: Vec<OsString>) -> Result<ExitCode> {
     launch(&bin, args)
 }
 
-#[cfg(unix)]
 fn launch(bin: &Path, args: Vec<OsString>) -> Result<ExitCode> {
     use std::os::unix::process::CommandExt;
     let error = Command::new(bin).args(args).exec();
     Err(error).with_context(|| format!("run {}", bin.display()))
-}
-
-#[cfg(not(unix))]
-fn launch(bin: &Path, args: Vec<OsString>) -> Result<ExitCode> {
-    let status = Command::new(bin)
-        .args(args)
-        .status()
-        .with_context(|| format!("run {}", bin.display()))?;
-    Ok(match status.code() {
-        Some(0) => ExitCode::SUCCESS,
-        Some(code) => ExitCode::from(u8::try_from(code).unwrap_or(1)),
-        None => ExitCode::FAILURE,
-    })
 }
 
 #[cfg(test)]

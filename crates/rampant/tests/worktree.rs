@@ -1,4 +1,3 @@
-#![cfg(unix)]
 //! `rampant worktree` against a live rampantd and a real repository.
 
 use std::ffi::OsString;

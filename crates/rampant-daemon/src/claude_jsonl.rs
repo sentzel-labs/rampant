@@ -622,7 +622,6 @@ pub fn restore(copy: &Recorded) -> io::Result<Restore> {
 /// in `to`'s directory, which is made if missing; with the length and SHA-256
 /// of the new file. The file goes when dropped unless persisted.
 fn stage(src: File, to: &Path) -> io::Result<(tempfile::NamedTempFile, u64, Vec<u8>)> {
-    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
     let dir = to.parent().ok_or_else(|| io::Error::other("no parent"))?;
     rampant_core::os::private_dir()
@@ -639,7 +638,6 @@ fn stage(src: File, to: &Path) -> io::Result<(tempfile::NamedTempFile, u64, Vec<
         tmp.as_file().sync_all()?;
         return Ok((tmp, len, sha));
     }
-    #[cfg(unix)]
     builder.permissions(fs::Permissions::from_mode(0o600));
     let mut tmp = builder.tempfile_in(dir)?;
     let (len, sha) = copy_bytes(src, &mut tmp)?;
@@ -959,7 +957,6 @@ mod tests {
         assert_eq!(len, 8);
         assert_eq!(digest(&to).unwrap(), Some((len, sha)));
         assert_eq!(digest(&tmp.path().join("none")).unwrap(), None);
-        #[cfg(unix)]
         assert_eq!(mode(&to), 0o600);
         // Over a file there, the copy replaces it.
         fs::write(&found, b"{}\n").unwrap();
@@ -1009,7 +1006,6 @@ mod tests {
         }
     }
 
-    #[cfg(unix)]
     fn mode(path: &Path) -> u32 {
         use std::os::unix::fs::PermissionsExt;
         fs::metadata(path).unwrap().permissions().mode() & 0o777
@@ -1075,7 +1071,6 @@ mod tests {
 
         assert_eq!(restore(&copy).unwrap(), Restore::Restored);
         assert_eq!(fs::read(live).unwrap(), b"{\"a\":1}\n");
-        #[cfg(unix)]
         assert_eq!(mode(live), 0o600);
 
         // Claude wrote it again: it stays as Claude left it.

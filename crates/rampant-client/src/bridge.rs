@@ -1000,13 +1000,6 @@ pub fn decode_bulk_frame(payload: &[u8]) -> io::Result<BulkFrame> {
     }
 }
 
-/// `stdout` as a file, which unlike it can be read while only borrowed.
-#[cfg(not(unix))]
-pub(crate) fn readable(stdout: &std::process::ChildStdout) -> io::Result<File> {
-    use std::os::windows::io::AsHandle;
-    Ok(File::from(stdout.as_handle().try_clone_to_owned()?))
-}
-
 /// Reads a single [`BulkFrame`], returning `Ok(None)` on clean EOF.
 pub fn read_bulk_frame(r: &mut impl Read) -> io::Result<Option<BulkFrame>> {
     read_bounded_payload(r, MAX_BULK_CHUNK_LEN as u32 + 9)?
@@ -1346,13 +1339,11 @@ pub fn sanitize_snippet(bytes: &[u8]) -> String {
 /// one that it started can hold the pipe open.
 pub(crate) struct StoppableStdin<S> {
     stdin: std::process::ChildStdin,
-    #[cfg_attr(not(unix), allow(dead_code))]
     stop: S,
 }
 
 impl<S: std::ops::Deref<Target = AtomicBool>> StoppableStdin<S> {
     pub fn new(stdin: std::process::ChildStdin, stop: S) -> io::Result<Self> {
-        #[cfg(unix)]
         {
             use std::os::unix::io::AsRawFd;
             let fd = stdin.as_raw_fd();
@@ -1369,7 +1360,6 @@ impl<S: std::ops::Deref<Target = AtomicBool>> StoppableStdin<S> {
 }
 
 impl<S: std::ops::Deref<Target = AtomicBool>> Write for StoppableStdin<S> {
-    #[cfg(unix)]
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         use std::os::unix::io::AsRawFd;
         loop {
@@ -1396,11 +1386,6 @@ impl<S: std::ops::Deref<Target = AtomicBool>> Write for StoppableStdin<S> {
         }
     }
 
-    #[cfg(not(unix))]
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.stdin.write(buf)
-    }
-
     fn flush(&mut self) -> io::Result<()> {
         self.stdin.flush()
     }
@@ -1409,7 +1394,6 @@ impl<S: std::ops::Deref<Target = AtomicBool>> Write for StoppableStdin<S> {
 /// Reads from a Unix file descriptor using `poll()` so reads time out or abort
 /// cleanly without mutating `O_NONBLOCK` on inherited pipes or over-reading
 /// past frame boundaries.
-#[cfg(unix)]
 pub mod polled {
     use std::cell::Cell;
     use std::io;
@@ -1834,7 +1818,6 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_frame_that_stops_partway_times_out_from_its_last_byte() {
         use std::os::unix::io::AsRawFd;
@@ -1861,7 +1844,6 @@ mod tests {
         assert!(quiet.elapsed() < silence + Duration::from_millis(500));
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_write_nobody_reads_ends_once_stopped() {
         let mut cmd = std::process::Command::new("sleep");

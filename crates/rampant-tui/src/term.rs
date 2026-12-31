@@ -144,8 +144,6 @@ pub fn write(seq: &str) {
 pub fn open_url(url: &str) {
     let opener = if cfg!(target_os = "macos") {
         "open"
-    } else if cfg!(windows) {
-        "explorer"
     } else {
         "xdg-open"
     };

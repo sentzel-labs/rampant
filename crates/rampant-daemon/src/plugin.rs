@@ -275,7 +275,7 @@ pub fn ensure(bundle: &Bundle, data_dir: &Path, devices: bool) -> io::Result<Pat
     Ok(root)
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
 

@@ -2,8 +2,6 @@
 //! as the channel's UI, lists the opened project, and a second TUI is
 //! refused while the first holds the channel.
 
-#![cfg(unix)]
-
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;

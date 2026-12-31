@@ -135,11 +135,8 @@ fn strip_cd<'a>(command: &'a str, dirs: &[String], home: Option<&Path>) -> Optio
     };
     let after = after.trim_start().strip_prefix("&&")?.trim_start();
     let dir = expand_tilde(dir, home)?;
-    #[cfg(unix)]
     let matches =
         |d: &String| d.trim_end_matches('/') == dir.to_string_lossy().trim_end_matches('/');
-    #[cfg(windows)]
-    let matches = |d: &String| Path::new(d) == dir;
     dirs.iter()
         .any(matches)
         .then_some(after)
@@ -179,16 +176,6 @@ mod tests {
     fn a_name_with_a_line_break_is_one_line() {
         assert_eq!(one_line("a\nb\t\x7f\u{85}é.txt"), "a␊b␉␡\u{fffd}é.txt");
         assert_eq!(one_line("src/a b.rs"), "src/a b.rs");
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn windows_header() {
-        let home = Path::new(r"C:\Users\me");
-        let dir = r"C:\Users\me\repo";
-        assert_eq!(basename(dir), "repo");
-        assert_eq!(tilde_under(dir, home), r"~\repo");
-        assert_eq!(expand_tilde(r"~\repo", Some(home)).unwrap(), Path::new(dir));
     }
 
     #[test]

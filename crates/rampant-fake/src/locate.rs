@@ -1,14 +1,12 @@
 //! Finding the binaries tests run.
 
 use std::io;
-#[cfg(unix)]
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use rampant_core::channel::CHANNEL_ENV;
-#[cfg(unix)]
 use rampant_core::channel::{Channel, ChannelPaths};
 
 /// Run a rampant binary with the same platform defaults as ChannelPaths::new,
@@ -25,10 +23,6 @@ pub fn channel_command(binary: impl AsRef<std::ffi::OsStr>) -> Command {
     );
     let mut command = Command::new(binary);
     command.env(CHANNEL_ENV, channel);
-    #[cfg(windows)]
-    command
-        .env_remove("RAMPANT_LOCALAPPDATA")
-        .env_remove("LOCALAPPDATA");
     command
         .env_remove("RAMPANT_CHANNEL_DATA_DIR")
         .env_remove("RAMPANT_CHANNEL_RUNTIME_DIR")
@@ -40,7 +34,6 @@ pub fn channel_command(binary: impl AsRef<std::ffi::OsStr>) -> Command {
 /// Removes the runtime and data directories, crash reports included, that
 /// binaries started by [`channel_command`] made for the test channel
 /// `channel`. Panics on a channel that isn't named `test-`.
-#[cfg(unix)]
 pub fn remove_channel(channel: &str) {
     assert!(channel.starts_with("test-"), "{channel} is no test channel");
     let paths = ChannelPaths::new(
@@ -144,7 +137,6 @@ fn stable_copy(exe: &Path, name: &str, dir: &Path) -> io::Result<PathBuf> {
                 let seq = SEQ.fetch_add(1, Ordering::Relaxed);
                 let tmp = dir.join(format!("{name}.{}.{seq}.tmp", std::process::id()));
                 let mut options = std::fs::OpenOptions::new();
-                #[cfg(unix)]
                 options.mode(0o755);
                 let mut copy = options.write(true).create_new(true).open(&tmp)?;
                 io::copy(&mut source, &mut copy)?;

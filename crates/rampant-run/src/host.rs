@@ -3,7 +3,6 @@
 //! Shared by every process that outlives rampantd and the app.
 
 use std::path::Path;
-#[cfg(unix)]
 use std::{
     fs::{self, File},
     io,
@@ -13,17 +12,14 @@ use std::{
 
 use rampant_core::channel::ChannelPaths;
 use rampant_core::ipc::IpcListener;
-#[cfg(unix)]
 use rampant_core::ipc::IpcStream;
 
-#[cfg(unix)]
 use crate::session_dir::{self, SHIM_LOG};
 
 /// Leaves the launcher's session and process group, so the shim survives
 /// its parent's group being signaled. Ignores SIGHUP and SIGPIPE and closes
 /// inherited descriptors, so neither the shim nor the child keeps the
 /// launcher's pipes or sockets open.
-#[cfg(unix)]
 pub fn detach() -> Result<(), String> {
     // SAFETY: setting dispositions to SIG_IGN has no preconditions.
     unsafe {
@@ -49,7 +45,6 @@ pub fn detach() -> Result<(), String> {
 /// The open ones are listed in `/dev/fd`: trying every number up to the
 /// table's size, which can be tens of thousands, takes milliseconds that
 /// every start waits for.
-#[cfg(unix)]
 fn close_inherited_fds() {
     let open: Option<Vec<libc::c_int>> = fs::read_dir("/dev/fd").ok().map(|entries| {
         entries
@@ -74,7 +69,6 @@ fn close_inherited_fds() {
 
 /// Points stdin and stdout at `/dev/null` and stderr at `shim.log`, so the
 /// shim doesn't depend on descriptors its launcher may close.
-#[cfg(unix)]
 pub fn redirect_stdio(dir: &Path) -> Result<(), String> {
     let log = session_dir::open_append(&dir.join(SHIM_LOG))
         .map_err(|e| format!("cannot open {SHIM_LOG}: {e}"))?;
@@ -94,7 +88,6 @@ pub fn redirect_stdio(dir: &Path) -> Result<(), String> {
 
 /// The shim's listening socket, removed when dropped if it is still the one
 /// this shim bound.
-#[cfg(unix)]
 pub struct BoundSocket {
     pub listener: IpcListener,
     path: PathBuf,
@@ -103,7 +96,6 @@ pub struct BoundSocket {
     id: Option<(u64, u64)>,
 }
 
-#[cfg(unix)]
 impl Drop for BoundSocket {
     fn drop(&mut self) {
         if self.id.is_some()
@@ -117,7 +109,6 @@ impl Drop for BoundSocket {
 /// Binds the run's socket. Only the holder of the run's lock binds it, so
 /// a socket file left there is a dead shim's and is replaced. One that still
 /// answers belongs to another run whose IDs hash the same; that is refused.
-#[cfg(unix)]
 pub fn bind(paths: &ChannelPaths, path: &Path) -> Result<BoundSocket, String> {
     paths
         .ensure_shim_socket_dir()
@@ -137,23 +128,4 @@ pub fn bind(paths: &ChannelPaths, path: &Path) -> Result<BoundSocket, String> {
         path: path.to_owned(),
         id: fs::symlink_metadata(path).map(|m| (m.dev(), m.ino())).ok(),
     })
-}
-
-#[cfg(windows)]
-pub struct BoundSocket {
-    pub listener: IpcListener,
-}
-
-#[cfg(windows)]
-impl Drop for BoundSocket {
-    fn drop(&mut self) {
-        self.listener.close();
-    }
-}
-
-#[cfg(windows)]
-pub fn bind(_: &ChannelPaths, path: &Path) -> Result<BoundSocket, String> {
-    IpcListener::bind(path)
-        .map(|listener| BoundSocket { listener })
-        .map_err(|e| format!("cannot bind {}: {e}", path.display()))
 }

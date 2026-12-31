@@ -1,8 +1,6 @@
 //! Asks the library in an app what is on the screen.
 
-#[cfg(unix)]
 use std::io::{self, Read as _, Write as _};
-#[cfg(unix)]
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -179,7 +177,6 @@ pub fn read(sockets: &Path, pid: u32) -> Result<Raw, Unread> {
     Raw::parse(&ask(sockets, pid, b's', SCREEN)?)
 }
 
-#[cfg(unix)]
 fn ask(sockets: &Path, pid: u32, what: u8, limit: Duration) -> Result<String, Unread> {
     let end = Instant::now() + limit;
     let mut stream =
@@ -208,12 +205,6 @@ fn ask(sockets: &Path, pid: u32, what: u8, limit: Duration) -> Result<String, Un
     };
     let answer = talk().map_err(|_| Unread::Busy)?;
     Ok(String::from_utf8_lossy(&answer).into_owned())
-}
-
-#[cfg(not(unix))]
-fn ask(_: &Path, _: u32, _: u8, _: Duration) -> Result<String, Unread> {
-    let _ = (Instant::now(), MAX);
-    Err(Unread::Absent)
 }
 
 #[cfg(test)]
@@ -251,7 +242,6 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     #[test]
     fn an_answer_ends_with_the_connection() {
         let dir = tempfile::tempdir().unwrap();
@@ -265,7 +255,6 @@ mod tests {
         told.join().unwrap();
     }
 
-    #[cfg(unix)]
     #[test]
     fn an_app_that_never_answers_is_busy() {
         let dir = tempfile::tempdir().unwrap();

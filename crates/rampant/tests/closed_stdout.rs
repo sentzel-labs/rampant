@@ -1,4 +1,3 @@
-#![cfg(unix)]
 //! A closed stdout, as `rampant … | head` leaves it, ends rampant as SIGPIPE
 //! ends other CLIs: no message and no crash report.
 

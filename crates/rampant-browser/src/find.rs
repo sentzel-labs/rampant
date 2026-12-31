@@ -23,7 +23,6 @@ impl Places {
                 .filter(|v| !v.is_empty())
                 .map(PathBuf::from),
             home: std::env::var_os("HOME")
-                .or_else(|| std::env::var_os("USERPROFILE"))
                 .filter(|v| !v.is_empty())
                 .map(PathBuf::from),
             path: std::env::var_os("PATH"),
@@ -98,7 +97,7 @@ fn installed(home: Option<&Path>) -> Vec<PathBuf> {
         .collect()
 }
 
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(not(target_os = "macos"))]
 fn installed(_: Option<&Path>) -> Vec<PathBuf> {
     [
         "/opt/google/chrome/chrome",
@@ -112,20 +111,6 @@ fn installed(_: Option<&Path>) -> Vec<PathBuf> {
     .into_iter()
     .map(PathBuf::from)
     .collect()
-}
-
-#[cfg(windows)]
-fn installed(_: Option<&Path>) -> Vec<PathBuf> {
-    let mut found = Vec::new();
-    for var in ["PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"] {
-        let Some(root) = std::env::var_os(var).map(PathBuf::from) else {
-            continue;
-        };
-        found.push(root.join(r"Google\Chrome\Application\chrome.exe"));
-        found.push(root.join(r"Microsoft\Edge\Application\msedge.exe"));
-        found.push(root.join(r"Chromium\Application\chrome.exe"));
-    }
-    found
 }
 
 /// The names a browser goes by on `PATH`.
@@ -151,11 +136,7 @@ fn on_path(path: Option<&OsStr>) -> Vec<PathBuf> {
     NAMES
         .iter()
         .flat_map(|name| {
-            let name = if cfg!(windows) {
-                format!("{name}.exe")
-            } else {
-                (*name).to_owned()
-            };
+            let name = (*name).to_owned();
             dirs.iter()
                 .map(move |dir| dir.join(&name))
                 .collect::<Vec<_>>()
@@ -168,8 +149,6 @@ fn on_path(path: Option<&OsStr>) -> Vec<PathBuf> {
 fn downloaded(home: &Path) -> Vec<PathBuf> {
     let caches = if cfg!(target_os = "macos") {
         vec![home.join("Library/Caches/ms-playwright")]
-    } else if cfg!(windows) {
-        vec![home.join(r"AppData\Local\ms-playwright")]
     } else {
         vec![home.join(".cache/ms-playwright")]
     };
@@ -228,9 +207,7 @@ fn executables(dir: &Path) -> Vec<PathBuf> {
         let inner = entry.path();
         for name in [
             "chrome-headless-shell",
-            "chrome-headless-shell.exe",
             "chrome",
-            "chrome.exe",
             "Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
             "Chromium.app/Contents/MacOS/Chromium",
         ] {
@@ -245,14 +222,9 @@ fn runnable(path: &Path) -> bool {
     let Ok(meta) = path.metadata() else {
         return false;
     };
-    #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         meta.is_file() && meta.permissions().mode() & 0o111 != 0
-    }
-    #[cfg(not(unix))]
-    {
-        meta.is_file()
     }
 }
 
@@ -271,7 +243,6 @@ mod tests {
     fn executable(path: &Path) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, "#!/bin/sh\n").unwrap();
-        #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -295,7 +266,6 @@ mod tests {
         assert_eq!(browser(&places).unwrap(), chosen);
     }
 
-    #[cfg(unix)]
     #[test]
     fn path_names_are_tried_in_order() {
         let dir = tempfile::tempdir().unwrap();
@@ -315,8 +285,6 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let cache = if cfg!(target_os = "macos") {
             home.path().join("Library/Caches/ms-playwright")
-        } else if cfg!(windows) {
-            home.path().join(r"AppData\Local\ms-playwright")
         } else {
             home.path().join(".cache/ms-playwright")
         };

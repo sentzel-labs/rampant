@@ -647,7 +647,7 @@ fn validate(p: &WatchProposal) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::watches::program::tests::program;

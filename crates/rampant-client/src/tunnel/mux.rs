@@ -943,7 +943,6 @@ fn receive_into(mut socket: &TcpStream, stream: &MuxStream) -> Result<(), Reset>
 /// Ends `socket` so its peer sees a broken connection, where the platform
 /// allows it, rather than the orderly end of a response cut short.
 pub fn break_off(socket: &TcpStream) {
-    #[cfg(unix)]
     {
         use std::os::fd::AsRawFd as _;
         let linger = libc::linger {
@@ -964,8 +963,6 @@ pub fn break_off(socket: &TcpStream) {
         // Wakes a thread reading it; closing it then sends the reset.
         let _ = socket.shutdown(Shutdown::Read);
     }
-    #[cfg(not(unix))]
-    let _ = socket.shutdown(Shutdown::Both);
 }
 
 #[cfg(test)]

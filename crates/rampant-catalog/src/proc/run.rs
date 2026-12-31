@@ -1,17 +1,13 @@
 use super::{Ended, Log, MAX_LINE};
 use std::io;
-#[cfg(unix)]
 use std::os::fd::OwnedFd;
-#[cfg(unix)]
 use std::os::unix::process::CommandExt as _;
 use std::process::{Child, Command, ExitStatus, Output, Stdio};
 use std::time::{Duration, Instant};
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-#[cfg(unix)]
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
-#[cfg(unix)]
 use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, kill_process_group, waitid};
 
 /// stderr kept per run; the tail is kept because that is where the error
@@ -43,12 +39,7 @@ pub struct Run {
     child: Child,
     reaped: bool,
     /// stdout and stderr; `None` once at end of file.
-    #[cfg(unix)]
     pipes: [Option<OwnedFd>; 2],
-    #[cfg(windows)]
-    job: rampant_run::procs::Job,
-    #[cfg(windows)]
-    pipes: std::sync::mpsc::Receiver<(usize, io::Result<Vec<u8>>)>,
     stdout_cap: usize,
     pub stdout: Vec<u8>,
     pub stdout_truncated: bool,
@@ -154,36 +145,6 @@ impl Run {
     /// Starts `cmd` in a process group of its own with stdout and stderr
     /// piped, keeping at most `stdout_cap` bytes of stdout.
     pub fn spawn(cmd: &mut Command, stdout_cap: usize) -> io::Result<Self> {
-        #[cfg(windows)]
-        {
-            let (job, mut child) =
-                rampant_run::procs::Job::spawn(cmd.stdout(Stdio::piped()).stderr(Stdio::piped()))?;
-            let (tx, pipes) = std::sync::mpsc::sync_channel(8);
-            for (i, mut pipe) in [
-                Box::new(child.stdout.take().unwrap()) as Box<dyn io::Read + Send>,
-                Box::new(child.stderr.take().unwrap()),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                let tx = tx.clone();
-                std::thread::Builder::new().spawn(move || {
-                    loop {
-                        let mut buf = vec![0; 65536];
-                        let result = pipe.read(&mut buf).map(|n| {
-                            buf.truncate(n);
-                            buf
-                        });
-                        let done = !matches!(&result,Ok(b) if !b.is_empty());
-                        if tx.send((i, result)).is_err() || done {
-                            break;
-                        }
-                    }
-                })?;
-            }
-            Ok(Self::new(child, stdout_cap, job, pipes))
-        }
-        #[cfg(unix)]
         {
             let child = rampant_core::spawn::spawn(
                 cmd.stdout(Stdio::piped())
@@ -194,13 +155,7 @@ impl Run {
         }
     }
 
-    fn new(
-        child: Child,
-        stdout_cap: usize,
-        #[cfg(windows)] job: rampant_run::procs::Job,
-        #[cfg(windows)] pipes: std::sync::mpsc::Receiver<(usize, io::Result<Vec<u8>>)>,
-    ) -> Self {
-        #[cfg(unix)]
+    fn new(child: Child, stdout_cap: usize) -> Self {
         let (child, pipes) = {
             let mut child = child;
             let pipes = [
@@ -213,8 +168,6 @@ impl Run {
             child,
             reaped: false,
             pipes,
-            #[cfg(windows)]
-            job,
             stdout_cap,
             stdout: Vec::new(),
             stdout_truncated: false,
@@ -320,7 +273,6 @@ impl Run {
         if !self.kill_group_at_exit {
             return self.child.try_wait();
         }
-        #[cfg(unix)]
         {
             let pid = Pid::from_child(&self.child);
             let exited = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
@@ -332,15 +284,6 @@ impl Run {
             self.drain()?;
             let _ = kill_process_group(pid, Signal::KILL);
             self.child.wait().map(Some)
-        }
-        #[cfg(windows)]
-        {
-            let Some(status) = self.child.try_wait()? else {
-                return Ok(None);
-            };
-            self.drain()?;
-            let _ = self.job.terminate();
-            Ok(Some(status))
         }
     }
 
@@ -392,20 +335,14 @@ impl Run {
                 break;
             }
         }
-        #[cfg(unix)]
         {
             self.pipes = [None, None];
         }
         Ok(())
     }
 
-    #[cfg(unix)]
     fn open(&self) -> bool {
         self.pipes.iter().any(Option::is_some)
-    }
-    #[cfg(windows)]
-    fn open(&self) -> bool {
-        true
     }
 
     /// Sleeps before the exit of a child that closed its output is asked
@@ -419,44 +356,9 @@ impl Run {
         self.exit_poll = (self.exit_poll * 2).min(POLL_INTERVAL);
     }
 
-    #[cfg(windows)]
-    fn terminate(&mut self) -> io::Result<()> {
-        self.kill()
-    }
-    #[cfg(windows)]
-    fn kill(&mut self) -> io::Result<()> {
-        self.job.terminate()?;
-        self.child.wait()?;
-        self.reaped = true;
-        Ok(())
-    }
-    #[cfg(windows)]
-    fn pump(&mut self, timeout: Duration) -> io::Result<bool> {
-        use std::sync::mpsc::RecvTimeoutError;
-        match self.pipes.recv_timeout(timeout) {
-            Ok((i, result)) => {
-                let buf = result?;
-                if buf.is_empty() {
-                    self.stdout_eof |= i == 0;
-                } else {
-                    self.capture(i, &buf);
-                }
-                Ok(true)
-            }
-            Err(RecvTimeoutError::Disconnected) => {
-                if !self.reaped {
-                    self.await_exit(timeout);
-                }
-                Ok(false)
-            }
-            Err(RecvTimeoutError::Timeout) => Ok(false),
-        }
-    }
-
     /// The child's [`strays`], when reading lines: a hook may be a runner
     /// that gives each check a group of its own. What a stopped git left
     /// running, it left on purpose.
-    #[cfg(unix)]
     fn strays(&self) -> Vec<rampant_run::sample::Proc> {
         match self.lines {
             Some(_) => strays(self.child.id() as i32),
@@ -469,7 +371,6 @@ impl Run {
     /// meanwhile: until the child has exited and none of the others is
     /// left. Then kills those that are, and reaps the child. The child
     /// stays unreaped until then, so its pid still names its group.
-    #[cfg(unix)]
     fn terminate(&mut self) -> io::Result<()> {
         use rampant_run::procs::signal_stray;
         let pid = Pid::from_child(&self.child);
@@ -517,7 +418,6 @@ impl Run {
     /// Kills the child's process group and reaps the child. Until it is
     /// reaped, the child's pid names its group, so the signal cannot reach
     /// another.
-    #[cfg(unix)]
     fn kill(&mut self) -> io::Result<()> {
         let _ = kill_process_group(Pid::from_child(&self.child), Signal::KILL);
         self.child.wait()?;
@@ -527,7 +427,6 @@ impl Run {
 
     /// Waits up to `timeout` for output and reads what is ready. Returns
     /// whether a pipe was ready: had output or reached end of file.
-    #[cfg(unix)]
     fn pump(&mut self, timeout: Duration) -> io::Result<bool> {
         let open: Vec<usize> = (0..2).filter(|&i| self.pipes[i].is_some()).collect();
         if open.is_empty() {
@@ -625,7 +524,6 @@ impl Run {
 
 /// The live descendants of `leader`, which leads a process group, outside
 /// that group. Found by their parents, so ask while those live.
-#[cfg(unix)]
 pub fn strays(leader: i32) -> Vec<rampant_run::sample::Proc> {
     let mut strays = rampant_run::procs::descendants(leader).unwrap_or_default();
     strays.retain(|p| p.pgid != leader);
@@ -634,7 +532,7 @@ pub fn strays(leader: i32) -> Vec<rampant_run::sample::Proc> {
 
 /// Whether no live process is left in process group `pgid`. macOS leaves
 /// zombies out of a group's signals.
-#[cfg(all(unix, not(target_os = "linux")))]
+#[cfg(not(target_os = "linux"))]
 pub fn group_empty(pgid: i32) -> bool {
     Pid::from_raw(pgid).is_none_or(|pgid| rustix::process::test_kill_process_group(pgid).is_err())
 }
@@ -656,7 +554,7 @@ impl Drop for Run {
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -935,55 +833,5 @@ sleep 0.3; echo ready; wait"#,
             assert!(Instant::now() < deadline, "timed out waiting for {what}");
             std::thread::sleep(Duration::from_millis(20));
         }
-    }
-}
-#[cfg(all(test, windows))]
-mod windows_tests {
-    use super::*;
-    #[test]
-    fn capture_and_timeout() {
-        let mut cmd = Command::new("cmd.exe");
-        cmd.args(["/d", "/c", "echo hello"]);
-        let out = output_by(&mut cmd, Instant::now() + Duration::from_secs(10))
-            .unwrap()
-            .unwrap();
-        assert!(out.status.success());
-        assert_eq!(out.stdout, b"hello\r\n");
-        let mut cmd = Command::new("cmd.exe");
-        cmd.args(["/d", "/c", "ping -n 30 127.0.0.1"]);
-        let mut run = Run::spawn(&mut cmd, 8).unwrap();
-        assert!(run.wait(Duration::from_secs(1)).unwrap().is_none());
-        assert!(run.stdout_eof && run.stdout_truncated);
-    }
-    /// Its output closed, a command that runs on keeps its exit status and
-    /// is asked after at the interval.
-    #[test]
-    fn waits_on_once_the_output_is_closed() {
-        let mut cmd = Command::new("cmd.exe");
-        cmd.args(["/d", "/c", "exit 3"]);
-        let mut run = Run::spawn(&mut cmd, 8).unwrap();
-        let end = run.wait(Duration::from_secs(10)).unwrap().unwrap();
-        assert_eq!(end.code(), Some(3));
-        run.exit_poll = FIRST_EXIT_POLL;
-        for _ in 0..12 {
-            run.await_exit(POLL_INTERVAL);
-        }
-        assert_eq!(run.exit_poll, POLL_INTERVAL);
-    }
-    #[test]
-    fn hook_lines() {
-        let mut cmd = Command::new("cmd.exe");
-        cmd.args(["/d", "/c", "echo hello"]);
-        let mut run = Run::spawn_lines(&mut cmd).unwrap();
-        let mut lines = vec![];
-        let end = run
-            .wait_lines(
-                Duration::from_secs(10),
-                &AtomicBool::new(false),
-                &mut |line| lines.push(line.to_owned()),
-            )
-            .unwrap();
-        assert!(matches!(end,Ended::Exited(s) if s.success()));
-        assert_eq!(lines, ["hello"]);
     }
 }

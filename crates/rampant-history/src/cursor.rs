@@ -292,16 +292,7 @@ pub fn read_lines(
 }
 
 fn mtime_ns(m: &std::fs::Metadata) -> i64 {
-    #[cfg(unix)]
-    {
-        m.mtime() * 1_000_000_000 + m.mtime_nsec()
-    }
-    #[cfg(windows)]
-    {
-        m.mtime()
-            .saturating_mul(1_000_000_000)
-            .saturating_add(m.mtime_nsec())
-    }
+    m.mtime() * 1_000_000_000 + m.mtime_nsec()
 }
 
 /// Whether the open `file` is the one `stat` describes.

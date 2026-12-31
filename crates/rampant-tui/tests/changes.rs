@@ -2,8 +2,6 @@
 //! an uncommitted edit, the changes key opens the panel, and it lists the
 //! file and shows the lines that changed.
 
-#![cfg(unix)]
-
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;

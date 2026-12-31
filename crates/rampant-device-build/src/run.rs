@@ -53,7 +53,6 @@ pub(crate) fn xcodebuild(
 /// process group once its own input ends, which it does however the parent
 /// comes to its end. `$1` is the lock's descriptor: this script holds it
 /// until the command is gone, and nothing the command starts can keep it.
-#[cfg(unix)]
 const SCRIPT: &str = r#"
 lock=$1; shift
 exec 3<&0
@@ -77,7 +76,6 @@ kill -KILL $watch 2>/dev/null
 exit $code
 "#;
 
-#[cfg(unix)]
 fn command(
     turn: &Turn,
     program: &str,
@@ -151,19 +149,6 @@ fn command(
     })
 }
 
-#[cfg(not(unix))]
-fn command(
-    turn: &Turn,
-    program: &str,
-    _: &Path,
-    _: &[String],
-    _: &Path,
-    _: Duration,
-) -> Result<Ran, String> {
-    let _ = &turn.0;
-    Err(format!("{program} needs a Mac"))
-}
-
 /// What `xcodebuild` writes into a project when it looks up the versions of
 /// packages, as it was before. It is put back when this is dropped.
 pub(crate) struct AsItWas {
@@ -222,7 +207,7 @@ fn remove_empty(dir: &Path) {
     let _ = fs::remove_dir(dir);
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use std::process::{Command, Stdio};
     use std::time::Instant;

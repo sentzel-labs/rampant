@@ -37,8 +37,6 @@ sha2.workspace = true
 ulid = { workspace = true, features = ["std"] }
 unicode-width = "0.2"
 
-[build-dependencies]
-rampant-build = { path = "../rampant-build", features = ["windows-icon"] }
 
 [dev-dependencies]
 rampant-fake = { path = "../rampant-fake" }

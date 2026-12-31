@@ -678,7 +678,6 @@ mod tests {
 
     /// A git still running at the deadline is killed, so the capture
     /// returns on time and its worktree is free again soon after.
-    #[cfg(unix)]
     #[test]
     fn a_slow_git_is_stopped_at_the_deadline() {
         use std::os::unix::fs::PermissionsExt;

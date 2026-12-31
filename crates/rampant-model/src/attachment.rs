@@ -586,12 +586,6 @@ mod tests {
         assert!(is_source_line(&format!(
             "[Pasted text: source: /tmp/rampant/pastes/{hex}.txt]"
         )));
-        #[cfg(windows)]
-        {
-            let path = std::path::Path::new(r"C:\data\attachments").join(&hex);
-            assert!(is_source_line(&source_line(SourceKind::Image, &path)));
-            assert_eq!(file_name(r"C:\clips\demo.mp4"), "demo.mp4");
-        }
         assert_eq!(
             source_line(
                 SourceKind::Image,

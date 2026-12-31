@@ -18,10 +18,8 @@
 //! was last stored or sent.
 
 use std::fs;
-#[cfg(unix)]
 use std::io::Read;
 use std::io::{self, Write};
-#[cfg(unix)]
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -86,15 +84,9 @@ pub fn text_file(paths: &ChannelPaths, id: &str) -> io::Result<PathBuf> {
 }
 
 /// Whether `a` and `b` name one file.
-#[cfg(unix)]
 fn same_file(a: &Path, b: &Path) -> bool {
     let id = |p: &Path| fs::symlink_metadata(p).ok().map(|m| (m.dev(), m.ino()));
     id(a).is_some_and(|a| Some(a) == id(b))
-}
-
-#[cfg(not(unix))]
-fn same_file(_: &Path, _: &Path) -> bool {
-    false
 }
 
 /// The name `bytes` have in the store.
@@ -134,12 +126,10 @@ pub fn store_chunks(paths: &ChannelPaths, chunks: &[impl AsRef<[u8]>]) -> io::Re
 /// [`store_chunks`], for a store in the directory `dir`.
 pub(crate) fn store_in(dir: &Path, chunks: &[impl AsRef<[u8]>]) -> io::Result<String> {
     let id = chunks_id(chunks);
-    #[cfg(unix)]
     let len = chunks.iter().map(|c| c.as_ref().len() as u64).sum::<u64>();
     let target = dir.join(&id);
     // Refreshed, then found still in place: rampantd moves a file aside
     // before it deletes it, and puts back one refreshed meanwhile.
-    #[cfg(unix)]
     let kept = fs::symlink_metadata(&target)
         .is_ok_and(|m| m.file_type().is_file() && m.len() == len)
         && fs::OpenOptions::new()
@@ -155,7 +145,6 @@ pub(crate) fn store_in(dir: &Path, chunks: &[impl AsRef<[u8]>]) -> io::Result<St
                 Ok(fs::symlink_metadata(&target)?.ino() == inode)
             })
             .unwrap_or(false);
-    #[cfg(unix)]
     if kept {
         return Ok(id);
     }
@@ -164,7 +153,6 @@ pub(crate) fn store_in(dir: &Path, chunks: &[impl AsRef<[u8]>]) -> io::Result<St
     Ok(id)
 }
 
-#[cfg(unix)]
 fn matches_chunks(file: &mut fs::File, chunks: &[impl AsRef<[u8]>]) -> io::Result<bool> {
     let mut buf = [0u8; 64 * 1024];
     for chunk in chunks {
@@ -367,8 +355,6 @@ fn write_new(dir: &Path, target: &Path, chunks: &[impl AsRef<[u8]>]) -> io::Resu
             file.write_all(chunk.as_ref())?;
         }
         file.sync_all()?;
-        #[cfg(windows)]
-        drop(file);
         fs::rename(&tmp, target)
     })();
     if written.is_err() {
@@ -419,7 +405,6 @@ mod tests {
             assert_eq!(path.parent().unwrap().parent().unwrap(), texts, "{name:?}");
             assert!(fs::symlink_metadata(&path).unwrap().is_file());
         }
-        #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
@@ -504,7 +489,6 @@ mod tests {
         assert_eq!(text_file(&paths, &id).unwrap(), file);
         // Only the text is there, for the user alone.
         assert_eq!(fs::read_dir(file.parent().unwrap()).unwrap().count(), 1);
-        #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;

@@ -623,17 +623,14 @@ pub fn upload_transfer_bundle_with_cancel(
     let mut child_stdin = proc
         .take_stdin()
         .ok_or_else(|| io::Error::other("missing bridge stdin pipe"))?;
-    #[cfg_attr(unix, allow(unused_mut))]
-    let mut child_stdout = proc
+    let child_stdout = proc
         .take_stdout()
         .ok_or_else(|| io::Error::other("missing bridge stdout pipe"))?;
     let stderr_tail = proc.stderr_tail.clone();
 
     let stop = Arc::new(AtomicBool::new(false));
-    #[cfg(unix)]
     let hb_timeout = config.timing.heartbeat_timeout;
     let handshake_deadline = Instant::now() + config.timing.startup_timeout;
-    #[cfg(unix)]
     let stdout_fd = {
         use std::os::unix::io::AsRawFd;
         child_stdout.as_raw_fd()
@@ -684,15 +681,12 @@ pub fn upload_transfer_bundle_with_cancel(
     }
 
     // First frame is either BulkFrame::Complete (already staged) or Resume.
-    #[cfg(unix)]
     let first_read = crate::bridge::polled::read_bulk_frame(
         stdout_fd,
         hb_timeout,
         || is_canceled(&cancel),
         &stop,
     );
-    #[cfg(not(unix))]
-    let first_read = crate::bridge::read_bulk_frame(&mut child_stdout);
     let first = match first_read {
         Ok(Some(f)) => f,
         Ok(None) => {
@@ -825,15 +819,12 @@ pub fn upload_transfer_bundle_with_cancel(
         if is_canceled(&cancel) {
             break Err(canceled_err());
         }
-        #[cfg(unix)]
         let next = crate::bridge::polled::read_bulk_frame(
             stdout_fd,
             hb_timeout,
             || is_canceled(&cancel),
             &stop,
         );
-        #[cfg(not(unix))]
-        let next = crate::bridge::read_bulk_frame(&mut child_stdout);
         let frame = match next {
             Ok(Some(f)) => f,
             Ok(None) => {
@@ -1002,16 +993,13 @@ pub fn download_transfer_bundle_with_cancel(
         ];
         let mut proc = BridgeProcess::spawn(config, &args, None)?;
         let _child_stdin = proc.take_stdin();
-        #[cfg_attr(unix, allow(unused_mut))]
-        let mut child_stdout = proc
+        let child_stdout = proc
             .take_stdout()
             .ok_or_else(|| io::Error::other("missing bridge stdout pipe"))?;
 
         let stop = Arc::new(AtomicBool::new(false));
-        #[cfg(unix)]
         let hb_timeout = config.timing.heartbeat_timeout;
         let deadline = Instant::now() + config.timing.startup_timeout;
-        #[cfg(unix)]
         let stdout_fd = {
             use std::os::unix::io::AsRawFd;
             child_stdout.as_raw_fd()
@@ -1113,15 +1101,12 @@ pub fn download_transfer_bundle_with_cancel(
                 stop.store(true, Ordering::Release);
                 return Err(canceled_err());
             }
-            #[cfg(unix)]
             let next = crate::bridge::polled::read_bulk_frame(
                 stdout_fd,
                 hb_timeout,
                 || is_canceled(&cancel),
                 &stop,
             );
-            #[cfg(not(unix))]
-            let next = crate::bridge::read_bulk_frame(&mut child_stdout);
             let frame = match next {
                 Ok(Some(f)) => f,
                 Ok(None) => {
@@ -1534,17 +1519,11 @@ fn put_file(config: &SshConfig, mode: BridgeMode, bytes: &[u8]) -> Result<(), Ss
     }
 }
 
-#[cfg(unix)]
 fn read_bulk_answer(stdout: &std::process::ChildStdout) -> io::Result<Option<BulkFrame>> {
     use std::os::unix::io::AsRawFd;
     let deadline = Instant::now() + crate::bridge::ATTACHMENT_TIMEOUT;
     let going = AtomicBool::new(false);
     crate::bridge::polled::read_bulk_frame_by(stdout.as_raw_fd(), deadline, &going)
-}
-
-#[cfg(not(unix))]
-fn read_bulk_answer(stdout: &std::process::ChildStdout) -> io::Result<Option<BulkFrame>> {
-    crate::bridge::read_bulk_frame(&mut crate::bridge::readable(stdout)?)
 }
 
 /// A verified `rampant bridge` process in `mode` and its two ends, unless
@@ -1688,7 +1667,6 @@ fn open_bridge(
 /// Reads the handshake of a `rampant bridge` that `config` started from its
 /// `stdout`, giving up at `deadline()`, asked again and again, or once
 /// `stop` is set.
-#[cfg(unix)]
 fn read_handshake(
     config: &SshConfig,
     stdout: &std::process::ChildStdout,
@@ -1702,20 +1680,6 @@ fn read_handshake(
         polled::skip_shell_noise(fd, || Some(deadline()), stop)?;
     }
     polled::read_handshake(fd, || Some(deadline()), stop)
-}
-
-#[cfg(not(unix))]
-fn read_handshake(
-    config: &SshConfig,
-    stdout: &std::process::ChildStdout,
-    _deadline: impl Fn() -> Instant,
-    _stop: &AtomicBool,
-) -> io::Result<BridgeHandshake> {
-    let mut stdout = crate::bridge::readable(stdout)?;
-    if matches!(config.transport, SshTransport::Ssh(_)) {
-        skip_shell_noise(&mut stdout)?;
-    }
-    crate::bridge::read_handshake(&mut stdout)
 }
 
 fn validate_handshake(
@@ -1879,7 +1843,6 @@ impl ActiveProxy {
 
     /// When the connection counts as lost unless the server is heard before.
     /// It is past once a write has stalled.
-    #[cfg(unix)]
     fn deadline(&self, timing: &BridgeTiming) -> Instant {
         if self.heartbeat.write_stalled(timing.write_timeout) {
             return Instant::now();
@@ -2035,7 +1998,6 @@ fn start_proxy(
     Ok(())
 }
 
-#[cfg(unix)]
 fn read_next_frame(
     stdout: &std::process::ChildStdout,
     proxy: &ActiveProxy,
@@ -2048,15 +2010,6 @@ fn read_next_frame(
         || proxy.note_peer_activity(),
         &proxy.stop,
     )
-}
-
-#[cfg(not(unix))]
-fn read_next_frame(
-    stdout: &std::process::ChildStdout,
-    _proxy: &ActiveProxy,
-    _timing: &BridgeTiming,
-) -> io::Result<Option<BridgeFrame>> {
-    crate::bridge::read_bridge_frame(&mut crate::bridge::readable(stdout)?)
 }
 
 enum FirstMsgAction {
@@ -2447,7 +2400,6 @@ mod tests {
         ));
     }
 
-    #[cfg(unix)]
     fn write_test_script(dir: &Path, name: &str, body: &str) -> PathBuf {
         use std::os::unix::fs::PermissionsExt;
         let path = dir.join(name);
@@ -2458,7 +2410,6 @@ mod tests {
         path
     }
 
-    #[cfg(unix)]
     #[test]
     fn upload_error_does_not_deadlock_writer_join_when_peer_stops_reading() {
         // Fake bridge prints Ready + Resume + immediate Error, then sleeps
@@ -2546,7 +2497,6 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     #[test]
     fn upload_and_download_cancel_promptly() {
         let tmp = tempfile::tempdir().unwrap();
@@ -2677,7 +2627,6 @@ mod tests {
         assert!(matches!(err, SshError::Io(e) if e.kind() == io::ErrorKind::Interrupted));
     }
 
-    #[cfg(unix)]
     #[test]
     fn download_retries_from_zero_when_existing_part_exceeds_bundle_size() {
         let tmp = tempfile::tempdir().unwrap();
@@ -2774,7 +2723,6 @@ mod tests {
         assert!(!part.exists());
     }
 
-    #[cfg(unix)]
     #[test]
     fn remote_terminal_connector_handle_tracks_live_updates() {
         let tmp = tempfile::tempdir().unwrap();

@@ -16,13 +16,10 @@
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
 mod convert;
-#[cfg(unix)]
 mod crashes;
 mod guard;
 mod logs;
-#[cfg(unix)]
 mod output;
-#[cfg(unix)]
 mod tethered;
 
 #[cfg(target_os = "macos")]

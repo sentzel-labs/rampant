@@ -3,8 +3,6 @@
 //! project root, and the project picker then lists its repository and
 //! opens it, all from the command palette.
 
-#![cfg(unix)]
-
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;

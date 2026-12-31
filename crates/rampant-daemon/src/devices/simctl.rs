@@ -25,7 +25,6 @@ use rampant_run::sample::Proc;
 use serde::Deserialize;
 use serde_json::Value;
 
-#[cfg(unix)]
 use super::detach;
 use super::memory::{self, Room};
 use super::reset::{Kept, Steps};
@@ -73,15 +72,11 @@ impl Simctl {
 
     /// Closes the files of a simulator that is shut down, or opens them.
     fn seal(&self, udid: &str, sealed: bool) -> Result<(), SimError> {
-        #[cfg(unix)]
         detach::seal(&self.device(udid), sealed).map_err(failed)?;
-        #[cfg(not(unix))]
-        let _ = (udid, sealed);
         Ok(())
     }
 
     /// The files of other simulators that a booted one uses.
-    #[cfg(unix)]
     fn strays(&self, udid: &str) -> Result<Vec<PathBuf>, SimError> {
         let homes = detach::Homes::new(&self.set, rampant_core::os::home_dir().as_deref());
         let mut found = detach::strays(&self.device(udid), &homes).map_err(failed)?;
@@ -98,11 +93,6 @@ impl Simctl {
         }
         found.extend(detach::open_strays(&open, udid, &homes));
         Ok(found)
-    }
-
-    #[cfg(not(unix))]
-    fn strays(&self, _: &str) -> Result<Vec<PathBuf>, SimError> {
-        Ok(Vec::new())
     }
 
     /// Whether a `simctl` waits for a copy of a simulator in the set, which
@@ -367,11 +357,7 @@ pub(super) fn is_id(text: &str) -> bool {
 /// The user's folder of macOS's crash reports, where it writes them whatever
 /// `HOME` says.
 pub(super) fn own_reports() -> Option<PathBuf> {
-    #[cfg(unix)]
-    return rampant_core::os::account_home()
-        .map(|home| home.join(rampant_core::crash::MACOS_REPORTS_DIR));
-    #[cfg(not(unix))]
-    None
+    rampant_core::os::account_home().map(|home| home.join(rampant_core::crash::MACOS_REPORTS_DIR))
 }
 
 /// Where the simulator `udid` writes its logs.
@@ -407,7 +393,6 @@ fn launchds(all: &[Proc]) -> Result<Vec<(String, Proc)>, SimError> {
 }
 
 /// The processes of a booted simulator, its `launchd_sim` first.
-#[cfg_attr(not(unix), allow(dead_code))]
 fn processes_of(udid: &str) -> Result<Vec<i32>, SimError> {
     let all = rampant_run::sample::processes().map_err(failed)?;
     let launchd = launchds(&all)?.into_iter().find(|(id, _)| id == udid);
@@ -642,15 +627,9 @@ impl Simulators for Simctl {
         Ok(())
     }
 
-    #[cfg(unix)]
     fn detach(&self, udid: &str, from: &str) -> Result<(), SimError> {
         detach::detach(&self.device(udid), from)
             .map_err(|e| failed(format!("the copy can't be made independent: {e}")))
-    }
-
-    #[cfg(not(unix))]
-    fn detach(&self, _: &str, _: &str) -> Result<(), SimError> {
-        Err(failed("there are no simulators here"))
     }
 
     fn configure(&self, udid: &str) -> Result<(), SimError> {
@@ -839,16 +818,10 @@ impl Simulators for Simctl {
         }
     }
 
-    #[cfg(unix)]
     fn free_bytes(&self) -> Option<u64> {
         let dir = self.set.ancestors().find(|p| p.exists())?;
         let stat = rustix::fs::statvfs(dir).ok()?;
         Some(stat.f_bavail * stat.f_frsize)
-    }
-
-    #[cfg(not(unix))]
-    fn free_bytes(&self) -> Option<u64> {
-        None
     }
 
     fn pressure(&self) -> Option<rampant_run::sample::Pressure> {

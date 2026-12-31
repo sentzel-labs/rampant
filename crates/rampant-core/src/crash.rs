@@ -14,9 +14,7 @@
 use std::backtrace::Backtrace;
 use std::fs;
 use std::io::{self, Read, Write};
-#[cfg(unix)]
 use std::mem::ManuallyDrop;
-#[cfg(unix)]
 use std::os::fd::FromRawFd;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -122,9 +120,6 @@ fn report(
         Some(path)
     });
     // SAFETY: fd 2 stays open; ManuallyDrop keeps it from being closed.
-    #[cfg(windows)]
-    let mut stderr = std::io::stderr();
-    #[cfg(unix)]
     let mut stderr = ManuallyDrop::new(unsafe { fs::File::from_raw_fd(2) });
     let _ = stderr.write_all(text.as_bytes());
     if let Some(path) = saved {
@@ -149,11 +144,9 @@ fn write_new(partial: &Path, path: &Path, bytes: &[u8]) -> io::Result<()> {
         .write(true)
         .create_new(true)
         .open(partial)?;
-    let result = file.write_all(bytes).and_then(|()| {
-        #[cfg(windows)]
-        drop(file);
-        fs::rename(partial, path)
-    });
+    let result = file
+        .write_all(bytes)
+        .and_then(|()| fs::rename(partial, path));
     if result.is_err() {
         let _ = fs::remove_file(partial);
     }

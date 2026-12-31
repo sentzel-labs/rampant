@@ -2972,8 +2972,7 @@ pub(crate) fn outcome(
     let term = rampant_core::os::Signal::Terminate.raw();
     match end {
         End::Exited { status, signal }
-            if cfg!(unix)
-                && by_rampant == Some(seal::RampantStop::Requested)
+            if by_rampant == Some(seal::RampantStop::Requested)
                 && harness == Harness::OpenCode
                 // OpenCode can report SIGTERM as the shell-style exit code.
                 && (signal == Some(term) || signal.is_none() && status == Some(128 + term)) =>
@@ -4214,7 +4213,6 @@ mod tests {
 
     /// A run rampant stopped to restart reads as restarted, unless a signal
     /// the stop doesn't send ended it, or rampant never meant to restart it.
-    #[cfg(unix)]
     #[test]
     fn a_restarted_run_reads_as_restarted_unless_something_else_killed_it() {
         let exited = |status, signal| End::Exited { status, signal };
@@ -4260,7 +4258,6 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     #[test]
     fn requested_opencode_stop_preserves_other_failures() {
         let requested = Some(seal::RampantStop::Requested);

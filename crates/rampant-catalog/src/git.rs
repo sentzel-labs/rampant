@@ -380,7 +380,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn parses_bare_record_and_keeps_non_utf8_paths() {
         let worktrees = parse(b"worktree /r/x.git\0bare\0\0worktree /r/\xff\0HEAD 1\0detached\0\0");
         assert!(worktrees[0].bare);

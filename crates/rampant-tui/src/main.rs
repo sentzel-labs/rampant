@@ -33,10 +33,7 @@ fn main() -> ExitCode {
     let result = ChannelPaths::current()
         .map_err(anyhow::Error::from)
         .and_then(|paths| match control {
-            #[cfg(unix)]
             Some(options) => rampant_tui::control::run(paths, options),
-            #[cfg(not(unix))]
-            Some(never) => match never {},
             None => rampant_tui::run_opening(paths, links),
         });
     match result {
@@ -58,10 +55,7 @@ fn main() -> ExitCode {
     }
 }
 
-#[cfg(unix)]
 const USAGE: &str = "[LINK...] [--control SOCKET [--headless] [--size WxH]]";
-#[cfg(not(unix))]
-const USAGE: &str = "[LINK...]";
 
 /// Hands `links` to the channel's running UI; whether one took them.
 fn hand_over(links: &[String]) -> anyhow::Result<bool> {
@@ -76,15 +70,6 @@ fn hand_over(links: &[String]) -> anyhow::Result<bool> {
     )?)
 }
 
-#[cfg(unix)]
 fn options(args: &[String]) -> Result<Option<rampant_tui::control::Options>, String> {
     rampant_tui::control::Options::parse(args)
-}
-
-#[cfg(not(unix))]
-fn options(args: &[String]) -> Result<Option<std::convert::Infallible>, String> {
-    match args.first() {
-        Some(arg) => Err(format!("unexpected argument {arg:?}")),
-        None => Ok(None),
-    }
 }

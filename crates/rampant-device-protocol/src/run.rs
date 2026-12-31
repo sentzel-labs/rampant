@@ -365,8 +365,7 @@ pub fn make_room(paths: &ChannelPaths, max_bytes: u64) -> io::Result<()> {
 /// is serving it. The directory loses its name first, so a deletion cut
 /// short never leaves part of a run in its place.
 pub fn delete(dir: &Path) -> io::Result<bool> {
-    // An open file keeps its directory from being renamed on Windows, so
-    // the lock is given up first. Once the run has ended no shim takes it.
+    // The lock is given up first. Once the run has ended no shim takes it.
     if !end_dead(dir)? {
         return Ok(false);
     }

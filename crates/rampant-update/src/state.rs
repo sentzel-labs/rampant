@@ -207,7 +207,6 @@ mod tests {
         assert!(state.check_due(i64::MAX));
     }
 
-    #[cfg(unix)]
     #[test]
     fn state_survives_a_round_trip_and_bad_files_read_as_default() {
         let data = tempfile::tempdir().unwrap();

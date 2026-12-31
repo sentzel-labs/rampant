@@ -227,7 +227,7 @@ fn keychain(claude_dir: &Path, home: &Path) -> Option<String> {
 
 /// Claude keys a login by both service and macOS account. A service-only
 /// query can return another account's login, even an expired one.
-#[cfg(any(target_os = "macos", all(test, unix)))]
+#[cfg(any(target_os = "macos", test))]
 fn keychain_query(claude_dir: &Path, home: &Path, account: &str) -> Option<Command> {
     if account.is_empty() {
         return None;
@@ -301,7 +301,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn duplicate_keychain_entries_are_scoped_to_account_and_profile() {
         let home = Path::new("/Users/alice");
         let default = home.join(".claude");

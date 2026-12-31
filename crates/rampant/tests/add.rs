@@ -1,4 +1,3 @@
-#![cfg(unix)]
 //! `rampant add` against a live rampantd whose agents are fake-claude.
 
 mod support;

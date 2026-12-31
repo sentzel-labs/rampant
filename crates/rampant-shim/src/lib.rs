@@ -8,10 +8,8 @@
 mod common;
 pub mod agent;
 pub mod encode;
-#[cfg_attr(windows, allow(dead_code))]
 pub mod find;
 pub mod frames;
-#[cfg_attr(windows, allow(dead_code))]
 mod handshake;
 pub mod pty;
 mod pty_writer;

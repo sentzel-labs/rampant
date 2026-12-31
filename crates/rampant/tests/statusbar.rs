@@ -1,4 +1,3 @@
-#![cfg(unix)]
 //! What `rampant statusbar` does without a rampantd.
 
 mod support;

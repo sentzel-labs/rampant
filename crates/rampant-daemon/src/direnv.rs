@@ -149,8 +149,6 @@ pub(crate) fn apply(
 ) -> Vec<String> {
     let mut applied = BTreeSet::new();
     for (key, value) in exports {
-        #[cfg(windows)]
-        let key = key.to_ascii_uppercase();
         let valid = !key.is_empty() && !key.contains(['=', '\0']);
         if !valid || key.starts_with("DIRENV_") || (controlled.0)(&key) {
             continue;
@@ -182,7 +180,7 @@ pub(crate) fn log_skipped(what: &str, dir: &Path, skipped: &Skipped) {
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;

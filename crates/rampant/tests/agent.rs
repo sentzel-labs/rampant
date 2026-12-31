@@ -1,4 +1,3 @@
-#![cfg(unix)]
 //! `rampant agent` against a live rampantd whose agents are fake-claude.
 
 #[path = "agent/secret.rs"]

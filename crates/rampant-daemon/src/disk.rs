@@ -68,11 +68,8 @@ pub(crate) fn is_why(shared: &Shared, error: &str) -> bool {
 /// Whether `error` is the text of SQLite's or the system's error for a full
 /// disk or a used-up quota.
 fn says_full(error: &str) -> bool {
-    #[cfg(unix)]
     const CODES: [i32; 2] = [libc::ENOSPC, libc::EDQUOT];
     // `ERROR_DISK_FULL` and `ERROR_DISK_QUOTA_EXCEEDED`.
-    #[cfg(windows)]
-    const CODES: [i32; 2] = [112, 1295];
     error.contains("database or disk is full")
         || (CODES.iter())
             .any(|&code| error.contains(&io::Error::from_raw_os_error(code).to_string()))
@@ -146,7 +143,6 @@ mod tests {
             None,
         );
         assert!(says_full(&format!("cannot commit: {sqlite}")), "{sqlite}");
-        #[cfg(unix)]
         for code in [libc::ENOSPC, libc::EDQUOT] {
             let e = io::Error::from_raw_os_error(code);
             assert!(says_full(&format!("cannot append: {e}")), "{e}");

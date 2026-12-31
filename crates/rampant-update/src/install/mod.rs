@@ -1,8 +1,8 @@
 //! Where an update goes and how it gets there.
 //!
 //! An installation updates itself only in the layouts rampant installs: on
-//! macOS a tree `install.sh` made, on Linux a tree `install-linux` made, on
-//! Windows the tree `install.ps1` made. Anything else, a Homebrew
+//! macOS a tree `install.sh` made, on Linux a tree `install-linux` made.
+//! Anything else, a Homebrew
 //! installation included, gets [`NotUpdatable`], whose message says what to
 //! do instead.
 
@@ -16,8 +16,6 @@ use crate::error::{Error, Result};
 pub mod linux;
 #[cfg(target_os = "macos")]
 pub mod macos;
-#[cfg(windows)]
-pub mod windows;
 
 /// The file the updater writes into each directory it creates beside an
 /// installation, so cleanup removes only those.
@@ -36,7 +34,7 @@ pub(crate) fn made_by_updater(dir: &Path) -> bool {
 }
 
 /// Marks `dir`, a directory the updater just made, as its own.
-#[cfg(any(target_os = "macos", windows))]
+#[cfg(target_os = "macos")]
 pub(crate) fn mark(dir: &Path) -> std::io::Result<()> {
     std::fs::write(dir.join(OWNER_MARKER), OWNER_TEXT)
 }
@@ -50,12 +48,6 @@ pub fn verify_archive(archive: &Path, version: &semver::Version) -> Result<()> {
     let staging = tempfile::tempdir().map_err(Error::io("create a staging directory"))?;
     let file = std::fs::File::open(archive).map_err(Error::at("open", archive))?;
     let cancel = std::sync::atomic::AtomicBool::new(false);
-    #[cfg(windows)]
-    {
-        let root =
-            crate::archive::extract_from(file, staging.path(), windows::ARCHIVE_ROOT, &cancel)?;
-        windows::verify_tree(&root, version)
-    }
     #[cfg(target_os = "macos")]
     {
         let root =
@@ -90,8 +82,6 @@ pub fn verify_headless_archive(archive: &Path, version: &semver::Version) -> Res
 /// An installation that can update itself.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Target {
-    #[cfg(windows)]
-    WindowsTree { tree: PathBuf },
     /// A tree `install.sh` installed on macOS.
     MacTree { tree: PathBuf },
     /// A tree `install-linux` installed, with the options that installed
@@ -120,9 +110,7 @@ impl Target {
         return macos::target(exe);
         #[cfg(target_os = "linux")]
         return linux::target(exe);
-        #[cfg(windows)]
-        return windows::target(exe);
-        #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
         Err(NotUpdatable::UnknownLayout {
             path: exe.to_owned(),
             reason: "self-update unsupported on this platform".into(),
@@ -134,8 +122,6 @@ impl Target {
         match self {
             Self::MacTree { tree } => tree,
             Self::LinuxTree { tree, .. } => tree,
-            #[cfg(windows)]
-            Self::WindowsTree { tree } => tree,
         }
     }
 
@@ -143,8 +129,6 @@ impl Target {
     pub fn cli(&self) -> PathBuf {
         match self {
             Self::MacTree { tree } | Self::LinuxTree { tree, .. } => tree.join("rampant"),
-            #[cfg(windows)]
-            Self::WindowsTree { tree } => tree.join("rampant.exe"),
         }
     }
 }
@@ -195,7 +179,6 @@ impl fmt::Display for NotUpdatable {
 /// Why `exe`, outside any installation the updater knows, can't update
 /// itself: a Homebrew keg's, whose path has a `Cellar` directory, or a
 /// build's.
-#[cfg(unix)]
 pub(crate) fn not_installed(exe: &Path) -> NotUpdatable {
     let resolved = std::fs::canonicalize(exe).unwrap_or_else(|_| exe.to_owned());
     if resolved.components().any(|c| c.as_os_str() == "Cellar") {
@@ -210,7 +193,6 @@ pub(crate) fn not_installed(exe: &Path) -> NotUpdatable {
 }
 
 /// The version the tree's `rampant --version` prints.
-#[cfg(unix)]
 pub(crate) fn installed_version(tree: &Path) -> Option<semver::Version> {
     let out = crate::verify::probe_output(&tree.join("rampant")).ok()?;
     crate::version::parse_version(out.strip_prefix("rampant ")?)
@@ -218,7 +200,6 @@ pub(crate) fn installed_version(tree: &Path) -> Option<semver::Version> {
 
 /// Fails unless `SHA256SUMS` in `root` lists every other file there, as
 /// `./NAME`, with its hash.
-#[cfg(unix)]
 pub(crate) fn check_sums(root: &Path) -> Result<()> {
     use sha2::{Digest as _, Sha256};
     use std::collections::BTreeMap;
@@ -308,7 +289,7 @@ pub fn handover(cli: &Path, start: bool) -> Result<String> {
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use std::fs;
 

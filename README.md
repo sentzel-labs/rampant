@@ -37,12 +37,6 @@ brew install sentzel-labs/rampant/rampant
 curl -fsSL https://raw.githubusercontent.com/sentzel-labs/rampant/main/install.sh | bash
 ```
 
-**Windows (x64, preview)**
-
-```powershell
-irm https://raw.githubusercontent.com/sentzel-labs/rampant/main/install.ps1 | iex
-```
-
 Then run `rampant` in a terminal. It starts `rampantd` if needed and opens
 the terminal UI (`rampant-tui`); `rampant open <dir>` opens a project in it.
 Homebrew installs update with `brew upgrade rampant`; the others update

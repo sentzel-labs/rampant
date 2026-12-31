@@ -56,7 +56,6 @@ impl Movie {
     pub fn create(path: &Path, track: &Track, start_ns: u64) -> io::Result<Self> {
         let mut options = OpenOptions::new();
         options.write(true).create_new(true);
-        #[cfg(unix)]
         std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
         let mut file = options.open(path)?;
         let header = mp4::header(track);

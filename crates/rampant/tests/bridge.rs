@@ -1,7 +1,3 @@
-// It has a main of its own, which Windows needs one of. Before the cfg, which
-// drops what follows.
-#![cfg_attr(not(unix), no_main)]
-#![cfg(unix)]
 //! Integration tests for `rampant bridge` and `rampant_client::ssh::SshConnector`.
 
 mod support;

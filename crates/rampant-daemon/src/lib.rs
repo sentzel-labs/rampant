@@ -56,7 +56,7 @@ pub(crate) mod finish;
 pub mod fold;
 pub(crate) mod folder;
 pub(crate) mod fork;
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(not(target_os = "macos"))]
 mod freedesktop_trash;
 mod git_lease;
 mod github_inbox;
@@ -107,9 +107,7 @@ pub mod seal;
 mod secrets;
 pub mod session;
 mod session_info;
-#[cfg(unix)]
 pub mod shell_env;
-#[cfg(unix)]
 mod shell_integration;
 pub(crate) mod side_chat;
 pub(crate) mod sidebar;
@@ -1042,17 +1040,6 @@ fn delay_recovered() {
     }
 }
 
-/// Ends rampantd at once, as `kill -9` would, at the point `name` when
-/// `RAMPANT_TEST_KILL_AT` names it: a test's stand-in for a crash there.
-/// Debug builds only.
-#[cfg(windows)]
-fn kill_point(name: &str) {
-    if cfg!(debug_assertions) && std::env::var_os("RAMPANT_TEST_KILL_AT").is_some_and(|v| v == name)
-    {
-        std::process::exit(1)
-    }
-}
-#[cfg(unix)]
 fn kill_point(name: &str) {
     if cfg!(debug_assertions) && std::env::var_os("RAMPANT_TEST_KILL_AT").is_some_and(|v| v == name)
     {
@@ -1070,12 +1057,9 @@ fn kill_point(name: &str) {
 /// The user a test's channel paths are for.
 #[cfg(test)]
 pub(crate) fn test_uid() -> u32 {
-    #[cfg(unix)]
     // SAFETY: no preconditions.
-    let uid = unsafe { libc::getuid() };
-    #[cfg(not(unix))]
-    let uid = 0;
-    uid
+
+    unsafe { libc::getuid() }
 }
 
 pub(crate) use rampant_core::clock::now_ms;

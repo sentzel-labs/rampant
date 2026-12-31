@@ -82,7 +82,6 @@ impl Folders {
 /// link put in the file's place since, nor waits for a pipe.
 pub fn open(path: &Path) -> io::Result<(File, Metadata)> {
     let mut options = File::options();
-    #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt as _;
         options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY);
@@ -102,7 +101,7 @@ pub fn modified_ms(meta: &Metadata) -> i64 {
         .map_or(0, |d| d.as_millis() as i64)
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use std::fs;
     use std::os::unix::fs::symlink;

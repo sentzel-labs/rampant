@@ -33,7 +33,6 @@ use rampant_catalog::{Project, Tools};
 use serde::{Deserialize, Serialize};
 
 use crate::config::{self, Config, Files};
-#[cfg(unix)]
 use crate::copy::remove_any;
 use crate::copy::{Copier, CopyError};
 use crate::fetch;
@@ -1725,7 +1724,6 @@ impl CreatePlan {
     /// what the user should know of what was copied.
     fn files(&self, ctx: &mut StepCtx<'_>) -> Result<Option<String>, StepError> {
         let restoring = matches!(self.source, Source::Snapshot { .. });
-        #[cfg(unix)]
         let kept = |source: &Path, dest: &Path| -> Result<bool, String> {
             if !restoring {
                 return Ok(false);
@@ -1761,7 +1759,6 @@ impl CreatePlan {
                 copy(ctx, &mut copier, &source, &dest, rel, true)?;
             }
         }
-        #[cfg(unix)]
         for pattern in linked(&self.files) {
             for source in matches(&link_root, pattern)? {
                 let rel = source.strip_prefix(&link_root).map_err(|e| e.to_string())?;
@@ -1791,10 +1788,7 @@ impl CreatePlan {
         {
             prepare(&dest, &fence)?;
             link(&claude, &dest)?;
-            #[cfg(unix)]
             (ctx.on_line)("linked CLAUDE.local.md");
-            #[cfg(windows)]
-            (ctx.on_line)("copied CLAUDE.local.md");
         }
         Ok((!copier.changed.is_empty()).then(|| {
             format!(
@@ -1926,14 +1920,12 @@ impl CreatePlan {
 
 /// The patterns whose matches the files step copies.
 fn copied(files: &Files) -> impl Iterator<Item = &String> {
-    // Windows copies what is linked elsewhere.
-    let links = files.symlink.iter().filter(|_| cfg!(windows));
-    files.copy.iter().chain(links)
+    files.copy.iter()
 }
 
 /// The patterns whose matches the files step links.
 fn linked(files: &Files) -> impl Iterator<Item = &String> {
-    files.symlink.iter().filter(|_| cfg!(unix))
+    files.symlink.iter()
 }
 
 /// How long [`missing_env`] may look through the main checkout.
@@ -2086,18 +2078,14 @@ fn copy(
 
 /// Links `dest` to `source` by a relative path.
 fn link(source: &Path, dest: &Path) -> Result<(), String> {
-    #[cfg(unix)]
     let result = {
         let parent = dest.parent().ok_or("no parent")?;
         std::os::unix::fs::symlink(relative(source, parent), dest)
     };
-    #[cfg(windows)]
-    let result = fs::copy(source, dest).map(drop);
     result.map_err(|e| format!("cannot link {}: {e}", dest.display()))
 }
 
 /// `to` relative to the directory `from`, both absolute.
-#[cfg(any(test, unix))]
 fn relative(to: &Path, from: &Path) -> PathBuf {
     let to: Vec<_> = to.components().collect();
     let from: Vec<_> = from.components().collect();

@@ -664,7 +664,6 @@ mod tests {
             assert!(lock.is_some(), "stop polled on after the lock was free");
             if let Some(exiting) = exiting.take() {
                 exiting.join().unwrap();
-                #[cfg(unix)]
                 std::fs::remove_file(&socket).unwrap();
             }
             // Released only after stop has seen it held twice.

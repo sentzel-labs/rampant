@@ -27,7 +27,6 @@ use std::ffi::OsString;
 use std::fmt;
 use std::fs;
 use std::io;
-#[cfg(unix)]
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 
@@ -37,17 +36,11 @@ pub const CHANNEL_ENV: &str = "RAMPANT_CHANNEL";
 /// Set by nextest for every test, and so for the processes tests start.
 const TEST_RUN_ENV: &str = "NEXTEST";
 
-/// Keep shims and nested clients on the daemon's channel roots even when
-/// a child profile changes LOCALAPPDATA.
-#[cfg(windows)]
-pub const LOCAL_APP_DATA_ENV: &str = "RAMPANT_LOCALAPPDATA";
-
 /// Size of `sockaddr_un.sun_path`, including the trailing NUL, so a
 /// socket path must be shorter than this many bytes.
 pub const SOCKET_PATH_MAX: usize = if cfg!(target_os = "linux") { 108 } else { 104 };
 
 const MAX_CHANNEL_LEN: usize = 48;
-#[cfg(unix)]
 const RUNTIME_ROOT: &str = "/tmp";
 const SHIM_SOCKET_DIR: &str = "s";
 
@@ -81,7 +74,6 @@ impl Channel {
         let invoked = cfg!(debug_assertions)
             .then(|| exe.as_deref().map(invoked_path))
             .flatten();
-        #[cfg(unix)]
         if let Some(exe) = &exe {
             // The exchange can win even before main. Never use a displaced
             // tree or fall through to stable after its marker disappears.
@@ -111,15 +103,9 @@ impl Channel {
 
     /// The channel the executable `exe` was installed for, whatever
     /// `RAMPANT_CHANNEL` says: `None` outside an installation, as a bare
-    /// build is, and on Windows, whose installations don't record one.
+    /// build is.
     pub fn installed_at(exe: &Path) -> Result<Option<Self>, ChannelError> {
-        #[cfg(unix)]
-        return tree_channel(exe);
-        #[cfg(not(unix))]
-        {
-            let _ = exe;
-            Ok(None)
-        }
+        tree_channel(exe)
     }
 
     pub fn as_str(&self) -> &str {
@@ -181,7 +167,7 @@ fn exec_fn() -> Option<PathBuf> {
 
 /// `candidate` if it lies under a `target` directory and names the same
 /// file as `exe`, else `exe`.
-#[cfg(all(unix, any(target_os = "linux", test)))]
+#[cfg(any(target_os = "linux", test))]
 fn same_file_or(candidate: &Path, exe: &Path) -> PathBuf {
     let id = |path: &Path| fs::metadata(path).ok().map(|m| (m.dev(), m.ino()));
     if checkout_above(candidate).is_some() && id(candidate).is_some_and(|a| id(exe) == Some(a)) {
@@ -243,7 +229,6 @@ fn resolve(
 /// resolved, `None` if `exe` is in no such tree. A `rampant` linked onto
 /// `PATH` finds its tree; a Homebrew installation has none and runs on the
 /// build's default channel.
-#[cfg(unix)]
 fn tree_channel(exe: &Path) -> Result<Option<Channel>, ChannelError> {
     let resolved = crate::os::canonicalize(exe);
     let exe = resolved.as_deref().unwrap_or(exe);
@@ -339,10 +324,6 @@ pub struct ChannelPaths {
 impl ChannelPaths {
     /// Platform defaults without environment overrides or filesystem lookups.
     pub fn new(channel: Channel, home: &Path, uid: u32) -> Self {
-        #[cfg(windows)]
-        let (data_dir, runtime_dir) =
-            crate::os::channel_dirs(&home.join("AppData/Local"), channel.as_str());
-        #[cfg(unix)]
         let data_dir = home
             .join(if cfg!(target_os = "linux") {
                 ".local/share/rampant"
@@ -350,7 +331,6 @@ impl ChannelPaths {
                 "Library/Application Support/rampant"
             })
             .join(channel.as_str());
-        #[cfg(unix)]
         let runtime_dir = Path::new(RUNTIME_ROOT)
             .join(format!("rampant-{uid}"))
             .join(channel.as_str());
@@ -391,27 +371,6 @@ impl ChannelPaths {
         {
             return Err(ChannelError::StableInTest);
         }
-        #[cfg(windows)]
-        if let Some(base) = [LOCAL_APP_DATA_ENV, "LOCALAPPDATA"]
-            .into_iter()
-            .filter_map(std::env::var_os)
-            .find(|p| Path::new(p).is_absolute())
-        {
-            let (data_dir, runtime_dir) =
-                crate::os::channel_dirs(Path::new(&base), channel.as_str());
-            return Ok(Self {
-                channel,
-                data_dir,
-                runtime_dir,
-                uid: 0,
-            });
-        }
-        #[cfg(windows)]
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .filter(|p| p.is_absolute())
-            .or_else(std::env::home_dir);
-        #[cfg(unix)]
         let home = std::env::home_dir();
         let home = home.ok_or(ChannelError::NoHome)?;
         let paths = Self::new(channel, &home, current_uid());
@@ -491,7 +450,7 @@ impl ChannelPaths {
 /// Fails if `path` does not fit in `sockaddr_un.sun_path`.
 pub fn check_socket_path(path: &Path) -> Result<(), ChannelError> {
     let len = path.as_os_str().as_encoded_bytes().len();
-    if cfg!(windows) || len < SOCKET_PATH_MAX {
+    if len < SOCKET_PATH_MAX {
         Ok(())
     } else {
         Err(ChannelError::SocketPathTooLong {
@@ -501,15 +460,6 @@ pub fn check_socket_path(path: &Path) -> Result<(), ChannelError> {
     }
 }
 
-#[cfg(windows)]
-fn current_uid() -> u32 {
-    0
-}
-#[cfg(windows)]
-fn ensure_private_dir(path: &Path, _uid: u32) -> io::Result<()> {
-    fs::create_dir_all(path)
-}
-#[cfg(unix)]
 fn current_uid() -> u32 {
     rustix::process::geteuid().as_raw()
 }
@@ -517,7 +467,6 @@ fn current_uid() -> u32 {
 /// `/tmp` is sticky, so once `lstat` shows a real directory we own, other
 /// users can't swap it out; ownership and mode are checked rather than
 /// repaired so a squatted or loosened directory is reported.
-#[cfg(unix)]
 fn ensure_private_dir(path: &Path, uid: u32) -> io::Result<()> {
     match crate::os::private_dir().create(path) {
         Ok(()) => {}
@@ -527,7 +476,6 @@ fn ensure_private_dir(path: &Path, uid: u32) -> io::Result<()> {
     check_private_dir(path, uid)
 }
 
-#[cfg(unix)]
 fn check_private_dir(path: &Path, uid: u32) -> io::Result<()> {
     let meta = fs::symlink_metadata(path)?;
     let problem = if !meta.file_type().is_dir() {
@@ -717,7 +665,6 @@ mod tests {
 
     /// A build cache may keep the target directory elsewhere and link it
     /// into the checkout; the linked path still names the checkout.
-    #[cfg(unix)]
     #[test]
     fn symlinked_target_dir_still_names_the_checkout() {
         let tmp = tempfile::tempdir().unwrap();
@@ -747,7 +694,6 @@ mod tests {
 
     /// End to end: run this test binary through a symlinked target
     /// directory and check the channel it resolves.
-    #[cfg(unix)]
     #[test]
     fn current_names_the_checkout_through_a_symlinked_target_dir() {
         const PROBE: &str = "RAMPANT_TEST_PRINT_CHANNEL";
@@ -813,7 +759,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn an_installation_names_its_channel() {
         let tmp = tempfile::tempdir().unwrap();
         let tree = tmp.path().join("tree");
@@ -837,18 +782,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(windows)]
-    fn paths_follow_local_app_data() {
-        let home = Path::new("C:/Users/u");
-        let paths = ChannelPaths::new(channel("dev-a"), home, 0);
-        let data = home.join("AppData/Local/rampant/dev-a");
-        assert_eq!(paths.state_dir(), data);
-        assert_eq!(paths.runtime_dir, data.join("runtime"));
-        assert_eq!(crate::os::binary("rampantd"), "rampantd.exe");
-    }
-
-    #[test]
-    #[cfg(unix)]
     fn paths_follow_layout() {
         let paths = ChannelPaths::new(channel("dev-a"), Path::new("/Users/u"), 501);
         assert_eq!(
@@ -878,7 +811,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn shim_socket_path_is_stable_and_short() {
         let paths = ChannelPaths::new(channel(&"a".repeat(48)), Path::new("/h"), u32::MAX);
         let path = |session, run| paths.shim_socket_path(session, run).unwrap();
@@ -899,7 +831,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn socket_path_limit_is_exclusive() {
         let path = |len: usize| PathBuf::from(format!("/{}", "a".repeat(len - 1)));
         assert!(check_socket_path(&path(SOCKET_PATH_MAX - 1)).is_ok());
@@ -913,7 +844,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn private_dir_is_created_and_reused() {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().join("run");
@@ -924,7 +854,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn private_dir_rejects_loose_mode_symlink_and_wrong_owner() {
         let tmp = tempfile::tempdir().unwrap();
         let loose = tmp.path().join("loose");

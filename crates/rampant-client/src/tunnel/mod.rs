@@ -71,7 +71,6 @@ pub fn serve(incoming: Incoming) {
 
 /// Feeds `mux` the frames that arrive on `from` until it closes, the
 /// connection ends, or the time `deadline` gives passes.
-#[cfg(unix)]
 pub fn read_frames(
     from: &impl std::os::fd::AsRawFd,
     mux: &Arc<Mux>,
@@ -89,23 +88,6 @@ pub fn read_frames(
         || mux.heard(),
         &going,
     )? {
-        if let Some(incoming) = mux.receive(&payload)? {
-            serve(incoming);
-        }
-    }
-    Ok(())
-}
-
-/// Feeds `mux` the frames that arrive on `from` until the connection ends.
-#[cfg(not(unix))]
-pub fn read_frames<R>(from: &R, mux: &Arc<Mux>, _deadline: impl Fn() -> Instant) -> io::Result<()>
-where
-    for<'a> &'a R: io::Read,
-{
-    let mut from = from;
-    while let Some(payload) =
-        crate::bridge::read_bounded_payload(&mut from, mux::MAX_TUNNEL_PAYLOAD)?
-    {
         if let Some(incoming) = mux.receive(&payload)? {
             serve(incoming);
         }

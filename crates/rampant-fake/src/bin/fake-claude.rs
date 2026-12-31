@@ -147,12 +147,9 @@ fn main() {
     .unwrap();
     // Unbuffered by std, so `no-input` can poll the descriptor.
     // SAFETY: fd 0 is open and only used through this reader.
-    #[cfg(unix)]
     let mut stdin = std::io::BufReader::new(unsafe {
         <std::fs::File as std::os::fd::FromRawFd>::from_raw_fd(0)
     });
-    #[cfg(windows)]
-    let mut stdin = std::io::BufReader::new(std::io::stdin());
     let mut stdout = std::io::stdout().lock();
     let mut ids = HashMap::<String, Value>::new();
     let mut uuids = Vec::<(String, String)>::new();
@@ -240,11 +237,9 @@ fn main() {
                     std::thread::sleep(Duration::from_secs(60));
                 },
                 // SAFETY: plain syscalls on this process.
-                #[cfg(unix)]
                 "ignore-term" => unsafe {
                     libc::signal(libc::SIGTERM, libc::SIG_IGN);
                 },
-                #[cfg(unix)]
                 "close-stdin" => unsafe {
                     libc::close(0);
                 },
@@ -270,7 +265,6 @@ fn main() {
                     stdout.flush().unwrap();
                 }
                 // SAFETY: signals this process.
-                #[cfg(unix)]
                 "kill" => {
                     unsafe { libc::kill(libc::getpid(), libc::SIGKILL) };
                     // SIGKILL can't be handled; wait for it to land.
@@ -299,7 +293,6 @@ fn main() {
                     std::fs::write(dir.join(format!("child-{n}")), child.id().to_string()).unwrap();
                     std::mem::forget(child);
                 }
-                #[cfg(unix)]
                 "no-input" => {
                     let ms: i32 = arg.parse().unwrap();
                     let until = std::time::Instant::now() + Duration::from_millis(ms as u64);
@@ -427,7 +420,6 @@ fn probe(dir: &Path) -> ! {
 }
 
 /// Whether stdin becomes readable within `ms`.
-#[cfg(unix)]
 fn readable(ms: i32) -> bool {
     let mut fd = libc::pollfd {
         fd: 0,

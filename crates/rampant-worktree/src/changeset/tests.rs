@@ -19,7 +19,6 @@ fn status(dir: &Path) -> String {
 }
 
 /// A repository with every kind of change to a file.
-#[cfg(unix)]
 fn changed() -> tempfile::TempDir {
     use std::os::unix::fs::{PermissionsExt, symlink};
     let tmp = repo(&[
@@ -64,7 +63,6 @@ fn changed() -> tempfile::TempDir {
     tmp
 }
 
-#[cfg(unix)]
 #[test]
 fn every_kind_of_file_goes_to_head_and_comes_back() {
     let tmp = changed();
@@ -85,7 +83,6 @@ fn every_kind_of_file_goes_to_head_and_comes_back() {
     assert_eq!(snapshot(dir), was);
 }
 
-#[cfg(unix)]
 #[test]
 fn the_copy_outlives_git_s_cleanup() {
     let tmp = changed();

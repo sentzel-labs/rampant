@@ -170,24 +170,15 @@ pub(crate) fn probe_output(exe: &Path) -> Result<String> {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    #[cfg(unix)]
     command.env("PATH", "/usr/bin:/bin");
-    #[cfg(windows)]
-    for key in ["SystemRoot", "USERPROFILE", "LOCALAPPDATA", "TEMP", "TMP"] {
-        if let Some(value) = std::env::var_os(key) {
-            command.env(key, value);
-        }
-    }
     if let Some(home) = std::env::home_dir() {
         command.env("HOME", home);
     }
     // A file just written may still be open for writing in a child forked
     // meanwhile, until that child execs.
-    #[cfg(unix)]
     let mut attempts = 0;
     let mut child = loop {
         match rampant_core::spawn::spawn(&mut command) {
-            #[cfg(unix)]
             Err(e) if e.raw_os_error() == Some(libc::ETXTBSY) && attempts < 20 => {
                 attempts += 1;
                 std::thread::sleep(Duration::from_millis(25));
@@ -327,7 +318,6 @@ mod tests {
         assert_eq!(Trust::for_process(), Trust::release());
     }
 
-    #[cfg(unix)]
     #[test]
     fn probes_check_the_printed_version() {
         let dir = tempfile::tempdir().unwrap();

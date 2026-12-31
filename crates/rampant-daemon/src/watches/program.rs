@@ -30,7 +30,7 @@ pub(crate) fn find(program: &str, env: &BTreeMap<String, String>) -> Result<Stri
         .map_err(|_| format!("no {program} on the profile's PATH"))
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 pub(crate) mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;

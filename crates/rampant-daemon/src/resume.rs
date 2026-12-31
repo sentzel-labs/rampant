@@ -426,31 +426,6 @@ fn resume_from(
     })
 }
 
-#[cfg(all(test, unix))]
-mod tests {
-    use rampant_core::channel::{Channel, ChannelPaths};
-
-    use super::*;
-    use crate::Daemon;
-
-    #[test]
-    fn one_resume_per_session_and_none_across_sessions() {
-        let home = tempfile::tempdir().unwrap();
-        let channel = Channel::parse(&format!("test-resume-{}", std::process::id())).unwrap();
-        let uid = unsafe { libc::getuid() };
-        let paths = ChannelPaths::new(channel, home.path(), uid);
-        let _end = rampant_run::procs::ChannelGuard::new(paths.clone());
-        let daemon = Daemon::start(paths).unwrap();
-        let shared = daemon.shared();
-        let a = Permit::try_begin(shared, "a").expect("a is free");
-        assert!(Permit::try_begin(shared, "a").is_none(), "a is held");
-        let b = Permit::try_begin(shared, "b").expect("another session isn't held up");
-        drop(a);
-        assert!(Permit::try_begin(shared, "a").is_some(), "released");
-        drop(b);
-    }
-}
-
 /// Why side chat `session`, whose agent never started a turn, starts
 /// afresh rather than forking its parent's agent session as it was
 /// started to: its run named a session of its own, which holds nothing,
@@ -498,4 +473,29 @@ fn side_chat_afresh(
             ForkAt::stored(&fork.resume_at),
         )
         .err())
+}
+
+#[cfg(test)]
+mod tests {
+    use rampant_core::channel::{Channel, ChannelPaths};
+
+    use super::*;
+    use crate::Daemon;
+
+    #[test]
+    fn one_resume_per_session_and_none_across_sessions() {
+        let home = tempfile::tempdir().unwrap();
+        let channel = Channel::parse(&format!("test-resume-{}", std::process::id())).unwrap();
+        let uid = unsafe { libc::getuid() };
+        let paths = ChannelPaths::new(channel, home.path(), uid);
+        let _end = rampant_run::procs::ChannelGuard::new(paths.clone());
+        let daemon = Daemon::start(paths).unwrap();
+        let shared = daemon.shared();
+        let a = Permit::try_begin(shared, "a").expect("a is free");
+        assert!(Permit::try_begin(shared, "a").is_none(), "a is held");
+        let b = Permit::try_begin(shared, "b").expect("another session isn't held up");
+        drop(a);
+        assert!(Permit::try_begin(shared, "a").is_some(), "released");
+        drop(b);
+    }
 }

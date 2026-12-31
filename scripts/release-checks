@@ -99,7 +99,6 @@ CHECKS = {
         "where": MAC, "env": MAC_ENV,
         "commands": [NEXTEST]},
     "Public shell fixtures (ubuntu-latest)": None,
-    "Windows workspace": None,
 }
 
 # Statuses that mean the command didn't get to check anything: the worker

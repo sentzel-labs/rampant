@@ -177,7 +177,6 @@ pub fn main(dialect: &Dialect) -> ! {
             Step::Sleep(ms) => std::thread::sleep(Duration::from_millis(ms)),
             Step::Wait(name) => wait_for(&dir, &name),
             Step::Exit(code) => std::process::exit(code),
-            #[cfg(unix)]
             Step::Kill => {
                 // SAFETY: signals this process.
                 unsafe { libc::kill(libc::getpid(), libc::SIGKILL) };
@@ -186,8 +185,6 @@ pub fn main(dialect: &Dialect) -> ! {
                     std::thread::sleep(Duration::from_secs(1));
                 }
             }
-            #[cfg(not(unix))]
-            Step::Kill => std::process::exit(137),
         }
     }
     let mut rest = String::new();

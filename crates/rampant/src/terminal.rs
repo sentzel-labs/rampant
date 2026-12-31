@@ -690,7 +690,7 @@ fn printable(s: &str) -> String {
         .collect()
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
 

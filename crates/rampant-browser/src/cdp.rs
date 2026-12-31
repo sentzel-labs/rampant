@@ -358,7 +358,6 @@ fn args(exe: &Path, profile: &Path) -> Vec<String> {
     if !crate::find::is_shell(exe) {
         args.insert(0, "--headless".into());
     }
-    #[cfg(unix)]
     // SAFETY: geteuid has no preconditions.
     if unsafe { libc::geteuid() } == 0 {
         // Chrome refuses to sandbox itself as root, as in containers.
@@ -370,7 +369,6 @@ fn args(exe: &Path, profile: &Path) -> Vec<String> {
 
 /// Starts `command` with the pipe's ends on its descriptors 3 (what it
 /// reads) and 4 (what it writes).
-#[cfg(unix)]
 fn spawn(
     mut command: Command,
 ) -> std::io::Result<(Child, std::io::PipeWriter, std::io::PipeReader)> {
@@ -402,14 +400,6 @@ fn spawn(
     // The browser's ends are its alone now, so its quitting ends ours.
     drop((their_in, their_out));
     Ok((child, our_out, our_in))
-}
-
-#[cfg(not(unix))]
-fn spawn(_: Command) -> std::io::Result<(Child, std::io::PipeWriter, std::io::PipeReader)> {
-    Err(std::io::Error::new(
-        std::io::ErrorKind::Unsupported,
-        "rampant's headless browser runs on macOS and Linux only for now",
-    ))
 }
 
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {

@@ -3237,7 +3237,6 @@ mod tests {
         assert_eq!(plain.causes, busy.causes);
     }
 
-    #[cfg(unix)]
     fn conn_pair() -> (Arc<Conn>, std::io::BufReader<IpcStream>) {
         let (stream, peer) = IpcStream::pair().unwrap();
         peer.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
@@ -3248,7 +3247,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn submit_fetch_handles_overload_closed_conn_panic_and_shutdown() {
         use std::sync::Barrier;
         use std::sync::atomic::AtomicBool;

@@ -1,4 +1,3 @@
-#![cfg(unix)]
 //! rampantd's integration tests, in one binary: each module is one area.
 
 #![allow(clippy::disallowed_methods)]

@@ -169,27 +169,9 @@ impl Catalog {
 
 fn checkout_fields<'a>(output: &'a [u8], git_dir: &Path) -> Option<&'a [u8]> {
     let fields = output.strip_prefix(b"\n")?;
-    #[cfg(windows)]
-    {
-        let end = fields.iter().position(|&b| b == b'\n')?;
-        // Windows Path compares separators and drive letters component-wise.
-        (Path::new(&git_path(&fields[..end])) == git_dir).then_some(&fields[end + 1..])
-    }
-    #[cfg(unix)]
     fields
         .strip_prefix(git_dir.as_os_str().as_encoded_bytes())?
         .strip_prefix(b"\n")
-}
-
-#[cfg(windows)]
-#[test]
-fn git_common_directory_uses_windows_path_equality() {
-    let dir = Path::new(r"C:\repo\.git");
-    assert_eq!(
-        checkout_fields(b"\nc:/repo/.git\nindex", dir),
-        Some(&b"index"[..])
-    );
-    assert_eq!(checkout_fields(b"\nc:/repo/.git-other\nindex", dir), None);
 }
 
 fn diff_stat(

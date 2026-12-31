@@ -42,12 +42,11 @@ impl Pressed {
     /// Option on some layout matches a binding of the symbol.
     pub fn matches(&self, bound: &Canonical) -> bool {
         if let Some(typed) = (self.typed.as_ref()).filter(|typed| **typed != self.key.key) {
-            // Windows types the text with no modifier left over.
             let by_text = Canonical {
-                ctrl: cfg!(not(windows)) && self.key.ctrl,
+                ctrl: self.key.ctrl,
                 alt: false,
                 shift: false,
-                cmd: cfg!(not(windows)) && self.key.cmd,
+                cmd: self.key.cmd,
                 fn_: false,
                 key: typed.clone(),
             };
@@ -674,8 +673,6 @@ mod tests {
     fn the_files_keys_win_over_open_files() {
         let direct = if cfg!(target_os = "macos") {
             "cmd-e"
-        } else if cfg!(windows) {
-            "ctrl-shift-u"
         } else {
             "ctrl-alt-e"
         };
@@ -824,11 +821,7 @@ mod tests {
         );
         assert_eq!(
             keymap.shortcut(Cmd::NewWorktree).as_deref(),
-            if cfg!(windows) {
-                None
-            } else {
-                Some(by_platform!("⌘N", "Ctrl+Alt+N"))
-            }
+            Some(by_platform!("⌘N", "Ctrl+Alt+N"))
         );
         // No key runs it: the hint is left out.
         assert_eq!(keymap.shortcut(Cmd::RotatePanes), None);

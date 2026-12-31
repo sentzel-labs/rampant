@@ -71,8 +71,7 @@ impl<'a> Copier<'a> {
 
     /// Copies a file, or a directory's contents into `dest`, as workmux does:
     /// the source itself is followed if it is a symlink when `follow`, and a
-    /// symlink inside a directory stays a symlink on Unix. Windows copies
-    /// linked files and rejects nested directory links. A file or link copied
+    /// symlink inside a directory stays a symlink. A file or link copied
     /// replaces whatever is at `dest`, never writing through it; a directory
     /// merges into a directory there and replaces anything else. Sockets,
     /// FIFOs and devices are skipped, and so is what disappears from a
@@ -121,18 +120,7 @@ impl<'a> Copier<'a> {
         let existing = dest.symlink_metadata().ok();
         let kind = meta.file_type();
         if kind.is_symlink() {
-            #[cfg(windows)]
-            if source.is_dir() {
-                return Err(io::Error::new(
-                    io::ErrorKind::Unsupported,
-                    "cannot follow nested directory links while copying",
-                )
-                .into());
-            }
             remove_any(dest)?;
-            #[cfg(windows)]
-            fs::copy(source, dest)?;
-            #[cfg(unix)]
             std::os::unix::fs::symlink(fs::read_link(source)?, dest)?;
         } else if kind.is_dir() {
             if existing.as_ref().is_some_and(|m| !m.is_dir()) {
@@ -161,7 +149,7 @@ impl<'a> Copier<'a> {
                 remove_any(dest)?;
             }
             fs::copy(source, dest)?;
-            self.date(dest, &meta, cfg!(any(target_os = "macos", windows)));
+            self.date(dest, &meta, cfg!(target_os = "macos"));
         }
         Ok(())
     }
@@ -201,10 +189,7 @@ impl<'a> Copier<'a> {
         if kept && wanted == modified {
             return;
         }
-        let file = match cfg!(windows) {
-            true => fs::OpenOptions::new().write(true).open(dest),
-            false => fs::File::open(dest),
-        };
+        let file = fs::File::open(dest);
         let _ = file.and_then(|f| f.set_modified(wanted));
     }
 
@@ -271,7 +256,7 @@ pub(crate) fn remove_any(path: &Path) -> io::Result<()> {
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
 

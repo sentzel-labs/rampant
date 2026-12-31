@@ -48,18 +48,6 @@ name = "clippy-darwin"
 mode = "cargo"
 command = ["scripts/clippy-darwin", "--message-format=json", "--all-targets", "--locked", "--", "-D", "warnings", "-D", "clippy::all"]
 
-# Type-checks for Windows on the Linux worker, tests included.
-[[check]]
-name = "check-windows"
-mode = "cargo"
-command = ["scripts/check-windows", "--message-format=json", "--locked"]
-
-# check-windows itself reuses a build script's earlier result, so it can pass
-# with a broken windows-cc.
-[[check]]
-name = "windows-cc"
-command = ["scripts/test-windows-cc"]
-
 [[check]]
 name = "prepare-check"
 command = ["scripts/test-prepare-check"]
@@ -147,14 +135,14 @@ checks = ["readonly", "clippy", "test"]
 name = "check-all"
 checks = ["readonly", "clippy", "test-all"]
 
-# Linux routes also lint for the macOS target and type-check for Windows.
+# Linux routes also lint for the macOS target.
 [[group]]
 name = "remote-check"
-checks = ["readonly", "shellcheck", "clippy", "clippy-darwin", "check-windows", "windows-cc", "test"]
+checks = ["readonly", "shellcheck", "clippy", "clippy-darwin", "test"]
 
 [[group]]
 name = "remote-check-all"
-checks = ["readonly", "shellcheck", "clippy", "clippy-darwin", "check-windows", "windows-cc", "test-all"]
+checks = ["readonly", "shellcheck", "clippy", "clippy-darwin", "test-all"]
 
 # GitHub Actions' Linux checks; the macOS jobs run the rest.
 [[group]]

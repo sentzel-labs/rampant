@@ -391,10 +391,6 @@ impl Updater {
         }
         archive.rewind().map_err(Error::at("read", path))?;
         match target {
-            #[cfg(windows)]
-            Target::WindowsTree { tree } => {
-                install::windows::install(tree, archive, manifest, cancel)
-            }
             #[cfg(target_os = "macos")]
             Target::MacTree { tree } => {
                 install::macos::install(tree, archive, manifest, &self.state, cancel)

@@ -2106,7 +2106,6 @@ local\t/srv/git/widget.git (fetch)
         assert_eq!(answers[2], None);
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_host_rejecting_card_fields_is_asked_for_the_summary_from_then_on() {
         use std::os::unix::fs::PermissionsExt;

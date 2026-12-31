@@ -384,7 +384,6 @@ fn a_commit_git_died_on_is_made_as_it_was() {
             );
             fs::create_dir_all(hook.parent().unwrap()).unwrap();
             write(dir, ".git/hooks/reference-transaction", script);
-            #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
                 fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();

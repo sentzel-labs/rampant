@@ -730,7 +730,7 @@ pub(crate) fn signal_foreground(shared: &Shared, key: &RunKey, sig: i32, pgid: i
         && link.writer().send(&Request::SignalForeground { sig, pgid })
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use std::sync::{Arc, mpsc};
     use std::time::{Duration, Instant};

@@ -1,18 +1,6 @@
 //! Blocking local IPC for daemon and shim connections.
-#[cfg(unix)]
 pub use std::os::unix::net::{UnixListener as IpcListener, UnixStream as IpcStream};
-#[cfg(windows)]
-pub use windows::*;
-#[cfg(windows)]
-mod windows;
 
-/// The process that connected `stream`, or `None` if the system doesn't
-/// say.
-#[cfg(windows)]
-pub fn peer_pid(_: &IpcStream) -> Option<i32> {
-    None
-}
-#[cfg(unix)]
 pub fn peer_pid(stream: &IpcStream) -> Option<i32> {
     use std::os::fd::AsRawFd as _;
     #[cfg(target_os = "macos")]
@@ -46,7 +34,7 @@ pub fn peer_pid(stream: &IpcStream) -> Option<i32> {
     (read == 0 && pid > 0).then_some(pid)
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
 

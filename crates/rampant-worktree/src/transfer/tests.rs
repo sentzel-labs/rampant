@@ -315,7 +315,6 @@ fn post_setup_clean_catches_staged_only_edit_and_source_transfer_disables_hooks(
     let head = git(repo.path(), &["rev-parse", "HEAD"]).trim().to_owned();
 
     // Malicious post-checkout hook must NOT run during Source::Transfer worktree add.
-    #[cfg(unix)]
     let marker = {
         use std::os::unix::fs::PermissionsExt;
         let marker = repo.path().join("post-checkout-ran");
@@ -354,7 +353,6 @@ fn post_setup_clean_catches_staged_only_edit_and_source_transfer_disables_hooks(
         on_spawn: &mut on_spawn,
     };
     plan.run(0, &mut ctx).unwrap();
-    #[cfg(unix)]
     assert!(
         !marker.exists(),
         "post-checkout hook executed during transfer checkout"
@@ -434,7 +432,6 @@ fn bundle_verification_missing_prereq_seed_fallback_and_hooks_disabled() {
     ));
 
     // Malicious reference-transaction hook must NOT run during seed import.
-    #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         let marker = empty_dest.path().join("hook-ran");

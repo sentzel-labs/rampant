@@ -3,8 +3,6 @@
 //! SSH. The TUI lists this machine's project and the server's under
 //! their hosts, and holds the server's UI too.
 
-#![cfg(unix)]
-
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;

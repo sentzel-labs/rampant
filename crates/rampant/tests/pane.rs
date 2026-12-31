@@ -1,4 +1,3 @@
-#![cfg(unix)]
 //! Personal workspace workflows on an isolated channel.
 mod support;
 use serde_json::Value;

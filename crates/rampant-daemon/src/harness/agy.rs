@@ -868,7 +868,6 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     #[test]
     fn argv_runs_agy_acp_skipping_permissions_unless_asked() {
         let tmp = tempfile::tempdir().unwrap();

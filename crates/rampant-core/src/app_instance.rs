@@ -252,7 +252,6 @@ fn launch_within(
 pub struct Listener {
     #[cfg_attr(unix, allow(dead_code))]
     listener: IpcListener,
-    #[cfg_attr(windows, allow(dead_code))]
     path: PathBuf,
     _lock: File,
 }
@@ -283,13 +282,11 @@ impl Listener {
             Ok(listener) => listener,
             // Only the lock's holder removes a socket, so no other app is
             // binding this path meanwhile.
-            #[cfg(unix)]
             Err(e) if e.kind() == io::ErrorKind::AddrInUse && !running(paths) => {
                 std::fs::remove_file(&path)?;
                 IpcListener::bind(&path)?
             }
             // A UI of an older build, which listens without the lock.
-            #[cfg(unix)]
             Err(e) if e.kind() == io::ErrorKind::AddrInUse => return Ok(None),
             Err(e) => return Err(e),
         };
@@ -314,10 +311,7 @@ impl Listener {
     /// Stops taking requests and gives up the socket and the lock.
     pub fn release(self) {
         // Nothing reaches a socket by its path once the path is gone.
-        #[cfg(unix)]
         let _ = std::fs::remove_file(&self.path);
-        #[cfg(windows)]
-        self.listener.close();
     }
 }
 
@@ -381,7 +375,7 @@ fn read_line(reader: &mut impl BufRead) -> io::Result<String> {
     String::from_utf8(line).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::channel::Channel;

@@ -1,4 +1,3 @@
-#![cfg(unix)]
 //! `rampant config` reads the file named by `RAMPANT_CONFIG` for its channel.
 
 use std::fs;

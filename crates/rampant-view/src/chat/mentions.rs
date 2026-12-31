@@ -288,15 +288,10 @@ mod tests {
             let mention = WorktreeMention {
                 project: "Other project".into(),
                 branch,
-                path: if cfg!(windows) {
-                    r"C:\my repos\@other\copy".into()
-                } else {
-                    "/my repos/@other/\"copy\"".into()
-                },
+                path: "/my repos/@other/\"copy\"".into(),
             };
             if mention.branch.is_none() {
-                let expected = if cfg!(windows) { "copy" } else { "\"copy\"" };
-                assert_eq!(mention.name(), format!("{expected} (detached)"));
+                assert_eq!(mention.name(), "\"copy\" (detached)");
             }
             let text = mention.text();
             assert_eq!(

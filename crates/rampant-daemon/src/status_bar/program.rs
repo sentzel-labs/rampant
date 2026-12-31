@@ -16,10 +16,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
-#[cfg(unix)]
 use rampant_catalog::proc::{group_empty, strays};
 use rampant_model::status_bar::MAX_LINE;
-#[cfg(unix)]
 use rampant_run::procs::signal_stray;
 
 use super::Msg;
@@ -30,7 +28,6 @@ use super::folder::start_of;
 pub(super) use rampant_catalog::proc::TERM_GRACE as GRACE;
 
 /// How often the rest of a program's group is looked at once it is ending.
-#[cfg(unix)]
 const GROUP_POLL: Duration = Duration::from_millis(50);
 /// How long the end of the output is waited for once the program and its
 /// group are gone: a process it put elsewhere may hold it open.
@@ -308,9 +305,6 @@ fn read_lines(from: &mut impl Read, each: &mut dyn FnMut(Printed)) {
 /// Why the file can't be run whatever the system says to it. A script
 /// without a `#!` line would otherwise be run by `sh`.
 fn unrunnable(path: &Path) -> Option<String> {
-    if cfg!(windows) {
-        return None;
-    }
     // One that can be run but not read is left to the system.
     let start = start_of(path, 512).ok()?;
     if start.is_empty() {
@@ -355,13 +349,11 @@ impl Pipes {
 
 /// A program and what it started. It stays unreaped until all that has
 /// ended, so its pid still names its group.
-#[cfg(unix)]
 struct Group {
     pid: i32,
     state: Mutex<State>,
 }
 
-#[cfg(unix)]
 struct State {
     child: Child,
     reaped: bool,
@@ -371,7 +363,6 @@ struct State {
     strays: Vec<rampant_run::sample::Proc>,
 }
 
-#[cfg(unix)]
 impl Group {
     fn spawn(command: &mut Command) -> io::Result<(Self, Pipes)> {
         use std::os::unix::process::CommandExt;
@@ -466,53 +457,13 @@ impl Group {
     }
 }
 
-#[cfg(windows)]
-struct Group {
-    job: rampant_run::procs::Job,
-    child: Mutex<Child>,
-}
-
-/// Windows has no way to ask: all of it is ended at once.
-#[cfg(windows)]
-impl Group {
-    fn spawn(command: &mut Command) -> io::Result<(Self, Pipes)> {
-        let (job, mut child) = rampant_run::procs::Job::spawn(command)?;
-        let pipes = Pipes::of(&mut child);
-        let child = Mutex::new(child);
-        Ok((Self { job, child }, pipes))
-    }
-
-    fn end(&self) {
-        self.kill();
-    }
-
-    fn kill(&self) {
-        let _ = self.job.terminate();
-    }
-
-    fn wait_exit(&self) {
-        // Only the thread that waits takes this lock.
-        let _ = lock(&self.child).wait();
-    }
-
-    fn finish(&self) {
-        self.kill();
-    }
-
-    fn reap(&self) -> io::Result<ExitStatus> {
-        lock(&self.child).wait()
-    }
-}
-
 /// Ends reads of a program's output that another process holds open.
-#[cfg(unix)]
 struct Cancel {
     /// Has a byte to read, which nobody takes, once cancelled.
     told: io::PipeReader,
     tell: io::PipeWriter,
 }
 
-#[cfg(unix)]
 impl Cancel {
     fn new() -> io::Result<Self> {
         let (told, tell) = io::pipe()?;
@@ -533,7 +484,6 @@ impl Cancel {
 }
 
 /// A pipe that ends once cancelled, after what it held then.
-#[cfg(unix)]
 struct Cancelled {
     pipe: std::fs::File,
     cancel: Arc<Cancel>,
@@ -541,7 +491,6 @@ struct Cancelled {
     reads: usize,
 }
 
-#[cfg(unix)]
 impl Read for Cancelled {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         use std::os::fd::AsRawFd;
@@ -565,21 +514,6 @@ impl Read for Cancelled {
             self.reads -= 1;
         }
         self.pipe.read(buf)
-    }
-}
-
-/// Ending a job closes every pipe its processes hold.
-#[cfg(windows)]
-struct Cancel;
-
-#[cfg(windows)]
-impl Cancel {
-    fn new() -> io::Result<Self> {
-        Ok(Self)
-    }
-    fn cancel(&self) {}
-    fn reader<T>(self: &Arc<Self>, pipe: T) -> T {
-        pipe
     }
 }
 

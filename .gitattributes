@@ -1,4 +1,2 @@
 # The docs compiler parses front matter and embeds byte offsets into Markdown.
 /CHANGELOG.md text eol=lf
-# Bash runs it on Windows too, where Git may check text out with CRLF.
-/scripts/release-version text eol=lf

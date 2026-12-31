@@ -174,7 +174,6 @@ pub(crate) fn info(shared: &Shared, session: SessionId) -> Result<SessionInfo, F
 /// Whether rampantd's output goes to the journal: systemd gives a service a
 /// socket for it, while `rampant ctl start` gives rampantd its log file.
 fn in_journal() -> bool {
-    #[cfg(unix)]
     {
         use std::os::fd::AsFd;
         use std::os::unix::fs::FileTypeExt;
@@ -182,10 +181,6 @@ fn in_journal() -> bool {
             && (io::stderr().as_fd().try_clone_to_owned())
                 .and_then(|fd| std::fs::File::from(fd).metadata())
                 .is_ok_and(|m| m.file_type().is_socket())
-    }
-    #[cfg(not(unix))]
-    {
-        false
     }
 }
 

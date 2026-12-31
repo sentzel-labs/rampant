@@ -99,7 +99,6 @@ const INHERITED: &[&str] = &[
 
 /// Whether a child rampantd starts takes `key` from rampantd's environment:
 /// one of [`INHERITED`], a `LC_*` one, or one [`shell_inherits`] admits.
-#[cfg(unix)]
 pub(crate) fn inherits(key: &str) -> bool {
     INHERITED.contains(&key) || key.starts_with("LC_") || shell_inherits(key)
 }
@@ -183,47 +182,6 @@ pub(crate) fn child_env(
     let mut env = BTreeMap::new();
     for (key, value) in parent {
         let Some(key) = key.to_str() else { continue };
-        #[cfg(windows)]
-        let upper = key.to_ascii_uppercase();
-        #[cfg(windows)]
-        let key = upper.as_str();
-        #[cfg(windows)]
-        let platform = matches!(
-            key,
-            "USERPROFILE"
-                | "APPDATA"
-                | "LOCALAPPDATA"
-                | "SYSTEMROOT"
-                | "SYSTEMDRIVE"
-                | "OS"
-                | "PUBLIC"
-                | "ALLUSERSPROFILE"
-                | "PROGRAMFILES(X86)"
-                | "PROGRAMW6432"
-                | "COMMONPROGRAMFILES"
-                | "COMMONPROGRAMFILES(X86)"
-                | "COMMONPROGRAMW6432"
-                | "PSMODULEPATH"
-                | "PROCESSOR_ARCHITECTURE"
-                | "PROCESSOR_ARCHITEW6432"
-                | "PROCESSOR_IDENTIFIER"
-                | "PROCESSOR_LEVEL"
-                | "PROCESSOR_REVISION"
-                | "NUMBER_OF_PROCESSORS"
-                | "USERDOMAIN"
-                | "COMPUTERNAME"
-                | "COMSPEC"
-                | "PATHEXT"
-                | "TEMP"
-                | "TMP"
-                | "USERNAME"
-                | "PROGRAMDATA"
-                | "PROGRAMFILES"
-                | "HOMEDRIVE"
-                | "HOMEPATH"
-                | "WINDIR"
-        );
-        #[cfg(unix)]
         let platform = false;
         let admitted = platform
             || INHERITED.contains(&key)
@@ -355,18 +313,6 @@ pub(crate) fn managed_env(
     );
     // The shim and nested CLI calls must use rampantd's roots even when
     // a profile or direnv supplies a different environment.
-    #[cfg(windows)]
-    if let Some(base) = paths
-        .data_dir
-        .parent()
-        .and_then(Path::parent)
-        .and_then(Path::to_str)
-    {
-        env.insert(
-            rampant_core::channel::LOCAL_APP_DATA_ENV.into(),
-            base.into(),
-        );
-    }
     #[cfg(target_os = "linux")]
     for (key, root) in paths.channel_env() {
         env.insert(key.to_owned(), root.to_owned());
@@ -405,34 +351,6 @@ pub(crate) fn cli_dir() -> Option<PathBuf> {
     bin.parent().map(Path::to_owned)
 }
 
-#[cfg(windows)]
-pub(crate) fn executable_extensions(value: Option<&str>) -> impl Iterator<Item = &str> {
-    value
-        .filter(|v| !v.trim().is_empty())
-        .unwrap_or(".COM;.EXE;.BAT;.CMD")
-        .split(';')
-        .map(str::trim)
-        .filter(|ext| {
-            matches!(
-                ext.to_ascii_uppercase().as_str(),
-                ".COM" | ".EXE" | ".BAT" | ".CMD"
-            )
-        })
-}
-
-#[cfg(windows)]
-pub(crate) fn executable_on(path: &Path, extensions: Option<&str>) -> bool {
-    path.is_file()
-        && path.extension().and_then(OsStr::to_str).is_some_and(|ext| {
-            executable_extensions(extensions).any(|e| e[1..].eq_ignore_ascii_case(ext))
-        })
-}
-
-#[cfg(windows)]
-pub(crate) fn is_executable(path: &Path) -> bool {
-    executable_on(path, std::env::var("PATHEXT").ok().as_deref())
-}
-#[cfg(unix)]
 pub(crate) fn is_executable(path: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
     fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
@@ -872,9 +790,6 @@ pub(crate) fn spawn(
     rampant_core::spawn::reset_signal_mask(&mut command);
     let (session, run, dir) = (session.to_owned(), run.to_owned(), dir.to_owned());
     let shared = shared.clone();
-    #[cfg(windows)]
-    let started = rampant_core::spawn::detached(&mut command);
-    #[cfg(unix)]
     let started = rampant_core::spawn::spawn(&mut command);
     let mut child = match started {
         Ok(child) => child,
@@ -1055,7 +970,6 @@ mod tests {
         assert!(!implicit.contains_key("RAMPANT_PROFILE"));
     }
 
-    #[cfg(unix)]
     #[test]
     fn child_env_is_built_from_an_allowlist() {
         let parent = [
@@ -1099,7 +1013,6 @@ mod tests {
         assert!(child_env(&Profile::implicit(), Some("tok"), path, shell_inherits).is_err());
     }
 
-    #[cfg(unix)]
     #[test]
     fn linux_display_and_session_vars_are_inherited_only_on_linux() {
         use std::os::unix::ffi::OsStringExt;
@@ -1177,10 +1090,6 @@ mod tests {
         ] {
             let env = child_env(&Profile::implicit(), None, parent.clone(), provider).unwrap();
             for key in keys {
-                #[cfg(windows)]
-                let normalized = key.to_ascii_uppercase();
-                #[cfg(windows)]
-                let key = normalized.as_str();
                 assert_eq!(env[key], "v", "{key}");
             }
         }
@@ -1202,58 +1111,4 @@ mod tests {
             assert!(!is_secret(key), "{key}");
         }
     }
-}
-
-#[cfg(windows)]
-#[test]
-fn executable_extensions_ignore_case() {
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("tool.ExE");
-    std::fs::write(&file, b"").unwrap();
-    assert_eq!(
-        is_executable(&file),
-        std::env::var("PATHEXT").map_or(true, |v| v
-            .split(';')
-            .any(|ext| ext.eq_ignore_ascii_case(".exe")))
-    );
-    assert!(!is_executable(dir.path()));
-    let script = dir.path().join("unsupported.js");
-    std::fs::write(&script, b"").unwrap();
-    assert!(crate::harness::find_bin("codex", Some(script.as_os_str()), &BTreeMap::new()).is_err());
-}
-
-#[cfg(windows)]
-#[test]
-fn windows_profile_paths_and_environment_are_case_insensitive() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut profile = crate::profile::tests::profile("work", dir.path(), true);
-    profile
-        .env
-        .insert("Path".into(), dir.path().display().to_string());
-    profile.env.insert("Pathext".into(), ".CMD;.EXE".into());
-    profile
-        .env
-        .insert("claude_config_dir".into(), "wrong".into());
-    let expected = profile.claude_dir.clone();
-    let profile = Profile::configured(profile);
-    let env = child_env(
-        &profile,
-        None,
-        [("PATH".into(), "old".into())],
-        shell_inherits,
-    )
-    .unwrap();
-    assert_eq!(env["PATH"], dir.path().display().to_string());
-    assert!(profile.sets("PATH"));
-    assert_eq!(Path::new(&env["CLAUDE_CONFIG_DIR"]), expected);
-    assert!(!env.contains_key("claude_config_dir"));
-    for file in ["codex.exe", "codex.cmd"] {
-        fs::write(dir.path().join(file), "").unwrap();
-    }
-    assert!(
-        crate::harness::find_bin("codex", None, &env)
-            .unwrap()
-            .to_lowercase()
-            .ends_with("codex.cmd")
-    );
 }

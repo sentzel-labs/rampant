@@ -91,25 +91,14 @@ impl Reader {
     }
 }
 
-#[cfg(unix)]
 fn executable(_: &Path, meta: &Metadata) -> bool {
     use std::os::unix::fs::PermissionsExt;
     meta.permissions().mode() & 0o111 != 0
 }
 
-#[cfg(windows)]
-fn executable(path: &Path, _: &Metadata) -> bool {
-    path.extension().is_some_and(|ext| {
-        ["exe", "cmd", "bat"]
-            .iter()
-            .any(|known| ext.eq_ignore_ascii_case(known))
-    })
-}
-
-/// Whether the file is a script that only lacks permission to run. Windows
-/// has no such permission.
+/// Whether the file is a script that only lacks permission to run.
 fn is_script(path: &Path) -> bool {
-    cfg!(unix) && start_of(path, 2).is_ok_and(|start| start == b"#!")
+    start_of(path, 2).is_ok_and(|start| start == b"#!")
 }
 
 /// The first `most` bytes of a regular file.
@@ -126,7 +115,6 @@ pub(super) fn start_of(path: &Path, most: usize) -> io::Result<Vec<u8>> {
 fn open_regular(path: &Path) -> io::Result<File> {
     let mut options = File::options();
     options.read(true);
-    #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
         options.custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY);
