@@ -169,7 +169,7 @@ pub struct ItemSeq(pub u64);
 #[allow(
     clippy::large_enum_variant,
     reason = "Item outgrows the lint's limit only where serde_json's preserve_order \
-              feature is on, as in the GPUI graph; most changes are upserts anyway"
+              feature is on, as a dependency may turn it on; most changes are upserts anyway"
 )]
 pub enum ItemChange {
     /// The whole item, new or changed. An item keeps its `seq` for good. One

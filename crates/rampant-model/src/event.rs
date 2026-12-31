@@ -431,7 +431,7 @@ pub enum Delta {
 #[allow(
     clippy::large_enum_variant,
     reason = "an approval outgrows the lint's limit only where serde_json's \
-              preserve_order feature is on, as in the GPUI graph; requests are few, \
+              preserve_order feature is on, as a dependency may turn it on; requests are few, \
               and most are approvals"
 )]
 pub enum Request {
