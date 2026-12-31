@@ -2,8 +2,9 @@
 
 A status bar item is a small program you save in one folder. It prints one line
 of JSON whenever its item should look different, and Rampant draws that line in
-the user's status bar. Rampant keeps the program running while it is in the bar
-and the app is open, and starts it again when its file changes.
+the user's status bar, at the foot of Rampant's terminal UI. Rampant keeps the
+program running while it is in the bar and the terminal UI is open, and starts
+it again when its file changes.
 
 1. Write the program into the folder `rampant statusbar path` prints. Give it a
    short name for what it shows, such as `buildbox.py`, a `#!` line and
@@ -27,7 +28,8 @@ CLIs they are signed in to), so the program works the first time.
 - A line is the whole item as it looks now, on one line, and replaces the one
   before. **Flush** after each: `print(json.dumps(item), flush=True)`.
 - `bar` is a list of pieces, side by side. `"bar": []` hides the item. `card`
-  is shown while the pointer is on the item, its pieces below each other.
+  is shown in the status details (`s` in the sidebar), its pieces below each
+  other.
   `values` are numbers, texts and booleans for agents and scripts, which read
   them with `rampant statusbar show buildbox --json`.
 - Print the first line at once, before anything slow.
@@ -42,8 +44,8 @@ CLIs they are signed in to), so the program works the first time.
   object per line, whose `state` is `needs-you`, `working`, `idle` or `failed`
   among others.
 
-**Clicks.** A piece with an `id` can be clicked, in the bar and in the card.
-The program then reads a line such as `{"click": "restart"}` from stdin. Show
+**Clicks.** A piece with an `id` can be clicked: the status details offer it
+under the item's card. The program then reads a line such as `{"click": "restart"}` from stdin. Show
 at once that it is under way, then do it.
 
 **The project the user is in.** A program that keeps running and prints
@@ -57,8 +59,8 @@ when it first asks and at every change of project, worktree or branch:
 - `path` is the project's folder, the main worktree. `branch` is `null` with a
   detached HEAD, `worktree` and `branch` in a folder without git, Home
   included, and all four while no project is selected. In the background
-  Rampant stays where the user left it. Before its window has ever been open,
-  nothing is sent.
+  Rampant stays where the user left it. Before the terminal UI has ever been
+  open, nothing is sent.
 - Print a line after each, even for a place you know. The old picture stays
   for 150 ms; without a new line the item is then hidden until there is one.
 - In place of `true`, print back the object you got inside `focus`, unchanged,
@@ -86,10 +88,17 @@ when it first asks and at every change of project, worktree or branch:
 
 Every piece takes `color`, `id`, `label` (what a screen reader says; give one
 to a drawing that means something) and `pulse` (seconds per fade, for work
-under way; `spin` is seconds per turn). Lengths are points. Leave sizes out in
-the bar: text, icons, graphs and drawings come out 13 high and match the rest.
-The bar allows a drawing 20, and an item 240 in width. In the card a graph
-looks good at `{"graph": [12, 30, 81], "width": 240, "height": 60}`.
+under way; `spin` is seconds per turn). Lengths are points; a terminal cell is
+about 7 points wide. Leave sizes out in the bar: text, icons, graphs and
+drawings then match the rest. The bar allows a drawing 20, and an item 240 in
+width. In the card a graph looks good at
+`{"graph": [12, 30, 81], "width": 240, "height": 60}`.
+
+**In the terminal.** The terminal UI draws text as text, a dot as `●`, a graph
+as a sparkline of block heights, a meter as a bar of eighths, a ring as a
+partly filled circle, cells as small squares, and a stack as its first piece.
+An `icon` or `svg` can't be drawn in a terminal and shows as `◆`: give it a
+`label`, and prefer text, dots and graphs for what matters.
 
 **Colours:** `green`, `orange`, `red`, `accent`, `purple`, `claude`, `text`,
 `text2`, `muted`, `faint`, `wash`, `background`. They follow the user's theme.

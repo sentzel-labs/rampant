@@ -1,9 +1,10 @@
 # Rampant devices
 
-Your worktree has an iOS Simulator of its own. It opens beside your chat when
-you start or use it, and the user can take over. If they closed it there, it
-stays closed. When you finish, leave the device open with the app on its screen
-for the user to try, and say that it is beside the chat.
+Your worktree has an iOS Simulator of its own, apart from the user's
+simulators. The user sees it in Simulator.app, which Rampant's device card
+opens (Show device in the command palette). When you finish, leave the device
+open with the app on its screen for the user to try, and tell them to open it
+from the device card.
 
 ```sh
 rampant device install "$(rampant device build --scheme App)"   # xcodebuild args after --
@@ -91,20 +92,22 @@ rampant secret request "Test password" --purpose "Log in to the app"  # prints a
 rampant device type e8 --from /path/it/printed
 ```
 
-## When the user takes over
+## When someone else has the device
 
-The user's touch ends your action and gives them control. Don't fight for it.
-Until they let go, `look`, `screenshot`, `source` and `logs` work. All else is
-refused, also `wait`, `launch`, `install`, `reset` and `close`. If you still
-need the device, ask once, in a few words, and end your turn. The answer comes
+What the user does in Simulator.app doesn't stop your actions, so if they say
+they are trying the app, don't act until they are done: `look` first to see
+where they left it.
+
+If another agent of your worktree has the device, or the user has control,
+the refusal (exit 6) names who and says when the device is free. Until then
+`look`, `screenshot`, `source` and `logs` work; all else is refused, also
+`wait`, `launch`, `install`, `reset` and `close`. If the user has it and you
+still need it, ask once, in a few words, and end your turn. The answer comes
 as a prompt, so don't poll:
 
 ```sh
 rampant device ask "I still have to check the logout"
 ```
-
-If another agent of your worktree has the device, the refusal names it and says
-when the device is free.
 
 ## The device itself
 

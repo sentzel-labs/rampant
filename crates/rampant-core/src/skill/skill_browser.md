@@ -1,10 +1,10 @@
 # Browser previews
 
-`rampant browser open` shows a local page to the user, and gives your chat a
-page of its own in rampant's headless browser at the same address. The other
-commands read and use that headless page, not the one the user looks at: what
-you click or type there doesn't change their screen, and what they do in their
-preview doesn't change yours. Run `rampant browser <command> --help` for
+`rampant browser open` opens a local page in the user's own browser, if they
+have Rampant open, and gives your chat a page of its own in rampant's headless
+browser at the same address. The other commands read and use that headless
+page, not the one the user looks at: what you click or type there doesn't
+change their browser, and what they do there doesn't change yours. Run `rampant browser <command> --help` for
 every flag.
 
 ## Open a page
@@ -14,8 +14,8 @@ needed (`rampant skill terminal`).
 
 ```sh
 rampant browser open 5173
-rampant browser open http://127.0.0.1:5173/settings --split left
-rampant browser open                     # show the user the current page again, or the server list
+rampant browser open http://127.0.0.1:5173/settings
+rampant browser open                     # open the current page for the user again, or the server list
 ```
 
 Only local HTTP(S) addresses open. Success means the request was taken, not
@@ -52,8 +52,8 @@ rampant browser screenshot /tmp/dark.png --theme dark   # or light
   false. Native behavior, like file pickers or clipboard access, doesn't
   happen.
 - Pass a multi-line script on stdin: `rampant browser eval - <<'JS'`.
-- None of this needs the user to have the chat in view, so don't ask them to
-  open it. Look at the PNG after taking it.
+- None of this needs the user's browser, so don't ask them to open the page
+  or keep it open. Look at the PNG after taking it.
 - `--size` lays the page out at that size in CSS pixels, from 100x100 to 4000
   a side and 4 million in all. It stays for your next commands. Without it the
   page has the size it last had, or 1280x800.
@@ -87,5 +87,5 @@ with `RAMPANT_BROWSER` in the environment rampantd starts with.
 If Rampant runs your session on a server, the headless browser runs there
 too, and `localhost` means your server: every command works the same, and
 `screenshot` saves the picture on your server. It needs a browser installed
-on the server. The user's preview of the page reaches it through a forwarded
-port; don't ask them to forward ports themselves.
+on the server. The page opened in the user's browser reaches it through a
+forwarded port; don't ask them to forward ports themselves.

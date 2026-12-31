@@ -12,7 +12,8 @@ rampant terminal create --split right --name 'Dev server' --command 'exec npm ru
 ```
 
 The first opens a background tab. `--split right` (or `left`, `up`, `down`)
-puts it beside your chat instead. Choose the right place when creating it.
+puts it in a split beside your chat's pane instead, in the worktree's tab the
+user sees in Rampant's terminal UI. Choose the right place when creating it.
 If your chat has no pane in the target worktree, creation fails. Don't close
 or rebuild the chat tab with `ctl layout`.
 
