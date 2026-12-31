@@ -370,7 +370,6 @@ impl Updater {
         cancel: &AtomicBool,
     ) -> Result<Installed> {
         let _lock = self.state.lock()?;
-        let manifest = &download.offer.manifest;
         // Hashed and extracted through one descriptor, so what is
         // extracted is what was verified.
         let path = &download.archive;
@@ -390,16 +389,18 @@ impl Updater {
             }
         }
         archive.rewind().map_err(Error::at("read", path))?;
-        match target {
-            #[cfg(target_os = "macos")]
-            Target::MacTree { tree } => {
-                install::macos::install(tree, archive, manifest, &self.state, cancel)
-            }
-            #[allow(unreachable_patterns)]
-            other => Err(Error::NotUpdatable(NotUpdatable::UnknownLayout {
-                path: other.path().to_owned(),
+        #[cfg(target_os = "macos")]
+        {
+            let Target::MacTree { tree } = target;
+            install::macos::install(tree, archive, &download.offer.manifest, &self.state, cancel)
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            drop(archive);
+            Err(Error::NotUpdatable(NotUpdatable::UnknownLayout {
+                path: target.path().to_owned(),
                 reason: "not an installation of this platform".into(),
-            })),
+            }))
         }
     }
 }

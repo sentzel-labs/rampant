@@ -176,6 +176,7 @@ pub(crate) fn not_installed(exe: &Path) -> NotUpdatable {
 }
 
 /// The version the tree's `rampant --version` prints.
+#[cfg(target_os = "macos")]
 pub(crate) fn installed_version(tree: &Path) -> Option<semver::Version> {
     let out = crate::verify::probe_output(&tree.join("rampant")).ok()?;
     crate::version::parse_version(out.strip_prefix("rampant ")?)
