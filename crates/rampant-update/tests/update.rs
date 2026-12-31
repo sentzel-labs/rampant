@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::net::{Shutdown, TcpListener, TcpStream};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
@@ -741,7 +741,7 @@ mod macos {
     }
 
     impl Setup {
-        fn tree(&self) -> PathBuf {
+        fn tree(&self) -> std::path::PathBuf {
             fs::canonicalize(self.lib.path()).unwrap().join("rampant")
         }
 
