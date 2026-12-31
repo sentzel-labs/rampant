@@ -65,7 +65,7 @@ fn shows(rampant: &Rampant, path: &Path) -> bool {
 
 #[test]
 fn a_remotes_branch_opens_with_an_agent_waiting() {
-    let rampant = Rampant::start("add-remote", 1);
+    let rampant = Rampant::start("add-remote", 2);
     with_origin(&rampant);
     let out = rampant.run(&["add", "origin/topic"]);
     let path = path(&out);
@@ -87,6 +87,34 @@ fn a_remotes_branch_opens_with_an_agent_waiting() {
     assert!(!out.status.success());
     assert!(
         stderr(&out).contains("already checked out"),
+        "{}",
+        text(&out)
+    );
+
+    // A remote out of reach warns once and uses the copy fetched before.
+    let tip = git(&rampant.repo, &["rev-parse", "origin/topic"]);
+    for name in ["second", "third"] {
+        let rref = format!("refs/remotes/origin/{name}");
+        git(&rampant.repo, &["update-ref", &rref, &tip]);
+    }
+    git(
+        &rampant.repo,
+        &["remote", "set-url", "origin", "/nowhere.git"],
+    );
+    let out = rampant.run(&["add", "origin/second", "--no-agent", "--background"]);
+    assert_eq!(git(&self::path(&out), &["rev-parse", "HEAD"]), tip);
+    let err = stderr(&out);
+    assert!(err.contains("Fetch origin/second\n"), "{err}");
+    assert_eq!(
+        err.matches("warning: may be out of date: couldn't fetch origin/second\n")
+            .count(),
+        1,
+        "{err}"
+    );
+    let out = rampant.run(&["agent", "new", "--branch", "origin/third", "done it"]);
+    assert!(out.status.success(), "{}", text(&out));
+    assert!(
+        stderr(&out).contains("may be out of date"),
         "{}",
         text(&out)
     );
@@ -180,39 +208,6 @@ fn a_path_points_to_rampant_open() {
         assert!(!out.status.success());
         assert!(stderr(&out).contains("rampant open"), "{}", text(&out));
     }
-}
-
-#[test]
-fn a_remote_out_of_reach_warns_and_uses_the_copy_fetched_before() {
-    let rampant = Rampant::start("add-offline", 2);
-    with_origin(&rampant);
-    let tip = git(&rampant.repo, &["rev-parse", "origin/topic"]);
-    git(
-        &rampant.repo,
-        &["update-ref", "refs/remotes/origin/second", &tip],
-    );
-    git(
-        &rampant.repo,
-        &["remote", "set-url", "origin", "/nowhere.git"],
-    );
-    let out = rampant.run(&["add", "origin/topic"]);
-    assert_eq!(git(&path(&out), &["rev-parse", "HEAD"]), tip);
-    let err = stderr(&out);
-    assert!(err.contains("Fetch origin/topic\n"), "{err}");
-    assert_eq!(
-        err.matches("warning: may be out of date: couldn't fetch origin/topic\n")
-            .count(),
-        1,
-        "{err}"
-    );
-
-    let out = rampant.run(&["agent", "new", "--branch", "origin/second", "done it"]);
-    assert!(out.status.success(), "{}", text(&out));
-    assert!(
-        stderr(&out).contains("may be out of date"),
-        "{}",
-        text(&out)
-    );
 }
 
 #[test]

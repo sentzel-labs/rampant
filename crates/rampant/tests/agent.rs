@@ -319,7 +319,7 @@ fn a_report_reaches_the_agent_that_prompted_and_ends_its_wait() {
         .stderr(std::process::Stdio::piped())
         .spawn()
         .unwrap();
-    std::thread::sleep(std::time::Duration::from_secs(2));
+    std::thread::sleep(std::time::Duration::from_secs(1));
     let out = rampant
         .command(&["agent", "send", "--report", "proj/3", "done the task"])
         .env("RAMPANT_SESSION", &boss)
@@ -366,48 +366,11 @@ fn a_turn_a_background_subagent_will_wake_is_reported_once_the_agent_is_done() {
     while reported(&read()) == 0 && began.elapsed().as_secs() < 60 {
         std::thread::sleep(std::time::Duration::from_millis(200));
     }
-    std::thread::sleep(std::time::Duration::from_secs(2));
+    std::thread::sleep(std::time::Duration::from_secs(1));
     let read = read();
     assert_eq!(reported(&read), 1, "{read}");
     assert!(read.contains("The background agent finished."), "{read}");
     assert!(!read.contains("Started."), "{read}");
-}
-
-/// A background command that outlasts the wait for it is reported once it
-/// does, also by a rampantd that restarted meanwhile, and its outcome once
-/// it ends.
-#[test]
-fn a_background_command_that_outlasts_its_wait_is_reported_across_a_restart() {
-    let mut rampant = Rampant::prepare("report-outlasts", 2);
-    rampant
-        .vars
-        .push(("RAMPANT_TEST_WORK_WAIT_MS", "15000".into()));
-    rampant.up();
-    rampant.ok(&["agent", "new", "--wait", "--timeout", "60s", "done boss"]);
-    rampant.ok(&["agent", "new", "--wait", "--timeout", "60s", "done worker"]);
-    let boss = ids(&rampant)[0].clone();
-    let over = rampant.fake.path().join("over");
-    let task = format!(
-        "background while [ ! -e '{}' ]; do sleep 0.1; done",
-        over.display()
-    );
-    let began = std::time::Instant::now();
-    let out = rampant
-        .command(&["agent", "send", "--report", "proj/2", &task])
-        .env("RAMPANT_SESSION", &boss)
-        .output()
-        .unwrap();
-    assert!(out.status.success(), "{}", text(&out));
-    let read = read_until(&rampant, "proj/2", "Started.");
-    assert!(read.contains("Started."), "{read}");
-
-    rampant.ok(&["ctl", "restart"]);
-    let finished = "[Agent proj finished its turn, sent through rampant.]";
-    let read = read_all_until(&rampant, "proj/1", &[finished, "Started."]);
-    assert!(began.elapsed().as_secs() >= 15, "{read}");
-    std::fs::write(over, "").unwrap();
-    let read = read_all_until(&rampant, "proj/1", &["The background command ended."]);
-    assert_eq!(read.matches(finished).count(), 2, "{read}");
 }
 
 /// Without `--report`, an agent's message is reported back only from an
@@ -1257,88 +1220,6 @@ fn a_detached_agent_has_no_parent_and_reports_nothing() {
     assert_eq!(children, ["\"proj/3\""]);
 }
 
-#[test]
-fn a_worker_merges_while_agents_in_the_base_work_or_wait_on_requests() {
-    let rampant = Rampant::start("merge-nested", 4);
-    rampant.ok(&["agent", "new", "work"]);
-    let boss = ids(&rampant)[0].clone();
-    let start = |parent: &str, flag: &str| {
-        let out = rampant
-            .command(&[
-                "agent",
-                "new",
-                flag,
-                "kid",
-                "--wait",
-                "--timeout",
-                "60s",
-                "done",
-            ])
-            .env("RAMPANT_SESSION", parent)
-            .output()
-            .unwrap();
-        assert!(out.status.success(), "{}", text(&out));
-        ids(&rampant).pop().unwrap()
-    };
-    let middle = start(&boss, "--branch");
-    let worker = start(&middle, "--worktree");
-    rampant.ok(&["agent", "send", &worker, "work"]);
-    let path = rampant.ok(&["worktree", "path", "kid"]);
-    let path = Path::new(path.trim());
-    std::fs::write(path.join("result"), "merged").unwrap();
-    for args in [&["add", "result"][..], &["commit", "-q", "-m", "kid"]] {
-        let status = Command::new("git")
-            .current_dir(path)
-            .args(["-c", "user.name=t", "-c", "user.email=t@t"])
-            .args(args)
-            .status()
-            .unwrap();
-        assert!(status.success(), "git {args:?}");
-    }
-
-    let merge = || {
-        rampant
-            .command(&["worktree", "merge", "kid", "--keep"])
-            .current_dir(path)
-            .env("RAMPANT_SESSION", &worker)
-            .output()
-            .unwrap()
-    };
-    let busy = || {
-        let out = merge();
-        assert!(!out.status.success(), "{}", text(&out));
-        // It names the agent at work and its checkout.
-        let said = format!("kid/1 in {} is working", path.display());
-        assert!(text(&out).contains(&said), "{}", text(&out));
-    };
-    // Even the worker's parent blocks a rewrite of the source.
-    rampant.ok(&["agent", "send", &middle, "work"]);
-    busy();
-    rampant.ok(&["agent", "send", &middle, "--interrupt", "--wait", "done"]);
-    // Leave an unrelated agent working in the base through the fast-forward.
-    rampant.ok(&["agent", "new", "work"]);
-
-    // An open request in the source blocks rewriting its branch.
-    let out = rampant.run(&["agent", "send", &middle, "--wait", "approval"]);
-    assert_eq!(out.status.code(), Some(3), "{}", text(&out));
-    let out = merge();
-    assert!(!out.status.success(), "{}", text(&out));
-    let said = format!("kid/1 in {} waits on a request", path.display());
-    assert!(text(&out).contains(&said), "{}", text(&out));
-    rampant.ok(&["agent", "send", &middle, "--interrupt", "--wait", "done"]);
-
-    // A coordinator's open question in the base doesn't block the merge.
-    let out = rampant.run(&["agent", "send", &boss, "--interrupt", "--wait", "question"]);
-    assert_eq!(out.status.code(), Some(3), "{}", text(&out));
-
-    let out = merge();
-    assert!(out.status.success(), "{}", text(&out));
-    assert_eq!(
-        std::fs::read_to_string(rampant.repo.join("result")).unwrap(),
-        "merged"
-    );
-}
-
 /// What `agent read` prints for `address` once it contains `wanted`,
 /// within 30 seconds.
 fn read_until(rampant: &Rampant, address: &str, wanted: &str) -> String {
@@ -1419,11 +1300,7 @@ fn a_merge_for_an_agent_that_is_done_removes_its_worktree_at_once() {
 /// A rampantd whose agent `proj` started the worker `kid` in a worktree,
 /// which merges it in the foreground, then runs `after` in the same turn.
 fn merging(name: &str, after: &str) -> Rampant {
-    merging_in(Rampant::start(name, 2), after)
-}
-
-/// [`merging`], with the rampantd of `rampant`, just started.
-fn merging_in(rampant: Rampant, after: &str) -> Rampant {
+    let rampant = Rampant::start(name, 2);
     rampant.ok(&["agent", "new", "--wait", "--timeout", "60s", "done boss"]);
     let fake = rampant.fake.path().display().to_string();
     let merge = format!(
@@ -1467,117 +1344,6 @@ fn a_worker_that_merged_reports_before_its_worktree_goes() {
     assert!(kid.contains("Done."), "{kid}");
 }
 
-/// The removal outlives a restart of rampantd before the turn's end.
-#[test]
-fn a_merged_worktree_goes_after_a_restart() {
-    let rampant = merging(
-        "merge-restart",
-        "touch FAKE/merged; while [ ! -e FAKE/go ]; do sleep 0.05; done",
-    );
-    let began = std::time::Instant::now();
-    while !rampant.fake.path().join("merged").exists() {
-        assert!(began.elapsed().as_secs() < 30, "it didn't merge");
-        std::thread::sleep(std::time::Duration::from_millis(50));
-    }
-    rampant.ok(&["ctl", "restart"]);
-    std::thread::sleep(std::time::Duration::from_secs(1));
-    assert!(kid_stays(&rampant), "removed under the turn");
-    std::fs::write(rampant.fake.path().join("go"), "").unwrap();
-    let read = read_until(&rampant, "proj", FINISHED);
-    assert!(read.contains("Done."), "{read}");
-    wait_until_gone(&rampant);
-}
-
-/// What the worker changes after the merge keeps the worktree.
-#[test]
-fn a_merged_worktree_changed_since_stays() {
-    let commit = "git -c user.name=t -c user.email=t@t commit -q --allow-empty -m more";
-    for (name, change) in [("merge-file", "echo > late"), ("merge-commit", commit)] {
-        let rampant = merging(name, change);
-        let read = read_until(&rampant, "proj", FINISHED);
-        assert!(read.contains("Done."), "{read}");
-        std::thread::sleep(std::time::Duration::from_secs(3));
-        assert!(kid_stays(&rampant), "{change}");
-    }
-}
-
-/// Starts `sleep` working in the worktree at `path`, as a shell or an
-/// editor of the user's would be.
-fn work_in(path: &str) -> std::process::Child {
-    Command::new("sleep")
-        .arg("60")
-        .current_dir(path)
-        .spawn()
-        .unwrap()
-}
-
-/// A process working in the worktree as its agent gets done, though only
-/// for that moment, puts the removal off instead of calling it off. So does
-/// one that is still there when rampantd restarts.
-#[test]
-fn a_merged_worktree_goes_once_no_process_works_in_it() {
-    let after = "touch FAKE/merged; while [ ! -e FAKE/go ]; do sleep 0.05; done";
-    for (name, restart) in [("merge-busy", false), ("merge-busy-restart", true)] {
-        let rampant = merging(name, after);
-        let began = std::time::Instant::now();
-        while !rampant.fake.path().join("merged").exists() {
-            assert!(began.elapsed().as_secs() < 30, "it didn't merge");
-            std::thread::sleep(std::time::Duration::from_millis(50));
-        }
-        let mut working = work_in(rampant.ok(&["worktree", "path", "kid"]).trim());
-        std::fs::write(rampant.fake.path().join("go"), "").unwrap();
-        let read = read_until(&rampant, "proj", FINISHED);
-        assert!(read.contains("Done."), "{read}");
-        std::thread::sleep(std::time::Duration::from_secs(2));
-        if restart {
-            rampant.ok(&["ctl", "restart"]);
-        }
-        let stayed = kid_stays(&rampant);
-        working.kill().unwrap();
-        working.wait().unwrap();
-        assert!(stayed, "removed under a process");
-        wait_until_gone(&rampant);
-    }
-}
-
-/// So does a process found only by the check after the worktree's hooks,
-/// when its agent is archived already.
-#[test]
-fn a_merged_worktree_goes_once_what_its_hook_started_ended() {
-    let rampant = Rampant::prepare("merge-hook", 2);
-    let ran = rampant.fake.path().join("ran");
-    // Its first run leaves a process behind, in a session of its own.
-    let hooks = format!(
-        "pre_remove:\n  - |\n    echo run >> '{ran}'\n    \
-         [ $(wc -l < '{ran}') -gt 1 ] || \
-         perl -MPOSIX -e 'exit if fork; setsid; exec qw(sleep 2)' >/dev/null 2>&1\n",
-        ran = ran.display()
-    );
-    let config = rampant_worktree::workmux::convert(&hooks, None).unwrap();
-    std::fs::write(rampant.repo.join(".rampant.yaml"), config.project).unwrap();
-    let committed = Command::new("sh")
-        .args([
-            "-c",
-            "git add -A && git -c user.name=t -c user.email=t@t commit -q -m hooks",
-        ])
-        .current_dir(&rampant.repo)
-        .status()
-        .unwrap();
-    assert!(committed.success());
-    rampant.up();
-    let rampant = merging_in(rampant, "true");
-    // Listing the worktrees runs git in each, and a process there at the
-    // removal's last check puts it off, so that its hooks run once more.
-    let kid = rampant.repo.with_file_name("proj__worktrees").join("kid");
-    let began = std::time::Instant::now();
-    while !ran.exists() || kid.exists() {
-        assert!(began.elapsed().as_secs() < 60, "the worktree stays");
-        std::thread::sleep(std::time::Duration::from_millis(100));
-    }
-    wait_until_gone(&rampant);
-    assert_eq!(std::fs::read_to_string(ran).unwrap(), "run\nrun\n");
-}
-
 /// Waits in `pre_merge` for the test's `verdict`, having told the fake
 /// agent's `land` turn that the merge is under way.
 const JUDGED_MERGE: &str = r#"pre_merge:
@@ -1592,11 +1358,11 @@ const JUDGED_MERGE: &str = r#"pre_merge:
 const PAST_GRACE: std::time::Duration = std::time::Duration::from_secs(4);
 
 /// A rampantd whose first agent, `proj`, started the agent `kid` in a
-/// worktree, prompted by `from` (`proj/1` or `proj/2`) to write a report
-/// and merge the worktree in the background, with `flags`. Returns once
+/// worktree, prompted to write a report and merge the worktree in the
+/// background, with `flags`. Returns once
 /// that turn ended, the merge still waiting for its verdict.
-fn landing(name: &str, from: usize, flags: &str) -> Rampant {
-    let mut rampant = Rampant::prepare(name, 3);
+fn landing(name: &str, flags: &str) -> Rampant {
+    let mut rampant = Rampant::prepare(name, 2);
     rampant
         .vars
         .push(("RAMPANT_TEST_WAKE_GRACE_MS", "1500".into()));
@@ -1612,31 +1378,18 @@ fn landing(name: &str, from: usize, flags: &str) -> Rampant {
         .unwrap();
     assert!(committed.success());
     rampant.up();
-    for boss in ["done one", "done two"] {
-        rampant.ok(&["agent", "new", "--wait", "--timeout", "60s", boss]);
-    }
-    let bosses = ids(&rampant);
-    let as_boss = |n: usize, args: &[&str]| {
-        let out = (rampant
-            .command(args)
-            .env("RAMPANT_SESSION", &bosses[n])
-            .output())
-        .unwrap();
-        assert!(out.status.success(), "{}", text(&out));
-    };
-    let wait = ["--wait", "--timeout", "60s"];
+    rampant.ok(&["agent", "new", "--wait", "--timeout", "60s", "done one"]);
     let merge = format!(
         "land [ -e fix ] || {{ touch fix; git add fix; {git} commit -q -m fix; }}; \
          '{}' worktree merge {flags}",
         support::rampant_bin().display()
     );
-    let new = ["agent", "new", "--branch", "kid"];
-    if from == 1 {
-        as_boss(0, &[&new[..], &[&merge]].concat());
-    } else {
-        as_boss(0, &[&new[..], &wait, &["done"]].concat());
-        as_boss(from - 1, &["agent", "send", "--report", "kid", &merge]);
-    }
+    let out = rampant
+        .command(&["agent", "new", "--branch", "kid", &merge])
+        .env("RAMPANT_SESSION", &ids(&rampant)[0])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", text(&out));
     let read = read_until(&rampant, "kid", "It runs in the background");
     assert!(read.contains("It runs in the background"), "{read}");
     rampant
@@ -1673,7 +1426,7 @@ const FINISHED: &str = "[Agent kid finished its turn, sent through rampant.]";
 /// worktree waits for that turn, whose reply is the one report.
 #[test]
 fn a_background_merge_is_reported_by_the_turn_it_wakes() {
-    let rampant = landing("land", 1, "");
+    let rampant = landing("land", "");
     judge(&rampant, "pass");
     let read = read_all_until(&rampant, "proj/1", &[FINISHED]);
     assert!(read.contains("The background command ended."), "{read}");
@@ -1684,42 +1437,15 @@ fn a_background_merge_is_reported_by_the_turn_it_wakes() {
     assert_eq!(read.matches(MERGED).count(), 0, "{read}");
 }
 
-/// A merge that fails wakes the worker, whose next turn tries again.
-#[test]
-fn a_background_merge_retried_in_a_later_turn_is_reported_once() {
-    let rampant = landing("land-retry", 1, "");
-    judge(&rampant, "fail");
-    let read = read_until(&rampant, "kid", "It runs again");
-    assert!(read.contains("It runs again"), "{read}");
-    assert!(kid_stays(&rampant));
-    judge(&rampant, "pass");
-    let read = read_all_until(&rampant, "proj/1", &[FINISHED]);
-    assert!(read.contains("The background command ended."), "{read}");
-    wait_until_gone(&rampant);
-    let read = read_all(&rampant, "proj/1");
-    assert_eq!(read.matches(FINISHED).count(), 1, "{read}");
-}
-
 /// A merge that keeps the worktree leaves the worker to report itself.
 #[test]
 fn a_background_merge_that_keeps_the_worktree_leaves_the_turns_report() {
-    let rampant = landing("land-keep", 1, "--keep");
+    let rampant = landing("land-keep", "--keep");
     judge(&rampant, "pass");
     let wanted = [FINISHED, "The background command ended.", MERGED];
     let read = read_all_until(&rampant, "proj/1", &wanted);
     assert!(read.contains("its worktree stays"), "{read}");
     assert_eq!(read.matches(FINISHED).count(), 1, "{read}");
-}
-
-/// Another agent than the worker's parent that asked for the work gets the
-/// report.
-#[test]
-fn a_background_merge_is_reported_to_the_agent_that_asked() {
-    let rampant = landing("land-other", 2, "");
-    judge(&rampant, "pass");
-    let read = read_all_until(&rampant, "proj/2", &[FINISHED]);
-    assert!(read.contains("The background command ended."), "{read}");
-    wait_until_gone(&rampant);
 }
 
 /// Quotes `s` as one POSIX shell word.

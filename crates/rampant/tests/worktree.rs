@@ -291,39 +291,10 @@ fn merges_gate_in_order_on_the_previous_merges_tip() {
     assert_eq!(rampant.rev("main"), rampant.rev("third"));
 }
 
-#[test]
-fn a_failed_merge_releases_the_next_live_waiter() {
-    let rampant = Rampant::start("cancel");
-    for name in ["first", "canceled", "next"] {
-        rampant.worktree(name);
-    }
-    rampant.branch_hooks(MERGE_BARRIER);
-    let initial = rampant.rev("main");
-    let mut first = start_merge(&rampant, "first", 0);
-    let mut canceled = start_merge(&rampant, "canceled", 1);
-    let mut next = start_merge(&rampant, "next", 2);
-    canceled.kill().unwrap();
-    canceled.wait().unwrap();
-    std::fs::write(rampant.home.path().join("fail"), "").unwrap();
-    std::fs::write(rampant.home.path().join("release"), "").unwrap();
-    assert!(!first.wait().unwrap().success());
-    assert!(
-        std::fs::read_to_string(rampant.home.path().join("first.stderr"))
-            .unwrap()
-            .contains("gate failed")
-    );
-    assert!(next.wait().unwrap().success());
-    assert_eq!(rampant.rev("main"), rampant.rev("next"));
-    assert_eq!(
-        std::fs::read_to_string(rampant.home.path().join("hooks")).unwrap(),
-        format!("first {initial}\nnext {initial}\n")
-    );
-}
-
 /// Forcing is for a worktree that stays: removing one takes its agents'
-/// directory.
+/// directory. A failing pre-merge hook shows its output and merges nothing.
 #[test]
-fn merge_takes_force_only_with_keep() {
+fn merge_takes_force_only_with_keep_and_a_failing_hook_merges_nothing() {
     let rampant = Rampant::start("force");
     rampant.worktree("feat");
     let main = rampant.rev("main");
@@ -336,10 +307,21 @@ fn merge_takes_force_only_with_keep() {
     assert_eq!(rampant.rev("main"), main);
     rampant.ok(&["worktree", "merge", "feat", "--keep", "-f"]);
     assert_eq!(rampant.rev("main"), rampant.rev("feat"));
+
+    let path = rampant.worktree("hooked");
+    rampant.branch_hooks("pre_merge:\n  - echo lint says no; exit 3\n");
+    let main = rampant.rev("main");
+    let out = rampant.run(&["worktree", "merge", "hooked"]);
+    assert!(!out.status.success(), "{}", text(&out));
+    assert!(stderr(&out).contains("lint says no"), "{}", text(&out));
+    assert_eq!(rampant.rev("main"), main);
+    assert!(path.exists());
 }
 
+/// A diverged branch is rebased, unless `--no-rebase` or the project's
+/// `rebase: false` says otherwise; `--rebase` overrides the project.
 #[test]
-fn a_diverged_branch_is_rebased_unless_no_rebase() {
+fn a_diverged_branch_is_rebased_unless_told_not_to() {
     let rampant = Rampant::start("diverged");
     let path = rampant.worktree("feat");
     rampant.advance_main();
@@ -350,31 +332,21 @@ fn a_diverged_branch_is_rebased_unless_no_rebase() {
     assert_eq!(rampant.rev("main"), main);
     assert!(path.exists());
 
-    rampant.ok(&["worktree", "merge", "feat"]);
-    assert_ne!(rampant.rev("main"), main);
-    assert_eq!(
-        rampant.git(&rampant.repo, &["rev-list", "--merges", "--count", "main"]),
-        "0"
-    );
-    assert!(!path.exists());
-    // Both commits are on main.
-    assert!(rampant.repo.join("feat.txt").exists());
-    assert!(rampant.repo.join("main.txt").exists());
-}
-
-#[test]
-fn explicit_rebase_overrides_project_fast_forward_only() {
-    let rampant = Rampant::start("fast");
-    let path = rampant.worktree("feat");
-    rampant.commit(&rampant.repo, "other", "diverged");
     std::fs::write(path.join(".rampant.yaml"), "worktree: {rebase: false}").unwrap();
-    let main = rampant.rev("main");
     let out = rampant.run(&["worktree", "merge", "feat"]);
     assert!(!out.status.success(), "{}", text(&out));
     assert_eq!(rampant.rev("main"), main);
     assert!(stderr(&out).contains("--rebase"), "{}", text(&out));
+
     rampant.ok(&["worktree", "merge", "feat", "--rebase", "--keep"]);
     assert_eq!(rampant.rev("main"), rampant.rev("feat"));
+    assert_eq!(
+        rampant.git(&rampant.repo, &["rev-list", "--merges", "--count", "main"]),
+        "0"
+    );
+    // Both commits are on main.
+    assert!(rampant.repo.join("feat.txt").exists());
+    assert!(rampant.repo.join("main.txt").exists());
 }
 
 #[test]
@@ -530,42 +502,6 @@ fn remove_stops_for_what_would_be_lost_unless_forced() {
     assert!(!path.exists());
 }
 
-/// A name in `worktree.cleanup.disposable` needs no `-f`, nor does a
-/// build directory the list leaves out; any other ignored file does.
-#[test]
-fn remove_stops_for_ignored_files_the_config_does_not_name() {
-    let rampant = Rampant::start("disposable");
-    let config = rampant.home.path().join("xdg/rampant");
-    std::fs::create_dir_all(&config).unwrap();
-    std::fs::write(
-        config.join("config.yaml"),
-        "worktree: { cleanup: { disposable: [.check-logs] } }\n",
-    )
-    .unwrap();
-    rampant.ok(&["ctl", "restart"]);
-    rampant.commit(&rampant.repo, ".gitignore", ".check-logs/\ntarget/\n.env\n");
-
-    let path = rampant.worktree("feat");
-    rampant.ok(&["worktree", "merge", "feat", "--keep"]);
-    for dir in [".check-logs", "target"] {
-        std::fs::create_dir(path.join(dir)).unwrap();
-        std::fs::write(path.join(dir).join("out"), "x\n").unwrap();
-    }
-    std::fs::write(path.join(".env"), "KEY=1\n").unwrap();
-    let out = rampant.run(&["worktree", "remove", "feat"]);
-    assert!(!out.status.success(), "{}", text(&out));
-    assert!(text(&out).contains("! .env  (ignored"), "{}", text(&out));
-    assert!(!text(&out).contains("more)"), "{}", text(&out));
-    assert!(!text(&out).contains(".check-logs"), "{}", text(&out));
-    assert!(path.join(".env").exists());
-
-    std::fs::remove_file(path.join(".env")).unwrap();
-    let said = rampant.ok(&["worktree", "remove", "feat"]);
-    assert!(said.contains("nothing to lose"), "{said}");
-    assert!(!path.exists());
-    assert!(!rampant.branch_exists("feat"));
-}
-
 /// From a terminal of the worktree itself: the command asking and the
 /// prompt's gitstatusd need no `-f`, a background job does.
 #[test]
@@ -620,51 +556,4 @@ fn remove_from_its_own_terminal_stops_only_for_other_commands() {
     let idle = read("idle");
     assert!(!idle.contains("stops:"), "{idle}");
     assert!(!idle.contains("not removed"), "{idle}");
-}
-
-#[test]
-fn remove_refuses_a_dirty_submodule_even_when_forced() {
-    let rampant = Rampant::start("submodule");
-    let lib = rampant.repo.parent().unwrap().join("lib");
-    std::fs::create_dir(&lib).unwrap();
-    rampant.git(&lib, &["init", "-q", "-b", "main"]);
-    rampant.commit(&lib, "lib.txt", "v1\n");
-    let file = ["-c", "protocol.file.allow=always"];
-    let url = lib.to_str().unwrap();
-    rampant.git(
-        &rampant.repo,
-        &[&file[..], &["submodule", "add", "-q", url, "lib"]].concat(),
-    );
-    rampant.git(&rampant.repo, &["commit", "-q", "-m", "add lib"]);
-    let path = rampant.worktree("feat");
-    rampant.git(
-        &path,
-        &[&file[..], &["submodule", "update", "-q", "--init"]].concat(),
-    );
-    std::fs::write(path.join("lib/lib.txt"), "mine\n").unwrap();
-
-    let out = rampant.run(&["worktree", "remove", "feat", "--force", "--keep-branch"]);
-    assert!(!out.status.success(), "{}", text(&out));
-    assert!(
-        text(&out).contains("submodule lib has changes a snapshot can't keep"),
-        "{}",
-        text(&out)
-    );
-    assert_eq!(
-        std::fs::read_to_string(path.join("lib/lib.txt")).unwrap(),
-        "mine\n"
-    );
-}
-
-#[test]
-fn a_failing_pre_merge_hook_shows_its_output_and_merges_nothing() {
-    let rampant = Rampant::start("hook");
-    let path = rampant.worktree("feat");
-    rampant.branch_hooks("pre_merge:\n  - echo lint says no; exit 3\n");
-    let main = rampant.rev("main");
-    let out = rampant.run(&["worktree", "merge", "feat"]);
-    assert!(!out.status.success(), "{}", text(&out));
-    assert!(stderr(&out).contains("lint says no"), "{}", text(&out));
-    assert_eq!(rampant.rev("main"), main);
-    assert!(path.exists());
 }

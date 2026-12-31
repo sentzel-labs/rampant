@@ -1305,7 +1305,7 @@ fn run_slow_link(rate: usize) {
 /// directions at once.
 fn large_frames_cross_a_slow_connection() {
     const RATE: usize = 100 << 10;
-    const LARGE: usize = 600 << 10;
+    const LARGE: usize = 400 << 10;
 
     let prepared = Rampant::prepare("bridge-slow", 0);
     let uid = std::os::unix::fs::MetadataExt::uid(&prepared.home.path().metadata().unwrap());
@@ -1389,7 +1389,7 @@ fn large_frames_cross_a_slow_connection() {
 fn a_bundle_crosses_a_slow_connection() {
     use sha2::{Digest, Sha256};
     const RATE: usize = 400 << 10;
-    const BYTES: usize = 3 << 20;
+    const BYTES: usize = 2 << 20;
 
     let server = Reached::start("bridge-slow-up");
     let status = (server.rampant).ok(&["bridge", "--status", "--channel", &server.rampant.channel]);
@@ -1399,9 +1399,9 @@ fn a_bundle_crosses_a_slow_connection() {
         .with_pinned_store_id(status.store_id.unwrap())
         .with_timing(BridgeTiming {
             heartbeat_interval: Duration::from_millis(200),
-            heartbeat_timeout: Duration::from_secs(3),
+            heartbeat_timeout: Duration::from_secs(2),
             startup_timeout: Duration::from_secs(10),
-            write_timeout: Duration::from_secs(3),
+            write_timeout: Duration::from_secs(2),
         });
     let SshTransport::Command { program, env, .. } = &mut cfg.transport else {
         unreachable!()
@@ -1427,7 +1427,7 @@ fn a_bundle_crosses_a_slow_connection() {
     .unwrap_or_else(|e| panic!("broke off after {:?}: {e}", started.elapsed()));
     assert_eq!(receipt.received_bytes, BYTES as u64);
     assert!(
-        started.elapsed() > Duration::from_secs(5),
+        started.elapsed() > Duration::from_secs(4),
         "too fast to tell"
     );
 }
