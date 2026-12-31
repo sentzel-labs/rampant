@@ -27,10 +27,9 @@ use crate::channel::ChannelPaths;
 /// How many reports a channel keeps.
 pub const KEEP: usize = 50;
 
-/// Set to a binary's name (`rampant-app`, `rampantd`, `rampant-shim`, `rampant`,
-/// `rampant-device-shim`) to make
-/// that binary panic right after installing the hook, for testing crash
-/// reports in any build.
+/// Set to a binary's name (`rampant-tui`, `rampantd`, `rampant-shim`,
+/// `rampant`, `rampant-device-shim`) to make that binary panic right after
+/// installing the hook, for testing crash reports in any build.
 pub const TEST_PANIC_ENV: &str = "RAMPANT_TEST_PANIC";
 
 /// Where macOS puts reports of crashes that aren't panics, relative to the
@@ -39,7 +38,7 @@ pub const MACOS_REPORTS_DIR: &str = "Library/Logs/DiagnosticReports";
 
 /// The binaries whose macOS crash reports [`macos_reports`] lists.
 const BINARIES: [&str; 5] = [
-    "rampant-app",
+    "rampant-tui",
     "rampantd",
     "rampant-shim",
     "rampant",
@@ -385,7 +384,7 @@ mod tests {
             let binary = if i % 2 == 0 {
                 "rampantd"
             } else {
-                "rampant-app"
+                "rampant-tui"
             };
             write(
                 tmp.path(),
@@ -401,7 +400,7 @@ mod tests {
         assert_eq!(left[0].time, "2026-12-07 07:00:54Z");
         assert_eq!(
             left.last().unwrap().name,
-            "20261207T070005.000Z-rampant-app-1.txt"
+            "20261207T070005.000Z-rampant-tui-1.txt"
         );
         assert!(tmp.path().join("notes.txt").exists());
         assert!(
@@ -417,13 +416,13 @@ mod tests {
         let dir = tmp.path();
         assert!(unseen(dir).is_empty());
         write(dir, "20261207T070000.000Z-rampantd-1.txt");
-        write(dir, "20261207T070100.000Z-rampant-app-2.txt");
+        write(dir, "20261207T070100.000Z-rampant-tui-2.txt");
         let all = unseen(dir);
         assert_eq!(all.len(), 2);
-        assert_eq!(all[0].binary, "rampant-app");
+        assert_eq!(all[0].binary, "rampant-tui");
         assert_eq!(
             all[0].first_line(),
-            "20261207T070100.000Z-rampant-app-2.txt"
+            "20261207T070100.000Z-rampant-tui-2.txt"
         );
         mark_seen(dir, &all[0]).unwrap();
         assert!(unseen(dir).is_empty());
@@ -446,7 +445,7 @@ mod tests {
         fs::write(dir.join("Retired/rampantd-2026-12-05-000000.ips"), "{}").unwrap();
         for name in [
             "rampantd-2026-12-07-071411.ips",
-            "rampant-app-2026-12-08-010203.ips",
+            "rampant-tui-2026-12-08-010203.ips",
             "rampant-2026-12-06-000000.crash",
             "rampant-device-shim-2026-12-07-000000.ips",
             "rampantask-2026-12-07-071411.ips",
@@ -462,7 +461,7 @@ mod tests {
         assert_eq!(
             names,
             [
-                "rampant-app-2026-12-08-010203.ips",
+                "rampant-tui-2026-12-08-010203.ips",
                 "rampantd-2026-12-07-071411.ips",
                 "rampant-device-shim-2026-12-07-000000.ips",
                 "rampant-2026-12-06-000000.crash",

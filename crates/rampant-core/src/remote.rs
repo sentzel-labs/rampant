@@ -272,12 +272,12 @@ pub fn headless() -> Option<bool> {
 /// Whether the installation in `dir`, the directory of its programs,
 /// is headless: `Some(true)` for a tree `install --headless` made, which it
 /// marks with a `.rampant-headless` file; `Some(false)` for a desktop
-/// installation, with its app or the links `install` records; `None` for a
-/// checkout or a layout of the user's own.
+/// installation, with its terminal UI or the links `install` records; `None`
+/// for a checkout or a layout of the user's own.
 fn install_kind(dir: &Path) -> Option<bool> {
     if fs::symlink_metadata(dir.join(".rampant-headless")).is_ok_and(|m| m.is_file()) {
         Some(true)
-    } else if [".rampant-links", "rampant-app"]
+    } else if [".rampant-links", "rampant-tui"]
         .iter()
         .any(|name| fs::symlink_metadata(dir.join(name)).is_ok())
     {
@@ -297,9 +297,9 @@ mod tests {
         let tree = dir.path();
         assert_eq!(install_kind(tree), None, "a checkout or custom layout");
 
-        fs::write(tree.join("rampant-app"), "").unwrap();
+        fs::write(tree.join("rampant-tui"), "").unwrap();
         assert_eq!(install_kind(tree), Some(false), "a desktop tree");
-        fs::remove_file(tree.join("rampant-app")).unwrap();
+        fs::remove_file(tree.join("rampant-tui")).unwrap();
         fs::write(tree.join(".rampant-links"), "").unwrap();
         assert_eq!(install_kind(tree), Some(false), "an installed desktop tree");
 
