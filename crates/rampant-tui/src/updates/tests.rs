@@ -43,16 +43,8 @@ fn offer(version: &str) -> Offer {
 }
 
 fn target() -> Target {
-    #[cfg(target_os = "macos")]
-    return Target::MacTree {
+    Target::MacTree {
         tree: PathBuf::from("/Users/u/.local/lib/rampant"),
-    };
-    #[cfg(not(target_os = "macos"))]
-    Target::LinuxTree {
-        tree: PathBuf::from("/opt/rampant"),
-        channel: "stable".into(),
-        dest: PathBuf::from("/opt"),
-        bin_dir: PathBuf::from("/usr/local/bin"),
     }
 }
 

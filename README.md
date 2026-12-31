@@ -25,13 +25,15 @@ It's built to replace tmux without breaking muscle memory. There are prefix-base
 
 ## Install
 
-**Homebrew on macOS (Apple silicon) and Linux (x86-64)**
+Rampant runs on macOS (Apple silicon).
+
+**Homebrew**
 
 ```sh
 brew install sentzel-labs/rampant/rampant
 ```
 
-**Shell installer for macOS (Apple silicon) and Linux (x86-64)**
+**Shell installer**
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/sentzel-labs/rampant/main/install.sh | bash
@@ -39,6 +41,8 @@ curl -fsSL https://raw.githubusercontent.com/sentzel-labs/rampant/main/install.s
 
 Then run `rampant` in a terminal. It starts `rampantd` if needed and opens
 the terminal UI (`rampant-tui`); `rampant open <dir>` opens a project in it.
+Rampant installs its headless server on Linux machines you add as servers;
+[dev/linux-install.md](dev/linux-install.md) covers installing one by hand.
 Homebrew installs update with `brew upgrade rampant`; the others update
 themselves with `rampant update`.
 
@@ -73,7 +77,7 @@ Rampant covers most of the day-to-day workflow of [Orca](https://github.com/stab
 | | Rampant | Orca | T3 Code |
 | --- | --- | --- | --- |
 | **Runtime** | Rust terminal UI (ratatui) + daemon | Electron + web | Electron + web |
-| **Platforms** | macOS (arm64), Linux and Windows (x64) | macOS, Linux, Windows, web, iOS/Android | macOS, Linux, Windows, web, iOS/Android |
+| **Platforms** | macOS (arm64), with Linux servers over SSH | macOS, Linux, Windows, web, iOS/Android | macOS, Linux, Windows, web, iOS/Android |
 | **Chat UI agents** | Claude Code, Codex, Antigravity, Pi, OpenCode | 20+ structured chat + any terminal CLI | 9 built-in + any ACP agent |
 | **Persistence** | Per-process shims (agents & terminals survive quitting the UI and daemon upgrades) | Daemon + Rust PTY host (terminals survive upgrades; chats auto-resume) | Background server (survives client close; threads auto-continue on restart) |
 | **Layout** | Free tabs & nested splits (agents + terminals) | Free tabs & nested splits (any pane type) | Main thread + tabbed right panel (+ terminal splits, pop-outs) |

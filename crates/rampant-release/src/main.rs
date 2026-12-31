@@ -33,10 +33,11 @@ keygen    Writes a new unencrypted minisign key pair to DIR/rampant-release.key
 verify-archive
           Checks a release archive for this platform as the updater does
           before installing it: extracts it with the updater's extractor,
-          then checks the tree it holds is whole (its SHA256SUMS on macOS
-          and Linux) and each binary's --version. With --headless (Linux),
-          checks a headless archive: its SHA256SUMS, no rampant-tui, and
-          the --version of rampant, rampantd and rampant-shim.
+          then checks the tree it holds is whole (its SHA256SUMS) and each
+          binary's --version. On macOS it checks the macOS archive; with
+          --headless, on Linux, a headless server archive: its SHA256SUMS,
+          no rampant-tui, and the --version of rampant, rampantd and
+          rampant-shim.
 ";
 
 fn main() -> ExitCode {
@@ -138,6 +139,11 @@ fn verify_archive(args: &VerifyArgs) -> Result<(), String> {
     if args.headless {
         return verify_headless_archive(args);
     }
+    verify_mac_archive(args)
+}
+
+#[cfg(target_os = "macos")]
+fn verify_mac_archive(args: &VerifyArgs) -> Result<(), String> {
     rampant_update::install::verify_archive(&args.archive, &args.version)
         .map_err(|e| format!("{}: {e}", args.archive.display()))?;
     println!(
@@ -146,6 +152,11 @@ fn verify_archive(args: &VerifyArgs) -> Result<(), String> {
         args.version,
     );
     Ok(())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn verify_mac_archive(_: &VerifyArgs) -> Result<(), String> {
+    Err("Linux releases are headless archives alone: pass --headless".into())
 }
 
 #[cfg(target_os = "linux")]

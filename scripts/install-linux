@@ -1,5 +1,7 @@
 #!/usr/bin/python3 -I
-"""Install or upgrade rampant from the extracted Linux distribution."""
+"""Install or upgrade headless rampant, a server's rampantd, from the
+extracted Linux distribution. Rampant itself runs on macOS; a Linux
+server runs the agents and terminals a Mac connects to over SSH."""
 
 import argparse
 import ctypes
@@ -27,7 +29,6 @@ START_POLL = 0.5
 # What an install that fails says of itself, rather than with a traceback.
 FAILURES = (OSError, ValueError, subprocess.SubprocessError)
 
-PROGRAMS = ("rampant", "rampantd", "rampant-shim", "rampant-tui", "rampant-file-picker")
 HEADLESS_PROGRAMS = ("rampant", "rampantd", "rampant-shim")
 # License notices, installed beside the programs. An install from a
 # checkout goes without THIRD_PARTY_LICENSES when cargo-about is missing.
@@ -62,42 +63,6 @@ def replace(new, app):
     return old
 
 
-def stage(sources, new, channel, links):
-    for name in (*PROGRAMS, *(n for n in NOTICES if n in sources)):
-        src = sources[name]
-        info = src.lstat()
-        if not stat.S_ISREG(info.st_mode) or not info.st_size:
-            raise ValueError(f"expected a nonempty regular file at {src}")
-        if name in PROGRAMS and not os.access(src, os.X_OK):
-            raise ValueError(f"not executable: {src}")
-        target = new / name
-        shutil.copyfile(src, target)
-        target.chmod(0o755 if name in PROGRAMS else 0o644)
-    (new / ".rampant-channel").write_text(channel + "\n")
-    (new / ".rampant-links").write_text(links)
-
-    # Probe the staged copies on the destination filesystem, including
-    # their dynamic libraries. No session or real settings.
-    with tempfile.TemporaryDirectory() as home:
-        env = dict(HOME=home, PATH="/usr/bin:/bin", LC_ALL="C",
-                   RAMPANT_CHANNEL=f"install-check-{os.getpid()}")
-        subprocess.run(["bash", "-n", new / "rampant-file-picker"], env=env, check=True)
-        build = None
-        for name in PROGRAMS:
-            if name == "rampant-file-picker":
-                continue
-            try:
-                result = subprocess.check_output([new / name, "--version"], env=env,
-                                                 text=True, timeout=10).strip()
-            except subprocess.CalledProcessError as error:
-                raise ValueError(f"{name} --version failed ({error.returncode})") from None
-            binary, _, version = result.partition(" ")
-            if binary != name or not version or (build and build != version):
-                raise ValueError(f"unexpected build for {name}: {result!r}")
-            build = version
-
-
-FILES = {*PROGRAMS, *NOTICES, ".rampant-channel", ".rampant-links"}
 HEADLESS_FILES = {*HEADLESS_PROGRAMS, *NOTICES, ".rampant-channel", ".rampant-links",
                   ".rampant-headless"}
 
@@ -170,7 +135,7 @@ def stage_headless(sources, new, channel, manifest):
             build = version
 
 
-def check_owned(app, channel, manifests, allowed=FILES, headless=False):
+def check_owned(app, channel, manifests, allowed=HEADLESS_FILES, headless=True):
     if (app.is_symlink() or not app.is_dir()
             or any(p.name not in allowed or not stat.S_ISREG(p.lstat().st_mode)
                    for p in app.iterdir())
@@ -181,11 +146,10 @@ def check_owned(app, channel, manifests, allowed=FILES, headless=False):
         raise ValueError(f"refusing to change an unrelated or modified installation: {app}")
     valid = (manifests,) if isinstance(manifests, str) else manifests
     if (app / ".rampant-links").read_text() not in valid:
-        hint = "XDG_CONFIG_HOME" if headless else "XDG_DATA_HOME"
-        raise ValueError(f"use the original --bin-dir and {hint} for {app}")
+        raise ValueError(f"use the original --bin-dir and XDG_CONFIG_HOME for {app}")
 
 
-def discard(tree, allowed=FILES):
+def discard(tree, allowed=HEADLESS_FILES):
     # Never recursively delete a displaced tree. Unexpected additions stay.
     for name in allowed:
         (tree / name).unlink(missing_ok=True)
@@ -720,93 +684,6 @@ def unlink(link, target):
         link.unlink()
 
 
-def install(args):
-    channel = args.channel
-    if not re.fullmatch("[a-z0-9][a-z0-9_-]{0,47}", channel):
-        raise ValueError(f"invalid channel: {channel}")
-    name = "rampant" if channel == "stable" else f"rampant-{channel}"
-    app = args.dest.resolve() / name
-    command = args.bin_dir.resolve() / name
-    manifest = json.dumps([str(command)])
-    for path in (app, command):
-        if not path.is_absolute() or not str(path).isprintable() or ":" in str(path):
-            raise ValueError(f"unsupported installation path: {path!r}")
-        if any((parent / ".rampant-links").is_file() for parent in path.parents):
-            raise ValueError(f"cannot install inside another rampant installation: {path}")
-    if command == app or app in command.parents or command in app.parents:
-        raise ValueError("installation and links overlap")
-    if not args.uninstall:
-        mkdir_safe(app.parent)
-    lock = os.open(app.parent, os.O_DIRECTORY) if app.parent.exists() else None
-    try:
-        if lock is not None:
-            fcntl.flock(lock, fcntl.LOCK_EX)
-        existing = os.path.lexists(app)
-        if existing:
-            check_owned(app, channel, manifest)
-        link_missing = not os.path.lexists(command)
-        if not link_missing and (not command.is_symlink()
-                                 or os.readlink(command) != str(app / "rampant")):
-            raise ValueError(f"refusing to change an unrelated file: {command}")
-        if args.uninstall:
-            unlink(command, app / "rampant")
-            if existing:
-                discard(app)
-            print(f"Uninstalled {app}. Kept channel data and settings.")
-            return
-
-        source = Path(__file__).resolve().parent
-        if args.from_checkout:
-            root = source.parent
-            paths = subprocess.check_output([source / "bundle-files", root / "target/release"],
-                                            text=True).splitlines()
-            sources = {Path(p).name: Path(p) for p in paths}
-            notices = subprocess.check_output([source / "bundle-files", "--notice-files"],
-                                              text=True).splitlines()
-            sources.update((Path(p).name, Path(p)) for p in notices)
-        else:
-            sources = {name: source / name for name in (*PROGRAMS, *NOTICES)
-                       if name in PROGRAMS or (source / name).exists()}
-        new = Path(tempfile.mkdtemp(dir=app.parent, prefix=".rampant-stage-"))
-        created = False
-        published = False
-        try:
-            stage(sources, new, channel, manifest)
-            if existing:
-                check_owned(app, channel, manifest)
-            else:
-                new.rename(app)
-                published = True
-            if link_missing:
-                mkdir_safe(command.parent)
-                command.symlink_to(app / "rampant")
-                created = True
-            if existing:
-                old = replace(new, app)
-        except BaseException:
-            if created:
-                unlink(command, app / "rampant")
-            if published:
-                check_owned(app, channel, manifest)
-                discard(app)
-            elif new.exists():
-                discard(new)
-            raise
-        if existing:
-            try:
-                check_owned(old, channel, manifest)
-                discard(old)
-            except (OSError, ValueError) as error:
-                print(f"Kept previous tree at {old}: {error}", file=sys.stderr)
-        print(f"Installed {app}. Run {name} in a terminal to open it.")
-        found = shutil.which(name)
-        if not found or not command.samefile(found):
-            print(f"Put {command.parent} first on PATH to run {name}.")
-    finally:
-        if lock is not None:
-            os.close(lock)
-
-
 def main():
     os.umask(0o022)
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
@@ -816,26 +693,24 @@ def main():
                         help="application parent directory (default ~/.local/lib)")
     parser.add_argument("--bin-dir", type=Path, default=Path.home() / ".local/bin",
                         help="CLI link directory (default ~/.local/bin)")
+    # The only install there is; servers' installers have always passed it.
     parser.add_argument("--headless", action="store_true",
-                        help="install headless daemon binaries and systemd user unit")
+                        help="install headless daemon binaries and systemd user unit (the default)")
     parser.add_argument("--uninstall", action="store_true", help="keep data and settings")
     # What the app asks of a server before it uploads anything.
     parser.add_argument("--check", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--end-agents", action="store_true",
-                        help="with --headless --uninstall, also end the channel's agents and "
+                        help="with --uninstall, also end the channel's agents and "
                              "terminals, and fail if its service can't be stopped")
     args = parser.parse_args()
-    if args.end_agents and not (args.headless and args.uninstall):
-        parser.error("--end-agents needs --headless --uninstall")
-    if args.check and (args.uninstall or not args.headless):
-        parser.error("--check needs --headless without --uninstall")
+    if args.end_agents and not args.uninstall:
+        parser.error("--end-agents needs --uninstall")
+    if args.check and args.uninstall:
+        parser.error("--check can't be given with --uninstall")
     if sys.platform != "linux":
         parser.error("this installer requires Linux")
     try:
-        if args.headless:
-            install_headless(args)
-        else:
-            install(args)
+        install_headless(args)
     except FAILURES as error:
         sys.exit(f"install: {error}")
 

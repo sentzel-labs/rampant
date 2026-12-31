@@ -4,9 +4,11 @@
 # Usage: curl -fsSL https://raw.githubusercontent.com/sentzel-labs/rampant/main/install.sh | bash
 #
 # Installs the latest rampant release, its binaries, into ~/.local/lib/rampant
-# on Apple silicon Macs and x86-64 Linux, with the CLI linked as
-# ~/.local/bin/rampant; `rampant` then opens the terminal UI. An installed
-# rampant updates itself; run on an existing installation, this updates it.
+# on Apple silicon Macs, with the CLI linked as ~/.local/bin/rampant;
+# `rampant` then opens the terminal UI. An installed rampant updates itself;
+# run on an existing installation, this updates it. On a Linux server
+# (x86-64 or arm64) it installs the headless server, rampantd and its
+# systemd user service, which a Mac's rampant connects to over SSH.
 #
 # curl marks no download for quarantine, so macOS's Gatekeeper lets the
 # binaries, which are signed ad hoc, run. A release archive downloaded with a
@@ -43,16 +45,15 @@ usage() {
 Usage: curl -fsSL https://raw.githubusercontent.com/sentzel-labs/rampant/main/install.sh | bash
 
 Installs the latest rampant release into ~/.local/lib/rampant on Apple
-silicon Macs and x86-64 Linux, with the CLI linked as ~/.local/bin/rampant.
-Run `rampant` in a terminal to open it. On an existing installation it
-updates rampant instead. Homebrew installs it too:
-brew install sentzel-labs/rampant/rampant
+silicon Macs, with the CLI linked as ~/.local/bin/rampant. Run `rampant` in
+a terminal to open it. On an existing installation it updates rampant
+instead. Homebrew installs it too: brew install sentzel-labs/rampant/rampant
+
+On a Linux server (x86-64 or arm64) it installs the headless server for a
+Mac to connect to over SSH: rampant, rampantd and a systemd user service.
 
 Environment variables:
   RAMPANT_VERSION       Install this version (0.1.0) rather than the latest
-  RAMPANT_HEADLESS      Set to 1 on Linux to install only the headless server
-                      binaries and systemd user service (no terminal UI);
-                      required on arm64, which has only the server release
   RAMPANT_CHANNEL       Channel name on Linux (default stable)
   RAMPANT_INSTALL_DIR   The parent of rampant/ (default ~/.local/lib)
   RAMPANT_BIN_DIR       Where the rampant CLI is linked (default ~/.local/bin)
@@ -80,16 +81,14 @@ detect_platform() {
           return
           ;;
         aarch64 | arm64)
-          [[ "${RAMPANT_HEADLESS:-0}" == 1 ]] ||
-            die "rampant's Linux release is for x86-64 only. Set RAMPANT_HEADLESS=1 to install only the server on this $arch machine."
           echo linux-aarch64
           return
           ;;
       esac
-      die "rampant's Linux release is for x86-64 and arm64 only; this machine is $arch."
+      die "rampant's Linux server release is for x86-64 and arm64 only; this machine is $arch."
       ;;
   esac
-  die "rampant supports macOS (Apple silicon) and Linux (x86-64), not $os."
+  die "rampant runs on macOS (Apple silicon), and its server on Linux, not $os."
 }
 
 download() {
@@ -193,7 +192,6 @@ install_macos() {
 
 install_linux() {
   local dest="${RAMPANT_INSTALL_DIR:-$HOME/.local/lib}" archive=$1
-  local headless="${RAMPANT_HEADLESS:-0}"
   local channel="${RAMPANT_CHANNEL:-stable}"
   if [[ "$channel" != "stable" && ! "$channel" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
     die "RAMPANT_CHANNEL isn't a valid channel name: $channel"
@@ -207,8 +205,7 @@ install_linux() {
   local cli="$dest/$dir_name/rampant"
   local upgrade=false
   [[ -x "$cli" ]] && upgrade=true
-  local install_args=(--dest "$dest" --bin-dir "$bin_dir")
-  [[ "$headless" == "1" ]] && install_args=(--headless "${install_args[@]}")
+  local install_args=(--headless --dest "$dest" --bin-dir "$bin_dir")
   [[ "$channel" != "stable" ]] && install_args+=(--channel "$channel")
   # The archive's installer replaces an existing installation in one step.
   rampant-linux/install "${install_args[@]}" </dev/null >/dev/null
@@ -218,12 +215,7 @@ install_linux() {
     "$cli" ctl upgrade </dev/null >/dev/null || log_warning "rampantd still runs the previous build; run rampant ctl restart"
   fi
   echo
-  if [[ "$headless" == "1" ]]; then
-    log_success "rampant $("$cli" --version | awk '{ print $2 }') (headless) is installed in $dest/$dir_name."
-  else
-    log_success "rampant $("$cli" --version | awk '{ print $2 }') is installed in $dest/$dir_name. Open it in a terminal with:"
-    echo "  $dir_name"
-  fi
+  log_success "rampant $("$cli" --version | awk '{ print $2 }') (headless) is installed in $dest/$dir_name."
   path_hint
 }
 
@@ -253,7 +245,7 @@ main() {
   cd "$work"
   case "$platform" in
     macos-aarch64) install_macos ;;
-    linux-x86_64) install_linux rampant-linux-x86_64.tar.gz ;;
+    linux-x86_64) install_linux rampant-linux-x86_64-headless.tar.gz ;;
     linux-aarch64) install_linux rampant-linux-aarch64-headless.tar.gz ;;
   esac
 }

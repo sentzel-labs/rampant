@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Installer ownership and rollback tests. No running rampant required."""
+"""Headless installer ownership and rollback tests. No running rampant required."""
 
 import ctypes
 import errno
@@ -17,8 +17,6 @@ from unittest.mock import patch
 root = Path(__file__).resolve().parents[1]
 script = root / "scripts/install-linux"
 installer = runpy.run_path(str(script))
-names = subprocess.check_output([root / "scripts/bundle-files", "--names", "Linux"], text=True)
-assert set(names.splitlines()) == set(installer["PROGRAMS"])
 notices = subprocess.check_output([root / "scripts/bundle-files", "--notices"], text=True)
 assert notices.splitlines() == list(installer["NOTICES"])
 if sys.platform != "linux":
@@ -26,105 +24,13 @@ if sys.platform != "linux":
 
 with tempfile.TemporaryDirectory() as tmp:
     home = Path(tmp)
-    tree = home / "distribution"
-    tree.mkdir()
     dest = home / "lib"
-    bin_dir = home / "bin"
     data = home / "share"
     app = dest / "rampant-canary"
-    command = bin_dir / app.name
     settings = home / ".config/rampant/config.yaml"
     settings.parent.mkdir(parents=True)
     settings.write_text("keep")
-    shutil.copy(script, tree / "install")
-    for name in installer["NOTICES"]:
-        (tree / name).write_text(f"{name} notice\n")
-    for name in installer["PROGRAMS"]:
-        (tree / name).write_text(f"#!/bin/sh\necho {name} build\n")
-        (tree / name).chmod(0o755)
-    installed = {*installer["PROGRAMS"], *installer["NOTICES"], ".rampant-channel",
-                 ".rampant-links"}
-
-    def run(*args, channel="canary", ok=True, why=None):
-        result = subprocess.run(
-            [tree / "install", "--channel", channel, "--dest", dest, "--bin-dir", bin_dir, *args],
-            env=dict(HOME=tmp, PATH="/usr/bin:/bin", XDG_DATA_HOME=str(data)),
-            capture_output=True, text=True,
-        )
-        assert (result.returncode == 0) == ok, result
-        assert why in result.stderr if why else not (ok and result.stderr), result
-        assert settings.read_text() == "keep"
-        return result.stdout
-
-    run(channel="../other", ok=False)
-    assert "PATH" in run()
-    run("--u", ok=False)
-    run("--dest", app, channel="nested", ok=False)
-    run("--bin-dir", app, channel="nested", ok=False)
-    assert command.resolve() == app / "rampant"
-    # The updater reads the recorded links and expects exactly these.
-    assert json.loads((app / ".rampant-links").read_text()) == [str(command)]
-    assert {p.name for p in app.iterdir()} == installed
-    for name in installer["NOTICES"]:
-        assert (app / name).read_bytes() == (tree / name).read_bytes()
-    run(channel="other")
-    run()
-    # A tree holding files of no installation, such as an app's, is left
-    # alone.
-    (app / "rampant-app").write_text("#!/bin/sh\n")
-    run(ok=False)
-    run("--uninstall", ok=False)
-    (app / "rampant-app").unlink()
-    before = app.stat().st_ino
-    daemon = tree / "rampantd"
-    original = daemon.read_bytes()
-    daemon.write_bytes(b"\x7fELF")
-    run(ok=False)
-    daemon.write_text("#!/bin/sh\necho rampantd other\n")
-    run(ok=False)
-    daemon.write_bytes(original)
-    (tree / "rampantd").chmod(0o644)
-    run(ok=False)
-    (tree / "rampantd").chmod(0o755)
-    (tree / "rampant-shim").unlink()
-    (tree / "rampant-shim").symlink_to("/bin/true")
-    run(ok=False)
-    assert app.stat().st_ino == before
-    (tree / "rampant-shim").unlink()
-    (tree / "rampant-shim").write_text("#!/bin/sh\necho rampant-shim build\n")
-    (tree / "rampant-shim").chmod(0o755)
-    target = os.readlink(command)
-    command.unlink()
-    command.symlink_to(home / "unrelated")
-    run(ok=False)
-    run("--uninstall", ok=False)
-    assert os.readlink(command) == str(home / "unrelated")
-    command.unlink()
-    command.symlink_to(target)
-    before = app.stat().st_ino
-    extra = app / "unrelated"
-    daemon.write_text(f'#!/bin/sh\ntouch "{extra}"\necho rampantd build\n')
-    run(ok=False)
-    daemon.write_bytes(original)
-    run("--uninstall", ok=False)
-    assert extra.is_file()
-    extra.unlink()
-    assert app.stat().st_ino == before
-    (tree / "rampant-file-picker").write_text("#!/bin/sh\necho upgraded\n")
-    run()
-    assert app.stat().st_ino != before
-    assert subprocess.check_output([app / "rampant-file-picker"]) == b"upgraded\n"
-    run("--uninstall")
-    assert not any(os.path.lexists(p) for p in (app, command))
-    assert (bin_dir / "rampant-other").is_file()
-    shutil.rmtree(dest)
-    run("--uninstall", channel="other")
-    assert not (bin_dir / "rampant-other").is_symlink()
-    dest.mkdir()
-    app.mkdir()
-    run(ok=False)
-    run("--uninstall", ok=False)
-    assert app.is_dir()
+    app.mkdir(parents=True)
 
     # Simulate unsupported exchange and a failed second rename.
     replace = installer["replace"]
@@ -256,13 +162,15 @@ exit 0
     assert "--user daemon-reload" in hlog.read_text()
     assert "--user enable --now rampantd-srv.service" in hlog.read_text()
 
-    # Refuses to overwrite a headless install with a full one.
-    full = subprocess.run(
-        [tree / "install", "--channel", "srv", "--dest", hdest, "--bin-dir", hbin],
-        env=dict(HOME=tmp, PATH="/usr/bin:/bin", XDG_DATA_HOME=str(data), XDG_CONFIG_HOME=str(hcfg)),
+    # Without --headless it is the same install: there is no other.
+    implied = subprocess.run(
+        [htree / "install", "--channel", "srv", "--dest", hdest, "--bin-dir", hbin],
+        env=dict(HOME=tmp, PATH=f"{hsys}:/usr/bin:/bin", XDG_DATA_HOME=str(data),
+                 XDG_CONFIG_HOME=str(hcfg)),
         capture_output=True, text=True,
     )
-    assert full.returncode != 0, full
+    assert implied.returncode == 0, implied
+    assert (happ / ".rampant-headless").is_file() and hunit.read_text() == unit_text
 
     # Upgrade rollback when systemctl restart fails restores previous binaries & unit.
     hbuild("build2")

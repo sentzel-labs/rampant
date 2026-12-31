@@ -395,10 +395,6 @@ impl Updater {
             Target::MacTree { tree } => {
                 install::macos::install(tree, archive, manifest, &self.state, cancel)
             }
-            #[cfg(target_os = "linux")]
-            Target::LinuxTree { .. } => {
-                install::linux::install(target, archive, manifest, &self.state, cancel)
-            }
             #[allow(unreachable_patterns)]
             other => Err(Error::NotUpdatable(NotUpdatable::UnknownLayout {
                 path: other.path().to_owned(),

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regenerates the macOS and Linux icons from the app artwork.
+# Regenerates the macOS icon from the app artwork.
 set -euo pipefail
 
 usage() {
@@ -9,9 +9,7 @@ Usage: scripts/render-icon
 Renders every icon from assets/icon/rampant-mac.png, a 1024 px image whose
 824 px rounded square sits on Apple's icon grid. Writes assets/icon/rampant.icns
 (16 to 512 px at 1x and 2x), which scripts/assemble-bundle puts in every
-bundle. For the Linux hicolor icon theme it writes rampant-32.png to
-rampant-512.png, cropped to the tighter margin Linux icon themes use; the
-128 px one is also the X11 window icon. Run on macOS after editing the artwork.
+bundle. Run on macOS after editing the artwork.
 Building and bundling don't need it.
 USAGE
 }
@@ -35,13 +33,4 @@ done
 iconutil -c icns -o "$work/rampant.icns" "$iconset"
 mv "$work/rampant.icns" "$icon/rampant.icns"
 echo "$icon/rampant.icns"
-
-# A centred 944 px crop leaves the rounded square about 6% from each edge,
-# as in Linux app icons, instead of Apple's 10%.
-sips -c 944 944 "$art" --out "$work/linux.png" >/dev/null
-for size in 32 48 64 128 256 512; do
-  sips -Z "$size" "$work/linux.png" --out "$work/rampant-$size.png" >/dev/null
-  mv "$work/rampant-$size.png" "$icon/rampant-$size.png"
-  echo "$icon/rampant-$size.png"
-done
 

@@ -1,10 +1,10 @@
 //! Where an update goes and how it gets there.
 //!
-//! An installation updates itself only in the layouts rampant installs: on
-//! macOS a tree `install.sh` made, on Linux a tree `install-linux` made.
-//! Anything else, a Homebrew
-//! installation included, gets [`NotUpdatable`], whose message says what to
-//! do instead.
+//! An installation updates itself only in the layout rampant installs on
+//! macOS, a tree `install.sh` made. Anything else, a Homebrew installation
+//! or a Linux server included, gets [`NotUpdatable`], whose message says
+//! what to do instead. A server's headless tree is updated from the Mac
+//! that connects to it (see [`crate::headless`]).
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -44,26 +44,17 @@ pub(crate) fn mark(dir: &Path) -> std::io::Result<()> {
 /// directory, then verifies the tree it holds is `version`: whole, and
 /// every binary printing that version. The release workflows run it on the
 /// archives they publish.
+#[cfg(target_os = "macos")]
 pub fn verify_archive(archive: &Path, version: &semver::Version) -> Result<()> {
     let staging = tempfile::tempdir().map_err(Error::io("create a staging directory"))?;
     let file = std::fs::File::open(archive).map_err(Error::at("open", archive))?;
     let cancel = std::sync::atomic::AtomicBool::new(false);
-    #[cfg(target_os = "macos")]
-    {
-        let root =
-            crate::archive::extract_from(file, staging.path(), macos::ARCHIVE_ROOT, &cancel)?;
-        macos::verify_tree(&root, version)
-    }
-    #[cfg(target_os = "linux")]
-    {
-        let root =
-            crate::archive::extract_from(file, staging.path(), linux::ARCHIVE_ROOT, &cancel)?;
-        linux::verify_tree(&root, version, &linux::BINARIES)
-    }
+    let root = crate::archive::extract_from(file, staging.path(), macos::ARCHIVE_ROOT, &cancel)?;
+    macos::verify_tree(&root, version)
 }
 
 /// Checks a Linux headless release archive as [`verify_archive`] checks the
-/// full one: its `SHA256SUMS` and the `--version` of `rampant`, `rampantd`
+/// macOS one: its `SHA256SUMS` and the `--version` of `rampant`, `rampantd`
 /// and `rampant-shim`, and that it holds no terminal UI.
 #[cfg(target_os = "linux")]
 pub fn verify_headless_archive(archive: &Path, version: &semver::Version) -> Result<()> {
@@ -76,7 +67,7 @@ pub fn verify_headless_archive(archive: &Path, version: &semver::Version) -> Res
             "a headless archive holds rampant-tui".into(),
         ));
     }
-    linux::verify_tree(&root, version, &linux::HEADLESS_BINARIES)
+    linux::verify_tree(&root, version)
 }
 
 /// An installation that can update itself.
@@ -84,14 +75,6 @@ pub fn verify_headless_archive(archive: &Path, version: &semver::Version) -> Res
 pub enum Target {
     /// A tree `install.sh` installed on macOS.
     MacTree { tree: PathBuf },
-    /// A tree `install-linux` installed, with the options that installed
-    /// it.
-    LinuxTree {
-        tree: PathBuf,
-        channel: String,
-        dest: PathBuf,
-        bin_dir: PathBuf,
-    },
 }
 
 impl Target {
@@ -108,28 +91,28 @@ impl Target {
     pub fn of_executable(exe: &Path) -> Result<Self, NotUpdatable> {
         #[cfg(target_os = "macos")]
         return macos::target(exe);
-        #[cfg(target_os = "linux")]
-        return linux::target(exe);
-        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-        Err(NotUpdatable::UnknownLayout {
-            path: exe.to_owned(),
-            reason: "self-update unsupported on this platform".into(),
-        })
+        #[cfg(not(target_os = "macos"))]
+        {
+            let tree = exe.parent().unwrap_or(exe);
+            if !tree.join(".rampant-channel").exists() {
+                return Err(not_installed(exe));
+            }
+            Err(NotUpdatable::UnknownLayout {
+                path: tree.to_owned(),
+                reason: "a server updates from the Mac that connects to it".into(),
+            })
+        }
     }
 
     /// The installation's own path, its tree.
     pub fn path(&self) -> &Path {
-        match self {
-            Self::MacTree { tree } => tree,
-            Self::LinuxTree { tree, .. } => tree,
-        }
+        let Self::MacTree { tree } = self;
+        tree
     }
 
     /// The installed `rampant` CLI.
     pub fn cli(&self) -> PathBuf {
-        match self {
-            Self::MacTree { tree } | Self::LinuxTree { tree, .. } => tree.join("rampant"),
-        }
+        self.path().join("rampant")
     }
 }
 
@@ -143,7 +126,7 @@ pub enum NotUpdatable {
     /// A macOS bundle of another channel than stable, or another app.
     OtherBundle { bundle: PathBuf, reason: String },
     /// Something that looks installed but that the updater can't vouch
-    /// for: a translocated or read-only bundle, a modified Linux tree.
+    /// for: a translocated or read-only bundle, a Linux server's tree.
     UnknownLayout { path: PathBuf, reason: String },
 }
 

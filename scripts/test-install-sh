@@ -24,6 +24,7 @@ esac
   exit 0
 }
 archive="rampant-$platform.tar.gz"
+[[ $platform == macos-aarch64 ]] || archive="rampant-$platform-headless.tar.gz"
 
 sha256() {
   if command -v sha256sum >/dev/null 2>&1; then sha256sum "$@"; else shasum -a 256 "$@"; fi
@@ -121,7 +122,7 @@ run "$home"
   fail "fresh install: ~/.local/bin/rampant isn't 0.2.0: $out"
 [[ "$(readlink "$home/.local/bin/rampant")" == "$(installed "$home")" ]] ||
   fail "fresh install: the CLI link points at $(readlink "$home/.local/bin/rampant")"
-grep -q "rampant 0.2.0 is installed" <<<"$out" || fail "fresh install doesn't say it's installed: $out"
+grep -q "rampant 0.2.0 \(([a-z]*) \)\?is installed" <<<"$out" || fail "fresh install doesn't say it's installed: $out"
 grep -q "isn't on your PATH" <<<"$out" || fail "fresh install gives no PATH hint: $out"
 [[ -z "$(ls -A "$work/tmp")" ]] || fail "the installer left files in TMPDIR: $(ls -A "$work/tmp")"
 if [[ $platform == macos-aarch64 ]]; then
@@ -158,7 +159,7 @@ if [[ $platform == macos-aarch64 ]]; then
   [[ "$(cat "$home/log" 2>/dev/null)" == "rampant update --yes" ]] ||
     fail "rerun didn't run rampant update --yes: $(cat "$home/log" 2>/dev/null)"
 else
-  { grep -q "^install --dest $home/.local/lib --bin-dir $home/.local/bin$" "$home/log" &&
+  { grep -q "^install --headless --dest $home/.local/lib --bin-dir $home/.local/bin$" "$home/log" &&
     grep -q '^rampant ctl upgrade$' "$home/log"; } ||
     fail "rerun didn't reinstall and upgrade rampantd: $(cat "$home/log" 2>/dev/null)"
 fi
@@ -196,23 +197,17 @@ unsupported() {
   rm "$work/bin/uname"
   refused "$3" || fail "$1 $2 not refused with '$3': $out"
 }
-unsupported FreeBSD amd64 "supports macOS (Apple silicon) and Linux (x86-64), not FreeBSD"
+unsupported FreeBSD amd64 "runs on macOS (Apple silicon), and its server on Linux, not FreeBSD"
 unsupported Linux riscv64 "for x86-64 and arm64 only; this machine is riscv64"
-unsupported Linux aarch64 "Set RAMPANT_HEADLESS=1 to install only the server on this aarch64 machine"
 if [[ $platform != macos-aarch64 ]]; then
   # sysctl tells Rosetta apart from an Intel Mac; only check where it's absent.
   unsupported Darwin x86_64 "Apple silicon Macs only; this Mac is x86_64"
 fi
 
 if [[ $platform == linux-x86_64 ]]; then
-  # Headless Linux install forwards --headless and optional --channel.
-  home="$work/headless"
-  run "$home" RAMPANT_HEADLESS=1
-  [[ $status == 0 ]] || fail "headless install failed: $out"
-  grep -q "^install --headless --dest $home/.local/lib --bin-dir $home/.local/bin$" "$home/log" ||
-    fail "headless install didn't pass --headless: $(cat "$home/log" 2>/dev/null)"
+  # The Linux install forwards --headless and an optional --channel.
   home="$work/headless-chan"
-  run "$home" RAMPANT_HEADLESS=1 RAMPANT_CHANNEL=dev-rampant
+  run "$home" RAMPANT_CHANNEL=dev-rampant
   [[ $status == 0 ]] || fail "headless channel install failed: $out"
   grep -q "^install --headless --dest $home/.local/lib --bin-dir $home/.local/bin --channel dev-rampant$" "$home/log" ||
     fail "headless channel install didn't pass --channel: $(cat "$home/log" 2>/dev/null)"
@@ -224,14 +219,14 @@ if [[ $platform == linux-x86_64 ]]; then
   printf '#!/bin/sh\ncase "$1" in -s) echo Linux ;; -m) echo aarch64 ;; esac\n' >"$work/bin/uname"
   chmod +x "$work/bin/uname"
   home="$work/arm64"
-  run "$home" RAMPANT_HEADLESS=1
+  run "$home"
   rm "$work/bin/uname"
   [[ $status == 0 ]] || fail "arm64 headless install failed: $out"
   grep -q "Downloading rampant-linux-aarch64-headless.tar.gz" <<<"$out" ||
     fail "arm64 didn't take the server archive: $out"
   grep -q "^install --headless --dest $home/.local/lib --bin-dir $home/.local/bin$" "$home/log" ||
     fail "arm64 headless install didn't pass --headless: $(cat "$home/log" 2>/dev/null)"
-  run "$work/bad-channel" RAMPANT_HEADLESS=1 RAMPANT_CHANNEL="bad/channel"
+  run "$work/bad-channel" RAMPANT_CHANNEL="bad/channel"
   refused "valid channel name" || fail "bad RAMPANT_CHANNEL accepted: $out"
 fi
 

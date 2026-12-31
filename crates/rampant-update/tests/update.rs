@@ -896,205 +896,40 @@ mod macos {
 
 #[cfg(target_os = "linux")]
 mod linux {
-    use std::process::Command;
-
-    use rampant_update::Target;
-
     use super::*;
 
-    const CHANNEL: &str = "upd-test";
-
-    /// A Linux release archive of `version`: stub programs, the real
-    /// installer as `install`, the license notices and `SHA256SUMS`. `wrong`
-    /// prints another version.
-    fn archive(version: &str, wrong: Option<&str>) -> Vec<u8> {
-        archive_with(version, wrong, None)
-    }
-
-    /// [`archive`], with `installer` as the script `install` runs instead
-    /// of the real installer.
-    fn archive_with(version: &str, wrong: Option<&str>, installer: Option<&str>) -> Vec<u8> {
-        let binaries = ["rampant", "rampantd", "rampant-shim", "rampant-tui"];
+    /// A Linux server archive of `version`: stub programs, `install`, the
+    /// license notices and `SHA256SUMS`. `wrong` prints another version,
+    /// and `extra` is a program it shouldn't hold.
+    fn archive(version: &str, wrong: Option<&str>, extra: Option<&str>) -> Vec<u8> {
+        let mut binaries = vec!["rampant", "rampantd", "rampant-shim"];
+        binaries.extend(extra);
         release_tree("rampant-linux", &binaries, version, wrong, |tree| {
-            let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/install-linux");
-            match installer {
-                Some(text) => script(&tree.join("install"), text),
-                None => {
-                    fs::copy(path, tree.join("install")).unwrap();
-                }
-            }
+            script(&tree.join("install"), "exit 0");
             fs::write(tree.join("README.md"), "# rampant\n").unwrap();
         })
         .0
     }
 
-    struct Setup {
-        feed: TestFeed,
-        data: tempfile::TempDir,
-        home: tempfile::TempDir,
-    }
-
-    impl Setup {
-        fn tree(&self) -> PathBuf {
-            self.home.path().join(format!("lib/rampant-{CHANNEL}"))
-        }
-
-        fn version(&self) -> String {
-            let out = rampant_core::spawn::output(
-                Command::new(self.tree().join("rampant")).arg("--version"),
-            )
-            .unwrap();
-            String::from_utf8(out.stdout).unwrap()
-        }
-    }
-
-    /// 0.2.0 installed by its own installer into a temporary home, and a
-    /// feed publishing `published` as 0.3.0.
-    fn setup(published: Vec<u8>) -> Setup {
-        let home = tempfile::tempdir().unwrap();
-        let first = tempfile::tempdir().unwrap();
-        let archive_path = first.path().join("a.tar.gz");
-        fs::write(&archive_path, archive("0.2.0", None)).unwrap();
-        let root = rampant_update::archive::extract(
-            &archive_path,
-            first.path(),
-            "rampant-linux",
-            &no_cancel(),
-        )
-        .unwrap();
-        let h = home.path();
-        let output = rampant_core::spawn::output(
-            Command::new(root.join("install"))
-                .args(["--channel", CHANNEL])
-                .arg("--dest")
-                .arg(h.join("lib"))
-                .arg("--bin-dir")
-                .arg(h.join("bin"))
-                .env("XDG_DATA_HOME", h.join("share")),
-        )
-        .unwrap();
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        let feed = TestFeed::new();
-        let mut release = release("0.3.0", 200);
-        release.archive = published;
-        feed.publish(&release);
-        Setup {
-            feed,
-            data: tempfile::tempdir().unwrap(),
-            home,
-        }
-    }
-
-    fn install(setup: &Setup) -> rampant_update::Result<rampant_update::Installed> {
-        let updater = setup.feed.updater(setup.data.path(), "0.2.0", 100);
-        let offer = check(&updater).unwrap().unwrap();
-        let download = updater.download(&offer, &mut |_| {}, &no_cancel())?;
-        let target = Target::of_executable(&setup.tree().join("rampant")).unwrap();
-        updater.install(&download, &target, &no_cancel())
-    }
-
     #[test]
-    fn the_release_s_installer_replaces_the_tree() {
-        let setup = setup(archive("0.3.0", None));
-        let h = setup.home.path();
-        assert_eq!(
-            Target::of_executable(&setup.tree().join("rampant")).unwrap(),
-            Target::LinuxTree {
-                tree: setup.tree(),
-                channel: CHANNEL.into(),
-                dest: h.join("lib"),
-                bin_dir: h.join("bin"),
-            }
-        );
-        assert_eq!(setup.version(), "rampant 0.2.0\n");
-        let installed = install(&setup).unwrap();
-        assert!(!installed.already);
-        assert_eq!(setup.version(), "rampant 0.3.0\n");
-        assert_eq!(
-            fs::read_link(h.join(format!("bin/rampant-{CHANNEL}"))).unwrap(),
-            setup.tree().join("rampant")
-        );
-        // Nothing staged is left behind.
-        let staged: Vec<_> = fs::read_dir(setup.data.path().join("update"))
-            .unwrap()
-            .map(|e| e.unwrap().file_name().into_string().unwrap())
-            .filter(|n| n.starts_with("staging-"))
-            .collect();
-        assert!(staged.is_empty(), "{staged:?}");
-
-        assert!(install(&setup).unwrap().already);
-    }
-
-    #[test]
-    fn a_binary_of_another_version_keeps_the_installed_tree() {
-        let setup = setup(archive("0.3.0", Some("rampantd")));
-        let error = install(&setup).unwrap_err();
-        assert!(matches!(error, Error::Verification(_)), "{error}");
-        assert_eq!(setup.version(), "rampant 0.2.0\n");
-    }
-
-    #[test]
-    fn staged_binaries_are_probed_before_the_installer_runs() {
-        let marker = tempfile::tempdir().unwrap();
-        let ran = marker.path().join("ran");
-        let installer = format!("touch '{}'", ran.display());
-        for wrong in ["rampant", "rampantd", "rampant-shim", "rampant-tui"] {
-            let setup = setup(archive_with("0.3.0", Some(wrong), Some(&installer)));
-            let error = install(&setup).unwrap_err();
-            assert!(matches!(error, Error::Verification(_)), "{wrong}: {error}");
-            assert!(!ran.exists(), "{wrong}: the installer ran");
-        }
-    }
-
-    #[test]
-    fn a_failure_after_the_installer_ran_says_the_tree_changed() {
-        // An installer that claims success but leaves a tree that isn't
-        // the release: whatever is installed now, it isn't the old tree.
-        let setup = setup(archive_with("0.3.0", None, Some("exit 0")));
-        let error = install(&setup).unwrap_err();
-        assert!(matches!(error, Error::AfterSwap(_)), "{error}");
-    }
-
-    #[test]
-    fn a_tree_unlike_its_sums_is_refused() {
-        // An archive whose SHA256SUMS lists a file the tree lacks.
-        let stage = tempfile::tempdir().unwrap();
-        let path = stage.path().join("a.tar.gz");
-        fs::write(&path, archive("0.3.0", None)).unwrap();
-        let root =
-            rampant_update::archive::extract(&path, stage.path(), "rampant-linux", &no_cancel())
-                .unwrap();
-        fs::remove_file(root.join("README.md")).unwrap();
-        let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(
-            Vec::new(),
-            flate2::Compression::default(),
-        ));
-        tar.append_dir_all("rampant-linux", &root).unwrap();
-        let setup = setup(tar.into_inner().unwrap().finish().unwrap());
-        let error = install(&setup).unwrap_err();
-        assert!(matches!(error, Error::Verification(_)), "{error}");
-        assert_eq!(setup.version(), "rampant 0.2.0\n");
-    }
-
-    #[test]
-    fn verify_archive_checks_a_release_tree_as_an_install_does() {
+    fn verify_headless_archive_checks_a_server_tree() {
         let dir = tempfile::tempdir().unwrap();
         let verify = |bytes: Vec<u8>, version: &str| {
             let path = dir.path().join("rampant.tar.gz");
             fs::write(&path, bytes).unwrap();
-            rampant_update::install::verify_archive(
+            rampant_update::install::verify_headless_archive(
                 &path,
                 &semver::Version::parse(version).unwrap(),
             )
         };
-        verify(archive("0.3.0", None), "0.3.0").unwrap();
-        let error = verify(archive("0.3.0", None), "0.4.0").unwrap_err();
-        assert!(matches!(error, Error::Verification(_)), "{error}");
-        let error = verify(archive_with("0.3.0", Some("rampantd"), None), "0.3.0").unwrap_err();
-        assert!(matches!(error, Error::Verification(_)), "{error}");
+        verify(archive("0.3.0", None, None), "0.3.0").unwrap();
+        for (what, bytes, version) in [
+            ("version", archive("0.3.0", None, None), "0.4.0"),
+            ("wrong", archive("0.3.0", Some("rampantd"), None), "0.3.0"),
+            ("tui", archive("0.3.0", None, Some("rampant-tui")), "0.3.0"),
+        ] {
+            let error = verify(bytes, version).unwrap_err();
+            assert!(matches!(error, Error::Verification(_)), "{what}: {error}");
+        }
     }
 }
