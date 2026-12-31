@@ -102,6 +102,11 @@ bench-history:
 soak *args:
     scripts/soak "$@"
 
+# Lint the GitHub workflows, their scripts with shellcheck
+# (.github/actionlint.yaml holds the ignored findings)
+actionlint:
+    actionlint
+
 # Lint the shell scripts and hooks
 shellcheck:
     #!/usr/bin/env bash

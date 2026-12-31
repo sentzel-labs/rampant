@@ -126,6 +126,23 @@ jobs:
         run: brew install fd fzf
       - name: Check shell scripts
         run: just shellcheck
+      # The version flake.nix has; install-action doesn't know actionlint.
+      - name: Install actionlint (Linux)
+        if: runner.os == 'Linux'
+        env:
+          VERSION: 1.7.12
+          SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          archive="actionlint_${VERSION}_linux_amd64.tar.gz"
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/rhysd/actionlint/releases/download/v$VERSION/$archive"
+          echo "$SHA256  $RUNNER_TEMP/$archive" | sha256sum -c --quiet
+          mkdir -p "$HOME/.local/bin"
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$HOME/.local/bin" actionlint
+          echo "$HOME/.local/bin" >>"$GITHUB_PATH"
+      - name: Check the workflows (Linux)
+        if: runner.os == 'Linux'
+        run: just actionlint
       - name: Run public script fixtures
         run: |
           scripts/test-rampant-file-picker

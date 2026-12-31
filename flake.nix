@@ -71,6 +71,8 @@
             pkgs.python3
             pkgs.jq
             pkgs.shellcheck
+            # Lints .github/workflows (`just actionlint`).
+            pkgs.actionlint
             pkgs.fd
             pkgs.fzf
             pkgs.git
@@ -101,9 +103,10 @@
                   common
                   ++ (with pkgs; [
                     pkg-config
+                    # scripts/clippy-darwin's C stand-in, scripts/darwin-cc,
+                    # and its archiver.
                     clang
                     llvm
-                    bubblewrap
                   ]);
                 inherit RROUTE;
               };
