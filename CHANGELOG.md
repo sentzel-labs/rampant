@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Breaking: Rampant now runs in your terminal. The desktop app is gone: run `rampant` in a terminal to open the terminal UI (`rampant-tui`), with the same sidebar, chats, tabs and splits, shells, changes panel, History, palette, settings and status bar, driven by the same `rampantd`. Agents and terminals keep running when you quit it or close the terminal.
+- New: Install with Homebrew (`brew install sentzel-labs/rampant/rampant`), `install.sh` on macOS and Linux, or `install.ps1` on Windows. Releases are tarballs of `rampant`, `rampantd`, `rampant-shim` and `rampant-tui`; `rampant update` replaces an installed tree in place, and Homebrew installs update with `brew upgrade rampant`.
+- New: `rampant open <dir>` opens a project in the running terminal UI, or starts it there. `rampant open <link>` and pasting a `rampant://` link go to a session; links are no longer registered with the system.
+- Changed: Local pages open in your own browser instead of a pane beside the chat. Agents' `rampant browser` commands use a headless browser that `rampantd` runs (an installed Chrome, Chromium or Edge), on a page of their own at the same address. `--split` on `rampant browser open` is ignored.
+- Changed: A worktree's iOS Simulator shows in Simulator.app, opened from its device card (Show device in the palette), instead of a pane beside the chat.
+- Changed: Notifications come through your terminal (OSC 9 or 777, as Ghostty, iTerm2, kitty and WezTerm show them; inside tmux, turn on `allow-passthrough`), and sounds ring its bell. There is no Dock count, and clicking a banner can't bring Rampant forward.
+- Changed: Pictures in chats draw with your terminal's graphics (kitty, iTerm2, sixel), else in half blocks; the picture viewer opens one whole or in your system's viewer.
+- Breaking: Image markup, page notes and the device's inspector and look-back are gone: they need the pixels of a window a terminal doesn't have.
+- Breaking: `ui.text_size`, `ui.inactive_pane_opacity`, `ui.spinner`, `ui.spinner_color`, `ui.window_decorations`, `terminal.font_family`, `terminal.font_size`, `terminal.line_height`, `terminal.padding_color` and `terminal.option_as_meta` are removed: your terminal draws the text now. A config file that still sets them works, with an unknown-key warning for each.
+
 ## v0.1.11 (2026-12-26)
 
 - New: Links to local pages in a chat open in Chasm's browser beside it. Shift-click or right-click to use your system browser.

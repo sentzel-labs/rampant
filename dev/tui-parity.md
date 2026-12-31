@@ -1,5 +1,26 @@
 # Rampant TUI parity checklist and build plan
 
+## Phase 3 status (2026-12-30)
+
+Phase 3 is done: Rampant is terminal-only. `rampant` starts `rampant-tui`,
+the GPUI app and its crates are deleted, and the docs describe the TUI.
+
+- ✅ **D1 Launch & packaging**: `rampant` and `rampant open` start the TUI;
+  releases are binaries tarballs with a Homebrew formula
+  (`packaging/homebrew/rampant.rb`), installed by `install.sh`/`install.ps1`
+  and updated in place; macOS binaries are signed ad hoc, with Developer ID
+  and notarization when the credentials are there.
+- ✅ **D2 Delete GUI**: the five GUI crates, their dependencies and patches,
+  the GUI-only settings and the code only the app used are gone; Rust 1.101.0.
+- ✅ **D3 CI & scripts**: the app's CI jobs, release steps, scripts and just
+  recipes are gone or now cover the TUI.
+- ✅ **D4 Docs**: README, CHANGELOG, `dev/*.md` (`dev/ui.md` is now the TUI's
+  guide), the agent skills, protocol and crate comments, and CLI help.
+
+Everything below is the inventory as it stood before the switch, kept as
+history: paths into `crates/rampant-app` and the other GUI crates name code
+that no longer exists.
+
 Written 2026-12-29 against `main` at 69a977da. This is the inventory of what the GPUI app
 (`crates/rampant-app` + `rampant-ui`, `rampant-editor`, `rampant-markup-view`,
 `rampant-terminal-view`) lets a user see or do. Use it to build `crates/rampant-tui` (ratatui +
