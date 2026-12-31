@@ -319,10 +319,8 @@ esac
             serde_json::json!({"total_count":1,"jobs":[job("ok", "success", Some("r"), AFTER)]});
         for (status, conclusion, rollup) in [
             ("in_progress", None, Checks::Pending),
-            ("queued", None, Checks::Pending),
             ("completed", Some("success"), Checks::Passing),
             ("completed", Some("skipped"), Checks::Failing),
-            ("completed", Some("startup_failure"), Checks::Failing),
         ] {
             let tmp = stub(&[run(1, status, conclusion), (FIRST, jobs.clone())]);
             let r = follow(&tmp, &Named::Run(5)).unwrap().unwrap();

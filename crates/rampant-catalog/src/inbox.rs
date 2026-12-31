@@ -617,15 +617,41 @@ mod tests {
         assert_eq!(involvement(&inbox), [(2, None)]);
     }
 
+    /// A read fails for an error beside partial data, one in a later page,
+    /// a missing repository and a `gh` without credentials.
     #[test]
-    fn an_error_beside_partial_data_fails_the_read() {
-        let mut first = answer(open(1, &[issue(1)]), open(0, &[]), [none(), none(), none()]);
-        first["data"]["mentioned"] = Value::Null;
-        first["errors"] = json!([{"message": "timed out"}]);
-        // gh exits 1 for it, but its answer alone is enough to refuse.
-        for status in [0, 1] {
-            let err = read_stub(&first, &[], status).unwrap_err();
-            assert!(matches!(err, GhError::Failed(_)), "{err:?}");
+    fn a_read_fails_for_any_error_gh_or_github_tells() {
+        {
+            let mut first = answer(open(1, &[issue(1)]), open(0, &[]), [none(), none(), none()]);
+            first["data"]["mentioned"] = Value::Null;
+            first["errors"] = json!([{"message": "timed out"}]);
+            // gh exits 1 for it, but its answer alone is enough to refuse.
+            for status in [0, 1] {
+                let err = read_stub(&first, &[], status).unwrap_err();
+                assert!(matches!(err, GhError::Failed(_)), "{err:?}");
+            }
+        }
+        {
+            let first = answer(
+                open(0, &[]),
+                open(0, &[]),
+                [none(), search(&[issue(1)], Some("a1")), none()],
+            );
+            let page = json!({"data": {"search": search(&[issue(2)], None)},
+                              "errors": [{"message": "rate limited"}]});
+            let err = read_stub(&first, &[("a1", page)], 0).unwrap_err();
+            assert_eq!(err, GhError::Failed("GitHub said: rate limited".into()));
+        }
+        {
+            let mut first = answer(open(0, &[]), open(0, &[]), [none(), none(), none()]);
+            first["data"]["repository"] = Value::Null;
+            assert!(read_stub(&first, &[], 0).is_err());
+            first["errors"] = json!([{"type": "NOT_FOUND", "path": ["repository"]}]);
+            assert!(read_stub(&first, &[], 1).is_err());
+        }
+        {
+            let err = read_stub(&json!({}), &[], 4).unwrap_err();
+            assert_eq!(err, GhError::Unauthenticated("github.com".into()));
         }
     }
 
@@ -642,38 +668,10 @@ mod tests {
         );
         let page = json!({"data": {"search": none()}});
         let more = [("a1", page.clone()), ("m1", page)];
-        let pace = Duration::from_millis(300);
+        let pace = Duration::from_millis(100);
         let started = std::time::Instant::now();
         read_paced(&first, &more, 0, pace).unwrap();
         assert!(started.elapsed() >= 2 * pace);
-    }
-
-    #[test]
-    fn an_error_in_a_later_page_fails_the_read() {
-        let first = answer(
-            open(0, &[]),
-            open(0, &[]),
-            [none(), search(&[issue(1)], Some("a1")), none()],
-        );
-        let page = json!({"data": {"search": search(&[issue(2)], None)},
-                          "errors": [{"message": "rate limited"}]});
-        let err = read_stub(&first, &[("a1", page)], 0).unwrap_err();
-        assert_eq!(err, GhError::Failed("GitHub said: rate limited".into()));
-    }
-
-    #[test]
-    fn a_missing_repository_fails_the_read() {
-        let mut first = answer(open(0, &[]), open(0, &[]), [none(), none(), none()]);
-        first["data"]["repository"] = Value::Null;
-        assert!(read_stub(&first, &[], 0).is_err());
-        first["errors"] = json!([{"type": "NOT_FOUND", "path": ["repository"]}]);
-        assert!(read_stub(&first, &[], 1).is_err());
-    }
-
-    #[test]
-    fn gh_without_credentials_is_reported_as_signed_out() {
-        let err = read_stub(&json!({}), &[], 4).unwrap_err();
-        assert_eq!(err, GhError::Unauthenticated("github.com".into()));
     }
 
     /// Runs [`find`] with a `gh` that prints `answer`, exits with `status`

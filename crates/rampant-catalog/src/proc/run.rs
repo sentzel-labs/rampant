@@ -20,8 +20,13 @@ const POLL_INTERVAL: Duration = Duration::from_millis(50);
 /// after no more often than one with its output open.
 const FIRST_EXIT_POLL: Duration = Duration::from_micros(100);
 /// How long a timed-out child's process group has after SIGTERM, to clean
-/// up what it left half done, before it gets SIGKILL.
-pub const TERM_GRACE: Duration = Duration::from_secs(2);
+/// up what it left half done, before it gets SIGKILL. Shorter in this
+/// crate's own tests, which wait it out.
+pub const TERM_GRACE: Duration = if cfg!(test) {
+    Duration::from_millis(600)
+} else {
+    Duration::from_secs(2)
+};
 /// How long [`Run`] waits for the pipes' end of file once the child has
 /// exited, before closing them unfinished: a grandchild may hold them for
 /// as long as it runs, as may a child this process starts other than
@@ -620,7 +625,7 @@ mod tests {
             cmd.args(["-c", &format!("echo out; exec >&- 2>&-; {then}")]);
             Run::spawn(&mut cmd, 1024).unwrap()
         };
-        let mut run = closed("sleep 1; exit 3");
+        let mut run = closed("sleep 0.5; exit 3");
         let started = Instant::now();
         assert_eq!(run.wait(WAIT).unwrap().unwrap().code(), Some(3));
         assert_eq!(run.stdout, b"out\n");

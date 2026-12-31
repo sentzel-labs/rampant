@@ -1423,9 +1423,14 @@ mod tests {
     }
 
     #[test]
-    fn a_gap_asks_once_for_a_full_frame_and_keeps_the_last_screen() {
+    fn a_gap_or_a_first_delta_asks_once_for_a_full_frame() {
         let mut state = ready();
         let conn = state.conn;
+        // A delta before any full frame has nothing to apply to.
+        assert!(!state.apply(conn, frame(&delta(&full(1, 1, "a"), "b"))));
+        assert!(state.screen.is_none());
+        assert_eq!(drain(&mut state), vec![Request::Attach { from_offset: 0 }]);
+        // After a gap the last screen stays.
         let f1 = full(1, 1, "a");
         assert!(state.apply(conn, frame(&f1)));
         let d2 = delta(&f1, "b");
@@ -1444,15 +1449,6 @@ mod tests {
         state.apply(conn, frame(&delta(&full(2, 7, "f"), "g")));
         assert_eq!(text(&state), "g");
         assert!(state.take_updates().screen_changed);
-    }
-
-    #[test]
-    fn a_first_delta_asks_for_a_full_frame() {
-        let mut state = ready();
-        let conn = state.conn;
-        assert!(!state.apply(conn, frame(&delta(&full(1, 1, "a"), "b"))));
-        assert!(state.screen.is_none());
-        assert_eq!(drain(&mut state), vec![Request::Attach { from_offset: 0 }]);
     }
 
     #[test]
@@ -1488,6 +1484,14 @@ mod tests {
         state.apply(conn, Event::Found(found));
         state.disconnected(conn);
         assert_eq!(state.take_updates().found, None);
+        // It needs a shim that has it.
+        let mut state = State::new();
+        let without = Features(OFFERED.0 & !Features::FIND.0);
+        state.connected(10, "b".into(), without).unwrap();
+        assert_eq!(
+            state.find(FindQuery::default()),
+            Err(SendError::NotNegotiated(Features::FIND))
+        );
     }
 
     #[test]
@@ -1502,17 +1506,6 @@ mod tests {
         assert_eq!(
             state.clear(),
             Err(SendError::NotNegotiated(Features::CLEAR))
-        );
-    }
-
-    #[test]
-    fn find_needs_a_shim_that_has_it() {
-        let mut state = State::new();
-        let without = Features(OFFERED.0 & !Features::FIND.0);
-        state.connected(10, "b".into(), without).unwrap();
-        assert_eq!(
-            state.find(FindQuery::default()),
-            Err(SendError::NotNegotiated(Features::FIND))
         );
     }
 

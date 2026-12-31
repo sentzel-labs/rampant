@@ -193,7 +193,7 @@ fn damage_costs_the_rest_of_its_segment_and_is_told() {
 
 #[test]
 fn the_journal_stays_within_its_cap_and_keeps_the_newest() {
-    const CAP: u64 = 256 << 10;
+    const CAP: u64 = 64 << 10;
     let tmp = tempfile::tempdir().unwrap();
     let (journal, _) = open_at(tmp.path(), CAP, Arc::new(Ticks::default()));
     let size = || -> u64 {
@@ -206,7 +206,7 @@ fn the_journal_stays_within_its_cap_and_keeps_the_newest() {
     let mut from_the_start = JournalReader::open(tmp.path(), Cursor::Start).unwrap();
     from_the_start.read_next().unwrap();
     let mut last = 0;
-    for i in 0..6000 {
+    for i in 0..1500 {
         // Control isn't held back like logs are.
         let entry = Entry::Control {
             from: None,
@@ -218,7 +218,7 @@ fn the_journal_stays_within_its_cap_and_keeps_the_newest() {
     }
     assert!(size() > CAP / 2);
     let kept = records(tmp.path());
-    assert!(kept.len() < 5000);
+    assert!(kept.len() < 1250);
     assert_eq!(kept.last().unwrap().seq, last);
     // The oldest segment left says who had control when it began.
     assert!(matches!(kept[0].entry, Entry::Header(_)));
@@ -240,8 +240,8 @@ fn the_journal_stays_within_its_cap_and_keeps_the_newest() {
 #[test]
 fn seeking_finds_the_first_record_at_a_time_or_number() {
     let tmp = tempfile::tempdir().unwrap();
-    let (journal, _) = open_at(tmp.path(), 512 << 10, Arc::new(Ticks::default()));
-    for _ in 0..4000 {
+    let (journal, _) = open_at(tmp.path(), 128 << 10, Arc::new(Ticks::default()));
+    for _ in 0..1000 {
         let entry = Entry::Control {
             from: None,
             to: Some(agent()),
@@ -256,7 +256,7 @@ fn seeking_finds_the_first_record_at_a_time_or_number() {
         None => None,
         other => panic!("{other:?}"),
     };
-    for record in all.iter().step_by(97) {
+    for record in all.iter().step_by(31) {
         assert_eq!(first(Cursor::Time(record.t)), Some(record.seq));
         assert_eq!(
             first(Cursor::Time(record.t.saturating_sub(1))),

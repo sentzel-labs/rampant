@@ -1444,7 +1444,7 @@ fn text_is_found_by_part_of_what_an_element_says() {
 
 #[test]
 fn the_user_s_control_lapses_only_while_nobody_shows_the_device() {
-    let away = 300;
+    let away = 150;
     let mut run = Run::start_away(script(), Limits::default(), away);
     let (mut daemon, _) = run.connect(Role::Daemon, 1);
     let (mut viewer, _) = run.connect(Role::Viewer, 0);
@@ -1453,13 +1453,13 @@ fn the_user_s_control_lapses_only_while_nobody_shows_the_device() {
     daemon.state(|s| s.control == Some(Actor::User) && s.watched);
 
     // Idle in a pane that is shown, and gone for less than it takes.
-    thread::sleep(Duration::from_millis(3 * away));
+    thread::sleep(Duration::from_millis(2 * away));
     viewer.send(&Request::Show { visible: false });
     daemon.state(|s| !s.watched);
     viewer.send(&Request::Show { visible: true });
     let back = daemon.state(|s| s.watched);
     assert_eq!(back.control, Some(Actor::User));
-    thread::sleep(Duration::from_millis(3 * away));
+    thread::sleep(Duration::from_millis(2 * away));
 
     drop(viewer);
     let left = daemon.state(|s| s.control.is_none());

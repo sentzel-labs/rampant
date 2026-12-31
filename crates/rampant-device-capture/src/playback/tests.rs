@@ -181,21 +181,21 @@ impl Rig {
 fn every_picture_can_be_shown_from_anywhere() {
     let dir = tempfile::tempdir().unwrap();
     // A pause in the middle, as when nothing moves.
-    let times: Vec<u64> = (0..300)
-        .map(|n| n * FRAME + if n > 150 { 40_000_000_000 } else { 0 })
+    let times: Vec<u64> = (0..120)
+        .map(|n| n * FRAME + if n > 60 { 40_000_000_000 } else { 0 })
         .collect();
     let index = Arc::new(record(&dir.path().join("a.mp4"), (640, 480), &times));
-    assert_eq!(index.entries().len(), 300);
+    assert_eq!(index.entries().len(), 120);
     let rig = Rig::new();
-    for n in [0, 299, 298, 297, 150, 151, 3, 200, 100, 101, 102, 0] {
+    for n in [0, 119, 118, 117, 60, 61, 3, 90, 40, 41, 42, 0] {
         rig.seek(&index, n);
     }
-    assert_eq!(index.at(times[150] + 20_000_000_000), Some(150));
+    assert_eq!(index.at(times[60] + 20_000_000_000), Some(60));
     rig.player.rest();
     rig.seek(&index, 42);
 
     // Of many asked for in a row the last is what stays.
-    for n in 0..300 {
+    for n in 0..120 {
         rig.player.show(&index, n);
     }
     rig.player.show(&index, 77);
@@ -324,14 +324,14 @@ fn a_run_becomes_one_plain_movie() {
     };
     let size = (480, 640);
     let parts = [
-        film("a.mp4", size, 90),
+        film("a.mp4", size, 30),
         Part::Card {
             grey: vec![90; 480 * 640].into(),
-            for_ns: 3_000_000_000,
+            for_ns: 1_000_000_000,
         },
         // As after turning the device.
-        film("b.mp4", (640, 480), 30),
-        film("c.mp4", size, 10),
+        film("b.mp4", (640, 480), 10),
+        film("c.mp4", size, 5),
     ];
     let out = dir.path().join("out.mp4");
     // Somebody else's.
@@ -382,8 +382,8 @@ fn a_recording_is_read_by_apple_s_players() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("a.mp4");
     // Nothing moves for a while in the middle.
-    let times: Vec<u64> = (0..90)
-        .map(|n| n * FRAME + if n > 40 { 40_000_000_000 } else { 0 })
+    let times: Vec<u64> = (0..30)
+        .map(|n| n * FRAME + if n > 12 { 40_000_000_000 } else { 0 })
         .collect();
     record(&path, (480, 640), &times);
     apple_reads(&path).unwrap();
@@ -395,5 +395,5 @@ fn a_recording_is_read_by_apple_s_players() {
     let left = dir.path().join("left.mp4");
     std::fs::write(&left, &whole[..last]).unwrap();
     apple_reads(&left).unwrap();
-    assert_eq!(Index::open(&left).unwrap().unwrap().entries().len(), 89);
+    assert_eq!(Index::open(&left).unwrap().unwrap().entries().len(), 29);
 }

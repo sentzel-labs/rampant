@@ -302,19 +302,15 @@ mod tests {
 
     use super::*;
 
-    /// As if everything of `SimDevice`'s had another name.
+    /// A device without `SimDevice`'s methods, as if they had other names,
+    /// and one that raises for every message, as CoreSimulator's proxies do
+    /// once what they stand for is gone, even when asked whether it has a
+    /// method.
     #[test]
-    fn a_device_without_the_methods_ends_nothing() {
+    fn a_device_without_the_methods_or_that_raises_ends_nothing() {
         ends_nothing(Retained::into_super(Retained::into_super(
             NSString::from_str("no device"),
         )));
-    }
-
-    /// As CoreSimulator's proxies are when what they stand for is gone: it
-    /// raises an exception for every message, even for the question whether
-    /// it has a method.
-    #[test]
-    fn a_device_that_raises_ends_nothing() {
         let class = AnyClass::get(c"NSProxy").unwrap();
         // SAFETY: a plain allocation, which the caller owns.
         let proxy = unsafe {

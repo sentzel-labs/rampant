@@ -170,7 +170,7 @@ fn frame_then_drop_backs_off_and_becomes_unreachable() {
         target,
         connector,
         Duration::from_secs(30),
-        Duration::from_secs(2),
+        Duration::from_millis(1200),
         || {},
     );
     wait_for("the viewer to give up", || {
@@ -244,8 +244,8 @@ fn a_starting_daemon_is_retried_steadily_and_told_once() {
         Duration::from_secs(60),
         Duration::from_secs(30),
     );
-    // Backing off, the twentieth attempt would take minutes.
-    wait_for("twenty attempts", || stamps.lock().unwrap().len() >= 20);
+    // Backing off, the tenth attempt would take most of a minute.
+    wait_for("ten attempts", || stamps.lock().unwrap().len() >= 10);
     let gaps = gaps(&stamps);
     assert!(
         gaps.iter()

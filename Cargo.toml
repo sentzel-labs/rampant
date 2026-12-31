@@ -97,7 +97,7 @@ split-debuginfo = "packed"
 [profile.perf]
 inherits = "release"
 
-# The property tests in these crates' unit tests spend seconds in their own
+# The unit tests in these crates spend seconds in their own
 # code; at opt-level 1 they run 3x faster for little extra compile time.
 # This applies wherever these packages build under the test profile (`cargo
 # test`, nextest), including their libraries and binaries that other tests
@@ -107,4 +107,12 @@ inherits = "release"
 opt-level = 1
 
 [profile.test.package.rampant-model]
+opt-level = 1
+
+# Their unit tests decode, encode and scan pictures frame by frame, and fill
+# journals record by record.
+[profile.test.package.rampant-device-capture]
+opt-level = 1
+
+[profile.test.package.rampant-device-shim]
 opt-level = 1

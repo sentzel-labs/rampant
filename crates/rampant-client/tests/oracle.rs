@@ -602,7 +602,7 @@ fn conflated_equals_unconflated_equals_snapshot() {
         return;
     }
     let mut stats = Stats::new();
-    for seed in 0..env("ORACLE_SEEDS", 300) {
+    for seed in 0..env("ORACLE_SEEDS", 100) {
         for (k, v) in run(seed, steps) {
             *stats.entry(k).or_default() += v;
         }

@@ -9,7 +9,11 @@ use serde::Deserialize;
 
 /// How long an app may take to say that it is there. One that is suspended
 /// never does.
-const HELLO: Duration = Duration::from_millis(1500);
+const HELLO: Duration = if cfg!(test) {
+    Duration::from_millis(200)
+} else {
+    Duration::from_millis(1500)
+};
 /// The library gives itself 8 s, after 3 s of waiting for the app.
 const SCREEN: Duration = Duration::from_secs(13);
 /// The most read of a screen.

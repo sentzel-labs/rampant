@@ -9,12 +9,15 @@ use std::process::{Command, Output};
 /// Runs the build script with an `xcrun` that fails as a compiler does.
 fn build(dir: &Path, release: bool) -> Output {
     let script = dir.join("build-script");
-    let rustc = std::env::var("RUSTC").unwrap_or_else(|_| "rustc".into());
-    let compiled = Command::new(rustc)
-        .args(["--edition", "2024", "build.rs", "-o"])
-        .arg(&script)
-        .status();
-    assert!(compiled.unwrap().success());
+    // Compiled once for both builds.
+    if !script.exists() {
+        let rustc = std::env::var("RUSTC").unwrap_or_else(|_| "rustc".into());
+        let compiled = Command::new(rustc)
+            .args(["--edition", "2024", "build.rs", "-o"])
+            .arg(&script)
+            .status();
+        assert!(compiled.unwrap().success());
+    }
     let xcrun = dir.join("xcrun");
     let refuses = "#!/bin/sh\necho 'In file included from x' >&2\n\
                    echo 'src/guest/tree.m:7:1: error: no such thing' >&2\nexit 1\n";

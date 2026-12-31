@@ -67,7 +67,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn us_keys_have_their_usages() {
+    fn us_keys_have_their_usages_and_cover_printable_ascii() {
         let us = Key::for_us_layout;
         assert_eq!(us('a'), Some((Key(0x04), false)));
         assert_eq!(us('Z'), Some((Key(0x1d), true)));
@@ -79,12 +79,9 @@ mod tests {
         assert_eq!(us(' '), Some((Key::SPACE, false)));
         assert_eq!(us('ä'), None);
         assert_eq!(us('\n'), None);
-    }
-
-    #[test]
-    fn every_printable_ascii_character_has_a_key() {
+        // Every printable ASCII character has one.
         for c in ' '..='~' {
-            assert!(Key::for_us_layout(c).is_some(), "{c:?}");
+            assert!(us(c).is_some(), "{c:?}");
         }
     }
 }
