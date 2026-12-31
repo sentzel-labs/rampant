@@ -56,7 +56,11 @@ const PATIENCE: Duration = Duration::from_millis(200);
 const TRY_AGAIN: Duration = Duration::from_secs(15);
 
 /// Time for reading one worktree's diff stat.
+#[cfg(not(test))]
 const DIFF_TIMEOUT: Duration = Duration::from_secs(2);
+/// Shorter under test, so the tests that run into it stay quick.
+#[cfg(test)]
+const DIFF_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// What a load came to: the project's row and worktrees, queued for the
 /// global actor.
@@ -1844,7 +1848,7 @@ exec git "$@"
 echo "$*" >> "$HOME/calls"
 if test -f "$HOME/fail"; then exit 2; fi
 case "$*" in *--get-regexp*) if test -f "$HOME/fail-batch"; then exit 2; fi;; esac
-case "$*" in *"show-ref --verify --quiet refs/heads/external") if test -f "$HOME/fail-target"; then sleep 3; touch "$HOME/stalled"; exit 2; fi;; esac
+case "$*" in *"show-ref --verify --quiet refs/heads/external") if test -f "$HOME/fail-target"; then sleep 2; touch "$HOME/stalled"; exit 2; fi;; esac
 exec git "$@"
 "#,
         )
