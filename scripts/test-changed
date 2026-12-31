@@ -26,7 +26,8 @@ if [[ $changed != all ]]; then
     fi
   done <<<"$changed"
   if ((${#args[@]} == 0)); then
-    echo "test-changed: only GPUI crates changed; \`just check-app\` tests them"
+    # Such as a deleted crate's directory.
+    echo "test-changed: only packages outside the workspace changed; no tests to run"
     exit 0
   fi
 fi

@@ -12,7 +12,7 @@ fail() {
   exit 1
 }
 
-# As cc asks which compiler it is, and embed-resource reads gpui's .rc file.
+# As cc asks which compiler it is, and embed-resource reads rampant's .rc file.
 printf '#ifdef _MSC_VER\nis_msvc\n#endif\nNAME\n' >probe.c
 cp probe.c app.rc
 printf 'from_include\n' >part.h

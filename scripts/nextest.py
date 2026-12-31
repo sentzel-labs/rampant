@@ -253,8 +253,8 @@ def pin_build_id() -> None:
 
 
 def leave_channel() -> None:
-    """Drops the caller's channel. A terminal of the installed app names the
-    user's own there, and tests and what they start would inherit it."""
+    """Drops the caller's channel. A terminal of an installed rampant names
+    the user's own there, and tests and what they start would inherit it."""
     for var in ("RAMPANT_CHANNEL", "RAMPANT_CHANNEL_DATA_DIR", "RAMPANT_CHANNEL_RUNTIME_DIR"):
         os.environ.pop(var, None)
 
