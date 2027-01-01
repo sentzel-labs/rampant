@@ -556,15 +556,14 @@ impl ChatModel {
             let wake_up = super::heartbeats::wake_up_set(&item.item.body).is_some();
             // The status bar item it made has a card, which never folds.
             let card = cards.contains(&item.item.id);
-            // So does a skill call, which changes how the agent goes on,
-            // and a subagent type's definition, which later launches use.
+            // So does a skill call, which changes how the agent goes on.
             let own_line = matches!(
                 item.item.body,
                 ItemBody::ToolCall {
                     tool: ToolKind::Skill,
                     ..
                 }
-            ) || super::subagent_type::defines_subagent(&item.item.body);
+            );
             let joins = run.last().is_some_and(|last| {
                 same_turn(&last.item.turn, &item.item.turn)
                     && seams
@@ -572,7 +571,7 @@ impl ChatModel {
                         .next()
                         .is_none()
             });
-            // Codex can explain a decision in the message immediately
+            // An agent can explain a decision in the message immediately
             // before asking. Leave that context beside the question.
             let explains = matches!(item.item.body, ItemBody::AssistantText { .. })
                 && items.peek().is_some_and(|(_, next)| {
@@ -727,7 +726,6 @@ impl ChatModel {
                 tool: ToolKind::Skill,
                 ..
             } => Kind::Other,
-            body if super::subagent_type::defines_subagent(body) => Kind::Other,
             ItemBody::Subagent { .. } | ItemBody::ToolCall { .. } => Kind::Step,
             ItemBody::UserMessage { .. } => Kind::User,
             _ => Kind::Other,
@@ -1138,12 +1136,10 @@ fn ended(view: &TimelineView, running: Option<TurnId>) -> HashMap<TurnId, (Optio
         .collect()
 }
 
-/// Whether `row` launches a subagent, or defines the type of one that
-/// launches use: its handoff card or line is a row of its own, in a
-/// running turn or a finished one, and never folds.
+/// Whether `row` launches a subagent: its handoff card is a row of its
+/// own, in a running turn or a finished one, and never folds.
 fn hands_off(row: &TimelineRow) -> bool {
     matches!(&row.item.body, ItemBody::Subagent { .. })
-        || super::subagent_type::defines_subagent(&row.item.body)
 }
 
 fn same_turn(a: &Option<TurnId>, b: &Option<TurnId>) -> bool {
@@ -2055,33 +2051,6 @@ mod tests {
         model.toggle(RowKey::Item(main(), ItemId::user("i2")));
         let open = feed.project(&mut model);
         assert_ne!(rows[1].ver, open[1].ver);
-    }
-
-    #[test]
-    fn a_subagent_type_s_definition_is_a_row_of_its_own() {
-        let mut model = ChatModel::default();
-        let define = item(
-            1,
-            ItemBody::ToolCall {
-                tool: ToolKind::Other,
-                name: "define_subagent".into(),
-                input: serde_json::json!({"Name": "proto-worker"}),
-                result: None,
-                ended_ms: None,
-                live_tail: None,
-            },
-        );
-        let feed = Feed::new(vec![tool(0), define, tool(2)], 3, None);
-        let rows = feed.project(&mut model);
-        let main = || ScopeId::Main {};
-        assert_eq!(
-            keys(&rows),
-            vec![
-                RowKey::Run(main(), ItemId::user("i0")),
-                RowKey::Item(main(), ItemId::user("i1")),
-                RowKey::Run(main(), ItemId::user("i2")),
-            ]
-        );
     }
 
     #[test]

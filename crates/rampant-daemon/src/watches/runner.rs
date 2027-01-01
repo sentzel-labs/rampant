@@ -208,12 +208,6 @@ pub(crate) fn judge(
     bin: Option<std::ffi::OsString>,
 ) -> Result<Judge, NoJudge> {
     let harness = model.harness;
-    if !can_judge(harness) {
-        return Err(NoJudge::Unusable(format!(
-            "{} can't check watches; choose a Claude Code or Pi model",
-            harness.display_name()
-        )));
-    }
     if let Some(reason) = profile.unavailable(harness) {
         return Err(NoJudge::Unusable(reason));
     }
@@ -229,11 +223,6 @@ pub(crate) fn judge(
         program,
         env,
     })
-}
-
-/// Whether a model of `harness` can check watches.
-pub(crate) fn can_judge(harness: Harness) -> bool {
-    matches!(harness, Harness::Claude | Harness::Pi)
 }
 
 /// The arguments of the checking model's one-shot call with `message`:

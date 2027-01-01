@@ -142,7 +142,6 @@ type CaughtUp = Result<(), String>;
 
 pub(crate) struct Snapshot {
     pub live: LiveState,
-    pub shell_activity: Option<crate::idle_stop::ShellActivity>,
     pub missed_steers: Vec<ActionId>,
     pub control: Option<(String, Vec<u8>)>,
     /// The first turn ID of its latest turn an agent's prompt could start, which a steer doesn't change.
@@ -1607,7 +1606,6 @@ impl Actor {
                     self.record_close_evidence(&live);
                     Snapshot {
                         live,
-                        shell_activity: self.projector().shell_activity(),
                         missed_steers: self.projector().missed_steers().to_vec(),
                         control: self.projector().pending_control(),
                         turn: self.projector().report().first(),

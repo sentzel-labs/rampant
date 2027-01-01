@@ -46,9 +46,6 @@ enum Command {
         /// A session ID of the harness its agent continues
         #[arg(long)]
         resume: Option<String>,
-        /// Have the agent ask before it runs a tool
-        #[arg(long)]
-        ask_approvals: bool,
     },
     /// Start a session in the same directory that continues SESSION's
     /// conversation from its reply AT, an item ID
@@ -499,7 +496,6 @@ fn action(paths: &ChannelPaths, command: Command) -> Result<Action> {
             cwd,
             harness,
             resume,
-            ask_approvals,
         } => Action::NewSession {
             parent: None,
             cwd: std::path::absolute(&cwd)?
@@ -509,7 +505,7 @@ fn action(paths: &ChannelPaths, command: Command) -> Result<Action> {
             harness,
             resume,
             fork: false,
-            ask_approvals,
+            ask_approvals: false,
             model: None,
             effort: None,
             mode: None,

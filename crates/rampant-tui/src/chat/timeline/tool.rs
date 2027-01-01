@@ -6,7 +6,6 @@
 use rampant_model::{Hunk, ItemBody, ItemStatus, ToolKind, ToolOutcome};
 use rampant_protocol::TimelineRow;
 use rampant_view::chat::diff::words;
-use rampant_view::chat::patch::Patch;
 use rampant_view::chat::rows::thought::{agent_names, agents_call};
 use rampant_view::chat::rows::tool::input::{
     TOOL_SEARCH, input_fields, input_json, input_well_shown, no_input, question_lines,
@@ -190,10 +189,6 @@ pub fn header(row: &TimelineRow, dirs: &[String], theme: &Theme) -> Vec<Span<'st
                 spans.push(Span::styled(text, theme.text()));
                 return spans;
             }
-            if let Some(patch) = Patch::of(&row.item.body) {
-                spans.push(Span::styled(patch.summary(state), theme.text()));
-                return spans;
-            }
             let verb = verb(*tool, name, state);
             let what = match tool {
                 ToolKind::Mcp => title(*tool, name),
@@ -354,10 +349,7 @@ pub fn card(out: &mut Lines, row: &TimelineRow, dirs: &[String], theme: &Theme, 
             ..
         } => {
             let edit = edit_of(*tool, input);
-            if let Some(patch) = Patch::of(&row.item.body) {
-                out.verbatim(&patch.text(dirs), well, &pad);
-            } else if let Some(hunks) = result.as_ref().map(|r| &r.patch).filter(|h| !h.is_empty())
-            {
+            if let Some(hunks) = result.as_ref().map(|r| &r.patch).filter(|h| !h.is_empty()) {
                 if let Some((path, ..)) = &edit {
                     out.line(label(&shown_path(path, dirs)));
                 }

@@ -36,9 +36,8 @@ const HOLD: Duration = Duration::from_secs(10 * 60);
 const KEEP_REMOVED: i64 = 24 * 60 * 60 * 1000;
 
 /// Which queued prompts can be edited, as SQL on `prompts`: the user's own.
-/// What an agent or rampant sent says who wrote it, so it isn't rewritten,
-/// and a goal's text is part of a request rather than a prompt.
-pub(crate) const EDITABLE: &str = "(source IS NULL AND goal = 0)";
+/// What an agent or rampant sent says who wrote it, so it isn't rewritten.
+pub(crate) const EDITABLE: &str = "(source IS NULL)";
 
 fn held_until(now: i64) -> i64 {
     let hold = crate::test_time::or_env("RAMPANT_TEST_EDIT_HOLD_MS", HOLD);
@@ -260,9 +259,9 @@ pub(crate) fn remove(
     )?;
     tx.execute(
         "INSERT OR REPLACE INTO removed_prompts (action_id, seq, session_id, text, attachments, \
-         mode, queued_at, source, catch_up, goal, finding_cutoff, removed_at) \
+         mode, queued_at, source, catch_up, finding_cutoff, removed_at) \
          SELECT action_id, seq, session_id, text, attachments, mode, queued_at, source, \
-         catch_up, goal, finding_cutoff, ?3 FROM prompts \
+         catch_up, finding_cutoff, ?3 FROM prompts \
          WHERE session_id = ?1 AND action_id = ?2 AND status = 'queued'",
         params![session, prompt.to_string(), now],
     )?;
@@ -284,9 +283,9 @@ pub(crate) fn restore(
 ) -> rusqlite::Result<bool> {
     let restored = tx.execute(
         "INSERT INTO prompts (action_id, seq, session_id, text, attachments, mode, status, \
-         queued_at, source, catch_up, goal, finding_cutoff, resume_from) \
+         queued_at, source, catch_up, finding_cutoff, resume_from) \
          SELECT action_id, seq, session_id, text, attachments, mode, 'queued', queued_at, \
-         source, catch_up, goal, finding_cutoff, ?3 FROM removed_prompts \
+         source, catch_up, finding_cutoff, ?3 FROM removed_prompts \
          WHERE session_id = ?1 AND action_id = ?2",
         params![session, prompt.to_string(), resume_from],
     )?;

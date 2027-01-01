@@ -95,20 +95,6 @@ fn veto(live: &LiveState, run: RunSeq, now: i64, continuing: bool) -> Option<&'s
     None
 }
 
-pub(crate) struct ShellActivity {
-    pub launch: i64,
-    pub latest: i64,
-}
-
-/// An agent may acknowledge a background shell without promising an exit
-/// event. Allow one extra idle period from the receipt, then count actual
-/// wake activity even though no turn starts. An open item alone never
-/// renews the grace period.
-fn shell_recent(activity: Option<ShellActivity>, now: i64, period: i64) -> bool {
-    activity
-        .is_some_and(|a| now.saturating_sub(a.latest.max(a.launch.saturating_add(period))) < period)
-}
-
 /// When run `run` started idling: its latest turn's end if that was in
 /// this run, else when a sweep first saw it waiting; or the reset of a
 /// rate limit it waited for, if later, which leaves
@@ -191,9 +177,7 @@ pub fn sweep(shared: &Arc<Shared>, now: i64) -> Result<Vec<String>, String> {
                 .remove(&(session.clone(), seq));
             continue;
         }
-        if now.saturating_sub(idle_since(&live, &session, seq, &shared.idle_seen, now)) < period
-            || shell_recent(snapshot.shell_activity, now, period)
-        {
+        if now.saturating_sub(idle_since(&live, &session, seq, &shared.idle_seen, now)) < period {
             continue;
         }
         match stop_idle(shared, &session, &run, seq, now, period, continuing) {
@@ -229,7 +213,6 @@ fn stop_idle(
     let snapshot = shared.engine().snapshot(session)?;
     let live = snapshot.live;
     if veto(&live, seq, now, continuing).is_some()
-        || shell_recent(snapshot.shell_activity, now, period)
         || now.saturating_sub(idle_since(&live, session, seq, &shared.idle_seen, now)) < period
     {
         return Ok(false);

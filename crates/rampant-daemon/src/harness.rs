@@ -203,21 +203,6 @@ pub(crate) trait HarnessDriver: Sync {
         false
     }
 
-    /// The write making `change` to the goal of the agent's session
-    /// `session`, as for [`HarnessDriver::prompt`]; a new objective
-    /// `replacing` the goal the session has. `None` if the harness takes
-    /// no goals ([`HarnessCaps::goals`](rampant_model::HarnessCaps)), or the
-    /// session isn't ready.
-    fn goal(
-        &self,
-        _intent: &str,
-        _change: &rampant_model::GoalChange,
-        _replacing: bool,
-        _session: Option<&str>,
-    ) -> Option<Vec<u8>> {
-        None
-    }
-
     /// The write asking for the context breakdown after a turn; `None` if
     /// the harness can't tell.
     fn probe_context(&self, intent: &str) -> Option<Vec<u8>>;

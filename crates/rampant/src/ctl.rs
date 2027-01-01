@@ -249,9 +249,6 @@ pub(crate) enum Session {
         /// The agent it runs: claude or pi
         #[arg(long, default_value = "claude")]
         harness: rampant_model::Harness,
-        /// Have the agent ask before it runs a tool
-        #[arg(long)]
-        ask_approvals: bool,
     },
     /// Print what rampantd knows of a session for a bug report, one fact per
     /// line: its harness, model, worktree, transcript, runs and rampant's
@@ -322,18 +319,14 @@ pub(crate) fn run(paths: &ChannelPaths, ctl: Ctl) -> Result<ExitCode> {
             other => bail!(crate::unexpected("response", other)),
         },
         Ctl::LaunchAgent(command) => launch_agent::run(paths, command)?,
-        Ctl::Session(Session::New {
-            cwd,
-            harness,
-            ask_approvals,
-        }) => {
+        Ctl::Session(Session::New { cwd, harness }) => {
             let cwd = std::path::absolute(&cwd)?;
             match request(
                 paths,
                 ctl::Request::SessionNew {
                     cwd,
                     harness,
-                    ask_approvals,
+                    ask_approvals: false,
                 },
             )? {
                 Response::SessionStarted {

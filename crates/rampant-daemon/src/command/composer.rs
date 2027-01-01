@@ -207,12 +207,11 @@ pub(super) fn decide(
                 String,
                 String,
                 Option<String>,
-                bool,
                 Option<i64>,
             );
             let row: Option<Row> = tx
                 .query_row(
-                    "SELECT o.status, o.retired_by, p.text, p.attachments, p.source, p.goal, \
+                    "SELECT o.status, o.retired_by, p.text, p.attachments, p.source, \
                      p.finding_cutoff FROM outbox o JOIN prompts p ON p.intent_id = o.intent_id \
                      WHERE o.intent_id = ?1 AND o.session_id = ?2",
                     [intent_id, &session],
@@ -224,12 +223,11 @@ pub(super) fn decide(
                             r.get(3)?,
                             r.get(4)?,
                             r.get(5)?,
-                            r.get(6)?,
                         ))
                     },
                 )
                 .optional()?;
-            let Some((status, retired, text, attachments, from, goal, cutoff)) = row else {
+            let Some((status, retired, text, attachments, from, cutoff)) = row else {
                 return Ok(rejected(Rejection::NotFound {}));
             };
             if retired.is_some() || !matches!(status.as_str(), "uncertain" | "failed" | "unsent") {
@@ -245,11 +243,6 @@ pub(super) fn decide(
                 params![action_id.to_string(), intent_id],
             )?;
             if matches!(action, Action::Resend { .. }) {
-                if goal {
-                    queue_goal(tx, now, action_id, &session, &text)?;
-                    fx.poke = true;
-                    return Ok(done());
-                }
                 let attachments = attach::from_json(&attachments);
                 queue(
                     tx,
@@ -751,32 +744,6 @@ pub(crate) struct SystemPrompt<'a> {
     pub text: &'a str,
     pub source: &'a PromptSource,
     pub mode: SendMode,
-}
-
-pub(super) fn queue_goal(
-    tx: &Connection,
-    now: i64,
-    action: ActionId,
-    session: &str,
-    text: &str,
-) -> rusqlite::Result<()> {
-    queue(
-        tx,
-        now,
-        Prompt {
-            action_id: action,
-            session,
-            text,
-            attachments: &[],
-            mode: SendMode::Queue,
-            from: None,
-        },
-    )?;
-    tx.execute(
-        "UPDATE prompts SET goal = 1 WHERE action_id = ?1",
-        [action.to_string()],
-    )?;
-    Ok(())
 }
 
 /// Gives `session` what `begins` says it starts from, if it is a side chat

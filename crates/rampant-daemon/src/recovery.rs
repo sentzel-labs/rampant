@@ -557,7 +557,7 @@ fn follow(shared: &Arc<Shared>, session: &str, run: &str, dir: &Path, link: Arc<
     let fenced: Option<String> = loop {
         match read_msg::<Event>(&mut reader) {
             Ok(Some(Event::Private(line))) if kind == ShimKind::Agent => {
-                link.mcp.receive(shared, &key, line);
+                link.mcp.receive(line);
             }
             Ok(Some(Event::Data { offset, bytes })) if kind == ShimKind::Agent => {
                 let feed = shared.feed(&key);

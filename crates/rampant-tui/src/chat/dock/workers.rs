@@ -57,7 +57,7 @@ pub struct WorkerRow {
 
 /// A request asked about: the fetch's ID once known, and its worker's
 /// harness and directories, which say how it reads.
-type Asking = (Option<FetchId>, Harness, Vec<String>);
+type Asking = (Option<FetchId>, Harness);
 
 pub struct Workers {
     lead: SessionId,
@@ -81,19 +81,17 @@ impl Workers {
     /// request asks.
     pub fn sync(&mut self, rows: &HashMap<IndexKey, Row>, out: &mut Out) {
         let lead = self.lead;
-        let mut listed: Vec<(SessionId, Ask, String, Harness, Vec<String>)> = Vec::new();
+        let mut listed: Vec<(SessionId, Ask, String, Harness)> = Vec::new();
         for worker in rows.values().filter_map(|row| worker_of(row, lead)) {
             let name = name(rows, worker);
-            let mut dirs = vec![worker.cwd.clone()];
-            dirs.extend(worker.worktree.as_ref().map(|w| w.path.clone()));
             for id in &worker.open_request_ids {
                 let ask = Ask::Request(id.clone());
-                listed.push((worker.id, ask, name.clone(), worker.harness, dirs.clone()));
+                listed.push((worker.id, ask, name.clone(), worker.harness));
             }
             if let Some(cause) = &worker.effective_attention
                 && cause.reason == (AttentionReason::Secret {})
             {
-                listed.push((worker.id, Ask::Secret, name.clone(), worker.harness, dirs));
+                listed.push((worker.id, Ask::Secret, name.clone(), worker.harness));
             }
         }
         listed.sort_by_key(|(id, ..)| *id);
@@ -105,7 +103,7 @@ impl Workers {
         self.asking.retain(|(w, r), _| {
             (listed.iter()).any(|(lw, la, ..)| lw == w && *la == Ask::Request(r.clone()))
         });
-        for (worker, ask, name, harness, dirs) in listed {
+        for (worker, ask, name, harness) in listed {
             if let Some(row) = self
                 .rows
                 .iter_mut()
@@ -129,7 +127,7 @@ impl Workers {
                 Ask::Request(request) => {
                     let key = (worker, request.clone());
                     if let std::collections::hash_map::Entry::Vacant(e) = self.asking.entry(key) {
-                        e.insert((None, harness, dirs));
+                        e.insert((None, harness));
                         out.fetch(FetchReq::RequestOutcome {
                             session: worker,
                             request,
@@ -165,7 +163,7 @@ impl Workers {
         else {
             return false;
         };
-        let Some((_, harness, dirs)) = self.asking.remove(&key) else {
+        let Some((_, harness)) = self.asking.remove(&key) else {
             return false;
         };
         let Ok(FetchBody::RequestOutcome(outcome)) = body else {
@@ -175,7 +173,7 @@ impl Workers {
             return true;
         }
         let (worker, request) = key;
-        let (wants, text, shell, answerable) = describe(&outcome.req, harness, &dirs);
+        let (wants, text, shell, answerable) = describe(&outcome.req, harness);
         self.rows.push(WorkerRow {
             worker,
             ask: Ask::Request(request),
@@ -334,7 +332,7 @@ fn name(rows: &HashMap<IndexKey, Row>, worker: &SessionSummary) -> String {
 
 /// What `req` asks, as a row says it: what it wants, its text, whether
 /// that is a command, and whether Allow and Deny answer it here.
-fn describe(req: &Request, harness: Harness, dirs: &[String]) -> (String, String, bool, bool) {
+fn describe(req: &Request, harness: Harness) -> (String, String, bool, bool) {
     match req {
         Request::Approval { tool, input, .. }
             if tool == "ExitPlanMode" && harness == Harness::Claude =>
@@ -352,7 +350,7 @@ fn describe(req: &Request, harness: Harness, dirs: &[String]) -> (String, String
             subagent,
             ..
         } => {
-            let (verb, text) = super::approval_text(tool, input, dirs);
+            let (verb, text) = super::approval_text(tool, input);
             let mut wants = match (tool.as_str(), verb) {
                 ("Bash", _) => "wants to run a command".to_owned(),
                 ("Edit", _) => "wants to change a file".to_owned(),

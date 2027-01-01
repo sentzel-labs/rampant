@@ -124,15 +124,14 @@ pub(super) fn resolve<'a>(
 const CHEAP: [&str; 7] = ["haiku", "mini", "nano", "flash", "lite", "small", "luna"];
 
 /// The checking model of a watch that names none: a cheap one of the
-/// session's own `harness`, whose login the user has, or where that can't
-/// check, of the first harness that can here.
+/// session's own `harness`, whose login the user has, or, with none, of the
+/// first harness that can check here.
 fn default_model(
     harness: Option<Harness>,
     models: &dyn Fn(Harness) -> Vec<ModelOption>,
     usable: &dyn Fn(&WatchModel) -> Result<(), String>,
 ) -> Result<WatchModel, String> {
-    let own = harness.filter(|h| runner::can_judge(*h));
-    let tried: &[Harness] = match &own {
+    let tried: &[Harness] = match &harness {
         Some(own) => std::slice::from_ref(own),
         None => &[Harness::Claude, Harness::Pi],
     };

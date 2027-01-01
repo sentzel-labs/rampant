@@ -21,7 +21,7 @@
 //!
 //! Where it starts and that text are made as the first prompt is sent:
 //! with the question a side chat starts with ([`prepare`]), else with the
-//! first `Send` or goal ([`begin`]). A side chat waiting for one
+//! first `Send` ([`begin`]). A side chat waiting for one
 //! ([`waits_for`]) has only its seed, however long the parent works on.
 
 use std::path::Path;

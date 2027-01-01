@@ -1,12 +1,10 @@
 //! Actions on what needs the user: seen marks, requests, interrupts, snoozes.
 
 use super::*;
-use rampant_model::{GoalChange, GoalStatus};
 
 pub(super) fn decide(
     env: Env<'_>,
     fx: &mut Effects,
-    prepared: Prepared,
     action: &Action,
 ) -> rusqlite::Result<ActResult> {
     let Env {
@@ -132,51 +130,8 @@ pub(super) fn decide(
             fx.poke = true;
             done()
         }
-        Action::SetGoal { session, change } => {
-            let session = session.to_string();
-            let harness = crate::harness::session_harness(tx, &session)?;
-            if !harness.caps().goals {
-                return Ok(rejected(Rejection::Unsupported {}));
-            }
-            // Only a goal there is can be paused, resumed or cleared.
-            if !matches!(change, GoalChange::Set { .. }) && live.goal.is_none() {
-                return Ok(rejected(Rejection::NotFound {}));
-            }
-            let RunState::Running { run } = live.run else {
-                let GoalChange::Set { objective } = change else {
-                    return Ok(rejected(Rejection::RunUnavailable {}));
-                };
-                if let Some(reason) = fenced(tx, &session)? {
-                    return Ok(rejected(reason));
-                }
-                if unsupported(live) {
-                    return Ok(rejected(Rejection::UnsupportedRequest {}));
-                }
-                if let Err(reason) = startable_now(tx, env.config, &session)? {
-                    return Ok(rejected(reason));
-                }
-                if let Err(reason) = composer::begin_side_chat(tx, fx, &session, prepared.begins)? {
-                    return Ok(rejected(reason));
-                }
-                queue_goal(tx, now, action_id, &session, &format!("/goal {objective}"))?;
-                fx.poke = true;
-                return Ok(done());
-            };
-            let run_id = match writable(tx, st, &session, run)? {
-                Writable::Yes(run) => run,
-                Writable::Gone | Writable::NotNow => {
-                    return Ok(rejected(Rejection::RunUnavailable {}));
-                }
-            };
-            let driver = crate::harness::driver(harness);
-            let intent = format!("goal:{session}:{run_id}:{action_id}");
-            let replacing = live.goal.is_some();
-            let Some(payload) = driver.goal(&intent, change, replacing, live.ready_session(run))
-            else {
-                return Ok(rejected(Rejection::RunUnavailable {}));
-            };
-            write(tx, &intent, &session, &run_id, &payload, action_id, fx)?
-        }
+        // No harness rampant runs takes goals ([`HarnessCaps::goals`]).
+        Action::SetGoal { .. } => return Ok(rejected(Rejection::Unsupported {})),
         Action::StopTask { session, run, task } => {
             if unsupported(live) {
                 return Ok(rejected(Rejection::UnsupportedRequest {}));
@@ -431,18 +386,6 @@ pub(crate) fn interrupt_payload(
                     .unwrap_or_default(),
             );
         }
-    }
-    if live
-        .goal
-        .as_ref()
-        .is_some_and(|g| g.status == GoalStatus::Active)
-    {
-        let pause = format!("{intent}:goal");
-        payload.extend(
-            driver
-                .goal(&pause, &GoalChange::Pause {}, false, ready)
-                .unwrap_or_default(),
-        );
     }
     payload.extend(stop);
     Some(payload)

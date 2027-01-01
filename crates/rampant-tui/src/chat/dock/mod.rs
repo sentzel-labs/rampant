@@ -1372,7 +1372,7 @@ impl Dock {
                     let (verb, text) = if mcp.is_some() && (input.is_object() || input.is_null()) {
                         (GENERIC_VERB, None)
                     } else {
-                        approval_text(tool, input, &data.dirs)
+                        approval_text(tool, input)
                     };
                     let who = subagent.as_ref().map(|task| {
                         (data.live.into_iter())
@@ -1931,11 +1931,7 @@ fn asked_heading(question: &str) -> String {
 
 /// What an approval asks in words: its verb, and its text, whether that
 /// is a shell command.
-pub fn approval_text(
-    tool: &str,
-    input: &Value,
-    dirs: &[String],
-) -> (&'static str, Option<(bool, String)>) {
+pub fn approval_text(tool: &str, input: &Value) -> (&'static str, Option<(bool, String)>) {
     let field = |k: &str| input.get(k).and_then(|v| v.as_str()).map(str::to_owned);
     let json = || match input {
         Value::Object(m) if m.is_empty() => None,
@@ -1962,9 +1958,6 @@ pub fn approval_text(
             },
         ),
         "WebFetch" => ("to fetch this page?", field("url")),
-        _ if let Some(patch) = rampant_view::chat::patch::Patch::parse(tool, input) => {
-            ("to edit these files?", Some(patch.text(dirs)))
-        }
         _ => (GENERIC_VERB, json()),
     };
     (verb, text.map(|t| (tool == "Bash", t)))

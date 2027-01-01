@@ -363,7 +363,6 @@ struct Queued {
     /// The user is editing it ([`crate::queue_edit`]): it waits, and so
     /// does what comes after it.
     held: bool,
-    goal: bool,
     seq: i64,
     action: ActionId,
     text: String,
@@ -379,7 +378,7 @@ struct Queued {
 
 fn queued(db: &Connection, session: &str) -> rusqlite::Result<Vec<Queued>> {
     let mut stmt = db.prepare_cached(
-        "SELECT seq, action_id, text, mode, attachments, goal, source IS NULL, finding_cutoff, \
+        "SELECT seq, action_id, text, mode, attachments, source IS NULL, finding_cutoff, \
          source IS ?2 FROM prompts \
          WHERE session_id = ?1 AND status = 'queued' ORDER BY seq",
     )?;
@@ -391,37 +390,34 @@ fn queued(db: &Connection, session: &str) -> rusqlite::Result<Vec<Queued>> {
             r.get::<_, String>(3)?,
             r.get::<_, String>(4)?,
             r.get::<_, bool>(5)?,
-            r.get::<_, bool>(6)?,
-            r.get::<_, Option<i64>>(7)?,
-            r.get::<_, bool>(8)?,
+            r.get::<_, Option<i64>>(6)?,
+            r.get::<_, bool>(7)?,
         ))
     })?;
     let held = crate::queue_edit::holds(db, session)?;
     let mut out = Vec::new();
     for row in rows {
-        let (seq, action, text, mode, attachments, goal, user, finding_cutoff, wake) = row?;
+        let (seq, action, text, mode, attachments, user, finding_cutoff, wake) = row?;
         if let Ok(action) = action.parse() {
             out.push(Queued {
                 held: held == Some(action),
-                goal,
                 seq,
                 action,
                 text,
                 attachments,
                 // rampant's prompt about findings never steers a turn, even
                 // sent ahead of the queue.
-                steer: !goal && !wake && mode == "steer",
+                steer: !wake && mode == "steer",
                 wake,
-                finding_cutoff: finding_cutoff.filter(|_| (user || wake) && !goal),
+                finding_cutoff: finding_cutoff.filter(|_| user || wake),
             });
         }
     }
     Ok(out)
 }
 
-/// Whether a prompt or manual compaction sent to `run` while idle hasn't
-/// started a turn yet. A prompt records the preceding turn in `wait_turn`
-/// and a compaction records it in the intent ID.
+/// Whether a prompt sent to `run` while idle hasn't started a turn yet. A
+/// prompt records the preceding turn in `wait_turn`.
 pub(crate) fn in_flight(
     db: &Connection,
     session: &str,
@@ -438,17 +434,9 @@ pub(crate) fn in_flight(
         )
         .optional()?;
     let key = turn_key(last_turn);
-    if latest.is_some_and(|(wait, status)| {
+    Ok(latest.is_some_and(|(wait, status)| {
         matches!(status.as_str(), "pending" | "written") && wait == key
-    }) {
-        return Ok(true);
-    }
-    let prefix = IntentId::compact_prefix(session, run, &key);
-    db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM outbox WHERE intent_id GLOB ?1 AND status IN ('pending','written'))",
-        [format!("{prefix}*")],
-        |r| r.get(0),
-    )
+    }))
 }
 
 /// Sends what the session's prompts are waiting for: run 1, a resumed run,
@@ -2141,7 +2129,7 @@ fn commit(
     }
     // Owed as it was, or the rewind was undone or another prompt carried
     // it.
-    if !turn.steer_only && !prompt.goal {
+    if !turn.steer_only {
         let now = crate::carry::owed(&tx, session).map_err(|e| e.to_string())?;
         if now.map(|o| o.action) != owed {
             return Ok(Committed::Again);
@@ -2156,7 +2144,7 @@ fn commit(
     }
     // The notes owed as they were, so none is told twice nor missed.
     let owed_notes = crate::stop_job::owed(&tx, session).map_err(|e| e.to_string())?;
-    if !prompt.goal && owed_notes.iter().map(|n| n.id).ne(notes.iter().copied()) {
+    if owed_notes.iter().map(|n| n.id).ne(notes.iter().copied()) {
         return Ok(Committed::Again);
     }
     if !notes.is_empty() {
@@ -2423,35 +2411,33 @@ mod tests {
     }
 
     /// Only the user's own messages and rampant's prompt about findings carry
-    /// findings: never an agent's or rampant's other prompts, nor a goal,
-    /// nor one queued before prompts recorded a cutoff. The prompt about
+    /// findings: never an agent's or rampant's other prompts, nor
+    /// one queued before prompts recorded a cutoff. The prompt about
     /// findings never steers.
     #[test]
     fn only_the_user_s_queued_messages_carry_findings() {
         let dir = tempfile::tempdir().unwrap();
         let db = crate::db::open(&dir.path().join(crate::db::DB_FILE)).unwrap();
         let session = "01JEB6Q8Z3M4N5P6Q7R8S9T001";
-        let queue = |text: &str, source: Option<&str>, goal: bool, cutoff: Option<i64>| {
+        let queue = |text: &str, source: Option<&str>, cutoff: Option<i64>| {
             db.execute(
                 "INSERT INTO prompts (action_id, session_id, text, attachments, mode, status, \
-                 queued_at, source, goal, finding_cutoff) \
-                 VALUES (?1, ?2, ?3, '[]', 'queue', 'queued', 0, ?4, ?5, ?6)",
+                 queued_at, source, finding_cutoff) \
+                 VALUES (?1, ?2, ?3, '[]', 'queue', 'queued', 0, ?4, ?5)",
                 params![
                     ActionId(ulid::Ulid::generate()).to_string(),
                     session,
                     text,
                     source,
-                    goal,
                     cutoff
                 ],
             )
             .unwrap();
         };
-        queue("user", None, false, Some(3));
-        queue("legacy", None, false, None);
-        queue("agent", Some(r#"{"Rampant":{}}"#), false, Some(3));
-        queue("/goal ship", None, true, Some(3));
-        queue("wake", Some(crate::watches::wake::source()), false, Some(4));
+        queue("user", None, Some(3));
+        queue("legacy", None, None);
+        queue("agent", Some(r#"{"Rampant":{}}"#), Some(3));
+        queue("wake", Some(crate::watches::wake::source()), Some(4));
         db.execute("UPDATE prompts SET mode = 'steer' WHERE text = 'wake'", [])
             .unwrap();
         let cutoffs: Vec<(String, Option<i64>)> = (queued(&db, session).unwrap().into_iter())
@@ -2464,7 +2450,6 @@ mod tests {
                 ("user".to_owned(), Some(3)),
                 ("legacy".to_owned(), None),
                 ("agent".to_owned(), None),
-                ("/goal ship".to_owned(), None),
                 ("wake".to_owned(), Some(4)),
             ]
         );

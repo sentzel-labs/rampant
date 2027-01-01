@@ -308,7 +308,7 @@ struct Prepared {
     start: rampant_protocol::StartPick,
     /// The config in force, for the profiles sessions start in.
     config: std::sync::Arc<rampant_config::Config>,
-    /// What a side chat starts from, for the `Send` or `SetGoal` that is
+    /// What a side chat starts from, for the `Send` that is
     /// its first prompt ([`crate::side_chat::begin`]).
     begins: Result<Option<Box<crate::side_chat::Context>>, Rejection>,
     /// What only its own kind of action needs.
@@ -531,13 +531,6 @@ fn prepare(shared: &Shared, action_id: ActionId, action: &Action) -> Result<Prep
             if !prompted(&shared.db(), &session.to_string()).map_err(|e| e.to_string())? {
                 prepared.owner = crate::layout::owner_of(shared, *session)?;
             }
-        }
-        Action::SetGoal {
-            session,
-            change: rampant_model::GoalChange::Set { objective },
-        } => {
-            prepared.begins = crate::side_chat::begin(shared, *session, objective, &[])
-                .map(|context| context.map(Box::new));
         }
         Action::NewSession {
             cwd,
@@ -1828,7 +1821,7 @@ fn decide(
         | Action::SetGoal { .. }
         | Action::Snooze { .. }
         | Action::Wake { .. }
-        | Action::UndoSnooze { .. } => attention::decide(env, fx, prepared, action)?,
+        | Action::UndoSnooze { .. } => attention::decide(env, fx, action)?,
     })
 }
 
