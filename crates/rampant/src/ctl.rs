@@ -157,6 +157,20 @@ pub(crate) enum Ctl {
     },
     /// Show and edit the window layouts rampantd stores
     Layout(layout::Layout),
+    /// Print outcome metrics of agent work per project: merges, lead time
+    /// from work starting in a worktree to its merge, reverts, rework
+    /// (files changed again within a week), CI results and cost
+    Metrics {
+        /// Any path in the project's repository; every project without it
+        #[arg(long)]
+        project: Option<PathBuf>,
+        /// The window, in days
+        #[arg(long, default_value_t = 30)]
+        days: u32,
+        /// Print the report as JSON
+        #[arg(long)]
+        json: bool,
+    },
     /// Inspect, list removed and remove worktrees
     #[command(subcommand)]
     Worktree(worktree::Worktree),
@@ -413,6 +427,15 @@ pub(crate) fn run(paths: &ChannelPaths, ctl: Ctl) -> Result<ExitCode> {
             }
         }
         Ctl::Search { query, limit } => search::run(paths, &query.join(" "), limit)?,
+        Ctl::Metrics {
+            project,
+            days,
+            json,
+        } => {
+            if !crate::metrics::run(paths, project, days, json)? {
+                return Ok(ExitCode::FAILURE);
+            }
+        }
         Ctl::Worktree(command) => {
             if !worktree::run(paths, command)? {
                 return Ok(ExitCode::FAILURE);

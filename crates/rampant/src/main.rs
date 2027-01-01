@@ -21,6 +21,7 @@ mod fold;
 mod history;
 mod launch_agent;
 mod layout;
+mod metrics;
 mod open;
 mod pane;
 mod peek;
