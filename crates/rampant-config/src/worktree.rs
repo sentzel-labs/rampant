@@ -104,11 +104,58 @@ impl Default for Devices {
     }
 }
 
+/// When a check of `checks.ladder` runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CheckOn {
+    /// After each turn an agent ends in the worktree.
+    TurnEnd,
+    /// In the merge gate, after the `pre_merge` hooks.
+    Merge,
+    Both,
+}
+
+impl CheckOn {
+    pub fn turn_end(self) -> bool {
+        matches!(self, Self::TurnEnd | Self::Both)
+    }
+    pub fn merge(self) -> bool {
+        matches!(self, Self::Merge | Self::Both)
+    }
+}
+
+/// One rung of `checks.ladder`: a shell command rampantd runs in the
+/// worktree's config directory.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Check {
+    /// `name`: unique in the ladder.
+    pub name: String,
+    /// `run`: the command, run with `worktree.hook_shell`.
+    pub run: String,
+    /// `on`: `turn-end` (default), `merge` or `both`.
+    pub on: CheckOn,
+    /// `timeout`: how long it may run, else `worktree.hook_timeout`.
+    pub timeout: Option<std::time::Duration>,
+    /// `junit`: a JUnit XML report it writes, relative to the config
+    /// directory, read for per-test results.
+    pub junit: Option<String>,
+}
+
+/// `checks`: the project's check ladder, cheapest first. Either a list of
+/// checks, or a mapping with `ladder` (that list) and `max_rounds`.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct Checks {
+    /// `checks.max_rounds`: failed rounds in a row before the worktree
+    /// needs a human; else `agents.max_check_rounds`.
+    pub max_rounds: Option<u8>,
+    pub ladder: Vec<Check>,
+}
+
 #[derive(Debug, Default)]
 pub struct Project {
     pub defaults: Defaults,
     pub notify_success: bool,
     pub devices: Devices,
+    pub checks: Checks,
     pub keys: BTreeSet<String>,
 }
 
@@ -293,6 +340,105 @@ fn features(n: &Node) -> Result<BTreeSet<String>, String> {
     }
 }
 
+fn check(n: &Node) -> Result<Check, String> {
+    let Kind::Map(fields) = &n.kind else {
+        return Err("expected a check mapping with name and run".into());
+    };
+    let mut seen = BTreeSet::new();
+    let (mut name, mut run) = (None, None);
+    let mut c = Check {
+        name: String::new(),
+        run: String::new(),
+        on: CheckOn::TurnEnd,
+        timeout: None,
+        junit: None,
+    };
+    for field in fields {
+        let k = field.key.as_str();
+        if !seen.insert(k) {
+            return Err(format!("duplicate {k}, keep one value"));
+        }
+        let v = &field.value;
+        match k {
+            "name" => name = Some(nonempty(v)?),
+            "run" => run = Some(nonempty(v)?),
+            "on" => {
+                c.on = match string(v)?.as_str() {
+                    "turn-end" => CheckOn::TurnEnd,
+                    "merge" => CheckOn::Merge,
+                    "both" => CheckOn::Both,
+                    _ => return Err("on: use turn-end, merge or both".into()),
+                }
+            }
+            "timeout" => c.timeout = Some(crate::duration(v).map_err(|e| format!("timeout: {e}"))?),
+            "junit" => {
+                let path = nonempty(v)?;
+                if std::path::Path::new(&path).is_absolute() || path.split('/').any(|p| p == "..") {
+                    return Err("junit: use a path inside the config directory".into());
+                }
+                c.junit = Some(path)
+            }
+            _ => {
+                return Err(format!(
+                    "unknown key {k}, use name, run, on, timeout or junit"
+                ));
+            }
+        }
+    }
+    c.name = name.ok_or("give the check a name")?;
+    c.run = run.ok_or("give the check a command to run")?;
+    Ok(c)
+}
+
+fn ladder(n: &Node) -> Result<Vec<Check>, String> {
+    let mut out: Vec<Check> = Vec::new();
+    for (i, node) in sequence(n)?.iter().enumerate() {
+        let c = check(node).map_err(|e| format!("[{i}] {e}"))?;
+        if out.iter().any(|o| o.name == c.name) {
+            return Err(format!("[{i}] another check is named {}", c.name));
+        }
+        out.push(c);
+    }
+    Ok(out)
+}
+
+/// `checks`, as a list or a mapping of `ladder` and `max_rounds`.
+pub(crate) fn checks(n: &Node) -> Result<Checks, String> {
+    if let Kind::Seq(_) = &n.kind {
+        return Ok(Checks {
+            max_rounds: None,
+            ladder: ladder(n)?,
+        });
+    }
+    let Kind::Map(fields) = &n.kind else {
+        return Err("expected a list of checks, or a mapping with ladder and max_rounds".into());
+    };
+    let mut out = Checks::default();
+    let mut seen = BTreeSet::new();
+    for f in fields {
+        if !seen.insert(f.key.as_str()) {
+            return Err(format!("{}: duplicate key, keep one value", f.key));
+        }
+        if f.value.is_null() {
+            continue;
+        }
+        match f.key.as_str() {
+            "ladder" => out.ladder = ladder(&f.value).map_err(|e| format!("ladder: {e}"))?,
+            "max_rounds" => {
+                let n = integer(&f.value).map_err(|e| format!("max_rounds: {e}"))?;
+                out.max_rounds = Some(
+                    u8::try_from(n)
+                        .ok()
+                        .filter(|n| (1..=100).contains(n))
+                        .ok_or("max_rounds: use a number from 1 to 100")?,
+                );
+            }
+            k => return Err(format!("unknown key {k}, use ladder or max_rounds")),
+        }
+    }
+    Ok(out)
+}
+
 pub(crate) fn set(d: &mut Defaults, path: &str, n: &Node) -> Result<(), String> {
     match path {
         "worktree.main_branch" => d.main_branch = Some(nonempty(n)?),
@@ -349,7 +495,7 @@ pub fn parse_project(text: &str, defaults: &Defaults) -> Result<Project, String>
 /// is empty.
 fn settings(parent: &str) -> &'static [&'static str] {
     match parent {
-        "" => &["ci", "devices", "worktree"],
+        "" => &["checks", "ci", "devices", "worktree"],
         "ci" => &["notify_success"],
         "devices" => &["slim", "keep", "probe", "exact_lines"],
         "worktree" => &[
@@ -415,6 +561,7 @@ impl Project {
                 }
                 _ => {
                     match key.as_str() {
+                        "checks" => checks(&f.value).map(|v| self.checks = v),
                         "ci.notify_success" => flag(&f.value).map(|v| self.notify_success = v),
                         "devices.slim" => flag(&f.value).map(|v| self.devices.slim = v),
                         "devices.keep" => features(&f.value).map(|v| self.devices.keep = v),
@@ -430,5 +577,50 @@ impl Project {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod check_tests {
+    use super::*;
+
+    fn parse(text: &str) -> Result<Checks, String> {
+        parse_project(text, &Defaults::default()).map(|p| p.checks)
+    }
+
+    #[test]
+    fn a_list_of_checks_is_the_ladder() {
+        let c = parse(
+            "checks:\n  - name: fmt\n    run: cargo fmt --check\n  - name: test\n    run: cargo nextest run\n    on: both\n    timeout: 5m\n    junit: target/junit.xml\n",
+        )
+        .unwrap();
+        assert_eq!(c.max_rounds, None);
+        assert_eq!(c.ladder.len(), 2);
+        assert_eq!(c.ladder[0].on, CheckOn::TurnEnd);
+        assert_eq!(c.ladder[1].on, CheckOn::Both);
+        assert_eq!(c.ladder[1].timeout, Some(std::time::Duration::from_secs(300)));
+        assert_eq!(c.ladder[1].junit.as_deref(), Some("target/junit.xml"));
+    }
+
+    #[test]
+    fn a_mapping_takes_max_rounds() {
+        let c = parse("checks:\n  max_rounds: 2\n  ladder:\n    - { name: lint, run: make lint, on: merge }\n").unwrap();
+        assert_eq!(c.max_rounds, Some(2));
+        assert_eq!(c.ladder[0].on, CheckOn::Merge);
+    }
+
+    #[test]
+    fn bad_checks_are_refused() {
+        for bad in [
+            "checks:\n  - name: a\n",
+            "checks:\n  - run: x\n",
+            "checks:\n  - { name: a, run: x, on: never }\n",
+            "checks:\n  - { name: a, run: x }\n  - { name: a, run: y }\n",
+            "checks:\n  - { name: a, run: x, junit: ../out.xml }\n",
+            "checks:\n  max_rounds: 0\n",
+            "checks:\n  rounds: 2\n",
+        ] {
+            assert!(parse(bad).is_err(), "{bad}");
+        }
     }
 }

@@ -410,6 +410,11 @@ pub struct Agents {
     /// (`warn`) or doesn't start (`refuse`). Hygiene that lowers risk, not a
     /// security boundary. Default `warn`.
     pub rule_of_two: RuleOfTwo,
+    /// `agents.max_check_rounds`: how many rounds in a row an agent's
+    /// worktree may fail the project's `checks` before rampantd stops
+    /// sending it the failures and marks the worktree as needing a human.
+    /// A project's `checks.max_rounds` overrides it. Default `3`.
+    pub max_check_rounds: u8,
     /// `agents.direnv`: start an agent in a folder with the environment
     /// direnv gives it, as a shell started there would, so a parent
     /// folder's `.envrc` setting `GH_HOST` reaches the agent. rampantd runs
@@ -497,6 +502,7 @@ impl Default for Agents {
             idle_stop: Some(Duration::from_secs(3600)),
             auto_continue: true,
             rule_of_two: RuleOfTwo::Warn,
+            max_check_rounds: 3,
             direnv: true,
             default_harness: None,
             order: None,
@@ -1384,6 +1390,15 @@ const KEYS: &[Key] = &[
             Ok(())
         },
         get: |c| Some(c.agents.rule_of_two.as_str().to_owned()),
+        default: "",
+    },
+    Key {
+        path: "agents.max_check_rounds",
+        set: |c, n, _| {
+            c.agents.max_check_rounds = whole(n, "a number of rounds", 1, 100)?;
+            Ok(())
+        },
+        get: |c| Some(c.agents.max_check_rounds.to_string()),
         default: "",
     },
     Key {
