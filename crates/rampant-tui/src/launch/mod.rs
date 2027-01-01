@@ -115,10 +115,7 @@ pub fn sentence(text: &str) -> String {
 pub fn install_command(harness: Harness) -> &'static str {
     match harness {
         Harness::Claude => "curl -fsSL https://claude.ai/install.sh | bash",
-        Harness::Codex => "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
         Harness::Pi => "curl -fsSL https://pi.dev/install.sh | sh",
-        Harness::Agy => "curl -fsSL https://antigravity.google/cli/install.sh | bash",
-        Harness::OpenCode => "curl -fsSL https://opencode.ai/v2/install | bash",
     }
 }
 

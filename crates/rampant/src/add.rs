@@ -29,7 +29,7 @@ pub struct Args {
     /// Start this preset of `agents.presets` in the config file
     #[arg(short = 'a', long = "agent")]
     preset: Option<String>,
-    /// The agent: claude, agy, pi, codex or opencode. By default the
+    /// The agent: claude or pi. By default the
     /// preset's, else `agents.default_harness`, else claude
     #[arg(long)]
     harness: Option<Harness>,

@@ -214,7 +214,7 @@ fn fixture() {
                                 roots: vec![],
                                 default: true,
                                 harnesses: vec![HarnessRow {
-                                    harness: Harness::Codex,
+                                    harness: Harness::Pi,
                                     availability: Availability::Unavailable {
                                         reason: "private-error".into(),
                                     },

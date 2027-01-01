@@ -1459,10 +1459,7 @@ impl Dock {
                 let refs: Vec<(&str, &str)> = keys.iter().map(|(k, l)| (*k, l.as_str())).collect();
                 Self::keys(out, theme, &refs);
                 if lone {
-                    let note = match data.harness {
-                        Harness::Codex => "Not for session".to_owned(),
-                        _ => "No always-allow here".to_owned(),
-                    };
+                    let note = "No always-allow here".to_owned();
                     out.line(vec![Span::styled(note, theme.faint())]);
                 }
                 if unsupported {

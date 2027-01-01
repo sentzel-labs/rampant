@@ -457,13 +457,13 @@ fn fork_and_hand_over_send_their_actions() {
             at: None
         }
     );
-    h.run(Do::HandOver(sid(1), rampant_model::Harness::Codex));
+    h.run(Do::HandOver(sid(1), rampant_model::Harness::Pi));
     let (id, action) = h.sent(|a| matches!(a, Action::HandOver { .. }));
     assert_eq!(
         action,
         Action::HandOver {
             session: sid(1),
-            to: rampant_model::Harness::Codex
+            to: rampant_model::Harness::Pi
         }
     );
     h.ack(id, rejected(Rejection::NotFound {}));

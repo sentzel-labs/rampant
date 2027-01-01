@@ -247,7 +247,7 @@ mod tests {
 
     #[test]
     fn a_caller_lends_its_harness_but_not_its_model_or_effort() {
-        let chosen = resolve(Flags::default(), None, Some(Harness::Codex), || {
+        let chosen = resolve(Flags::default(), None, Some(Harness::Pi), || {
             panic!("the config isn't read")
         })
         .unwrap();
@@ -255,14 +255,14 @@ mod tests {
             chosen,
             Chosen {
                 harness: Choice {
-                    value: Harness::Codex,
+                    value: Harness::Pi,
                     source: Source::Caller
                 },
                 model: None,
                 effort: None,
             }
         );
-        assert_eq!(chosen.describe(), "codex (from the calling session)");
+        assert_eq!(chosen.describe(), "pi (from the calling session)");
         let json = chosen.json();
         assert_eq!(json["harness"]["source"], "caller");
         assert_eq!(json["model"], Value::Null);
@@ -273,13 +273,16 @@ mod tests {
         let fallback = Some(Preset::Fallback {
             value: "medium".into(),
         });
-        let shown = chosen.with_defaults(Some(&defaults(set("gpt-5.5"), fallback)));
-        assert_eq!(shown.model, of("gpt-5.5", Source::Settings(Harness::Codex)));
-        assert_eq!(shown.effort, of("medium", Source::Builtin(Harness::Codex)));
+        let shown = chosen.with_defaults(Some(&defaults(set("openai/gpt-5.5"), fallback)));
+        assert_eq!(
+            shown.model,
+            of("openai/gpt-5.5", Source::Settings(Harness::Pi))
+        );
+        assert_eq!(shown.effort, of("medium", Source::Builtin(Harness::Pi)));
         assert_eq!(
             shown.describe(),
-            "codex (from the calling session) · gpt-5.5 (from codex's settings) \
-             · medium (codex's default)"
+            "pi (from the calling session) · openai/gpt-5.5 (from pi's settings) \
+             · medium (pi's default)"
         );
         assert_eq!(shown.json()["model"]["source"], "settings");
         assert_eq!(shown.json()["effort"]["source"], "builtin");
@@ -293,7 +296,7 @@ mod tests {
             model: Some("opus".into()),
             effort: Some("low".into()),
         };
-        let chosen = resolve(flags, None, Some(Harness::Codex), no_config).unwrap();
+        let chosen = resolve(flags, None, Some(Harness::Pi), no_config).unwrap();
         assert_eq!(chosen.harness.source, Source::Flag);
         assert_eq!(chosen.model, of("opus", Source::Flag));
         assert_eq!(chosen.effort, of("low", Source::Flag));
@@ -330,7 +333,7 @@ mod tests {
         let chosen = resolve(
             flags,
             Some(("quick".into(), preset)),
-            Some(Harness::Codex),
+            Some(Harness::Pi),
             no_config,
         )
         .unwrap();
@@ -353,7 +356,7 @@ mod tests {
         let chosen = resolve(
             Flags::default(),
             Some(("lite".into(), preset)),
-            Some(Harness::Codex),
+            Some(Harness::Pi),
             no_config,
         )
         .unwrap();
@@ -377,14 +380,14 @@ mod tests {
 
     #[test]
     fn an_unavailable_harness_says_where_it_came_from() {
-        let chosen = resolve(Flags::default(), None, Some(Harness::Codex), no_config).unwrap();
+        let chosen = resolve(Flags::default(), None, Some(Harness::Pi), no_config).unwrap();
         assert_eq!(
-            chosen.unavailable("rampant can't run codex: off".into()),
-            "rampant can't run codex: off\n\
-             codex is from the calling session; pass --harness to start another"
+            chosen.unavailable("rampant can't run pi: off".into()),
+            "rampant can't run pi: off\n\
+             pi is from the calling session; pass --harness to start another"
         );
         let flags = Flags {
-            harness: Some(Harness::Codex),
+            harness: Some(Harness::Pi),
             ..Flags::default()
         };
         let chosen = resolve(flags, None, None, no_config).unwrap();

@@ -40,14 +40,13 @@ enum Command {
     NewSession {
         #[arg(long)]
         cwd: std::path::PathBuf,
-        /// The agent it runs: claude, agy, pi, codex or opencode
+        /// The agent it runs: claude or pi
         #[arg(long, default_value = "claude")]
         harness: rampant_model::Harness,
         /// A session ID of the harness its agent continues
         #[arg(long)]
         resume: Option<String>,
-        /// Have the agent ask before it runs a tool (agy runs them without
-        /// asking otherwise)
+        /// Have the agent ask before it runs a tool
         #[arg(long)]
         ask_approvals: bool,
     },
@@ -55,7 +54,7 @@ enum Command {
     /// conversation from its reply AT, an item ID
     ForkSession { session: SessionId, at: String },
     /// Start a session of harness TO in the same directory that carries on
-    /// SESSION's conversation: claude, agy, pi, codex or opencode
+    /// SESSION's conversation: claude or pi
     HandOver {
         session: SessionId,
         to: rampant_model::Harness,
@@ -278,7 +277,7 @@ enum Command {
         /// Queue this as the new session's first prompt; implies --agent
         #[arg(long)]
         prompt: Option<String>,
-        /// The agent the session runs: claude, agy, pi, codex or opencode
+        /// The agent the session runs: claude or pi
         #[arg(long, default_value = "claude")]
         harness: rampant_model::Harness,
     },
@@ -419,14 +418,13 @@ enum Command {
     },
     /// Restore an archived session, in no pane, once its run has stopped
     Restore { session: SessionId },
-    /// Make a session that never ran run another agent: claude, agy, pi, codex
-    /// or opencode
+    /// Make a session that never ran run another agent: claude or pi
     SetHarness {
         session: SessionId,
         harness: rampant_model::Harness,
     },
     /// Whether the session's agent asks before running commands and edits,
-    /// from its next turn on (agy restarts to apply the change)
+    /// from its next turn on
     SetApprovals {
         session: SessionId,
         #[arg(value_parser = ["ask", "skip"])]

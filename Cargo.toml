@@ -39,7 +39,6 @@ serde_yaml_ng = "0.10"
 sha2 = { version = "0.11", default-features = false }
 shlex = "2"
 tempfile = "3"
-toml = "0.8"
 ulid = { version = "3", default-features = false }
 unicode-segmentation = "1.13"
 url = "2"

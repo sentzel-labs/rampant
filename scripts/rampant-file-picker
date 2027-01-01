@@ -46,7 +46,7 @@ if [[ "$target" == composer ]]; then
   at_mode=true
 elif [[ "$target" == terminal ]]; then
   case "$fg" in
-    claude* | codex* | gemini* | node* | pi | omp | pi-* | *oh-my-pi*) at_mode=true ;;
+    claude* | gemini* | node* | pi | omp | pi-* | *oh-my-pi*) at_mode=true ;;
   esac
 fi
 

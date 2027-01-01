@@ -16,7 +16,7 @@ use rampant_model::{
 use rampant_protocol::TimelineRow;
 use rampant_protocol::{Action, SessionId};
 
-use super::{display_name, model_name_in, model_variant, variant_of};
+use super::{display_name, model_name_in};
 
 /// The kind of agent Claude runs when none is asked for, which its chip
 /// leaves unsaid.
@@ -159,20 +159,13 @@ impl Subagent {
 
     /// Names its model as a session of `harness`, whose models are
     /// `options`, does ([`model_name_in`]).
-    /// An agy model ID naming an effort gives its effort; a listed model
-    /// that takes no effort has none.
+    /// A listed model that takes no effort has none.
     pub fn name_model(&mut self, harness: Harness, options: &[rampant_model::ModelOption]) {
         let Some(model) = (self.model.as_deref().map(str::trim)).filter(|m| !m.is_empty()) else {
             return;
         };
         self.model_name = Some(model_name_in(model, harness, options));
         let listed = match harness {
-            Harness::Agy => {
-                if let (_, Some(effort)) = model_variant(model, options) {
-                    self.effort = Some(effort);
-                }
-                variant_of(model, options)
-            }
             h if h.caps().reported_models => rampant_model::ModelOption::find(options, model),
             // Its efforts are the harness's, as the effort pill's are.
             h => {

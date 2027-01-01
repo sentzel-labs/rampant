@@ -920,59 +920,26 @@ fn new_refuses_a_model_or_effort_the_harness_does_not_list() {
     let config = rampant.home.path().join("config.yaml");
     std::fs::write(
         &config,
-        "agents:\n  presets:\n    bad: { harness: codex, model: nope }\n",
+        "agents:\n  presets:\n    bad: { harness: pi, model: local/nope }\n",
     )
     .unwrap();
-    let codex_efforts = "for codex on gpt-6.2-sol; one of low, medium, high";
     for (args, wants) in [
         (
-            &["--harness", "codex", "--model", "nope"][..],
-            "unknown model \"nope\" for codex; one of gpt-6.2-sol, gpt-6-astra".to_owned(),
-        ),
-        // Without a model, the effort is the default model's.
-        (
-            &["--harness", "codex", "--effort", "xhigh"][..],
-            format!("unknown effort \"xhigh\" {codex_efforts}"),
+            &["--harness", "pi", "--model", "nope"][..],
+            "\"nope\" isn't a model name pi takes; use <provider>/<model>".to_owned(),
         ),
         (
-            &[
-                "--harness",
-                "codex",
-                "--model",
-                "gpt-6.2-sol",
-                "--effort",
-                "xhigh",
-            ][..],
-            format!("unknown effort \"xhigh\" {codex_efforts}"),
-        ),
-        (
-            &["--harness", "codex", "--branch", "w", "--model", "nope"][..],
-            "unknown model \"nope\" for codex".to_owned(),
+            &["--harness", "pi", "--branch", "w", "--model", "nope"][..],
+            "\"nope\" isn't a model name pi takes".to_owned(),
         ),
         (
             &["--agent", "bad"][..],
-            "unknown model \"nope\" for codex".to_owned(),
+            "unknown model \"local/nope\" for pi".to_owned(),
         ),
         (
             &["--harness", "pi", "--model", "openai/nope"][..],
             "unknown model \"openai/nope\" for pi; one of openai/gpt-6.2-sol, local/tiny"
                 .to_owned(),
-        ),
-        (
-            &["--harness", "agy", "--model", "gemini-9"][..],
-            "unknown model \"gemini-9\" for agy; one of gemini-4-neon, gemini-pro-orchestrator"
-                .to_owned(),
-        ),
-        (
-            &[
-                "--harness",
-                "agy",
-                "--model",
-                "gemini-4-neon",
-                "--effort",
-                "medium",
-            ][..],
-            "unknown effort \"medium\" for agy on gemini-4-neon; one of low, high".to_owned(),
         ),
     ] {
         let out = rampant
@@ -1002,69 +969,17 @@ fn new_refuses_a_model_or_effort_the_harness_does_not_list() {
     assert_eq!(listed.matches("worktree ").count(), 1, "{listed}");
 }
 
-/// Where the harness's agent can't list its models, the choice goes to
-/// it unchecked, and rampant says so.
+/// The removed harnesses are refused as unknown.
 #[test]
-fn new_passes_a_model_on_unchecked_when_the_harness_lists_none() {
-    let mut rampant = Rampant::prepare("unlisted", 0);
-    rampant.fake_harnesses();
-    // agy, asked for its models, lists none.
-    let agy = rampant.home.path().join("agy");
-    let fake = std::fs::read_to_string(&agy).unwrap();
-    let fake = fake.replacen(
-        "#!/bin/sh\n",
-        "#!/bin/sh\n[ -n \"$RAMPANT_COMMAND_PROBE\" ] && exit 0\n",
-        1,
-    );
-    std::fs::write(&agy, fake).unwrap();
-    rampant.up();
-    let began = std::time::Instant::now();
-    let out = rampant.run(&[
-        "agent",
-        "new",
-        "--harness",
-        "agy",
-        "--model",
-        "gemini-9",
-        "done x",
-    ]);
-    assert!(
-        text(&out)
-            .contains("note: agy listed no models here, so \"gemini-9\" goes to agy unchecked"),
-        "{}",
-        text(&out)
-    );
-    assert!(text(&out).contains("started "), "{}", text(&out));
-    assert!(began.elapsed().as_secs() < 30, "{}", text(&out));
-}
-
-/// An agent that refuses rampant's handshake, as agy does signed out or too
-/// old, fails its start at once, saying why, and shows that it needs the
-/// user: rampant stops its run, but nobody asked for that.
-#[test]
-fn new_fails_at_once_when_the_agent_refuses_the_handshake() {
-    for (scenario, why, state) in [
-        ("signed-out", "it is signed out", "needs-you"),
-        ("old-version", "its run was lost", "failed"),
-    ] {
-        let mut rampant = Rampant::prepare(scenario, 0);
-        let dirs = rampant.fake_harnesses();
-        let (_, agy) = dirs.iter().find(|(name, _)| *name == "agy").unwrap();
-        rampant_fake::agy::install(scenario, agy).unwrap();
-        rampant.up();
-        let began = std::time::Instant::now();
-        let out = rampant.run(&["agent", "new", "--harness", "agy", "done x"]);
-        assert!(!out.status.success(), "{scenario}: {}", text(&out));
+fn new_refuses_a_removed_harness_as_unknown() {
+    let rampant = Rampant::start("removed", 0);
+    for name in ["codex", "agy", "opencode"] {
+        let out = rampant.run(&["agent", "new", "--harness", name, "done x"]);
+        assert!(!out.status.success(), "{name}: {}", text(&out));
         assert!(
-            text(&out).contains(&format!("did not start its turn: {why}")),
-            "{scenario}: {}",
+            text(&out).contains("unknown harness"),
+            "{name}: {}",
             text(&out)
-        );
-        assert!(began.elapsed().as_secs() < 30, "{scenario}: {}", text(&out));
-        let read = rampant.ok(&["agent", "list", "--json"]);
-        assert!(
-            read.contains(&format!("\"state\":\"{state}\"")),
-            "{scenario}: {read}"
         );
     }
 }

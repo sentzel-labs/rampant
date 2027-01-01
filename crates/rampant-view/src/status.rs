@@ -628,7 +628,7 @@ mod tests {
             group: Some(group.to_owned()),
         };
         let agy = [HarnessUsage {
-            harness: Harness::Agy,
+            harness: Harness::Pi,
             usage: PlanUsage {
                 at_ms: now,
                 windows: vec![
@@ -652,7 +652,7 @@ mod tests {
         }];
         let shown = meters(&agy, now);
         assert_eq!(shown.len(), 1);
-        assert_eq!(shown[0].harness, Harness::Agy);
+        assert_eq!(shown[0].harness, Harness::Pi);
         assert_eq!((shown[0].used_pct, shown[0].tone), (71, Pace::Within));
         assert_eq!(shown[0].windows.len(), 4);
 
@@ -670,7 +670,7 @@ mod tests {
 
         // Two groups tied on percentage and span: the one ahead of pace wins.
         let tie = [HarnessUsage {
-            harness: Harness::Agy,
+            harness: Harness::Pi,
             usage: PlanUsage {
                 at_ms: now,
                 windows: vec![

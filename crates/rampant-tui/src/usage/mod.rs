@@ -53,13 +53,7 @@ const MORE_CHATS: usize = 30;
 const WORKERS: usize = 5;
 
 /// The agents' tabs, in order.
-pub const TABS: [Harness; 5] = [
-    Harness::Claude,
-    Harness::Codex,
-    Harness::Agy,
-    Harness::Pi,
-    Harness::OpenCode,
-];
+pub const TABS: [Harness; 2] = [Harness::Claude, Harness::Pi];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Range {

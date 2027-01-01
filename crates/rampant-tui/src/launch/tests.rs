@@ -225,7 +225,7 @@ fn choosing_an_agent_sets_the_blank_sessions_harness() {
     opened(&mut h, false);
     h.key(KeyCode::Char('a'), KeyModifiers::ALT);
     let screen = h.screen();
-    assert!(screen.contains("Codex"), "{screen}");
+    assert!(screen.contains("Pi"), "{screen}");
     // Down to the next agent, and Enter.
     h.key(KeyCode::Down, KeyModifiers::NONE);
     h.enter();
@@ -259,7 +259,7 @@ fn the_hand_over_menu_leaves_out_the_own_agent() {
     let menu = super::moving::handover_menu(&h.app, sid(1)).unwrap();
     let labels = menu.labels();
     assert!(!labels.contains(&"Claude Code"), "{labels:?}");
-    assert!(labels.contains(&"Codex"), "{labels:?}");
+    assert!(labels.contains(&"Pi"), "{labels:?}");
 }
 
 #[test]
@@ -469,7 +469,7 @@ fn started_on_github(h: &mut Harness, pr: bool, action: rampant_model::config::G
             &action,
             Action::Layout(LayoutAction::Place {
                 resource: rampant_protocol::layout::PlaceResource::Agent {
-                    harness: rampant_model::Harness::Codex,
+                    harness: rampant_model::Harness::Pi,
                     last_picked: false,
                     ..
                 },
@@ -497,7 +497,7 @@ fn github_action(main: bool, send: bool) -> rampant_model::config::GithubAction 
         prompt: "Fix {url}".into(),
         main,
         send,
-        harness: Some(rampant_model::Harness::Codex),
+        harness: Some(rampant_model::Harness::Pi),
         model: Some("gpt-5".into()),
         effort: None,
     }
@@ -563,8 +563,8 @@ fn in_the_main_checkout_the_prompt_goes_once_the_model_is_taken() {
     );
 }
 
-/// [`harness`] where no agent can run: Claude and Codex aren't
-/// installed, Pi isn't signed in, the others are turned off.
+/// [`harness`] where no agent can run: Claude isn't
+/// installed and Pi isn't signed in.
 fn nothing_runs() -> Harness {
     use rampant_protocol::{Availability, HarnessRow, Row};
     let row = |harness, availability| HarnessRow {
@@ -575,17 +575,11 @@ fn nothing_runs() -> Harness {
     let missing = || Availability::Missing {
         path: "/usr/bin".into(),
     };
-    let off = || Availability::Unavailable {
-        reason: "turned off".into(),
-    };
     let mut daemon = crate::testing::daemon_row();
     if let Row::Daemon(d) = &mut daemon {
         d.harnesses = vec![
             row(rampant_model::Harness::Claude, missing()),
-            row(rampant_model::Harness::Codex, missing()),
             row(rampant_model::Harness::Pi, Availability::SignedOut {}),
-            row(rampant_model::Harness::Agy, off()),
-            row(rampant_model::Harness::OpenCode, off()),
         ];
     }
     let mut blank = session(BLANK, Some(("p1", "/alpha")), "", SessionStatus::New {});
@@ -609,9 +603,7 @@ fn with_no_agent_to_run_the_sheet_lists_each_with_its_step() {
     for want in [
         "Choose an agent to set up",
         "› Claude Code · install",
-        "Codex · install",
         "Pi · sign in",
-        "OpenCode · turned off",
         "alt-r check again",
     ] {
         assert!(screen.contains(want), "{want}:\n{screen}");

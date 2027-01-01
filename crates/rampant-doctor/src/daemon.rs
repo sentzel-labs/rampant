@@ -514,7 +514,7 @@ fn missing_without_search_path_does_not_diagnose_path() {
         None,
         1,
         vec![HarnessRow {
-            harness: rampant_protocol::Harness::Codex,
+            harness: rampant_protocol::Harness::Pi,
             availability: Availability::Missing {
                 path: String::new(),
             },

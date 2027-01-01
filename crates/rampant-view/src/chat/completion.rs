@@ -22,38 +22,6 @@ pub const LIMIT: usize = 50;
 /// The most entries of one directory listed.
 const LISTED: usize = 500;
 
-/// The commands that start a new conversation in place of the open one,
-/// which Rampant carries out.
-const CLEAR: [(&str, &str); 2] = [
-    ("clear", "Start a new conversation with empty context"),
-    ("new", "Start a new conversation with empty context"),
-];
-
-fn built_in((name, description): (&str, &str)) -> AgentCommand {
-    AgentCommand {
-        kind: CommandKind::Command,
-        name: name.into(),
-        description: Some(description.into()),
-        argument_hint: None,
-        source: Some(CommandSource::BuiltIn),
-    }
-}
-
-/// The app-server lists skills separately from its native thread
-/// operations, which Rampant carries out.
-pub static CODEX_COMMANDS: LazyLock<[AgentCommand; 3]> = LazyLock::new(|| {
-    [
-        ("compact", "Summarize the conversation to free up context"),
-        CLEAR[0],
-        CLEAR[1],
-    ]
-    .map(built_in)
-});
-
-/// Antigravity lists no command for a new conversation over ACP; Rampant
-/// opens a new session in it.
-pub static AGY_COMMANDS: LazyLock<[AgentCommand; 2]> = LazyLock::new(|| CLEAR.map(built_in));
-
 /// Skills rampantd expands before the harness receives the prompt.
 pub static RAMPANT_SKILLS: LazyLock<[AgentCommand; 5]> = LazyLock::new(|| {
     [
@@ -629,12 +597,12 @@ mod tests {
             command(CommandKind::Agent, "Explore").insert("", Harness::Claude),
             "@agent-Explore"
         );
-        // Codex names a skill with `$`; Claude and Pi with `/`.
+        // Claude and Pi name a skill with `/`.
         let skill = command(CommandKind::Skill, "lint");
-        assert_eq!(skill.insert("", Harness::Codex), "$lint");
+        assert_eq!(skill.insert("", Harness::Pi), "/lint");
         assert_eq!(skill.insert("", Harness::Claude), "/lint");
         assert_eq!(
-            command(CommandKind::Command, "prompts:review").insert("", Harness::Codex),
+            command(CommandKind::Command, "prompts:review").insert("", Harness::Pi),
             "/prompts:review"
         );
         let file = |p: &str| Choice::File(p.into());

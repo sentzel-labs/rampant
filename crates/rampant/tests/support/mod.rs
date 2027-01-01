@@ -124,30 +124,16 @@ impl Rampant {
         }
     }
 
-    /// Makes rampantd run fake-codex, fake-pi and fake-agy as those
-    /// harnesses, each keeping its records in a directory of its own under
+    /// Makes rampantd run fake-pi as that
+    /// harness, each keeping its records in a directory of its own under
     /// `fake`, which is returned by harness name. Before [`Self::up`].
     pub fn fake_harnesses(&mut self) -> Vec<(&'static str, PathBuf)> {
-        let fakes = [
-            (
-                "codex",
-                "FAKE_CODEX_DIR",
-                "RAMPANT_CODEX_BIN",
-                rampant_fake::codex::fake_codex(),
-            ),
-            (
-                "pi",
-                "FAKE_PI_DIR",
-                "RAMPANT_PI_BIN",
-                rampant_fake::pi::fake_pi(),
-            ),
-            (
-                "agy",
-                "FAKE_AGY_DIR",
-                "RAMPANT_AGY_BIN",
-                rampant_fake::agy::fake_agy(),
-            ),
-        ];
+        let fakes = [(
+            "pi",
+            "FAKE_PI_DIR",
+            "RAMPANT_PI_BIN",
+            rampant_fake::pi::fake_pi(),
+        )];
         let mut dirs = Vec::new();
         for (name, dir_var, bin_var, fake) in fakes {
             let dir = self.fake.path().join(name);

@@ -5,8 +5,8 @@ edition.workspace = true
 publish.workspace = true
 license.workspace = true
 
-# Test support: the scripted fake agents `fake-claude`, `fake-codex`,
-# `fake-pi` and `fake-agy`, the scripts they play, the golden tests'
+# Test support: the scripted fake agents `fake-claude` and
+# `fake-pi`, the scripts they play, the golden tests'
 # harness, and finding the binaries tests run. Crates take it as a
 # dev-dependency only, so nothing here is linked into what ships.
 [dependencies]
@@ -21,20 +21,8 @@ test = false
 doc = false
 
 [[bin]]
-name = "fake-codex"
-path = "src/bin/fake-codex.rs"
-test = false
-doc = false
-
-[[bin]]
 name = "fake-pi"
 path = "src/bin/fake-pi.rs"
-test = false
-doc = false
-
-[[bin]]
-name = "fake-agy"
-path = "src/bin/fake-agy.rs"
 test = false
 doc = false
 
@@ -43,7 +31,6 @@ doc = false
 libc.workspace = true
 
 [dev-dependencies]
-rampant-acp = { path = "../rampant-acp" }
 rampant-claude = { path = "../rampant-claude" }
 rampant-run = { path = "../rampant-run" }
 tempfile.workspace = true

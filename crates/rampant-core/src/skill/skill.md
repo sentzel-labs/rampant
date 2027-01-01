@@ -54,7 +54,7 @@ Start agents only when the user asks for them.
 ```sh
 rampant agent new --branch fix-login --file fix-login.md
 rampant agent new --worktree feature-x "Document the new flag and stop before merging."
-rampant agent new --harness codex "Review the diff on this branch. Report only."
+rampant agent new --harness pi "Review the diff on this branch. Report only."
 ```
 
 - `--branch` creates a worktree on a new or existing local branch. For a
@@ -247,7 +247,7 @@ write a polling script in a terminal for either.
 rampant history search "login redirect"
 rampant history show claude:3f2a9c1e-…            # the latest 10 turns
 rampant history show feature-x --turns 5 --from 1
-rampant agent resume codex:019a…                  # continue a past session
+rampant agent resume pi:019a…                     # continue a past session
 ```
 
 `search` covers every harness's sessions, also those Rampant didn't run, best

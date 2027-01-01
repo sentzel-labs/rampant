@@ -346,7 +346,7 @@ mod tests {
             ..settings()
         };
         assert_eq!(high.stepped_effort(1), None);
-        assert!(!mode_cycle(Harness::Codex, false).contains(&AgentMode::Bypass));
+        assert!(!mode_cycle(Harness::Pi, false).contains(&AgentMode::Bypass));
     }
 
     #[test]

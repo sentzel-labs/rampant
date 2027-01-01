@@ -90,8 +90,7 @@ impl Controls {
         self.facts(ctx).map_or(Harness::Claude, |f| f.harness)
     }
 
-    /// The run the MCP servers are asked of: Claude's, or Codex's once
-    /// ready.
+    /// The run the MCP servers are asked of: Claude's.
     fn mcp_run(&self, ctx: &Ctx) -> Option<RunSeq> {
         let live = self.live(ctx)?;
         let RunState::Running { run } = live.state.run else {
@@ -99,7 +98,6 @@ impl Controls {
         };
         match self.harness(ctx) {
             Harness::Claude => Some(run),
-            Harness::Codex if live.state.ready_session(run).is_some() => Some(run),
             _ => None,
         }
     }

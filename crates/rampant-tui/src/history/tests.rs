@@ -648,7 +648,6 @@ fn a_session_whose_directory_is_gone_offers_its_snapshots_or_another_worktree() 
     let mut h = Harness::history();
     let (id, _) = h.asked(browse).unwrap();
     let mut gone = hit(1, 1000);
-    gone.harness = Agent::Codex;
     let dir = tempfile::tempdir().unwrap();
     gone.cwd = Some(dir.path().join("gone").to_string_lossy().into_owned());
     h.answer(id, page(vec![gone], false));
@@ -657,7 +656,6 @@ fn a_session_whose_directory_is_gone_offers_its_snapshots_or_another_worktree() 
     let screen = h.screen();
     assert!(screen.contains("Working directory unavailable"), "{screen}");
     assert!(screen.contains("Find snapshots in alpha…"), "{screen}");
-    assert!(screen.contains("Continue in alpha › main"), "{screen}");
     // Continuing it in another worktree resumes it there.
     h.press(KeyCode::Down);
     h.press(KeyCode::Enter);

@@ -233,7 +233,7 @@ enum Command {
         /// a harness, model and effort the flags below override
         #[arg(short = 'a', long = "agent")]
         preset: Option<String>,
-        /// The agent: claude, agy, pi, codex or opencode. By default the preset's,
+        /// The agent: claude or pi. By default the preset's,
         /// else that of the agent session running this command
         /// (RAMPANT_SESSION), else `agents.default_harness`, else claude
         #[arg(long)]
@@ -311,7 +311,7 @@ enum Command {
     )]
     Handoff {
         agent: String,
-        /// The harness to continue in: claude, agy, pi, codex or opencode
+        /// The harness to continue in: claude or pi
         #[arg(long)]
         to: Harness,
         /// Send the new agent this first prompt

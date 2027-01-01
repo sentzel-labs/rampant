@@ -23,11 +23,7 @@ pub fn availability(rows: &[HarnessRow], harness: Harness) -> Availability {
 /// Why `harness` can't run, and what fixes it; `None` if it can.
 pub fn unavailable(harness: Harness, availability: &Availability) -> Option<(String, String)> {
     let name = harness.as_str();
-    let install = match harness {
-        Harness::OpenCode => "Install OpenCode 2.x",
-        Harness::Agy => "Install the Antigravity CLI",
-        _ => "Install it",
-    };
+    let install = "Install it";
     Some(match availability {
         Availability::Ready {} => return None,
         Availability::Missing { .. } => (format!("{name} isn't installed"), install.to_owned()),

@@ -105,12 +105,12 @@ An `icon` or `svg` can't be drawn in a terminal and shows as `◆`: give it a
 `"accent/40"` is 40% strong, `["green", "red"]` runs from top to bottom, and
 `"#ff8800"` stays the same in every theme.
 
-**Icons:** `agent`, `agy`, `alarm`, `archive`, `battery`, `bell`, `bolt`,
+**Icons:** `agent`, `alarm`, `archive`, `battery`, `bell`, `bolt`,
 `book`, `box`, `brain`, `branch`, `calendar`, `check`, `checks-failing`,
 `checks-passing`, `checks-pending`, `circle`, `claude`, `clock`, `cloud`,
-`codex`, `cpu`, `database`, `diamond`, `disk`, `doc`, `download`, `file`,
+`cpu`, `database`, `diamond`, `disk`, `doc`, `download`, `file`,
 `flask`, `folder`, `fork`, `gauge`, `globe`, `home`, `image`, `info`, `issue`,
-`lock`, `loop`, `memory`, `messages`, `moon`, `music`, `network`, `opencode`,
+`lock`, `loop`, `memory`, `messages`, `moon`, `music`, `network`,
 `paperclip`, `pause`, `pencil`, `pi`, `play`, `plus`, `pr`, `process`,
 `refresh`, `repo`, `rocket`, `search`, `server`, `shield`, `shield-x`,
 `sliders`, `square`, `sun`, `table`, `target`, `terminal`, `thermometer`,

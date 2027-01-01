@@ -246,11 +246,10 @@ pub(crate) enum Session {
         /// The run's working directory
         #[arg(long, default_value = ".")]
         cwd: PathBuf,
-        /// The agent it runs: claude, agy, pi, codex or opencode
+        /// The agent it runs: claude or pi
         #[arg(long, default_value = "claude")]
         harness: rampant_model::Harness,
-        /// Have the agent ask before it runs a tool (agy runs them without
-        /// asking otherwise)
+        /// Have the agent ask before it runs a tool
         #[arg(long)]
         ask_approvals: bool,
     },

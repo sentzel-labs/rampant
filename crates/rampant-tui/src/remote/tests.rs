@@ -1002,7 +1002,7 @@ fn a_launch_s_attachments_go_to_the_server_before_it_does() {
             },
         },
         agent: LaunchAgent {
-            harness: rampant_model::Harness::Codex,
+            harness: rampant_model::Harness::Pi,
             profile: None,
             model: None,
             effort: None,
@@ -1041,7 +1041,7 @@ fn a_launch_s_attachments_go_to_the_server_before_it_does() {
         }
     };
     assert_eq!(sent.attachments, [text]);
-    assert_eq!(sent.agent.harness, rampant_model::Harness::Codex);
+    assert_eq!(sent.agent.harness, rampant_model::Harness::Pi);
     assert_eq!(*server.attachments.lock().unwrap(), [b"the log".to_vec()]);
     assert_eq!(phase(&app), Some(RemoteLaunchPhase::Starting));
 }

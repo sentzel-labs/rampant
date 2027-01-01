@@ -14,14 +14,8 @@ experimental = ["setup-scripts"]
 [script.fake-claude]
 command = "scripts/build-test-fixture rampant-fake fake-claude RAMPANT_FAKE_CLAUDE"
 
-[script.fake-agy]
-command = "scripts/build-test-fixture rampant-fake fake-agy RAMPANT_FAKE_AGY"
-
 [script.fake-pi]
 command = "scripts/build-test-fixture rampant-fake fake-pi RAMPANT_FAKE_PI"
-
-[script.fake-codex]
-command = "scripts/build-test-fixture rampant-fake fake-codex RAMPANT_FAKE_CODEX"
 
 [script.rampant-shim]
 command = "scripts/build-test-fixture rampant-shim rampant-shim RAMPANT_TEST_SHIM_BIN"
@@ -37,7 +31,7 @@ command = "scripts/build-test-fixture rampant rampant RAMPANT_TEST_RAMPANT_BIN"
 
 [[profile.default.scripts]]
 filter = "package(rampant-daemon) & kind(test)"
-setup = ["fake-claude", "fake-agy", "fake-pi", "fake-codex", "rampant-shim", "rampant-device-shim", "rampantd"]
+setup = ["fake-claude", "fake-pi", "rampant-shim", "rampant-device-shim", "rampantd"]
 
 [[profile.default.scripts]]
 filter = "package(rampant-shim) & binary(agent)"
@@ -56,14 +50,6 @@ filter = "package(rampant-fake) & binary(claude)"
 setup = "fake-claude"
 
 [[profile.default.scripts]]
-filter = "package(rampant-fake) & binary(agy)"
-setup = "fake-agy"
-
-[[profile.default.scripts]]
-filter = "package(rampant-fake) & binary(codex)"
-setup = "fake-codex"
-
-[[profile.default.scripts]]
 filter = "package(rampant-client) & binary(terminal)"
 setup = "rampant-shim"
 
@@ -77,7 +63,7 @@ setup = ["rampantd", "rampant-shim", "rampant"]
 
 [[profile.default.scripts]]
 filter = "package(rampant) & binary(agent)"
-setup = ["rampantd", "rampant-shim", "fake-claude", "fake-agy", "fake-pi", "fake-codex", "rampant"]
+setup = ["rampantd", "rampant-shim", "fake-claude", "fake-pi", "rampant"]
 
 [[profile.default.scripts]]
 filter = "package(rampant) & binary(complete)"

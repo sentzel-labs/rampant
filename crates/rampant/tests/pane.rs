@@ -265,8 +265,6 @@ wait
     )
     .unwrap();
     g.vars.push(("RAMPANT_CONFIG", config.into()));
-    g.vars
-        .push(("RAMPANT_CODEX_BIN", g.home.path().join("no-codex").into()));
     fixture_cli(&mut g);
     g.up();
     let chat = id(&g, &["pane", "new", "--new-agent"]);
@@ -295,7 +293,7 @@ wait
     );
     assert_eq!(file("before"), file("after"));
     assert!(
-        file("missing").to_lowercase().contains("codex"),
+        file("missing").to_lowercase().contains("unknown harness"),
         "{}",
         file("missing")
     );

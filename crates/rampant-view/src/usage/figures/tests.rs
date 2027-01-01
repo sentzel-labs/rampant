@@ -237,7 +237,7 @@ fn others_of_one_project_are_one_line() {
         others(1, root, None, 5),
         others(1, trees, None, 9),
         UsageChat {
-            harness: Harness::Codex,
+            harness: Harness::Pi,
             ..others(1, trees, None, 6)
         },
         others(1, "/z/tern", None, 7),
@@ -273,7 +273,7 @@ fn others_of_one_project_are_one_line() {
         [
             ("chat 0", Harness::Claude, 62),
             ("2 other chats", Harness::Claude, 1200),
-            ("1 other chat", Harness::Codex, 80),
+            ("1 other chat", Harness::Pi, 80),
             ("1 other chat", Harness::Claude, 60),
         ]
     );

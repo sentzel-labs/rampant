@@ -538,7 +538,7 @@ impl HistoryView {
     /// is gone: look for its worktree's snapshot among a project's removed
     /// ones, or, for Codex, which resumes anywhere, continue it in another
     /// worktree.
-    fn missing_menu(ctx: &Ctx, hit: &HistoryHit) -> Popup<MissingAct> {
+    fn missing_menu(ctx: &Ctx) -> Popup<MissingAct> {
         let model = ctx.sidebar;
         let mut entries: Vec<PopEntry<MissingAct>> = (model.projects.iter())
             .filter(|p| p.no_git().is_none())
@@ -547,14 +547,6 @@ impl HistoryView {
                 PopEntry::new(label, MissingAct::Recover(p.id.clone()))
             })
             .collect();
-        if hit.harness == Harness::Codex {
-            for p in &model.projects {
-                for w in &p.worktrees {
-                    let label = format!("Continue in {} › {}", p.name, w.label);
-                    entries.push(PopEntry::new(label, MissingAct::ResumeIn(w.path.clone())));
-                }
-            }
-        }
         if entries.is_empty() {
             entries.push(
                 PopEntry::new("Find snapshots in…", MissingAct::ResumeIn(String::new()))
@@ -613,7 +605,7 @@ impl HistoryView {
             }) => {
                 // A server's directory is the server's to find.
                 if server.is_none() && !std::path::Path::new(&cwd).is_dir() {
-                    self.menu = Some(Menu::Missing(Self::missing_menu(ctx, &hit)));
+                    self.menu = Some(Menu::Missing(Self::missing_menu(ctx)));
                     return;
                 }
                 let action = new_session(cwd, harness, native_id, false);
@@ -1148,9 +1140,6 @@ fn new_session(cwd: String, harness: Harness, native_id: String, fork: bool) -> 
 pub fn deletes(hit: &HistoryHit) -> Result<(), String> {
     if hit.session.is_some() {
         return Err("open in Rampant".into());
-    }
-    if hit.harness == Harness::OpenCode {
-        return Err("delete in OpenCode".into());
     }
     Ok(())
 }

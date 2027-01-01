@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fails if rampantd reads where a harness or gh keeps its files (the
 # CLAUDE_CONFIG_DIR, PI_CODING_AGENT_DIR, PI_CODING_AGENT_SESSION_DIR,
-# CODEX_HOME and GH_CONFIG_DIR variables) from its own environment. With
+# and GH_CONFIG_DIR variables) from its own environment. With
 # profiles, each session's files are in its profile's directories, so
 # such a lookup takes them from the profile (`Profile::harness_env`, or a
 # child's environment). A read that must be rampantd's own says why and
@@ -26,7 +26,7 @@ while IFS= read -r -d '' file; do files+=("$file"); done \
 
 # A read may span lines, as rustfmt wraps a long call.
 hits="$(perl -0777 -ne '
-  while (/\bvars?(?:_os)?\(\s*"(CLAUDE_CONFIG_DIR|PI_CODING_AGENT_DIR|PI_CODING_AGENT_SESSION_DIR|CODEX_HOME|GH_CONFIG_DIR)"/g) {
+  while (/\bvars?(?:_os)?\(\s*"(CLAUDE_CONFIG_DIR|PI_CODING_AGENT_DIR|PI_CODING_AGENT_SESSION_DIR|GH_CONFIG_DIR)"/g) {
     my @before = split /\n/, substr($_, 0, $-[0]), -1;
     my $prev = @before >= 2 ? $before[-2] : "";
     next if $prev =~ /harness-dir: ok/;

@@ -165,10 +165,10 @@ fn paths_complete() {
 #[test]
 fn presets_come_from_the_config() {
     let (home, dir) = empty();
-    let config = "agents:\n  presets:\n    reviewer: { harness: codex, model: gpt-5.5 }\n";
+    let config = "agents:\n  presets:\n    reviewer: { harness: pi, model: openai/gpt-5.5 }\n";
     std::fs::write(home.path().join("config.yaml"), config).unwrap();
     let tab = |words: &[&str]| described(alone(home.path(), dir.path()), words);
-    let preset = ("reviewer".to_owned(), "codex · gpt-5.5".to_owned());
+    let preset = ("reviewer".to_owned(), "pi · openai/gpt-5.5".to_owned());
     assert_eq!(tab(&["add", "x", "-a", ""]), [preset]);
 }
 

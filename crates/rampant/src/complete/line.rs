@@ -116,9 +116,9 @@ mod tests {
 
     #[test]
     fn values_are_read_in_every_form() {
-        let read = line("rampant agent new --harness codex --model=gpt -a fast --detach hello");
+        let read = line("rampant agent new --harness pi --model=gpt -a fast --detach hello");
         assert_eq!(read.path, ["agent", "new"]);
-        assert_eq!(read.value("harness"), Some("codex"));
+        assert_eq!(read.value("harness"), Some("pi"));
         assert_eq!(read.value("model"), Some("gpt"));
         assert_eq!(read.value("preset"), Some("fast"));
         assert_eq!(read.value("prompt"), Some("hello"));

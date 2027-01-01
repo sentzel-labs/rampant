@@ -59,7 +59,7 @@ enum Command {
     List {
         /// Words to find, in any order; the last matches as a prefix
         words: Vec<String>,
-        /// Only sessions of this harness (claude, pi, agy, codex)
+        /// Only sessions of this harness (claude or pi)
         #[arg(long, value_parser = parse_harness)]
         harness: Option<Harness>,
         /// Only sessions active in the last this many days

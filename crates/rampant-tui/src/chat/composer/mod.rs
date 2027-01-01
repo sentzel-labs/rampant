@@ -360,15 +360,7 @@ impl Composer {
         let facts = self.facts(ctx);
         let harness = facts.as_ref().map_or(Harness::Claude, |f| f.harness);
         let reported = self.live(ctx).map_or(&[][..], LiveSnapshot::commands);
-        let native: &[AgentCommand] = match harness {
-            Harness::Codex => &*completion::CODEX_COMMANDS,
-            Harness::Agy => &*completion::AGY_COMMANDS,
-            _ => &[],
-        };
-        let mut list: Vec<AgentCommand> = (native.iter())
-            .chain(completion::prompt_commands(reported))
-            .cloned()
-            .collect();
+        let mut list: Vec<AgentCommand> = completion::prompt_commands(reported).cloned().collect();
         let draft = self.editor.text();
         let lone = draft.starts_with('/') && !draft.contains(char::is_whitespace);
         if lone && self.edit.is_none() {
@@ -1007,7 +999,6 @@ impl Composer {
             return;
         }
         let facts = self.facts(ctx);
-        let harness = facts.as_ref().map_or(Harness::Claude, |f| f.harness);
         let text = self.editor.text().to_owned();
         let reported = self.live(ctx).map_or(&[][..], LiveSnapshot::commands);
         if text.trim() == LOGIN && !agent_has_login(reported) {
@@ -1030,12 +1021,6 @@ impl Composer {
             return;
         }
         self.adopt_recalled();
-        if harness == Harness::Codex
-            && harness.context_command(&text) == Some(rampant_model::ContextCommand::Compact)
-        {
-            self.give_up(ctx, Goes::Compact, out);
-            return;
-        }
         if self.start_side_chat(ctx, facts.as_ref(), out) {
             return;
         }

@@ -6,7 +6,7 @@ use super::status::{Tone, lead_name};
 use rampant_model::{ItemBody, ItemId, TaskId};
 
 use super::agents::*;
-use super::{Crew, Status, model_name_in, model_variant};
+use super::{Crew, Status, model_name_in};
 
 fn session() -> SessionId {
     format!("{:026}", 7).parse().unwrap()
@@ -360,7 +360,7 @@ fn stop_names_the_session_run_and_provider_task() {
     );
     // A harness that can't stop a task, an ended agent, another run.
     assert_eq!(
-        stop_action(session(), Harness::Codex, &scene.live, &task),
+        stop_action(session(), Harness::Pi, &scene.live, &task),
         None
     );
     let ended = one(State::Finished);
@@ -528,45 +528,6 @@ fn a_report_claims_a_launch_not_yet_told_its_task() {
 }
 
 #[test]
-fn an_agy_subagent_is_named_by_the_model_its_variant_is_of() {
-    let neon = rampant_model::ModelOption {
-        description: None,
-        resolved: None,
-        id: "gemini-4-neon".to_owned(),
-        name: "Gemini 4 Neon".to_owned(),
-        efforts: vec!["medium".to_owned(), "high".to_owned()],
-        provider: None,
-        default: false,
-        default_effort: None,
-        speeds: Vec::new(),
-    };
-    let options = [neon];
-    assert_eq!(
-        model_name_in("gemini-4-neon-medium", Harness::Agy, &options),
-        "Gemini 4 Neon"
-    );
-    // Only agy names an effort as a model of its own.
-    assert_eq!(
-        model_name_in("gemini-4-neon-medium", Harness::Codex, &options),
-        rampant_model::model_short_name("gemini-4-neon-medium")
-    );
-    let mut scene = one(State::Working);
-    scene.live.tasks[0].model = Some("gemini-4-neon-medium".into());
-    let crew = Crew::of_live(&scene.live, "Gemini 4 Neon", Harness::Agy);
-    assert_eq!(crew.members[0].name, "gemini-4-neon-medium");
-    let crew = crew.named_in(Harness::Agy, &options);
-    assert_eq!(crew.status().unwrap().text, "1 agent working");
-    let mut agent = all(&scene).remove(0);
-    agent.name_model(Harness::Agy, &options);
-    assert_eq!(agent.name(), "Gemini 4 Neon");
-    // The level its ID names is the effort it runs at, on its model's scale.
-    assert_eq!(agent.effort.as_deref(), Some("medium"));
-    assert_eq!(agent.efforts, ["medium", "high"]);
-    // Launch details still say what the provider called it.
-    assert_eq!(agent.model.as_deref(), Some("gemini-4-neon-medium"));
-}
-
-#[test]
 fn a_listed_name_is_kept_whole_as_the_leads_is() {
     let opus = rampant_model::ModelOption {
         description: None,
@@ -581,40 +542,17 @@ fn a_listed_name_is_kept_whole_as_the_leads_is() {
     };
     let options = [opus];
     let mut scene = one(State::Working);
-    scene.live.tasks[0].model = Some("claude-opus-5-5-high".into());
-    let crew = Crew::of_live(&scene.live, "Claude Opus 5.5", Harness::Agy)
-        .named_in(Harness::Agy, &options);
+    scene.live.tasks[0].model = Some("claude-opus-5-5".into());
+    let crew =
+        Crew::of_live(&scene.live, "Claude Opus 5.5", Harness::Pi).named_in(Harness::Pi, &options);
     assert_eq!(crew.status().unwrap().text, "1 agent working");
     let mut agent = all(&scene).remove(0);
-    agent.name_model(Harness::Agy, &options);
+    agent.name_model(Harness::Pi, &options);
     assert_eq!(agent.name(), "Claude Opus 5.5");
     // A harness that reports its models names a listed one by its name.
     assert_eq!(
-        model_name_in("claude-opus-5-5", Harness::Codex, &options),
+        model_name_in("claude-opus-5-5", Harness::Pi, &options),
         "Claude Opus 5.5"
-    );
-}
-
-#[test]
-fn an_exact_model_outranks_an_effort_of_an_earlier_one() {
-    let option = |id: &str, name: &str, efforts: &[&str]| rampant_model::ModelOption {
-        description: None,
-        resolved: None,
-        id: id.to_owned(),
-        name: name.to_owned(),
-        efforts: efforts.iter().map(|e| (*e).to_owned()).collect(),
-        provider: None,
-        default: false,
-        default_effort: None,
-        speeds: Vec::new(),
-    };
-    let options = [
-        option("gemini-4-neon", "Gemini 4 Neon", &["medium"]),
-        option("gemini-4-neon-pro", "Gemini 4 Neon Pro", &[]),
-    ];
-    assert_eq!(
-        model_variant("gemini-4-neon-pro", &options),
-        ("Gemini 4 Neon Pro".to_owned(), None)
     );
 }
 
@@ -662,17 +600,14 @@ fn a_subagent_runs_at_the_effort_its_launch_names() {
         agent.name_model(harness, &options);
         agent
     };
-    let astra = named(Harness::Codex, "gpt-6-astra", Some("xhigh"));
+    let astra = named(Harness::Pi, "gpt-6-astra", Some("xhigh"));
     assert_eq!(astra.effort.as_deref(), Some("xhigh"));
     assert_eq!(astra.efforts, ["low", "high", "xhigh"]);
-    assert_eq!(
-        named(Harness::Codex, "gpt-6-mini", Some("high")).effort,
-        None
-    );
-    assert_eq!(named(Harness::Codex, "gpt-6-astra", None).effort, None);
+    assert_eq!(named(Harness::Pi, "gpt-6-mini", Some("high")).effort, None);
+    assert_eq!(named(Harness::Pi, "gpt-6-astra", None).effort, None);
     // A model the session doesn't list keeps what its launch named, with
     // no scale to draw it on.
-    let unlisted = named(Harness::Codex, "gpt-6-nova", Some("low"));
+    let unlisted = named(Harness::Pi, "gpt-6-nova", Some("low"));
     assert_eq!(unlisted.effort.as_deref(), Some("low"));
     assert!(unlisted.efforts.is_empty());
     // Claude's are the efforts of the model it lists, by alias or by the
