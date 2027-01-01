@@ -40,6 +40,10 @@ another agent asked for the merge, and use `--keep` if the user did.
 
    - If a check fails, investigate it. For a genuine failure, fix it and
      commit the fix as in step 2.
+   - If the merge is refused for reward-hacking signals (tests removed
+     or skipped, checks silenced, protected paths changed), don't work
+     around it. Undo the changes that weren't needed; for the rest, tell
+     the user the worktree needs their approval to merge and stop.
    - If the merge reports rebase conflicts, nothing landed. Run
      `rampant worktree rebase` (`--onto <base>` for a named base), inspect the
      base branch's recent changes to each conflicting file, reconcile both
