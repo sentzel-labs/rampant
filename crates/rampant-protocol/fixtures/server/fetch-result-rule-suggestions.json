@@ -1,0 +1,20 @@
+{
+  "FetchResult": {
+    "req": 16,
+    "body": {
+      "Ok": {
+        "RuleSuggestions": {
+          "suggestions": [
+            {
+              "text": "Don't use unwrap in library code",
+              "sessions": 3,
+              "examples": [
+                "stop using unwrap() in the library, return an error instead"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  }
+}

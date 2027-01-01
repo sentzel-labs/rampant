@@ -348,6 +348,13 @@ pub enum FetchReq {
     /// The project's quarantined tests: those that both failed and passed
     /// on one tree, which no longer fail its checks.
     Quarantine { project: ProjectId },
+    /// Corrections the user sent agents in at least three of `project`'s
+    /// sessions, the most repeated first: kept for a day unless `fresh`.
+    RuleSuggestions {
+        project: ProjectId,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        fresh: bool,
+    },
     /// The repositories the user may open: the registered projects whose
     /// root is still there, and the git repositories directly under
     /// rampantd's project roots, by path.
@@ -679,6 +686,10 @@ pub enum FetchBody {
     /// Answers [`FetchReq::Quarantine`], the latest first.
     Quarantine {
         tests: Vec<QuarantinedTest>,
+    },
+    /// Answers [`FetchReq::RuleSuggestions`].
+    RuleSuggestions {
+        suggestions: Vec<crate::RuleSuggestion>,
     },
     /// Answers [`FetchReq::GithubInbox`]: those the project's level counts,
     /// the new ones first.

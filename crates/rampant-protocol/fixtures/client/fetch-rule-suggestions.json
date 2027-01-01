@@ -1,0 +1,11 @@
+{
+  "Fetch": {
+    "req": 16,
+    "what": {
+      "RuleSuggestions": {
+        "project": "p-rampant",
+        "fresh": true
+      }
+    }
+  }
+}

@@ -63,6 +63,7 @@
 //!   won't accept.
 
 mod action;
+mod corrections;
 pub mod ctl;
 mod device;
 mod device_source;
@@ -94,6 +95,7 @@ mod watch;
 pub mod wire;
 
 pub use action::*;
+pub use corrections::*;
 pub use device::*;
 pub use device_source::*;
 pub use device_use::*;
