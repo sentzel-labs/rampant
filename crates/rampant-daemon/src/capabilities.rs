@@ -11,6 +11,8 @@
 //! - external actions: yes. An agent can push and run `gh` with its
 //!   profile's logins.
 //!
+//! Only a profile with a `capabilities` block is checked (opt-in), so
+//! profiles without one, the implicit one among them, see no notice.
 //! `agents.rule_of_two` says what starting a session holding all three does:
 //! a notice in its timeline, or no start. This is hygiene that lowers risk,
 //! not a security boundary: an agent can still run any shell command with
@@ -24,6 +26,8 @@ use rusqlite::{Connection, params};
 /// A session's capabilities, resolved.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Held {
+    /// Whether the profile declares capabilities, opting in to the check.
+    pub declared: bool,
     pub untrusted_input: bool,
     /// The variables that are secrets; empty for none. A profile that says
     /// `secrets: true` holds `["(declared)"]`.
@@ -49,6 +53,7 @@ impl Held {
                 .collect(),
         };
         Self {
+            declared: declared.declared,
             untrusted_input: declared.untrusted_input.unwrap_or(true),
             secrets,
             external_actions: declared.external_actions.unwrap_or(true),
@@ -91,7 +96,7 @@ pub(crate) enum Verdict {
 }
 
 pub(crate) fn check(rule: RuleOfTwo, profile: &str, held: &Held) -> Verdict {
-    if rule == RuleOfTwo::Off || !held.all_three() {
+    if rule == RuleOfTwo::Off || !held.declared || !held.all_three() {
         return Verdict::Start;
     }
     let what = format!(
@@ -163,6 +168,7 @@ mod tests {
         assert_eq!(
             held,
             Held {
+                declared: false,
                 untrusted_input: true,
                 secrets: vec!["GH_TOKEN".into()],
                 external_actions: true,
@@ -176,6 +182,7 @@ mod tests {
         let none = Held::derive(&Declared::default(), &env(&[("PATH", "/bin")]));
         assert!(none.secrets.is_empty() && !none.all_three());
         let declared = Declared {
+            declared: true,
             untrusted_input: Some(false),
             secrets: Some(Secrets::Flag(false)),
             external_actions: Some(false),
@@ -196,7 +203,16 @@ mod tests {
 
     #[test]
     fn all_three_warn_or_refuse_as_configured() {
-        let all = Held::derive(&Declared::default(), &env(&[("API_KEY", "k")]));
+        let undeclared = Held::derive(&Declared::default(), &env(&[("API_KEY", "k")]));
+        assert_eq!(
+            check(RuleOfTwo::Refuse, "work", &undeclared),
+            Verdict::Start
+        );
+        let opted = Declared {
+            declared: true,
+            ..Declared::default()
+        };
+        let all = Held::derive(&opted, &env(&[("API_KEY", "k")]));
         assert!(
             matches!(check(RuleOfTwo::Warn, "work", &all), Verdict::Warn(t) if t.starts_with("Rule of Two: profile work") && t.contains("API_KEY") && !t.contains("\"k\""))
         );

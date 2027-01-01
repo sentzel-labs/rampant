@@ -1463,6 +1463,7 @@ fn profile_capabilities_and_rule_of_two_are_read() {
     assert_eq!(
         a.capabilities,
         Capabilities {
+            declared: true,
             untrusted_input: Some(false),
             secrets: Some(Secrets::Named(vec!["GH_TOKEN".into()])),
             external_actions: Some(true),
@@ -1470,6 +1471,7 @@ fn profile_capabilities_and_rule_of_two_are_read() {
     );
     assert_eq!(b.capabilities.secrets, Some(Secrets::Flag(false)));
     assert_eq!(cc.capabilities, Capabilities::default());
+    assert!(b.capabilities.declared && !cc.capabilities.declared);
     assert_eq!(config("").agents.rule_of_two, RuleOfTwo::Warn);
     for bad in [
         "agents:\n  rule_of_two: maybe\n",

@@ -64,6 +64,9 @@ pub struct Profile {
 /// with the machine's own credentials.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Capabilities {
+    /// Whether the profile has a `capabilities` block; only such profiles
+    /// are checked against the Rule of Two.
+    pub declared: bool,
     /// `untrusted_input`: the session reads text others wrote, such as web
     /// pages through Rampant's browser or GitHub issues and pull requests.
     pub untrusted_input: Option<bool>,
@@ -83,7 +86,7 @@ pub enum Secrets {
 }
 
 /// `agents.rule_of_two`: what starting a session that holds all three
-/// capabilities does.
+/// capabilities does, for a profile with a `capabilities` block.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum RuleOfTwo {
     /// Start it and show a notice in its timeline.
@@ -423,7 +426,10 @@ fn capabilities(node: &Node) -> Result<Capabilities, String> {
     let Kind::Map(entries) = &node.kind else {
         return Err(format!("expected a mapping, not {}", node.kind_name()));
     };
-    let mut caps = Capabilities::default();
+    let mut caps = Capabilities {
+        declared: true,
+        ..Capabilities::default()
+    };
     for entry in entries {
         let value = &entry.value;
         if value.is_null() {

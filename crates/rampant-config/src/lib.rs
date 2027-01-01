@@ -403,7 +403,8 @@ pub struct Agents {
     /// prompt to continue once the limit resets, unless the user sent it
     /// anything since or archived or snoozed it. Default `true`.
     pub auto_continue: bool,
-    /// `agents.rule_of_two`: `warn`, `refuse` or `off`. A session whose
+    /// `agents.rule_of_two`: `warn`, `refuse` or `off`. Checked only for
+    /// profiles with a `capabilities` block. A session whose
     /// profile holds untrusted input, secrets and external actions at once
     /// (`profiles.<id>.capabilities`) starts with a notice in its timeline
     /// (`warn`) or doesn't start (`refuse`). Hygiene that lowers risk, not a

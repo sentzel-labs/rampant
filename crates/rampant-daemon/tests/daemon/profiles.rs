@@ -385,7 +385,7 @@ fn the_rule_of_two_warns_or_refuses() {
     let config = |rule: &str| {
         format!(
             "agents:\n  rule_of_two: {rule}\nprofiles:\n  work:\n    claude_dir: '{}/.claude-work'\n    \
-             env: {{ DEPLOY_TOKEN: t }}\n",
+             env: {{ DEPLOY_TOKEN: t }}\n    capabilities: {{}}\n",
             base.display()
         )
     };
