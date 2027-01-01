@@ -153,6 +153,49 @@ fn a_worktree_opens_on_its_evidence() {
 }
 
 #[test]
+fn the_evaluators_verdict_shows_with_the_evidence() {
+    let evaluation = |verdict| rampant_protocol::EvidenceEvaluation {
+        session: sid(9),
+        harness: "claude".into(),
+        model: Some("opus".into()),
+        tree: "t".into(),
+        head: None,
+        verdict,
+        reasons: "The new test asserts nothing.".into(),
+        started_ms: 1,
+        finished_ms: None,
+    };
+    for (verdict, want) in [
+        (
+            Some(rampant_protocol::Verdict::Reject),
+            "✗ Reject  by an independent evaluator (claude, opus)",
+        ),
+        (None, "Evaluating… (claude, opus)"),
+    ] {
+        let mut h = reviewing();
+        open_queue(&mut h);
+        down(&mut h);
+        h.enter();
+        let mut e = evidence("/a");
+        e.evaluation = Some(evaluation(verdict));
+        h.reply(
+            |r| matches!(r, FetchReq::Evidence { worktree } if worktree.path == "/a"),
+            FetchBody::Evidence {
+                evidence: Box::new(e),
+            },
+        );
+        let screen = h.screen();
+        assert!(screen.contains("Verdict"), "{screen}");
+        assert!(screen.contains(want), "{want}:\n{screen}");
+        assert_eq!(
+            screen.contains("The new test asserts nothing."),
+            verdict.is_some(),
+            "{screen}"
+        );
+    }
+}
+
+#[test]
 fn approving_merges_it() {
     let mut h = reviewing();
     open_feature(&mut h);

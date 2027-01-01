@@ -256,11 +256,39 @@ impl Detail {
     }
 }
 
-/// An evaluator's verdict on the change, where one is stored with its
-/// evidence. None is yet, so this shows nothing; an evaluator's verdict
-/// goes here, under its own heading.
-fn verdict(_: &Evidence, _: &Ctx) -> Vec<Entry> {
-    Vec::new()
+/// The independent evaluator's verdict on the change, where one is stored
+/// with its evidence: advice, the reviewer decides.
+fn verdict(e: &Evidence, ctx: &Ctx) -> Vec<Entry> {
+    let Some(ev) = &e.evaluation else {
+        return Vec::new();
+    };
+    let theme = ctx.theme;
+    let s = theme.scheme;
+    let by = match &ev.model {
+        Some(model) => format!("{}, {model}", ev.harness),
+        None => ev.harness.clone(),
+    };
+    let mut out = vec![Entry::heading("Verdict", ctx)];
+    let Some(v) = ev.verdict else {
+        out.push(Entry::text(format!("  Evaluating… ({by})"), theme.muted()));
+        return out;
+    };
+    let (glyph, word, color) = match v {
+        rampant_protocol::Verdict::Approve => ("✓", "Approve", s.done),
+        rampant_protocol::Verdict::Reject => ("✗", "Reject", s.fail),
+        rampant_protocol::Verdict::Escalate => ("?", "Escalate", s.wait),
+    };
+    out.push(Entry::spans(vec![
+        Span::styled(format!("  {glyph} {word}"), theme.fg(color)),
+        Span::styled(
+            format!("  by an independent evaluator ({by})"),
+            theme.muted(),
+        ),
+    ]));
+    for line in ev.reasons.lines().filter(|l| !l.trim().is_empty()) {
+        wrapped(&mut out, line.trim(), "    ", theme.text());
+    }
+    out
 }
 
 fn wrapped(out: &mut Vec<Entry>, text: &str, indent: &str, style: ratatui::style::Style) {
