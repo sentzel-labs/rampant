@@ -75,6 +75,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0057_worktree_signals.sql"),
     include_str!("../migrations/0058_evidence.sql"),
     include_str!("../migrations/0059_ledger.sql"),
+    include_str!("../migrations/0060_evaluations.sql"),
 ];
 
 #[derive(Debug)]
@@ -307,6 +308,7 @@ mod tests {
                 "draft_stash",
                 "drafts",
                 "dropped_refs",
+                "evaluations",
                 "evidence_artifacts",
                 "evidence_diffs",
                 "evidence_snapshots",

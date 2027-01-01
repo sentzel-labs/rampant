@@ -323,6 +323,7 @@ pub(crate) fn assemble(
             })
         })?
         .collect::<rusqlite::Result<_>>()?;
+    evidence.evaluation = crate::evaluator::latest(db, path)?;
     Ok(evidence)
 }
 

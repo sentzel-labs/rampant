@@ -22,18 +22,18 @@ use crate::worktrees::{created, git};
 /// Long enough for a round that shouldn't come to have come.
 const SETTLED: Duration = Duration::from_millis(800);
 
-struct Fixture {
-    live: Live,
+pub(crate) struct Fixture {
+    pub(crate) live: Live,
     dir: PathBuf,
     root: PathBuf,
-    project: ProjectId,
+    pub(crate) project: ProjectId,
     _tmp: tempfile::TempDir,
 }
 
 impl Fixture {
     /// A project whose `.rampant.yaml` is `config`, with a worktree `one`
     /// a commit ahead of main.
-    fn new(config: &str) -> Self {
+    pub(crate) fn new(config: &str) -> Self {
         let tmp = tempfile::tempdir().unwrap();
         let dir = fs::canonicalize(tmp.path()).unwrap();
         let root = dir.join("repo");
@@ -94,11 +94,11 @@ impl Fixture {
         fx
     }
 
-    fn path(&self) -> PathBuf {
+    pub(crate) fn path(&self) -> PathBuf {
         self.dir.join("repo__worktrees").join("one")
     }
 
-    fn worktree(&self) -> WorktreeRef {
+    pub(crate) fn worktree(&self) -> WorktreeRef {
         WorktreeRef {
             project: self.project.clone(),
             path: self.path().to_string_lossy().into_owned(),
@@ -106,7 +106,7 @@ impl Fixture {
     }
 
     /// An agent in the worktree, told `text` by the user.
-    fn agent(&self, app: &mut App, text: &str) -> SessionId {
+    pub(crate) fn agent(&self, app: &mut App, text: &str) -> SessionId {
         let session = match app.act(Action::NewSession {
             parent: None,
             harness: Harness::Claude,
@@ -129,7 +129,7 @@ impl Fixture {
         session
     }
 
-    fn tell(&self, app: &mut App, session: SessionId, text: &str) {
+    pub(crate) fn tell(&self, app: &mut App, session: SessionId, text: &str) {
         let result = app.act(Action::Send {
             attachments: Vec::new(),
             session,
@@ -143,7 +143,7 @@ impl Fixture {
     }
 
     /// The texts of the prompts the checks sent `session`, in order.
-    fn told(&self, session: SessionId) -> Vec<String> {
+    pub(crate) fn told(&self, session: SessionId) -> Vec<String> {
         let db = self.live.env.db();
         let mut stmt = db
             .prepare(

@@ -218,7 +218,7 @@ pub(crate) fn tail(lines: &[String]) -> String {
 
 /// HEAD, and the tree of the checkout's files as they are, what isn't
 /// committed included, written through a private copy of the index.
-fn tree(tools: &Tools, dir: &Path) -> (Option<String>, Option<String>) {
+pub(crate) fn tree(tools: &Tools, dir: &Path) -> (Option<String>, Option<String>) {
     let git = |args: &[&str], index: Option<&Path>| -> Option<String> {
         let mut cmd = tools.command(&tools.git);
         cmd.current_dir(dir).args(args);

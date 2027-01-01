@@ -13,6 +13,7 @@ mod config;
 mod device_use;
 mod devices;
 mod direnv;
+mod evaluator;
 mod fds;
 mod git_calls;
 mod git_tool;

@@ -23,6 +23,7 @@
 //! without per-test results is only marked flaky as a whole.
 
 mod ladder;
+pub(crate) use ladder::tree;
 pub(crate) mod results;
 pub(crate) mod store;
 
@@ -134,6 +135,7 @@ struct Found {
     ladder: Vec<Check>,
     max_rounds: u32,
     tools: Tools,
+    review: rampant_config::worktree::Review,
 }
 
 fn project_tools(shared: &Shared, project: &ProjectId) -> Result<Tools, String> {
@@ -177,6 +179,7 @@ fn find(shared: &Shared, cwd: &Path) -> Result<Option<Found>, String> {
         &shared.settings.config().worktree.defaults,
     )?;
     let checks = selected.project.checks.clone();
+    let review = selected.project.review.clone();
     let max_rounds = max_rounds(shared, checks.max_rounds);
     let config = selected.config();
     let dir = match config.rel_dir.as_os_str().is_empty() {
@@ -191,6 +194,7 @@ fn find(shared: &Shared, cwd: &Path) -> Result<Option<Found>, String> {
         shell: config.hook_shell,
         ladder: checks.ladder,
         max_rounds,
+        review,
     }))
 }
 
@@ -235,7 +239,30 @@ fn turn_end(shared: &Arc<Shared>, session: &str, turn: &str) -> Result<(), Strin
     let worktree =
         (found.as_ref()).map_or(cwd.clone(), |f| f.worktree.to_string_lossy().into_owned());
     rounds.checked_turn = Some(turn.to_owned());
-    let Some(found) = found.filter(|f| f.ladder.iter().any(|c| c.on.turn_end())) else {
+    // An evaluator's turn is judged, not checked.
+    if crate::evaluator::is_evaluator(&shared.db(), session).map_err(sql)? {
+        rounds.updated_ms = now;
+        mark(&rounds, &worktree)?;
+        crate::evaluator::turn_ended(shared, session, found.as_ref().map(|f| &f.review));
+        return Ok(());
+    }
+    // Passed, or none to run: an evaluator may judge the change.
+    let evaluate = |found: &Found| {
+        crate::evaluator::after_turn(
+            shared,
+            session,
+            &found.project,
+            &found.worktree,
+            &found.review,
+        )
+    };
+    let Some(found) = found.and_then(|f| match f.ladder.iter().any(|c| c.on.turn_end()) {
+        true => Some(f),
+        false => {
+            evaluate(&f);
+            None
+        }
+    }) else {
         rounds.updated_ms = now;
         return mark(&rounds, &worktree);
     };
@@ -273,7 +300,9 @@ fn turn_end(shared: &Arc<Shared>, session: &str, turn: &str) -> Result<(), Strin
     let Some(failure) = ran.failure else {
         rounds.failed = 0;
         rounds.last_check = None;
-        return mark(&rounds, &worktree);
+        mark(&rounds, &worktree)?;
+        evaluate(&found);
+        return Ok(());
     };
     rounds.failed += 1;
     rounds.last_check = Some(failure.check.clone());

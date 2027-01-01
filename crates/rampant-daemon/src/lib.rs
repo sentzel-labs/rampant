@@ -53,6 +53,7 @@ mod direnv;
 pub(crate) mod discard;
 mod disk;
 pub mod disposition;
+mod evaluator;
 mod evidence;
 mod failures;
 pub(crate) mod finish;

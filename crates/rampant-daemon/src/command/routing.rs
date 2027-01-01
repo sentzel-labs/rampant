@@ -69,6 +69,7 @@ pub(super) fn target(action: &Action) -> ActionTarget {
         | Action::RetryChecks { session, .. }
         | Action::DismissChecks { session } => ActionTarget::SessionStored(*session),
         Action::ReleaseQuarantine { .. }
+        | Action::EvaluateWorktree { .. }
         | Action::NewSession { .. }
         | Action::ForkSession { .. }
         | Action::StartSideChat { .. }
@@ -233,6 +234,7 @@ pub(super) fn route(action: &Action) -> Route<'_> {
         Action::RetryChecks { .. }
         | Action::DismissChecks { .. }
         | Action::ReleaseQuarantine { .. } => Route::Detached(crate::checks::act),
+        Action::EvaluateWorktree { .. } => Route::Detached(crate::evaluator::act),
         Action::Send { .. }
         | Action::AddHeartbeat { .. }
         | Action::RemoveHeartbeat { .. }

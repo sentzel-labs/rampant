@@ -1518,6 +1518,7 @@ fn decide(
         | Action::RetryChecks { .. }
         | Action::DismissChecks { .. }
         | Action::ReleaseQuarantine { .. }
+        | Action::EvaluateWorktree { .. }
         | Action::DeleteHistory { .. }
         | Action::CreateWorktree { .. }
         | Action::MoveSession { .. }
