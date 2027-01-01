@@ -24,6 +24,7 @@
 //! - [`land`]: a worktree's branch merged into its base branch.
 //! - [`landed`]: which snapshots hold nothing the base branch lacks.
 //! - [`list`]: the worktrees with their base and state.
+//! - [`protected`]: the paths `.rampant.yaml`'s `protected:` names.
 //! - [`log`]: a worktree's branch against its base, and its own commits.
 //! - [`merge`]: whether a worktree's commits are in a merged pull request
 //!   or a remote's base branch.
@@ -57,6 +58,7 @@ pub mod panes;
 pub mod pr;
 pub(crate) mod private_index;
 pub mod procs;
+pub mod protected;
 pub mod publish;
 pub mod rebase;
 pub mod remove;

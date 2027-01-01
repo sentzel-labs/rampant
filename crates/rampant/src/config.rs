@@ -246,6 +246,10 @@ fn show(paths: &ChannelPaths, file: &File, project: bool) -> Result<bool> {
             let names: Vec<_> = checks.ladder.iter().map(|c| c.name.as_str()).collect();
             only.push(("checks.ladder", format!("[{}]", names.join(", "))));
         }
+        only.push((
+            "protected",
+            format!("[{}]", selection.project.protected.join(", ")),
+        ));
         // While devices are off, only what the project sets.
         only.extend(
             [

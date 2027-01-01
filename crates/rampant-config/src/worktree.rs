@@ -156,6 +156,10 @@ pub struct Project {
     pub notify_success: bool,
     pub devices: Devices,
     pub checks: Checks,
+    /// `protected`: glob patterns, relative to the config's directory, of
+    /// paths agents must not change, such as tests and CI config. A change
+    /// under one flags the worktree, and its merge then needs a human.
+    pub protected: Vec<String>,
     pub keys: BTreeSet<String>,
 }
 
@@ -495,7 +499,7 @@ pub fn parse_project(text: &str, defaults: &Defaults) -> Result<Project, String>
 /// is empty.
 fn settings(parent: &str) -> &'static [&'static str] {
     match parent {
-        "" => &["checks", "ci", "devices", "worktree"],
+        "" => &["checks", "ci", "devices", "protected", "worktree"],
         "ci" => &["notify_success"],
         "devices" => &["slim", "keep", "probe", "exact_lines"],
         "worktree" => &[
@@ -566,6 +570,7 @@ impl Project {
                         "devices.slim" => flag(&f.value).map(|v| self.devices.slim = v),
                         "devices.keep" => features(&f.value).map(|v| self.devices.keep = v),
                         "devices.probe" => flag(&f.value).map(|v| self.devices.probe = v),
+                        "protected" => patterns(&f.value).map(|v| self.protected = v),
                         "devices.exact_lines" => {
                             flag(&f.value).map(|v| self.devices.exact_lines = v)
                         }
