@@ -267,6 +267,7 @@ fn a_rebase_waits_while_one_is_on_its_way() {
 fn a_merge_asks_to_remove_the_worktree_after() {
     let mut h = Harness::new(SessionStatus::Idle {});
     h.run(Do::Merge {
+        allow_flagged: false,
         worktree: at("/a"),
         rebase_busy: false,
     });
@@ -307,6 +308,7 @@ fn a_merge_asks_to_remove_the_worktree_after() {
 fn a_merge_under_a_working_agent_asks_before_it_rebases() {
     let mut h = Harness::new(SessionStatus::Working {});
     h.run(Do::Merge {
+        allow_flagged: false,
         worktree: at("/a"),
         rebase_busy: false,
     });
@@ -645,4 +647,45 @@ fn clean_up_removes_only_what_is_ticked() {
         })
         .collect();
     assert_eq!(gone, ["/m2"]);
+}
+
+/// A flagged worktree's merge asks first, listing the flags, and sends
+/// the merge as allowed only once confirmed.
+#[test]
+fn a_flagged_worktrees_merge_asks_first() {
+    let mut flagged = worktree("p1", "/a", Some("feature"), false);
+    if let rampant_protocol::Row::Worktree(w) = &mut flagged {
+        w.signals = vec![rampant_protocol::WorktreeSignal {
+            kind: rampant_protocol::SignalKind::TestSkipped,
+            path: "tests/a.rs".into(),
+            line: Some(3),
+            matched: "#[ignore".into(),
+            text: "#[ignore]".into(),
+        }];
+    }
+    let mut h = Harness::of(vec![
+        project("p1", "alpha"),
+        worktree("p1", "/alpha", Some("main"), true),
+        flagged,
+        session(1, Some(("p1", "/a")), "fix the bug", SessionStatus::Idle {}),
+    ]);
+    h.run(Do::Merge {
+        allow_flagged: false,
+        worktree: at("/a"),
+        rebase_busy: false,
+    });
+    assert!(h.acts.is_empty(), "sent before confirming");
+    let screen = h.screen();
+    assert!(screen.contains("1 reward-hacking signal"), "{screen}");
+    assert!(screen.contains("test skipped: tests/a.rs:3"), "{screen}");
+    assert!(screen.contains("Merge anyway"), "{screen}");
+    h.enter();
+    let (_, action) = h.sent(|a| matches!(a, Action::MergeWorktree { .. }));
+    assert!(matches!(
+        action,
+        Action::MergeWorktree {
+            allow_flagged: true,
+            ..
+        }
+    ));
 }

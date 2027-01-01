@@ -122,6 +122,7 @@ mod packed;
 mod refs_memo;
 pub mod report;
 mod script;
+mod signals;
 pub(crate) mod slash;
 mod slim;
 pub mod source;
@@ -471,6 +472,7 @@ impl Daemon {
         let (publisher, inboxes) = Publisher::channels();
         let (scheduler_tx, scheduler_rx) = mpsc::channel();
         let (titles_tx, titles_rx) = mpsc::channel();
+        let (signals_tx, signals_rx) = mpsc::channel();
         let (reports_tx, reports_rx) = mpsc::channel();
         let (stops, stops_rx) = mpsc::channel();
         let (schedule_wake, schedule_rx) = mpsc::channel();
@@ -481,6 +483,7 @@ impl Daemon {
             reports: reports_tx,
             catalog: publisher.catalog.clone(),
             prs: publisher.prs.clone(),
+            signals: signals_tx,
         };
         let engine = Engine::start(paths.clone(), source, outlets, settings.clone())
             .map_err(|e| other("cannot start the session engine", &e))?;
@@ -547,6 +550,7 @@ impl Daemon {
         scheduler::spawn(Arc::downgrade(&shared), scheduler_rx);
         stop::spawn(Arc::downgrade(&shared), stops_rx);
         titles::spawn(Arc::downgrade(&shared), titles_rx);
+        signals::spawn(Arc::downgrade(&shared), signals_rx);
         report::spawn(Arc::downgrade(&shared), reports_rx);
         Ok(Self {
             shared,

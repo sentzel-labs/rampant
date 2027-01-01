@@ -1,0 +1,14 @@
+{
+  "Fetch": {
+    "req": 14,
+    "what": {
+      "WorktreeSignals": {
+        "worktree": {
+          "project": "p-rampant",
+          "path": "/Users/me/code/rampant__worktrees/feature"
+        },
+        "check": true
+      }
+    }
+  }
+}

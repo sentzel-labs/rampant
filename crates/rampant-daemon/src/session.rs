@@ -276,6 +276,9 @@ pub struct Outlets {
     pub catalog: Sender<crate::publish::catalog::Load>,
     /// Told the same path, for the worktree's pull request.
     pub prs: Sender<crate::publish::pr::PrMsg>,
+    /// Told the directory of a session whose agent's turn ended: its
+    /// worktree's reward-hacking signals are checked again.
+    pub signals: Sender<PathBuf>,
 }
 
 /// The session and run a key names, if it is a rampant session's run.
@@ -1144,6 +1147,10 @@ struct Actor {
     reported: Option<ReportedBy>,
     /// The runs may hold usage not counted yet ([`crate::spent`]).
     usage_due: bool,
+    /// The last turn end its worktree's signals were checked after
+    /// ([`crate::signals`]); `None` until the first look, which checks
+    /// nothing: a merge checks again anyway.
+    signals_after: Option<Option<rampant_model::TurnId>>,
 }
 
 /// What a session's reports are worked out by: whether a turn runs, its
@@ -1201,6 +1208,7 @@ impl Actor {
             last_close_evidence: RefCell::new(None),
             reported: None,
             usage_due: false,
+            signals_after: None,
         }
     }
 
@@ -1446,6 +1454,23 @@ impl Actor {
         if !self.title_offered && crate::titles::wanted(live, self.projector().driver()) {
             self.title_offered = true;
             self.engine.offer_title(&self.session);
+        }
+        let ended = live.last_turn_end.as_ref().map(|e| e.turn);
+        if self.signals_after.as_ref() != Some(&ended) {
+            let first = self.signals_after.is_none();
+            self.signals_after = Some(ended);
+            if !first && ended.is_some() {
+                let cwd: Option<String> = db
+                    .query_row(
+                        "SELECT cwd FROM sessions WHERE session_id = ?1",
+                        [&self.session],
+                        |r| r.get(0),
+                    )
+                    .ok();
+                if let Some(cwd) = cwd {
+                    crate::signals::turn_ended(&self.engine.out.signals, Path::new(&cwd));
+                }
+            }
         }
         let turn = self.projector().report();
         // Its agent goes on elsewhere by itself: that turn is the one to
@@ -3219,6 +3244,7 @@ mod tests {
             reports: mpsc::channel().0,
             catalog: mpsc::channel().0,
             prs: mpsc::channel().0,
+            signals: mpsc::channel().0,
         };
         Engine::start(paths, source, out, Arc::default()).unwrap()
     }

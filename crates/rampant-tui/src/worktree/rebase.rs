@@ -116,7 +116,15 @@ pub(super) fn command_merge(app: &mut App, out: &mut Out) {
     let worktree = app.worktree_target();
     match merge_blocked(app, worktree.as_ref()) {
         Some(why) => out.message(Tone::Plain, why),
-        None => start_merge(app, worktree.expect("not blocked"), false, out),
+        None => super::run(
+            app,
+            Do::Merge {
+                worktree: worktree.expect("not blocked"),
+                rebase_busy: false,
+                allow_flagged: false,
+            },
+            out,
+        ),
     }
 }
 
@@ -163,7 +171,13 @@ pub(super) fn start_rebase(app: &mut App, worktree: WorktreeRef, out: &mut Out) 
     app.work_act(action, Pending::Rebase { worktree, label }, out);
 }
 
-pub(super) fn start_merge(app: &mut App, worktree: WorktreeRef, rebase_busy: bool, out: &mut Out) {
+pub(super) fn start_merge(
+    app: &mut App,
+    worktree: WorktreeRef,
+    rebase_busy: bool,
+    allow_flagged: bool,
+    out: &mut Out,
+) {
     let label = label(&app.sidebar.model, &worktree);
     let action = Action::MergeWorktree {
         wait: false,
@@ -174,6 +188,7 @@ pub(super) fn start_merge(app: &mut App, worktree: WorktreeRef, rebase_busy: boo
         from: None,
         remove: false,
         rebase_busy,
+        allow_flagged,
     };
     out.message(Tone::Busy, format!("Merging {label}…"));
     let pending = Pending::Merge {
@@ -390,6 +405,7 @@ pub(super) fn merged(
                     Do::Merge {
                         worktree,
                         rebase_busy: true,
+                        allow_flagged: false,
                     },
                 );
                 out.ui(Ui::Overlay(Box::new(ask)));

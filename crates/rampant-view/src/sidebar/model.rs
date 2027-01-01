@@ -239,6 +239,8 @@ pub struct WorktreeGroup {
     /// How the main checkout's branch stands to its remote branch; see
     /// [`WorktreeRow::upstream`].
     pub upstream: Option<rampant_protocol::UpstreamRow>,
+    /// Its reward-hacking signals; see [`WorktreeRow::signals`].
+    pub signals: Vec<rampant_protocol::WorktreeSignal>,
     /// When its HEAD commit was made; see [`WorktreeRow::committed_ms`].
     pub committed_ms: Option<i64>,
     /// When it was checked out; see [`WorktreeRow::created_ms`].
@@ -813,6 +815,7 @@ impl SidebarModel {
                             .map(|g| format!("{}/issues/{number}", g.url.trim_end_matches('/'))),
                     }),
                     upstream: w.upstream.clone(),
+                    signals: w.signals.clone(),
                     committed_ms: w.committed_ms,
                     created_ms: w.created_ms,
                     sessions_ms: reuse.and_then(|archive| {
@@ -1427,6 +1430,7 @@ pub mod tests {
             pr: None,
             issue: None,
             upstream: None,
+            signals: Vec::new(),
         })
     }
 

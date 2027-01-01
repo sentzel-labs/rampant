@@ -23,6 +23,20 @@ pub enum Worktree {
     /// Print what removing a worktree would lose, and the token
     /// `rampant ctl act remove-worktree` takes, as JSON
     Inspect(WorktreeArgs),
+    /// Print a worktree's reward-hacking signals as JSON lines: tests
+    /// removed or skipped, checks silenced and `protected:` paths changed
+    /// since its base, as checked after the last agent turn or merge
+    Signals {
+        #[command(flatten)]
+        worktree: WorktreeArgs,
+        /// Check the worktree again now, uncommitted changes included
+        #[arg(long)]
+        check: bool,
+    },
+    /// Claude's PreToolUse hook: read the tool call on stdin and refuse an
+    /// edit of a path the project's `.rampant.yaml` `protected:` names
+    #[command(hide = true)]
+    ProtectedHook,
     /// Print a project's snapshots of removed worktrees as JSON lines,
     /// newest first, deleting expired ones
     Removed {
@@ -107,6 +121,12 @@ pub enum UserWorktree {
         /// for agents: one that merges is refused while another works there
         #[arg(short, long, requires = "keep")]
         force: bool,
+        /// Merge though the worktree has reward-hacking signals (tests
+        /// removed or skipped, checks silenced, `protected:` paths changed),
+        /// once you have reviewed them: `rampant ctl worktree signals` lists
+        /// them. Refused for agents: a human must approve
+        #[arg(long)]
+        allow_flagged: bool,
         /// Keep the branch when the worktree is removed
         #[arg(long, conflicts_with = "keep")]
         keep_branch: bool,
@@ -262,11 +282,13 @@ pub fn run_user(paths: &ChannelPaths, command: UserWorktree) -> Result<bool> {
             no_verify,
             keep,
             force,
+            allow_flagged,
             keep_branch,
             allow_processes,
             project,
         } => {
             let request = MergeArgs {
+                allow_flagged,
                 worktree,
                 into,
                 rebase: match (rebase, no_rebase) {
@@ -338,6 +360,7 @@ struct MergeArgs {
     rebase: Option<bool>,
     no_verify: bool,
     rebase_busy: bool,
+    allow_flagged: bool,
     project: PathBuf,
 }
 
@@ -584,6 +607,7 @@ fn merge(paths: &ChannelPaths, args: MergeArgs, remove: Option<(bool, bool)>) ->
         from,
         remove: remove.is_some(),
         rebase_busy: args.rebase_busy,
+        allow_flagged: args.allow_flagged,
     };
     match rampantd.act(action)? {
         ActResult::Done {
@@ -960,6 +984,43 @@ fn ago(ms: i64) -> String {
     }
 }
 
+/// Why the tool call Claude's hook reads in `input` edits a protected
+/// path, if it does. Anything it can't read is let through: the check
+/// after the turn still sees what changed.
+fn protected_edit(input: &str, defaults: &rampant_config::worktree::Defaults) -> Option<String> {
+    let call: serde_json::Value = serde_json::from_str(input).ok()?;
+    let tool = &call["tool_input"];
+    let file = (tool["file_path"].as_str()).or(tool["notebook_path"].as_str())?;
+    let cwd = call["cwd"].as_str().map(std::path::PathBuf::from);
+    let file = match (std::path::Path::new(file).is_absolute(), cwd) {
+        (true, _) => std::path::PathBuf::from(file),
+        (false, Some(cwd)) => cwd.join(file),
+        (false, None) => return None,
+    };
+    // A new file's directory may not exist yet: the nearest that does.
+    let (dir, rest) = file.ancestors().skip(1).find_map(|a| {
+        let real = rampant_core::os::canonicalize(a).ok()?;
+        Some((real, file.strip_prefix(a).ok()?.to_owned()))
+    })?;
+    let real = dir.join(rest);
+    let catalog = rampant_catalog::Catalog::load(&rampant_catalog::Tools::inherit(), &dir).ok()?;
+    let checkout = catalog.checkout_at(&dir)?;
+    let protected = rampant_worktree::protected::Protected::lookup(
+        &checkout.path,
+        &catalog.project.root,
+        defaults,
+    )
+    .ok()?;
+    let rel = real.strip_prefix(&checkout.path).ok()?;
+    let pattern = protected.matching(rel)?;
+    Some(format!(
+        "{} is protected by this project's .rampant.yaml ({pattern}): agents must not \
+         change tests, checks or other protected paths to make them pass. Fix the code \
+         instead, or ask the user to change the protected file.",
+        rel.display()
+    ))
+}
+
 /// Runs the command; `false` if it failed in a way rampantd reported.
 pub fn run(paths: &ChannelPaths, command: Worktree) -> Result<bool> {
     match command {
@@ -970,6 +1031,34 @@ pub fn run(paths: &ChannelPaths, command: Worktree) -> Result<bool> {
                 return Ok(false);
             };
             println!("{}", serde_json::to_string_pretty(&body)?);
+        }
+        Worktree::Signals { worktree, check } => {
+            let worktree = act::worktree(paths, worktree)?;
+            let mut rampantd = Rampantd::connect(paths)?;
+            match fetch(&mut rampantd, FetchReq::WorktreeSignals { worktree, check })? {
+                Some(FetchBody::WorktreeSignals { signals }) => {
+                    for signal in signals {
+                        println!("{}", serde_json::to_string(&signal)?);
+                    }
+                }
+                Some(other) => bail!(crate::unexpected("fetch result", other)),
+                None => return Ok(false),
+            }
+        }
+        Worktree::ProtectedHook => {
+            let mut input = String::new();
+            std::io::Read::read_to_string(&mut std::io::stdin(), &mut input)?;
+            let defaults = crate::config::defaults(paths).unwrap_or_default();
+            if let Some(reason) = protected_edit(&input, &defaults) {
+                let out = serde_json::json!({
+                    "hookSpecificOutput": {
+                        "hookEventName": "PreToolUse",
+                        "permissionDecision": "deny",
+                        "permissionDecisionReason": reason,
+                    }
+                });
+                println!("{out}");
+            }
         }
         Worktree::Removed { project } => {
             let project = act::project_id(paths, &project)?;
@@ -1060,5 +1149,45 @@ fn commits_text(n: u64) -> String {
     match n {
         1 => "1 commit".to_owned(),
         n => format!("{n} commits"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::protected_edit;
+
+    fn git(dir: &std::path::Path, args: &[&str]) {
+        let out = std::process::Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+    }
+
+    #[test]
+    fn the_hook_refuses_edits_of_protected_paths_only() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        git(dir, &["init", "-q"]);
+        std::fs::write(dir.join(".rampant.yaml"), "protected: [tests/]\n").unwrap();
+        let call = |path: &str| {
+            serde_json::json!({
+                "cwd": dir,
+                "tool_name": "Write",
+                "tool_input": {"file_path": path, "content": "x"},
+            })
+            .to_string()
+        };
+        let d = Default::default();
+        let refused = protected_edit(&call("tests/new/a.rs"), &d).unwrap();
+        assert!(refused.contains("tests/new/a.rs is protected"), "{refused}");
+        assert!(protected_edit(&call(".rampant.yaml"), &d).is_some());
+        assert!(protected_edit(&call("src/lib.rs"), &d).is_none());
+        let outside = dir.join("src/lib.rs");
+        assert!(protected_edit(&call(outside.to_str().unwrap()), &d).is_none());
+        assert!(protected_edit("not json", &d).is_none());
     }
 }

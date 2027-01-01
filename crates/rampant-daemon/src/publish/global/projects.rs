@@ -72,8 +72,13 @@ impl Actor {
             }));
         }
         let issues = self.read_issues(&row.id);
+        let signals = self.read_signals(&row.id);
         for (key, mut worktree) in fresh {
             let old = self.index.worktrees.get(&key);
+            worktree.signals = match &signals {
+                Some(signals) => signals.get(&key.1).cloned().unwrap_or_default(),
+                None => old.map(|w| w.signals.clone()).unwrap_or_default(),
+            };
             worktree.issue = match &issues {
                 Some(issues) => issues.get(&key.1).copied(),
                 None => old.and_then(|w| w.issue),
@@ -228,6 +233,33 @@ impl Actor {
             .filter(|(_, issue)| Some(&issue.repo) == repo.as_ref())
             .map(|(path, issue)| (path, issue.number));
         Some(current.collect())
+    }
+
+    /// The stored signals of `id`'s worktrees, by path. None if they can't
+    /// be read, to keep what is published.
+    fn read_signals(
+        &self,
+        id: &ProjectId,
+    ) -> Option<HashMap<String, Vec<rampant_protocol::WorktreeSignal>>> {
+        crate::signals::of_project(&self.setup.db, id)
+            .inspect_err(|e| eprintln!("rampantd: cannot read project {}'s signals: {e}", id.0))
+            .ok()
+    }
+
+    /// [`GlobalMsg::Signals`].
+    pub(super) fn signals(&mut self, id: &ProjectId) {
+        let Some(signals) = self.read_signals(id) else {
+            return;
+        };
+        let mut ops = Vec::new();
+        for ((project, path), worktree) in &mut self.index.worktrees {
+            let new = signals.get(path).cloned().unwrap_or_default();
+            if project == id && worktree.signals != new {
+                worktree.signals = new;
+                ops.push(Op::Upsert(Box::new(Row::Worktree(worktree.clone()))));
+            }
+        }
+        self.push(ops);
     }
 
     /// [`GlobalMsg::IssueLinks`].
@@ -435,6 +467,7 @@ mod tests {
             pr: None,
             issue: None,
             upstream: None,
+            signals: Vec::new(),
         }
     }
 

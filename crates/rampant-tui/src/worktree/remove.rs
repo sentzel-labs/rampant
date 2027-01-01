@@ -206,6 +206,8 @@ pub struct Remove {
     error: Option<String>,
     /// What the merge before the removal did.
     merged: Option<String>,
+    /// Its merge goes ahead though the worktree is flagged.
+    allow_flagged: bool,
 }
 
 impl Remove {
@@ -227,9 +229,17 @@ impl Remove {
             unlocking: None,
             error: None,
             merged: None,
+            allow_flagged: false,
         };
         sheet.inspect(out);
         sheet
+    }
+
+    /// Its merge goes ahead though the worktree has reward-hacking
+    /// signals: the user saw them.
+    pub fn allow_flagged(mut self) -> Self {
+        self.allow_flagged = true;
+        self
     }
 
     fn inspect(&mut self, out: &mut Out) {
@@ -276,6 +286,7 @@ impl Remove {
                 from: None,
                 remove: true,
                 rebase_busy: false,
+                allow_flagged: self.allow_flagged,
             });
             self.before_merge = Some(i);
             self.stage = Stage::Merging(id);

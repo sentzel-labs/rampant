@@ -325,6 +325,7 @@ mod tests {
                 pr: None,
                 issue: None,
                 upstream: None,
+                signals: Vec::new(),
             }),
             session(1, Some("p"), "/a", SessionStatus::Idle {}),
             session(2, Some("p"), "/a", SessionStatus::Working {}),

@@ -211,6 +211,7 @@ mod tests {
     fn a_merge_that_waits_its_turn_says_so() {
         let mut h = merging();
         h.run(Do::Merge {
+            allow_flagged: false,
             worktree: at("/a"),
             rebase_busy: false,
         });

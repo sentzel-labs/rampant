@@ -42,6 +42,7 @@ pub(crate) fn land(
             from,
             remove,
             rebase_busy,
+            allow_flagged,
             ..
         } => {
             let options = rampant_worktree::land::MergeOptions {
@@ -53,6 +54,7 @@ pub(crate) fn land(
             let agents = Agents {
                 from: *from,
                 refuse: from.is_some() || *remove,
+                allow_flagged: *allow_flagged,
             };
             let mut head = None;
             let mut subjects = Vec::new();
@@ -330,6 +332,9 @@ pub(super) struct Agents {
     /// Any other refuses it: an agent asks for it, or the worktree goes
     /// next. Else one refuses only a rebase the user didn't agree to.
     refuse: bool,
+    /// The user merges it though it has reward-hacking signals; never
+    /// for an agent's merge.
+    allow_flagged: bool,
 }
 
 /// The first agent at `path` but `from` that runs a turn or waits on a
@@ -534,7 +539,11 @@ pub(super) fn merge(
     subjects: &mut Vec<String>,
 ) -> ActResult {
     let path = Path::new(&worktree.path);
-    let Agents { from, refuse } = agents;
+    let Agents {
+        from,
+        refuse,
+        allow_flagged,
+    } = agents;
     let options = &rampant_worktree::land::MergeOptions {
         rebase_busy: options.rebase_busy && !refuse,
         ..*options
@@ -588,6 +597,22 @@ pub(super) fn merge(
         Ok(found) => found,
         Err(result) => return result,
     };
+    // Checked again now, whatever the last turn found: a shell may have
+    // written since. A flagged worktree's merge needs a human.
+    if let Some(target) = &base {
+        match crate::signals::check(shared, worktree, Some(target)) {
+            Ok(signals) => {
+                if let Some(why) =
+                    crate::signals::merge_refusal(&signals, from.is_some(), allow_flagged)
+                {
+                    return check_failed(why, None);
+                }
+            }
+            Err(e) => {
+                return check_failed(format!("cannot check the worktree's signals: {e}"), None);
+            }
+        }
+    }
     // The fast-forward changes the target's checkout too. Its agents,
     // working or waiting on a request, don't stop it.
     let base_dir = (catalog.worktrees.iter())

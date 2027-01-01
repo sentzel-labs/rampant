@@ -384,6 +384,7 @@ mod tests {
                     ..Default::default()
                 }),
                 issue: None,
+                signals: Vec::new(),
             })
         };
         let project = |id: &str, root: &str| {

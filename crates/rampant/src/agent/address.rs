@@ -486,6 +486,7 @@ mod tests {
             pr: None,
             issue: None,
             upstream: None,
+            signals: Vec::new(),
         })
     }
 

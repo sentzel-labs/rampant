@@ -745,6 +745,13 @@ pub enum Action {
         /// work in the worktree. Ignored with `from` or `remove`.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         rebase_busy: bool,
+        /// The user saw the worktree's reward-hacking signals
+        /// ([`WorktreeRow::signals`](crate::WorktreeRow::signals)) and
+        /// merges it anyway. Without it a flagged worktree's merge is
+        /// rejected as `WorktreeFailed`; with `from`, always: an agent
+        /// can't approve its own flags.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        allow_flagged: bool,
     },
     /// Runs the failed or interrupted worktree operation `op` again from
     /// the step it stopped at; a removal starts again with its check. The

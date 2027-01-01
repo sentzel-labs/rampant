@@ -205,6 +205,8 @@ pub enum GlobalMsg {
     Upstream(ProjectId),
     /// The issues recorded for a project's worktrees may have changed.
     IssueLinks(ProjectId),
+    /// The reward-hacking signals stored for a project's worktrees changed.
+    Signals(ProjectId),
     /// Reload every project's worktrees.
     Refresh,
     /// The profiles in config.yaml, or a project's profile, changed.
@@ -1150,6 +1152,7 @@ impl Actor {
             GlobalMsg::Github(project) => self.github(&project),
             GlobalMsg::Upstream(project) => self.upstream(&project),
             GlobalMsg::IssueLinks(project) => self.issue_links(&project),
+            GlobalMsg::Signals(project) => self.signals(&project),
             GlobalMsg::Refresh => {
                 let projects: Vec<(ProjectId, String)> = (self.index.projects.values())
                     .map(|p| (p.id.clone(), p.root.clone()))

@@ -1533,6 +1533,7 @@ fn registered(
             pr: None,
             issue: None,
             upstream: None,
+            signals: Vec::new(),
         })
         .collect();
     Ok((row, worktrees, Some(catalog)))
@@ -1622,6 +1623,7 @@ fn folder_worktree(row: &ProjectRow) -> WorktreeRow {
         pr: None,
         issue: None,
         upstream: None,
+        signals: Vec::new(),
     }
 }
 

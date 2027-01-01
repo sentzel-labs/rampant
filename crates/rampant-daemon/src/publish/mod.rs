@@ -1605,6 +1605,7 @@ fn handle_fetch(shared: &Arc<Shared>, conn: &Arc<Conn>, req: FetchId, what: Fetc
         | FetchReq::Watch { .. }
         | FetchReq::WatchFindings { .. }) => watches::fetch(shared, conn, req, what),
         what @ (FetchReq::InspectWorktree { .. }
+        | FetchReq::WorktreeSignals { .. }
         | FetchReq::CleanupCandidates { .. }
         | FetchReq::WorktreeSize { .. }) => {
             // Hashes checkouts and walks history on the bounded inspections pool.
@@ -1622,6 +1623,10 @@ fn handle_fetch(shared: &Arc<Shared>, conn: &Arc<Conn>, req: FetchId, what: Fetc
                     FetchReq::WorktreeSize { worktree, fresh } => {
                         crate::cleanup::size(&job_shared, worktree, *fresh)
                             .map(|size| FetchBody::WorktreeSize { size })
+                    }
+                    FetchReq::WorktreeSignals { worktree, check } => {
+                        crate::signals::fetch(&job_shared, worktree, *check)
+                            .map(|signals| FetchBody::WorktreeSignals { signals })
                     }
                     _ => crate::worktree::fetch(&job_shared, &what, caller),
                 },

@@ -51,6 +51,7 @@ pub fn worktree_entries(app: &App, at: &WorktreeRef) -> Vec<Entry> {
             Do::Merge {
                 worktree: w(),
                 rebase_busy: false,
+                allow_flagged: false,
             },
             why("main"),
         ),

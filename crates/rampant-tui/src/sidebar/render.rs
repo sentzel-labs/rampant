@@ -229,6 +229,7 @@ fn spans<'a>(
             diff,
             behind,
             pr,
+            flags,
             tag,
             merge,
             landed,
@@ -263,6 +264,13 @@ fn spans<'a>(
             }
             if let Some(n) = behind {
                 right.push(Span::styled(format!("↓{n} "), theme.fg(theme.scheme.wait)));
+            }
+            // Its changes may weaken checks: its merge needs a look.
+            if *flags > 0 {
+                right.push(Span::styled(
+                    format!("⚑{flags} "),
+                    theme.fg(theme.scheme.fail),
+                ));
             }
             if let Some(n) = pr {
                 right.push(Span::styled(format!("#{n}"), theme.accent()));

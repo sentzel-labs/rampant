@@ -1468,6 +1468,7 @@ mod tests {
             pr: None,
             issue: None,
             upstream: None,
+            signals: Vec::new(),
         })
     }
 
@@ -2234,6 +2235,7 @@ mod tests {
                 pr: None,
                 issue: None,
                 upstream: None,
+                signals: Vec::new(),
             }),
         ]
     }
@@ -2815,6 +2817,7 @@ mod tests {
                 pr: None,
                 issue: None,
                 upstream: None,
+                signals: Vec::new(),
             }),
             session(1, "/a", SessionStatus::Idle {}),
             session(2, "/b", SessionStatus::Blocked {}),

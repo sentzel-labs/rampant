@@ -55,6 +55,7 @@ pub fn worktree(project: &str, path: &str, branch: Option<&str>, main: bool) -> 
         pr: None,
         issue: None,
         upstream: None,
+        signals: Vec::new(),
     })
 }
 

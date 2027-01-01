@@ -72,6 +72,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0054_devices.sql"),
     include_str!("../migrations/0055_landings.sql"),
     include_str!("../migrations/0056_checks.sql"),
+    include_str!("../migrations/0057_worktree_signals.sql"),
 ];
 
 #[derive(Debug)]
@@ -357,6 +358,7 @@ mod tests {
                 "workspace_selection",
                 "worktree_layouts",
                 "worktree_ops",
+                "worktree_signals",
             ]
         );
         let daemon_columns: Vec<String> = conn

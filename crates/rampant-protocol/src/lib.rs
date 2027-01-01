@@ -83,6 +83,7 @@ mod remote;
 mod schedule;
 pub mod secret;
 mod session_info;
+mod signal;
 mod status_bar;
 mod topic;
 mod transfer;
@@ -109,6 +110,7 @@ pub use rampant_model::{
 pub use remote::*;
 pub use schedule::*;
 pub use session_info::*;
+pub use signal::*;
 pub use status_bar::*;
 pub use topic::*;
 pub use transfer::*;

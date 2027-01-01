@@ -73,6 +73,8 @@ pub enum RowKind {
         /// How far a main checkout is behind its remote.
         behind: Option<u64>,
         pr: Option<u64>,
+        /// How many reward-hacking signals its changes have.
+        flags: usize,
         /// A setup under way, in a few words.
         tag: Option<String>,
         /// The merge its line tells of: its stage, ticking as it is drawn.
@@ -290,6 +292,7 @@ fn card(
             diff,
             behind: rampant_view::sidebar::upstream::behind(group).map(|(_, n)| n),
             pr: group.pr.as_ref().map(|p| p.number),
+            flags: group.signals.len(),
             tag,
             merge,
             landed: landed.remove(&card.worktree),

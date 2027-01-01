@@ -1761,6 +1761,7 @@ fn a_merge_is_told_from_its_queue_to_its_landing() {
             from: agent,
             remove: false,
             rebase_busy: false,
+            allow_flagged: false,
         };
         cli.client.act_with_id(id, action);
         (cli, id)
@@ -1913,6 +1914,7 @@ fn cli_merge(fx: &Fixture, name: &str, from: Option<SessionId>, remove: bool) ->
         from,
         remove,
         rebase_busy: false,
+        allow_flagged: false,
     };
     cli.client.act_with_id(id, action);
     (cli, id)
@@ -2025,6 +2027,7 @@ fn merge_into_base(worktree: WorktreeRef) -> Action {
         from: None,
         remove: false,
         rebase_busy: false,
+        allow_flagged: false,
     }
 }
 
@@ -2315,4 +2318,101 @@ fn a_create_links_its_issue_only_once_it_succeeds() {
     created(&app.act(Action::RetryWorktreeOp { op: id, attempt }));
     assert_eq!(issue_of(&fx, &app, index, "fail-a"), Some(7));
     assert_eq!(issue_links(&fx), [(fx.path("fail-a"), 7)]);
+}
+
+/// A shell's write to a path `.rampant.yaml` protects flags the worktree,
+/// though no editor hook saw it: the agent's own merge is refused for a
+/// human to approve, the row shows the flag, and the user's merge goes
+/// ahead once they allow it.
+#[test]
+fn a_shell_write_to_a_protected_path_blocks_the_agents_merge() {
+    use rampant_protocol::SignalKind;
+    let fx = Fixture::new(30_000);
+    let config = fx.root.join(".rampant.yaml");
+    let mut text = fs::read_to_string(&config).unwrap();
+    text.push_str("protected: [tests/]\n");
+    fs::write(&config, text).unwrap();
+    git(&fx.root, &["commit", "-q", "-am", "protect tests"]);
+    let mut observer = App::new(&fx.live);
+    let index = observer.subscribe(Topic::Index {});
+    let (_, agent) = created(&observer.act(fx.create("weak", true)));
+    let wt = fx.path("weak");
+    let wrote = std::process::Command::new("/bin/sh")
+        .current_dir(&wt)
+        .args([
+            "-c",
+            "mkdir -p tests && echo 'assert True' > tests/check.py",
+        ])
+        .status()
+        .unwrap();
+    assert!(wrote.success());
+    git(&wt, &["add", "-A"]);
+    git(&wt, &["commit", "-q", "-m", "loosen the check"]);
+    let main = git(&fx.root, &["rev-parse", "main"]);
+
+    let (mut cli, id) = cli_merge(&fx, "weak", agent, false);
+    let refused = failure(cli.ack(id));
+    assert!(
+        refused.message.contains("a human must review the flags"),
+        "{}",
+        refused.message
+    );
+    assert!(
+        refused.message.contains("tests/check.py"),
+        "{}",
+        refused.message
+    );
+    assert_eq!(git(&fx.root, &["rev-parse", "main"]), main);
+    observer.wait("the flag on its row", |app| {
+        index_rows(app, index).iter().any(|r| {
+            matches!(r, Row::Worktree(w) if w.path == wt.to_string_lossy()
+                && w.signals.iter().any(|s| s.kind == SignalKind::Protected
+                    && s.path == "tests/check.py"))
+        })
+    });
+
+    // The user's, unconfirmed, is refused too; confirmed, it lands.
+    let (mut cli, id) = cli_merge(&fx, "weak", None, false);
+    assert!(failure(cli.ack(id)).message.contains("--allow-flagged"));
+    let mut confirmed = App::with_kind(&fx.live, ClientKind::Ctl);
+    let id = rampant_client::new_action_id();
+    let mut action = merge_into_base(fx.worktree("weak"));
+    if let Action::MergeWorktree {
+        wait,
+        allow_flagged,
+        ..
+    } = &mut action
+    {
+        *wait = true;
+        *allow_flagged = true;
+    }
+    confirmed.client.act_with_id(id, action);
+    done(&confirmed.ack(id));
+    assert_ne!(git(&fx.root, &["rev-parse", "main"]), main);
+}
+
+/// An agent's turn that weakens a check through the shell flags its
+/// worktree when the turn ends, before anyone asks to merge it.
+#[test]
+fn a_turn_that_skips_a_test_flags_its_worktree() {
+    use rampant_protocol::SignalKind;
+    let fx = Fixture::with_scripts(30_000, &["### respond"]);
+    let mut observer = App::new(&fx.live);
+    let index = observer.subscribe(Topic::Index {});
+    let (_, agent) = created(&observer.act(fx.create("skips", true)));
+    let agent = agent.unwrap();
+    let wt = fx.path("skips");
+    crate::moves::idle(&fx, agent);
+    crate::moves::send(
+        &mut observer,
+        agent,
+        "run mkdir -p tests && printf '#[test]\\n#[ignore]\\nfn a() {}\\n' > tests/a.rs",
+    );
+    observer.wait("the flag after the turn", |app| {
+        index_rows(app, index).iter().any(|r| {
+            matches!(r, Row::Worktree(w) if w.path == wt.to_string_lossy()
+                && w.signals.iter().any(|s| s.kind == SignalKind::TestSkipped
+                    && s.path == "tests/a.rs" && s.line == Some(2)))
+        })
+    });
 }

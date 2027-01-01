@@ -757,6 +757,7 @@ fn action(paths: &ChannelPaths, command: Command) -> Result<Action> {
             from: None,
             remove: false,
             rebase_busy: false,
+            allow_flagged: false,
         },
         Command::CloseTerminal { terminal } => Action::CloseTerminal { terminal },
         Command::StartTerminal { terminal } => Action::StartTerminal { terminal },

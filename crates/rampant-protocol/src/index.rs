@@ -734,6 +734,11 @@ pub struct WorktreeRow {
     /// read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub upstream: Option<UpstreamRow>,
+    /// Reward-hacking signals on its changes since its base, as last
+    /// checked after an agent's turn or a merge: while it has any, a merge
+    /// needs a human's confirmation.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub signals: Vec<crate::WorktreeSignal>,
 }
 
 /// The remote branch a main checkout's branch tracks. rampantd asks the

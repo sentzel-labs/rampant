@@ -453,6 +453,31 @@ pub fn worktree_card(
                 lines.push(fact("Upstream", summary));
             }
             lines.push(fact("Folder", group.path.clone()));
+            if !group.signals.is_empty() {
+                lines.push(Line::default());
+                lines.push(Line::from(vec![
+                    Span::styled(
+                        format!("  ⚑ {} ", crate::worktree::flags_title(group.signals.len())),
+                        theme.fg(theme.scheme.fail),
+                    ),
+                    Span::styled("· merging it needs your confirmation", theme.muted()),
+                ]));
+                for s in group.signals.iter().take(crate::worktree::FLAGS_LISTED) {
+                    lines.push(Line::from(Span::styled(
+                        format!("  {}", s.describe()),
+                        theme.text(),
+                    )));
+                }
+                if group.signals.len() > crate::worktree::FLAGS_LISTED {
+                    lines.push(Line::from(Span::styled(
+                        format!(
+                            "  +{} more: rampant ctl worktree signals",
+                            group.signals.len() - crate::worktree::FLAGS_LISTED
+                        ),
+                        theme.faint(),
+                    )));
+                }
+            }
         }
         None => lines.push(fact("Folder", worktree.path.clone())),
     }

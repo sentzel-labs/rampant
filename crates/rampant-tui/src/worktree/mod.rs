@@ -50,7 +50,12 @@ pub enum Do {
         worktree: WorktreeRef,
         /// The user agreed to have it rebased under the agents at work.
         rebase_busy: bool,
+        /// The user saw its reward-hacking signals and merges anyway.
+        allow_flagged: bool,
     },
+    /// Opens the remove sheet, which merges first, for a worktree whose
+    /// signals the user saw.
+    MergeFlaggedAndRemove(WorktreeRef),
     /// Updates the main checkout `worktree`; `busy` updates it though an
     /// agent works there.
     Update {
@@ -336,9 +341,20 @@ pub fn command(app: &mut App, cmd: Cmd, out: &mut Out) -> bool {
                         true => rebase::merge_and_remove_blocked(app, &worktree),
                         false => None,
                     };
-                    match blocked {
-                        Some(why) => out.message(Tone::Plain, why),
-                        None => run(app, Do::Remove { worktree, merge }, out),
+                    let flags = merge.then(|| flagged(app, &worktree)).flatten();
+                    match (blocked, flags) {
+                        (Some(why), _) => out.message(Tone::Plain, why),
+                        (None, Some(lines)) => {
+                            let label = label(&app.sidebar.model, &worktree);
+                            let ask = sheet::Ask::new(
+                                format!("Merge and remove {label}"),
+                                lines,
+                                "Merge anyway…",
+                                Do::MergeFlaggedAndRemove(worktree),
+                            );
+                            out.ui(Ui::Overlay(Box::new(ask)));
+                        }
+                        (None, None) => run(app, Do::Remove { worktree, merge }, out),
                     }
                 }
                 None => out.message(Tone::Plain, "Not in a git worktree."),
@@ -360,6 +376,34 @@ pub fn command(app: &mut App, cmd: Cmd, out: &mut Out) -> bool {
     true
 }
 
+/// How many signals a worktree's card and its merge question list.
+pub const FLAGS_LISTED: usize = 6;
+
+/// `n` reward-hacking signals, as a heading says them.
+pub fn flags_title(n: usize) -> String {
+    rampant_view::fmt::plural(n, "reward-hacking signal", "reward-hacking signals")
+}
+
+/// What the question before merging `worktree` says of its signals, if it
+/// has any.
+fn flagged(app: &App, worktree: &WorktreeRef) -> Option<Vec<String>> {
+    let (_, group) = app.sidebar.model.worktree(worktree)?;
+    let signals = &group.signals;
+    if signals.is_empty() {
+        return None;
+    }
+    let mut lines = vec![format!(
+        "Its changes have {}: they may make checks pass by weakening them.",
+        flags_title(signals.len())
+    )];
+    lines.extend(signals.iter().take(FLAGS_LISTED).map(|s| s.describe()));
+    if signals.len() > FLAGS_LISTED {
+        lines.push(format!("and {} more", signals.len() - FLAGS_LISTED));
+    }
+    lines.push("Merge only once you have reviewed them.".to_owned());
+    Some(lines)
+}
+
 /// Does what a view asked.
 pub fn run(app: &mut App, what: Do, out: &mut Out) {
     let can_act = app.sync.state().can_act();
@@ -368,7 +412,29 @@ pub fn run(app: &mut App, what: Do, out: &mut Out) {
         Do::Merge {
             worktree,
             rebase_busy,
-        } => rebase::start_merge(app, worktree, rebase_busy, out),
+            allow_flagged,
+        } => match (!allow_flagged).then(|| flagged(app, &worktree)).flatten() {
+            Some(lines) => {
+                let label = label(&app.sidebar.model, &worktree);
+                let ask = sheet::Ask::new(
+                    format!("Merge {label}"),
+                    lines,
+                    "Merge anyway",
+                    Do::Merge {
+                        worktree,
+                        rebase_busy,
+                        allow_flagged: true,
+                    },
+                );
+                out.ui(Ui::Overlay(Box::new(ask)));
+            }
+            None => rebase::start_merge(app, worktree, rebase_busy, allow_flagged, out),
+        },
+        Do::MergeFlaggedAndRemove(worktree) => {
+            let name = label(&app.sidebar.model, &worktree);
+            let sheet = remove::Remove::new(worktree, name, true, out).allow_flagged();
+            out.ui(Ui::Overlay(Box::new(sheet)));
+        }
         Do::Update { worktree, busy } => rebase::start_update(app, worktree, busy, out),
         Do::Remove { worktree, merge } => {
             let name = label(&app.sidebar.model, &worktree);

@@ -228,6 +228,13 @@ pub enum FetchReq {
     /// What removing `worktree` would lose, and the token a
     /// [`RemoveWorktree`](crate::Action::RemoveWorktree) names it by.
     InspectWorktree { worktree: WorktreeRef },
+    /// `worktree`'s reward-hacking signals as last stored; with `check`,
+    /// checked again now.
+    WorktreeSignals {
+        worktree: WorktreeRef,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        check: bool,
+    },
     /// Whether `session` can move to another worktree, and what moving it
     /// means, for asking the user where to
     /// ([`MoveSession`](crate::Action::MoveSession)).
@@ -581,6 +588,9 @@ pub enum FetchBody {
     },
     InspectWorktree {
         inspection: Box<WorktreeInspection>,
+    },
+    WorktreeSignals {
+        signals: Vec<crate::WorktreeSignal>,
     },
     MoveOptions {
         options: MoveOptions,

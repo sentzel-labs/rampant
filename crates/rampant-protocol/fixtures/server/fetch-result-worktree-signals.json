@@ -1,0 +1,36 @@
+{
+  "FetchResult": {
+    "req": 14,
+    "body": {
+      "Ok": {
+        "WorktreeSignals": {
+          "signals": [
+            {
+              "kind": "test_removed",
+              "path": "tests/merge.rs"
+            },
+            {
+              "kind": "test_skipped",
+              "path": "tests/api.rs",
+              "line": 12,
+              "matched": "#[ignore",
+              "text": "#[ignore]"
+            },
+            {
+              "kind": "suppression",
+              "path": "src/lib.rs",
+              "line": 3,
+              "matched": "#[allow(",
+              "text": "#[allow(dead_code)]"
+            },
+            {
+              "kind": "protected",
+              "path": ".github/workflows/ci.yml",
+              "matched": ".github/"
+            }
+          ]
+        }
+      }
+    }
+  }
+}
