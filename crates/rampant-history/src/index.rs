@@ -50,7 +50,7 @@ pub const INDEX_FILE: &str = "history.sqlite";
 
 /// Bumped whenever the schema or what adapters read changes; an index of
 /// another version is deleted and built again.
-const VERSION: i64 = 17;
+const VERSION: i64 = 18;
 
 /// How long a session's document in `sessions_text` stands before it is
 /// written again for more messages, for each KiB of it, and at most.
@@ -463,7 +463,6 @@ impl Index {
     /// newest first, and forgets those that are gone.
     pub fn sync(&mut self, opts: SyncOptions<'_>) -> Result<SyncStats> {
         let mut stats = SyncStats::default();
-        self.sync_opencode(&mut stats, opts.stop)?;
         let mut sources = Vec::new();
         for a in &self.adapters {
             a.discover(&mut sources);
@@ -488,9 +487,6 @@ impl Index {
             jobs.push(Job { source, stat });
         }
         for (path, k) in &known {
-            if k.harness == Harness::OpenCode.as_str() {
-                continue;
-            }
             let gone = || match Harness::parse(&k.harness).and_then(|h| self.adapter(h)) {
                 Some(adapter) => adapter.gone(Path::new(path)),
                 None => !Path::new(path).exists(),
@@ -536,9 +532,6 @@ impl Index {
             return Ok((self.sync(opts)?, None));
         }
         let mut stats = SyncStats::default();
-        if changes.opencode {
-            self.sync_opencode(&mut stats, opts.stop)?;
-        }
         let mut sessions = Vec::new();
         let mut cursors = HashMap::new();
         let mut jobs = Vec::new();
@@ -592,7 +585,7 @@ impl Index {
         }
         sessions.sort_unstable();
         sessions.dedup();
-        Ok((stats, (!changes.opencode).then_some(sessions)))
+        Ok((stats, Some(sessions)))
     }
 
     /// Reads `jobs`, newest first, the files known before read on from
@@ -1700,7 +1693,6 @@ const IN_PROFILE: &str = "(?3 IS NULL OR s.profile_id = ?3)";
 
 mod browse;
 pub mod hidden;
-mod opencode;
 mod rank;
 
 pub use browse::{Filter, Message, Messages, Order, Page, Position, Scope};

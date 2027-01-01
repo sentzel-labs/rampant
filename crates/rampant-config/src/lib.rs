@@ -366,31 +366,10 @@ pub struct Github {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Agents {
     /// `agents.default_mode.<harness>`: the mode a new session of
-    /// Claude Code, agy, OpenCode or Codex starts in. OpenCode takes
-    /// `default` (Build) or `plan`. Claude Code and OpenCode keep their
-    /// own defaults unless configured. agy and Codex start in
-    /// `bypassPermissions`. The composer's Mode menu writes it for the
-    /// session's harness ("Use … for new … sessions").
+    /// Claude Code starts in. It keeps its own default unless configured.
+    /// The composer's Mode menu writes it for the session's harness ("Use …
+    /// for new … sessions").
     pub default_mode: BTreeMap<Harness, AgentMode>,
-    /// Set `agents.hide_older_models.codex` to show the newest version of
-    /// each GPT family in the Codex model picker. It defaults to `false`.
-    /// Saving `config.yaml` updates open sessions too.
-    ///
-    /// ```yaml
-    /// agents:
-    ///   hide_older_models:
-    ///     codex: true
-    /// ```
-    ///
-    /// For IDs like `gpt-6-sol` and `gpt-6.1-sol`, rampant groups by the full
-    /// suffix (lowercase words separated by hyphens) and compares major
-    /// and minor numbers, treating a missing minor as zero. For example,
-    /// `gpt-6.10-sol` supersedes `gpt-6.9-sol`, while `gpt-6-sol-mini` stays
-    /// separate. The picker keeps Codex's order and labels, leaves other
-    /// IDs alone and always shows the next turn's model checked, even
-    /// when it's an older default. Sessions, effort choices, presets and
-    /// the CLI still use the full catalog.
-    pub hide_older_codex_models: bool,
     /// Set `agents.hide_older_models.claude` to show the newest version of
     /// each Claude family (Opus, Sonnet and so on) in the Claude Code
     /// model picker. It defaults to `false`. Saving `config.yaml` updates
@@ -405,8 +384,7 @@ pub struct Agents {
     /// An alias such as `opus` counts as the version it resolves to, and
     /// versions compare by number, so `claude-opus-5-6` supersedes
     /// `claude-opus-5`. A model with a context window tag, such as
-    /// `opus[1m]`, is only superseded by one with the same tag. As with
-    /// Codex, the picker keeps the order and labels, leaves other IDs
+    /// `opus[1m]`, is only superseded by one with the same tag. The picker keeps the order and labels, leaves other IDs
     /// alone and always shows the next turn's model checked. Sessions,
     /// effort choices, presets and the CLI still use the full catalog.
     pub hide_older_claude_models: bool,
@@ -439,7 +417,7 @@ pub struct Agents {
     /// latest run. Default `true`.
     pub direnv: bool,
     /// `agents.default_harness`: the agent `rampant agent new` starts when
-    /// nothing else chooses one: `claude`, `agy`, `pi`, `codex` or `opencode`. A new
+    /// nothing else chooses one: `claude` or `pi`. A new
     /// agent's harness comes from `--harness`, else its `--agent` preset,
     /// else the agent session running the command, else this. Its model
     /// and effort come from `--model` and `--effort`, else the preset,
@@ -454,19 +432,19 @@ pub struct Agents {
     /// listed that can, and only when none can, an unlisted one that can.
     /// A session already running a hidden agent keeps it, and `rampant agent
     /// new`, `--harness` and `agents.default_harness` still start any
-    /// agent. Each entry is `claude`, `agy`, `pi`, `codex` or `opencode`, at most once;
+    /// agent. Each entry is `claude` or `pi`, at most once;
     /// a list naming no agent, another name or one twice is an error and
     /// the default applies. Default: every agent, in the order `claude`,
-    /// `pi`, `agy`, `codex`, `opencode`.
+    /// `pi`.
     ///
     /// ```yaml
     /// agents:
-    ///   order: [codex, claude, pi]
+    ///   order: [pi, claude]
     /// ```
     pub order: Option<Vec<Harness>>,
     /// `agents.presets.<name>`: a named way to start an agent, which
     /// `rampant agent new --agent <name>` applies. Each has the optional keys
-    /// `harness` (`claude`, `agy`, `pi`, `codex` or `opencode`; without it the harness
+    /// `harness` (`claude` or `pi`; without it the harness
     /// `new` would take anyway, see `agents.default_harness`), `model` and
     /// `effort`, the last two ones its harness lists, Claude's where it
     /// names none. A flag
@@ -476,7 +454,7 @@ pub struct Agents {
     /// ```yaml
     /// agents:
     ///   presets:
-    ///     reviewer: { harness: codex, model: gpt-5.5, effort: high }
+    ///     reviewer: { harness: pi, model: openai/gpt-5.5, effort: high }
     /// ```
     pub presets: BTreeMap<String, AgentPreset>,
 }
@@ -497,7 +475,6 @@ impl Default for Agents {
     fn default() -> Self {
         Self {
             default_mode: BTreeMap::new(),
-            hide_older_codex_models: false,
             hide_older_claude_models: false,
             idle_stop: Some(Duration::from_secs(3600)),
             auto_continue: true,
@@ -524,12 +501,12 @@ pub struct Titles {
     pub generate: bool,
     /// `titles.harness`: the agent asked for titles and for the names of
     /// branches made for a prompt, one of [`Titles::HARNESSES`]: `claude`
-    /// (`claude -p`), `codex` (`codex exec`) or `pi` (`pi -p`). Unset, the
+    /// (`claude -p`) or `pi` (`pi -p`). Unset, the
     /// first of them the profile can run and finds installed.
     pub harness: Option<Harness>,
     /// `titles.model`: the model the harness is given for it, an alias
     /// like `haiku` or a full model name. Default: `haiku` for Claude Code,
-    /// the agent's own default model for Codex and Pi.
+    /// the agent's own default model for Pi.
     pub model: Option<String>,
 }
 
@@ -539,10 +516,10 @@ impl Titles {
 
     /// The agents that can be asked, in the order an unset
     /// `titles.harness` tries them.
-    pub const HARNESSES: [Harness; 3] = [Harness::Claude, Harness::Codex, Harness::Pi];
+    pub const HARNESSES: [Harness; 2] = [Harness::Claude, Harness::Pi];
 
     /// The model `harness` is given: `titles.model`, else Claude Code's
-    /// [`Titles::CLAUDE_MODEL`]; `None` for Codex's and Pi's own.
+    /// [`Titles::CLAUDE_MODEL`]; `None` for Pi's own.
     pub fn model(&self, harness: Harness) -> Option<&str> {
         match (&self.model, harness) {
             (Some(model), _) => Some(model),
@@ -1329,33 +1306,6 @@ const KEYS: &[Key] = &[
         default: "Claude Code's own",
     },
     Key {
-        path: "agents.default_mode.opencode",
-        set: |c, n, _| set_mode(c, Harness::OpenCode, n),
-        get: |c| get_mode(c, Harness::OpenCode),
-        default: "OpenCode's own",
-    },
-    Key {
-        path: "agents.default_mode.agy",
-        set: |c, n, _| set_mode(c, Harness::Agy, n),
-        get: |c| get_mode(c, Harness::Agy),
-        default: "bypassPermissions",
-    },
-    Key {
-        path: "agents.default_mode.codex",
-        set: |c, n, _| set_mode(c, Harness::Codex, n),
-        get: |c| get_mode(c, Harness::Codex),
-        default: "bypassPermissions",
-    },
-    Key {
-        path: "agents.hide_older_models.codex",
-        set: |c, n, _| {
-            c.agents.hide_older_codex_models = boolean(n)?;
-            Ok(())
-        },
-        get: |c| Some(c.agents.hide_older_codex_models.to_string()),
-        default: "",
-    },
-    Key {
         path: "agents.hide_older_models.claude",
         set: |c, n, _| {
             c.agents.hide_older_claude_models = boolean(n)?;
@@ -1403,10 +1353,13 @@ const KEYS: &[Key] = &[
     Key {
         path: "agents.default_harness",
         set: |c, n, _| {
-            let text = scalar(n, "claude, agy, pi, codex or opencode")?;
-            let harness = (text.trim().parse::<Harness>()).map_err(|_| {
-                format!("expected claude, agy, pi, codex or opencode, not {text:?}")
-            })?;
+            let text = scalar(n, "claude or pi")?;
+            // A removed agent's name is left unset, as if not written.
+            if Harness::is_removed(text.trim()) {
+                return Ok(());
+            }
+            let harness = (text.trim().parse::<Harness>())
+                .map_err(|_| format!("expected claude or pi, not {text:?}"))?;
             c.agents.default_harness = Some(harness);
             Ok(())
         },
@@ -1416,7 +1369,11 @@ const KEYS: &[Key] = &[
     Key {
         path: "agents.order",
         set: |c, n, _| {
-            c.agents.order = Some(harnesses(n)?);
+            let order = harnesses(n)?;
+            // A list of only removed agents is left unset.
+            if !order.is_empty() {
+                c.agents.order = Some(order);
+            }
             Ok(())
         },
         get: |c| {
@@ -1424,7 +1381,7 @@ const KEYS: &[Key] = &[
             let names: Vec<_> = order.iter().map(|h| h.as_str()).collect();
             Some(format!("[{}]", names.join(", ")))
         },
-        default: "[claude, pi, agy, codex, opencode]",
+        default: "[claude, pi]",
     },
     Key {
         path: "titles.generate",
@@ -1485,20 +1442,24 @@ const KEYS: &[Key] = &[
             Ok(())
         },
         get: |c| c.titles.model.clone(),
-        default: "haiku for claude, the agent's default model for codex and pi",
+        default: "haiku for claude, the agent's default model for pi",
     },
     Key {
         path: "titles.harness",
         set: |c, n, _| {
-            let text = scalar(n, "claude, codex or pi")?;
+            let text = scalar(n, "claude or pi")?;
+            // A removed agent's name is left unset: the first installed is tried.
+            if Harness::is_removed(text.trim()) {
+                return Ok(());
+            }
             c.titles.harness = match text.trim().parse::<Harness>() {
                 Ok(harness) if Titles::HARNESSES.contains(&harness) => Some(harness),
-                _ => return Err(format!("expected claude, codex or pi, not {text:?}")),
+                _ => return Err(format!("expected claude or pi, not {text:?}")),
             };
             Ok(())
         },
         get: |c| c.titles.harness.map(|h| h.as_str().to_owned()),
-        default: "the first of claude, codex and pi installed",
+        default: "the first of claude and pi installed",
     },
     Key {
         path: "sidebar.outside_processes",
@@ -1856,6 +1817,9 @@ impl Merge<'_> {
             }
             let group = format!("{path}.");
             if !KEYS.iter().any(|k| k.path.starts_with(&group)) {
+                if Harness::is_removed_setting(&path) {
+                    continue;
+                }
                 let message = if worktree::has(&path) {
                     "unknown key here, set it in a project's .rampant.yaml"
                 } else {
@@ -2023,21 +1987,27 @@ fn bar_entries(node: &Node) -> Result<(BarNames, Vec<(u32, String)>), String> {
 
 /// A list of harnesses, each named once, with at least one.
 fn harnesses(node: &Node) -> Result<Vec<Harness>, String> {
-    const EXPECTED: &str = "a list of claude, agy, pi, codex or opencode";
+    const EXPECTED: &str = "a list of claude or pi";
     let Kind::Seq(items) = &node.kind else {
         return Err(format!("expected {EXPECTED}"));
     };
     let mut out = Vec::new();
+    let mut removed = false;
     for item in items {
         let text = scalar(item, EXPECTED)?;
+        // A removed agent's name is skipped: the others stay listed.
+        if Harness::is_removed(text.trim()) {
+            removed = true;
+            continue;
+        }
         let harness = (text.trim().parse::<Harness>())
-            .map_err(|_| format!("expected claude, agy, pi, codex or opencode, not {text:?}"))?;
+            .map_err(|_| format!("expected claude or pi, not {text:?}"))?;
         if out.contains(&harness) {
             return Err(format!("{} is listed twice", harness.as_str()));
         }
         out.push(harness);
     }
-    if out.is_empty() {
+    if out.is_empty() && !removed {
         return Err("expected at least one agent".to_owned());
     }
     Ok(out)

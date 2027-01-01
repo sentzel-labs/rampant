@@ -30,7 +30,7 @@ use crate::{expand_home, scalar};
 ///     - path: ~/.local/state/other-tool/calls.jsonl
 ///       id_field: thread_id
 ///       harness_field: backend
-///       harness_values: { codex_cli: codex, claude_cli: claude }
+///       harness_values: { pi_cli: pi, claude_cli: claude }
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct HiddenSource {
@@ -48,7 +48,7 @@ pub struct HiddenSource {
 /// Which harness a line's session is of.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum HarnessOf {
-    /// `harness`: every line's: `claude`, `codex`, `agy` or `pi`.
+    /// `harness`: every line's: `claude` or `pi`.
     Fixed(Harness),
     /// `harness_field`: the top-level string field naming it, and
     /// `harness_values`, what each of that field's values stands for. Without
@@ -71,12 +71,7 @@ impl HiddenSource {
             .filter(|dir| dir.is_absolute())
             .unwrap_or_else(|| home.join(".local/state"))
             .join("consult-llm/sessions");
-        let values = [
-            ("claude_cli", Harness::Claude),
-            ("codex_cli", Harness::Codex),
-            ("agy", Harness::Agy),
-            ("pi_cli", Harness::Pi),
-        ];
+        let values = [("claude_cli", Harness::Claude), ("pi_cli", Harness::Pi)];
         let source = |path: PathBuf, dir| Self {
             path,
             dir,

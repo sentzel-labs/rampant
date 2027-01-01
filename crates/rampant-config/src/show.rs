@@ -156,12 +156,8 @@ pub(crate) fn sections(config: &Config, parsed: &Parsed, rows: &mut Vec<Shown>) 
             ("roots", format!("[{}]", roots.join(", "))),
             ("claude_dir", path(&p.claude_dir)),
             ("pi_dir", path(&p.pi_dir)),
-            ("codex_dir", path(&p.codex_dir)),
             ("gh_config_dir", gh),
             ("env", format!("[{}]", env.join(", "))),
-            ("codex", p.codex.to_string()),
-            ("agy", p.agy.to_string()),
-            ("opencode", p.opencode.to_string()),
             ("default", p.default.to_string()),
         ] {
             row(key(field), value, source);

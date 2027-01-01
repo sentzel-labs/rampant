@@ -259,9 +259,6 @@ pub struct AppConfig {
     /// in, where the file names one.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub default_modes: std::collections::BTreeMap<rampant_model::Harness, rampant_model::AgentMode>,
-    /// `agents.hide_older_models.codex`, for the composer's model picker.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub hide_older_codex_models: bool,
     /// `agents.hide_older_models.claude`, likewise.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hide_older_claude_models: bool,
@@ -284,8 +281,7 @@ impl AppConfig {
     pub fn hides_older_models(&self, harness: rampant_model::Harness) -> bool {
         match harness {
             rampant_model::Harness::Claude => self.hide_older_claude_models,
-            rampant_model::Harness::Codex => self.hide_older_codex_models,
-            _ => false,
+            rampant_model::Harness::Pi => false,
         }
     }
 }
@@ -484,7 +480,6 @@ mod tests {
             banners: Default::default(),
             notification_sounds: Default::default(),
             default_modes: Default::default(),
-            hide_older_codex_models: false,
             hide_older_claude_models: false,
             agent_order: None,
             diagnostics: Vec::new(),
@@ -514,12 +509,6 @@ mod tests {
         let value = serde_json::to_value(&claude).unwrap();
         let decoded: AppConfig = serde_json::from_value(value).unwrap();
         assert_eq!(hiding(&decoded), [Harness::Claude]);
-
-        let codex = AppConfig {
-            hide_older_codex_models: true,
-            ..sample_app_config()
-        };
-        assert_eq!(hiding(&codex), [Harness::Codex]);
     }
 
     #[test]

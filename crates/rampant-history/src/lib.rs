@@ -17,10 +17,8 @@
 //! names what deleting a session moves to the Trash, which rampantd does.
 
 pub mod adapters;
-pub mod agy;
 pub mod cursor;
 pub mod index;
-pub mod opencode;
 mod snippet;
 pub mod usage;
 
@@ -29,8 +27,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 pub use adapters::{
-    Adapter, Changes, Store, Stores, Watched, adapters, adapters_with, codex_rollout,
-    pi_session_file,
+    Adapter, Changes, Store, Stores, Watched, adapters, adapters_with, pi_session_file,
 };
 pub use rampant_model::{Harness, ToolKind};
 

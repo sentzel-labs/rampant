@@ -124,12 +124,11 @@ fn a_new_inode_is_a_rewrite() {
 fn compressed_files_are_read_whole() {
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("r.jsonl.zst");
-    let body = r#"{"type":"session_meta","payload":{"id":"c","cwd":"/c"}}
-{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"zipped"}]}}"#;
+    let body = r#"{"type":"user","sessionId":"c","cwd":"/c","timestamp":"2026-01-01T00:00:00Z","message":{"id":"m","content":"zipped"}}"#;
     fs::write(&path, zstd::encode_all(body.as_bytes(), 3).unwrap()).unwrap();
-    let a = crate::adapters::Codex::at(PathBuf::new());
+    let a = crate::adapters::Claude::at(PathBuf::new());
     let s = Source {
-        harness: Harness::Codex,
+        harness: Harness::Claude,
         path: path.clone(),
         compressed: true,
         native_id: None,

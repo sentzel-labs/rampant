@@ -47,7 +47,6 @@ const MAX_WARNINGS: usize = 20;
 /// A name stays once it is here, as items name it.
 pub const ICONS: &[&str] = &[
     "agent",
-    "agy",
     "alarm",
     "archive",
     "battery",
@@ -66,7 +65,6 @@ pub const ICONS: &[&str] = &[
     "claude",
     "clock",
     "cloud",
-    "codex",
     "cpu",
     "database",
     "diamond",
@@ -90,7 +88,6 @@ pub const ICONS: &[&str] = &[
     "moon",
     "music",
     "network",
-    "opencode",
     "paperclip",
     "pause",
     "pencil",

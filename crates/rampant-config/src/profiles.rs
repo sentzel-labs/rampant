@@ -22,10 +22,9 @@ const COLORS: [&str; 6] = [
 ];
 
 /// The variables a profile has keys for, which its `env` can't set.
-const DIR_VARS: [(&str, &str); 4] = [
+const DIR_VARS: [(&str, &str); 3] = [
     (Harness::CLAUDE_CONFIG_ENV, "claude_dir"),
     (Harness::PI_CONFIG_ENV, "pi_dir"),
-    (Harness::CODEX_CONFIG_ENV, "codex_dir"),
     ("GH_CONFIG_DIR", "gh_config_dir"),
 ];
 
@@ -45,22 +44,12 @@ pub struct Profile {
     pub claude_dir: PathBuf,
     /// `pi_dir`: Pi's `PI_CODING_AGENT_DIR`. Default `~/.pi/agent`.
     pub pi_dir: PathBuf,
-    /// `codex_dir`: Codex's `CODEX_HOME`. Default `~/.codex`.
-    pub codex_dir: PathBuf,
     /// `gh_config_dir`: gh's `GH_CONFIG_DIR`. Default: gh's own, which
     /// every profile shares; gh picks the login by host.
     pub gh_config_dir: Option<PathBuf>,
     /// `env`: variables set on every child, over everything else, such as
     /// an API key. The only way a credential reaches a child.
     pub env: BTreeMap<String, String>,
-    /// `codex`: whether Codex can run, for a profile with no Codex
-    /// account. Default true.
-    pub codex: bool,
-    /// `agy`: whether agy can run. It has one login for every profile.
-    /// Default true.
-    pub agy: bool,
-    /// Whether this profile can start OpenCode. Defaults to true.
-    pub opencode: bool,
     /// `default: true`: the profile a directory outside every profile's
     /// roots is offered in first, and the one shown at first.
     pub default: bool,
@@ -76,12 +65,8 @@ impl fmt::Debug for Profile {
             .field("roots", &self.roots)
             .field("claude_dir", &self.claude_dir)
             .field("pi_dir", &self.pi_dir)
-            .field("codex_dir", &self.codex_dir)
             .field("gh_config_dir", &self.gh_config_dir)
             .field("env", &self.env.keys().collect::<Vec<_>>())
-            .field("codex", &self.codex)
-            .field("agy", &self.agy)
-            .field("opencode", &self.opencode)
             .field("default", &self.default)
             .finish()
     }
@@ -101,23 +86,17 @@ impl Profile {
             roots: Vec::new(),
             claude_dir: Harness::Claude.default_config_dir(home),
             pi_dir: Harness::Pi.default_config_dir(home),
-            codex_dir: Harness::Codex.default_config_dir(home),
             gh_config_dir: None,
             env: BTreeMap::new(),
-            codex: true,
-            agy: true,
-            opencode: true,
             default: false,
         }
     }
 
-    /// Each directory of this profile with the key that sets it; none for
-    /// Codex when it's off.
+    /// Each directory of this profile with the key that sets it.
     pub fn dirs(&self) -> impl Iterator<Item = (&'static str, &Path)> {
         [
             ("claude_dir", Some(&self.claude_dir)),
             ("pi_dir", Some(&self.pi_dir)),
-            ("codex_dir", self.codex.then_some(&self.codex_dir)),
             ("gh_config_dir", self.gh_config_dir.as_ref()),
         ]
         .into_iter()
@@ -306,7 +285,6 @@ impl Merge<'_> {
                 "roots" => crate::directories(value, home).map(|roots| profile.roots = roots),
                 "claude_dir" => directory(value, home).map(|d| profile.claude_dir = d),
                 "pi_dir" => directory(value, home).map(|d| profile.pi_dir = d),
-                "codex_dir" => directory(value, home).map(|d| profile.codex_dir = d),
                 "gh_config_dir" => directory(value, home).map(|d| profile.gh_config_dir = Some(d)),
                 "env" => match self.env(value, &shown) {
                     Some(env) => {
@@ -318,9 +296,8 @@ impl Merge<'_> {
                         continue;
                     }
                 },
-                "codex" => boolean(value).map(|on| profile.codex = on),
-                "opencode" => boolean(value).map(|on| profile.opencode = on),
-                "agy" => boolean(value).map(|on| profile.agy = on),
+                // Keys of the agents rampant no longer runs are ignored.
+                "codex_dir" | "codex" | "agy" | "opencode" => Ok(()),
                 "default" => boolean(value).map(|on| profile.default = on),
                 // A misspelt directory would quietly be the default one,
                 // another account's.

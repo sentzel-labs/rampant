@@ -3,7 +3,7 @@ use super::*;
 fn parse(adapter: &dyn Adapter, lines: &[&str]) -> Parsed {
     let source = Source {
         harness: adapter.harness(),
-        path: PathBuf::from(crate::agy::Transcript::Full.file_name()),
+        path: PathBuf::from("transcript.jsonl"),
         compressed: false,
         native_id: None,
     };
@@ -42,24 +42,14 @@ fn small_formats_parse() {
         assert_eq!(v["list"].as_array().unwrap().len(), 8);
     }
     {
-        let p =
-            Path::new("rollout-2026-11-01T10-52-47-01a1964f-b02a-79c3-8696-ec0eb323138b.jsonl.zst");
-        assert_eq!(
-            rollout_id(p).as_deref(),
-            Some("01a1964f-b02a-79c3-8696-ec0eb323138b")
-        );
-    }
-    {
         let s = SessionRef {
             native_id: "id1",
             cwd: Some("/w"),
             path: Path::new("/p/f.jsonl"),
         };
-        let codex = Codex::at(PathBuf::new());
         let pi = Pi::at(PathBuf::new());
         let claude = Claude::at(PathBuf::new());
         let argv = |a: &dyn Adapter| a.resume(&s).join(" ");
-        assert_eq!(argv(&codex), "codex resume id1");
         assert_eq!(argv(&pi), "pi --session /p/f.jsonl");
         assert_eq!(argv(&claude), "claude --resume id1");
     }
@@ -236,130 +226,6 @@ fn pi_reads_its_header_name_and_text_blocks() {
 }
 
 #[test]
-fn agy_unwraps_prompts_and_reads_tool_calls_but_not_tool_steps() {
-    let agy = Agy {
-        root: PathBuf::new(),
-    };
-    let p = parse(
-        &agy,
-        &[
-            r#"{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","created_at":"2026-01-01T00:00:00Z","content":"<USER_REQUEST>\nwrite it\n</USER_REQUEST>\n<ADDITIONAL_METADATA>m</ADDITIONAL_METADATA>"}"#,
-            r#"{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","tool_calls":[{"name":"run_command","args":{"CommandLine":"ls"}}]}"#,
-            r#"{"step_index":2,"source":"MODEL","type":"GENERIC","content":"file contents"}"#,
-            r#"{"step_index":3,"source":"MODEL","type":"PLANNER_RESPONSE","content":"Done."}"#,
-        ],
-    );
-    assert_eq!(
-        texts(&p),
-        [
-            (Role::User, "write it"),
-            (
-                Role::Tool,
-                r#"{"tool":"Bash","name":"run_command","input":{"command":"ls"}}"#
-            ),
-            (Role::Assistant, "Done.")
-        ]
-    );
-}
-
-#[test]
-fn codex_reads_messages_and_tool_calls_but_not_instructions_or_tool_output() {
-    let codex = Codex::at(PathBuf::new());
-    let p = parse(
-        &codex,
-        &[
-            r#"{"timestamp":"2026-01-01T00:00:00Z","type":"session_meta","payload":{"id":"c1","cwd":"/c"}}"#,
-            r#"{"type":"response_item","payload":{"type":"message","role":"developer","content":[{"type":"input_text","text":"rules"}]}}"#,
-            r##"{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"# AGENTS.md instructions for /c"},{"type":"input_text","text":"<environment_context>x</environment_context>"},{"type":"input_text","text":"add a flag"}]}}"##,
-            r#"{"type":"response_item","payload":{"type":"custom_tool_call","name":"exec","input":"ls"}}"#,
-            r#"{"type":"response_item","payload":{"type":"custom_tool_call_output","output":"secret"}}"#,
-            r#"{"type":"response_item","payload":{"type":"function_call_output","output":"also secret"}}"#,
-            r#"{"type":"response_item","payload":{"type":"function_call","name":"shell","arguments":"{\"command\":[\"git\",\"status\"]}"}}"#,
-            r#"{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Added."}]}}"#,
-            r#"{"type":"event_msg","payload":{"type":"agent_message","message":"Added."}}"#,
-        ],
-    );
-    assert_eq!(
-        (p.native_id.as_deref(), p.cwd.as_deref()),
-        (Some("c1"), Some("/c"))
-    );
-    assert_eq!(
-        texts(&p),
-        [
-            (Role::User, "add a flag"),
-            (
-                Role::Tool,
-                r#"{"tool":"Other","name":"exec","input":{"code":"ls"}}"#
-            ),
-            (
-                Role::Tool,
-                r#"{"tool":"Bash","name":"shell","input":{"command":"git status"}}"#
-            ),
-            (Role::Assistant, "Added.")
-        ]
-    );
-}
-
-#[test]
-fn codex_reads_tool_calls_but_not_context() {
-    {
-        let (tool, input) = codex_call(
-            "exec",
-            Value::String(
-                r#"text(await tools.exec_command({cmd:"cargo test -p x", yield_time_ms:1000}))"#
-                    .into(),
-            ),
-        );
-        assert_eq!(
-            (tool, input),
-            (
-                ToolKind::Bash,
-                serde_json::json!({"command": "cargo test -p x"})
-            )
-        );
-        let (tool, input) = codex_call(
-            "exec",
-            Value::String(r#"text(await tools.apply_patch("*** Begin Patch\n*** Update File: /w/a.rs\n@@\n-x\n+y\n*** End Patch"))"#.into()),
-        );
-        assert_eq!(
-            (tool, input),
-            (ToolKind::Edit, serde_json::json!({"file_path": "/w/a.rs"}))
-        );
-        let (tool, input) = codex_call(
-            "exec",
-            Value::String(r#"text((await tools.exec_command({cmd:`rg -n 'a\`b' src`})))"#.into()),
-        );
-        assert_eq!(
-            (tool, input),
-            (
-                ToolKind::Bash,
-                serde_json::json!({"command": "rg -n 'a`b' src"})
-            )
-        );
-    }
-    {
-        for generated in [
-            "<environment_context>\n  <cwd>/x</cwd>",
-            "<realtime_delegation> <source>",
-            "<in-app-browser-context>",
-            "<image name=[Image #1] path=\"/tmp/a.png\">",
-            "</image>",
-            "<no retained transcript delta entries>\n",
-            "# AGENTS.md instructions for /x",
-        ] {
-            assert!(codex_generated(generated), "{generated}");
-        }
-        for typed in [
-            "<div> is centered wrong",
-            "<T> generics in Rust",
-            "fix <this>",
-        ] {
-            assert!(!codex_generated(typed), "{typed}");
-        }
-    }
-}
-
-#[test]
 fn discovery_finds_each_layout() {
     let tmp = tempfile::tempdir().unwrap();
     let r = tmp.path();
@@ -371,19 +237,9 @@ fn discovery_finds_each_layout() {
     mk("claude/projects/-w/aaa.jsonl");
     mk("claude/projects/-w/aaa/subagents/agent-1.jsonl");
     mk("pi/sessions/--w--/2026-01-01T00-00-00-000Z_p1.jsonl");
-    mk("agy/brain/g1/.system_generated/logs/transcript.jsonl");
-    mk("agy/brain/g1/.system_generated/logs/transcript_full.jsonl");
-    mk(
-        "codex/sessions/2026/01/02/rollout-2026-01-02T00-00-00-01a1964f-b02a-79c3-8696-ec0eb323138b.jsonl.zst",
-    );
-    mk("codex/archived_sessions/rollout-x-01a1964f-b02a-79c3-8696-ec0eb323138c.jsonl");
     let adapters: Vec<Box<dyn Adapter>> = vec![
         Box::new(Claude::at(r.join("claude"))),
         Box::new(Pi::at(r.join("pi"))),
-        Box::new(Agy {
-            root: r.join("agy"),
-        }),
-        Box::new(Codex::at(r.join("codex"))),
     ];
     let mut found = Vec::new();
     for a in &adapters {
@@ -400,7 +256,7 @@ fn discovery_finds_each_layout() {
             )
         })
         .collect();
-    assert_eq!(got.len(), 5, "{got:#?}");
+    assert_eq!(got.len(), 2, "{got:#?}");
     assert!(got.contains(&(
         Harness::Claude,
         "claude/projects/-w/aaa.jsonl".into(),
@@ -413,14 +269,6 @@ fn discovery_finds_each_layout() {
         false,
         Some("p1".into())
     )));
-    assert!(got.contains(&(
-        Harness::Agy,
-        "agy/brain/g1/.system_generated/logs/transcript_full.jsonl".into(),
-        false,
-        Some("g1".into())
-    )));
-    assert!(got.iter().any(|g| g.0 == Harness::Codex && g.2));
-    assert!(got.iter().any(|g| g.0 == Harness::Codex && !g.2));
 }
 
 #[test]
@@ -447,24 +295,6 @@ fn deleting_a_session_takes_what_its_harness_keeps_of_it_alone() {
     assert_eq!(
         claude.deleted("bbb", std::slice::from_ref(&b)),
         std::slice::from_ref(&b)
-    );
-
-    let agy = Agy {
-        root: r.join("agy"),
-    };
-    let full = mk("agy/brain/g1/.system_generated/logs/transcript_full.jsonl");
-    mk("agy/brain/g1/.system_generated/logs/transcript.jsonl");
-    mk("agy/conversations/g1.db");
-    mk("agy/conversations/g1.db-wal");
-    mk("agy/conversations/g2.db");
-    mk("agy/conversation_summaries.db");
-    assert_eq!(
-        agy.deleted("g1", &[full]),
-        [
-            r.join("agy/brain/g1"),
-            r.join("agy/conversations/g1.db"),
-            r.join("agy/conversations/g1.db-wal"),
-        ]
     );
 
     let pi = Pi::at(r.join("pi"));
@@ -523,11 +353,11 @@ fn claude_sessions_are_found_under_each_config_dir() {
     assert!(!claude.gone(&r.join("work/projects/-x/bbb.jsonl")));
 }
 
-/// Pi's and Codex's transcripts are listed from each of their stores, a
-/// transcript is the profile's of the store that lists it, and one no
-/// store of its harness lists is gone, though under another's directory.
+/// Pi's transcripts are listed from each of its stores, a transcript is the
+/// profile's of the store that lists it, and one no store of its harness
+/// lists is gone, though under another's directory.
 #[test]
-fn pi_and_codex_sessions_are_found_in_each_store_and_owned_by_the_one_listing_them() {
+fn pi_sessions_are_found_in_each_store_and_owned_by_the_one_listing_them() {
     let tmp = tempfile::tempdir().unwrap();
     let r = tmp.path();
     let mk = |rel: &str| {
@@ -538,43 +368,32 @@ fn pi_and_codex_sessions_are_found_in_each_store_and_owned_by_the_one_listing_th
     };
     let home = mk("home/sessions/--w--/2026-01-01T00-00-00-000Z_p1.jsonl");
     let work = mk("work/agent/sessions/--w--/2026-01-01T00-00-00-000Z_p2.jsonl");
-    let rollout = mk("codex/archived_sessions/rollout-2026-01-01T00-00-00-c1.jsonl");
     // A store inside another's sessions, which the outer one doesn't list.
     let nested = mk("home/sessions/inner/sessions/--w--/2026-01-01T00-00-00-000Z_p3.jsonl");
     let stores = vec![
         Store::new(Harness::Pi, r.join("home"), "personal"),
         Store::new(Harness::Pi, r.join("work/agent"), "work"),
         Store::new(Harness::Pi, r.join("home/sessions/inner"), "work"),
-        Store::new(Harness::Codex, r.join("codex"), "work"),
         Store::new(Harness::Claude, r.join("work"), "personal"),
     ];
     let shared = Stores::new(stores.clone());
     let pi = Pi {
         stores: shared.clone(),
     };
-    let codex = Codex {
-        stores: shared.clone(),
-    };
     let mut found = Vec::new();
     pi.discover(&mut found);
-    codex.discover(&mut found);
     let mut paths: Vec<_> = found.into_iter().map(|s| s.path).collect();
     paths.sort();
-    assert_eq!(
-        paths,
-        [rollout.clone(), home.clone(), nested.clone(), work.clone()]
-    );
+    assert_eq!(paths, [home.clone(), nested.clone(), work.clone()]);
     let owner = |h, p: &Path| owner(&stores, h, p).map(str::to_owned);
     assert_eq!(owner(Harness::Pi, &home).as_deref(), Some("personal"));
     assert_eq!(owner(Harness::Pi, &work).as_deref(), Some("work"));
-    assert_eq!(owner(Harness::Codex, &rollout).as_deref(), Some("work"));
-    assert_eq!(owner(Harness::Codex, &work), None);
+    assert_eq!(owner(Harness::Claude, &work), None);
     assert_eq!(owner(Harness::Pi, &nested).as_deref(), Some("work"));
     shared.set(vec![Store::new(Harness::Pi, r.join("home"), "personal")]);
     assert!(!pi.gone(&home));
     assert!(pi.gone(&work));
     assert!(pi.gone(&nested));
-    assert!(codex.gone(&rollout));
 }
 
 /// Claude Code's own session files, parsed line by line.
@@ -715,30 +534,6 @@ fn notes_keep_only_their_comment() {
                 &pi_line(&quoted),
                 &pi_line(&wrapped),
             ],
-        );
-        assert_eq!(
-            texts(&p),
-            [
-                (Role::User, "tighten card"),
-                (Role::User, quoted.as_str()),
-                (
-                    Role::User,
-                    format!("what do these show?\n{second}").as_str()
-                ),
-            ]
-        );
-        let agy_line = |text: &str| {
-            serde_json::json!({"step_index": 0, "source": "USER_EXPLICIT", "type": "USER_INPUT",
-                "created_at": "2026-01-01T00:00:00Z",
-                "content": format!("<USER_REQUEST>\n{text}\n</USER_REQUEST>")})
-            .to_string()
-        };
-        let agy = Agy {
-            root: PathBuf::new(),
-        };
-        let p = parse(
-            &agy,
-            &[&agy_line(&pi_text), &agy_line(&quoted), &agy_line(&wrapped)],
         );
         assert_eq!(
             texts(&p),

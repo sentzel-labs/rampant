@@ -10,12 +10,6 @@
 //!   its own, unless Claude Code allows it anyway.
 //! - Claude Code holds a session's rules in memory. rampant records them and
 //!   starts each later run with them, so they last as long as the session.
-//!
-//! Codex keys a grant by the exact command and its folder, by the files a
-//! patch changes, or by a host. It too holds them in memory, for one thread:
-//! they are gone once its process ends or a clear starts another thread.
-
-use serde_json::Value;
 
 use crate::{AlwaysOffer, PermissionRule, Request, Resolution};
 
@@ -24,11 +18,6 @@ use crate::{AlwaysOffer, PermissionRule, Request, Resolution};
 pub const ALLOW_FOR_SESSION: &str = "Allow for session";
 /// How long rules rampant gives each run of the session last.
 pub const FOR_SESSION: &str = "for the rest of this session, even after it stops and resumes";
-/// How long Codex keeps what it allows for its session.
-pub const UNTIL_CODEX_RESTARTS: &str = "until Codex restarts or its context is cleared";
-/// Codex's decision that allows calls like one for its session, as the
-/// [`AlwaysOffer::Option`] of its approvals names it.
-pub const CODEX_ACCEPT_FOR_SESSION: &str = "acceptForSession";
 
 /// The longest a command or path is in a grant's name, in characters.
 const NAME_CHARS: usize = 40;
@@ -62,20 +51,11 @@ impl SessionGrant {
     /// nothing, or an option in the agent's own words, whose reach and
     /// duration only the agent knows.
     pub fn offered(req: &Request) -> Option<Self> {
-        let Request::Approval {
-            tool,
-            input,
-            always,
-            ..
-        } = req
-        else {
+        let Request::Approval { always, .. } = req else {
             return None;
         };
         match always.as_ref()? {
             AlwaysOffer::Rules { rules } => Self::of(rules),
-            AlwaysOffer::Option { option_id, .. } if option_id == CODEX_ACCEPT_FOR_SESSION => {
-                Some(codex(tool, input))
-            }
             AlwaysOffer::Option { .. } => None,
         }
     }
@@ -134,51 +114,6 @@ impl SessionGrant {
 fn sentence(words: &str) -> String {
     let mut chars = words.chars();
     (chars.next()).map_or_else(String::new, |c| c.to_uppercase().chain(chars).collect())
-}
-
-/// What Codex keeps for its session once `tool`'s request with `input` is
-/// allowed for it.
-fn codex(tool: &str, input: &Value) -> SessionGrant {
-    let (name, words, lasts) = match tool {
-        "Network" => {
-            let host = input["host"].as_str().unwrap_or("this host");
-            (
-                format!("connections to {}", cut(host, NAME_CHARS)),
-                format!(
-                    "connections to “{}” with the same protocol and port",
-                    cut(host, WORDS_CHARS)
-                ),
-                true,
-            )
-        }
-        "Shell" => (
-            "this command".to_owned(),
-            "this exact command in the same folder, with the same permissions".to_owned(),
-            true,
-        ),
-        "Bash" => (
-            "this command".to_owned(),
-            "this exact command in the same folder".to_owned(),
-            true,
-        ),
-        // Codex gives a patch's request a reason when it retries one its
-        // sandbox stopped, and keeps no answer to that.
-        _ if input["reason"].is_string() => (
-            "this change".to_owned(),
-            "this change only: Codex asks again for the same files".to_owned(),
-            false,
-        ),
-        _ => (
-            "these files".to_owned(),
-            "any change to the same files".to_owned(),
-            true,
-        ),
-    };
-    SessionGrant {
-        grants: vec![Grant { name, words }],
-        lasts: lasts.then_some(UNTIL_CODEX_RESTARTS),
-        code: false,
-    }
 }
 
 fn grant(rule: &PermissionRule) -> Grant {
@@ -333,8 +268,7 @@ fn cut(text: &str, max: usize) -> String {
 }
 
 /// The server and tool an MCP tool `name` names, in words, as "github ·
-/// list issues": Claude's and Codex's `mcp__<server>__<tool>`, or agy's and
-/// Pi's `mcp_<tool>`, which may run the server into the tool. `None` for a
+/// list issues": Claude's `mcp__<server>__<tool>`, or Pi's `mcp_<tool>`, which may run the server into the tool. `None` for a
 /// tool not from MCP.
 pub fn mcp_title(name: &str) -> Option<String> {
     let words = |s: &str| s.replace(['_', '-'], " ").trim().to_owned();
@@ -351,7 +285,7 @@ pub fn mcp_title(name: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
+    use serde_json::{Value, json};
 
     use super::*;
 
@@ -543,45 +477,6 @@ mod tests {
     }
 
     #[test]
-    fn codex_s_grant_is_for_what_the_request_shows() {
-        let offered = |tool: &str, input: Value| {
-            let req = asks(tool, input, option(CODEX_ACCEPT_FOR_SESSION));
-            let grant = SessionGrant::offered(&req).unwrap();
-            assert!(!grant.code);
-            (grant.names(), grant.tip())
-        };
-        let until = "Until Codex restarts or its context is cleared";
-        assert_eq!(
-            offered("Bash", json!({"command": "ls", "reason": "why"})),
-            (
-                "this command".to_owned(),
-                format!("This exact command in the same folder\n{until}")
-            )
-        );
-        assert_eq!(
-            offered("Network", json!({"host": "example.com"})),
-            (
-                "connections to example.com".to_owned(),
-                format!("Connections to “example.com” with the same protocol and port\n{until}")
-            )
-        );
-        assert_eq!(
-            offered("Write", json!({"file_path": "/w/a"})),
-            (
-                "these files".to_owned(),
-                format!("Any change to the same files\n{until}")
-            )
-        );
-        assert_eq!(
-            offered("Write", json!({"file_path": "/w/a", "reason": "retry"})),
-            (
-                "this change".to_owned(),
-                "This change only: Codex asks again for the same files".to_owned()
-            )
-        );
-    }
-
-    #[test]
     fn an_answer_says_what_it_added_rather_than_what_was_offered() {
         let approved = |always, rules| Resolution::Approved {
             action: None,
@@ -600,13 +495,7 @@ mod tests {
         assert_eq!(names(&req, &added).as_deref(), Some("git …"));
         assert_eq!(names(&req, &approved(true, vec![])).as_deref(), Some("ls"));
         assert_eq!(names(&req, &approved(false, vec![])), None);
-        // An answer Codex doesn't keep, and an agent's own option.
-        let retried = asks(
-            "Edit",
-            json!({"reason": "retry"}),
-            option(CODEX_ACCEPT_FOR_SESSION),
-        );
-        assert_eq!(names(&retried, &approved(true, vec![])), None);
+        // An agent's own option.
         let own = asks("Bash", json!({}), option("allow_always"));
         assert_eq!(names(&own, &approved(true, vec![])), None);
     }

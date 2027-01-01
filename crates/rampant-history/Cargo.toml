@@ -9,12 +9,10 @@ license.workspace = true
 # that find and parse their transcripts, and the full-text index over
 # them that rampantd keeps. Reads the harnesses' files and never writes them.
 [dependencies]
-rampant-agy = { path = "../rampant-agy" }
 rampant-claude = { path = "../rampant-claude" }
 rampant-config = { path = "../rampant-config" }
 rampant-core = { path = "../rampant-core" }
 rampant-model = { path = "../rampant-model" }
-rampant-opencode = { path = "../rampant-opencode" }
 rampant-pi = { path = "../rampant-pi" }
 memchr.workspace = true
 rusqlite = { workspace = true, features = ["bundled", "fallible_uint"] }

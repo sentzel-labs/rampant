@@ -2,7 +2,7 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 
 use super::*;
-use crate::adapters::{Agy, Changes, Claude, Pi};
+use crate::adapters::{Changes, Claude, Pi};
 
 // Sync writes on the calling thread, even with multiple readers.
 thread_local! {
@@ -12,119 +12,6 @@ thread_local! {
 struct Fixture {
     tmp: tempfile::TempDir,
     index: Index,
-}
-
-#[test]
-fn opencode_tracks_the_root_projection_through_wal_updates_and_deletes() {
-    let mut f = Fixture::new();
-    let path = f.path("oc/opencode.db");
-    f.index
-        .adapters
-        .push(Box::new(crate::opencode::OpenCode(Some(path.clone()))));
-    assert_eq!(f.sync().files, 0);
-    assert!(!path.exists());
-    let db = Connection::open(&path).unwrap();
-    db.execute_batch("PRAGMA journal_mode=WAL;").unwrap();
-    db.execute_batch(include_str!("../../fixtures/opencode.sql"))
-        .unwrap();
-    let cwd = f.path("worktrees/blue");
-    db.execute(
-        "UPDATE session_v2 SET directory=?1",
-        [cwd.to_str().unwrap()],
-    )
-    .unwrap();
-    assert!(f.changes(&["oc/opencode.db-shm"]).is_empty());
-    let wal = ["oc/opencode.db-wal"];
-    assert_eq!(f.sync_changed(&wal).0.replaced, 1);
-    assert_eq!(f.sync().unchanged, 1);
-    let hits = f.search("");
-    assert_eq!(hits.len(), 1);
-    let hit = &hits[0];
-    assert_eq!(hit.cwd, crate::canonical_dir(cwd.to_str().unwrap()));
-    assert_eq!(hit.native_id, "ses_main");
-    assert_eq!(hit.title, "Pick a color");
-    let adapter = f.index.adapter(Harness::OpenCode).unwrap();
-    assert!(
-        adapter
-            .deleted(&hit.native_id, std::slice::from_ref(&path))
-            .is_empty()
-    );
-    let argv = adapter.resume(&crate::SessionRef {
-        native_id: &hit.native_id,
-        cwd: Some(&hit.cwd),
-        path: &hit.path,
-    });
-    assert_eq!(&argv[1..], ["--session", "ses_main"]);
-    let search = Searcher::open(&f.path(INDEX_FILE)).unwrap();
-    let messages = || {
-        search
-            .messages_page(Harness::OpenCode, "ses_main", None, 20, None)
-            .unwrap()
-            .unwrap()
-            .messages
-    };
-    let items = messages();
-    assert_eq!(items.len(), 5, "{items:?}");
-    assert_eq!(items[0].text, "Show colors");
-    let call: crate::ToolCall = serde_json::from_str(&items[1].text).unwrap();
-    assert_eq!(call.tool, crate::ToolKind::Bash);
-    assert_eq!(call.input["command"], "echo blue");
-    assert_eq!(call.input["shellID"], "sh_123");
-    assert_eq!(items[2].text, "Started.");
-    assert_eq!(items[3].text, "Finished.");
-    let failed: crate::ToolCall = serde_json::from_str(&items[4].text).unwrap();
-    assert_eq!(failed.input["file_path"], "missing");
-    for hidden in ["thoughtonly", "outputonly", "wakeonly", "childonly"] {
-        assert!(f.search(hidden).is_empty());
-    }
-    db.execute_batch("UPDATE session_part SET data='{\"type\":\"text\",\"text\":\"Revised\"}' WHERE message_id='b' AND ordinal=1; UPDATE event_sequence SET seq=43;").unwrap();
-    assert_eq!(f.sync_changed(&wal).0.replaced, 1);
-    assert_eq!(messages().len(), 5);
-    assert!(f.search("Finished").is_empty());
-    assert_eq!(f.search("Revised").len(), 1);
-    db.execute_batch("UPDATE session_v2 SET title=NULL")
-        .unwrap();
-    assert_eq!(f.sync().replaced, 1);
-    assert_eq!(f.search("")[0].title, "Show colors");
-    db.execute_batch("ALTER TABLE session_v2 RENAME TO incompatible")
-        .unwrap();
-    assert_eq!(f.sync().failed, 1);
-    assert_eq!(messages().len(), 5);
-    db.execute_batch("ALTER TABLE incompatible RENAME TO session_v2; DELETE FROM session_v2")
-        .unwrap();
-    assert_eq!(f.sync_changed(&wal).0.removed, 1);
-    assert!(f.search("").is_empty());
-}
-
-#[test]
-fn opencode_disabled_or_side_chats_stay_out_of_the_index() {
-    {
-        let mut f = Fixture::new();
-        let path = f.path("oc/db");
-        let db = Connection::open(&path).unwrap();
-        db.execute_batch(include_str!("../../fixtures/opencode.sql"))
-            .unwrap();
-        f.index.adapters = vec![Box::new(crate::opencode::OpenCode(Some(path)))];
-        f.sync();
-        assert_eq!(f.search("").len(), 1);
-        f.index.adapters = vec![Box::new(crate::opencode::OpenCode(None))];
-        f.sync();
-        assert!(f.search("").is_empty());
-    }
-    {
-        let mut f = Fixture::new();
-        let path = f.path("oc/db");
-        let db = Connection::open(&path).unwrap();
-        db.execute_batch(include_str!("../../fixtures/opencode.sql"))
-            .unwrap();
-        f.index.adapters = vec![Box::new(crate::opencode::OpenCode(Some(path)))];
-        f.index
-            .set_side_chats(&HashSet::from([(Harness::OpenCode, "ses_main".to_owned())]))
-            .unwrap();
-        f.sync();
-        f.index.set_side_chats(&HashSet::new()).unwrap();
-        assert!(f.search("").is_empty());
-    }
 }
 
 fn claude_line(sid: &str, kind: &str, ts: &str, text: &str) -> String {
@@ -145,9 +32,6 @@ impl Fixture {
         let adapters: Vec<Box<dyn Adapter>> = vec![
             Box::new(Claude::at(root.join("claude"))),
             Box::new(Pi::at(root.join("pi"))),
-            Box::new(Agy {
-                root: root.join("agy"),
-            }),
         ];
         let index = Index::open(&root.join(INDEX_FILE), adapters).unwrap();
         Self { tmp, index }
@@ -608,53 +492,6 @@ fn a_change_reads_only_the_transcript_it_names() {
 }
 
 #[test]
-fn an_agy_change_looks_at_both_transcripts_of_its_conversation() {
-    let mut f = Fixture::new();
-    let logs = "agy/brain/c1/.system_generated/logs";
-    fs::write(f.path("agy/conversations/c1.db"), "").unwrap();
-    let short = include_str!("../../fixtures/agy/transcript.jsonl").replace(
-        "Two findings; details sent.",
-        "Two findings; shortonly sent.",
-    );
-    let short_path = format!("{logs}/transcript.jsonl");
-    fs::write(f.path(&short_path), short).unwrap();
-    f.sync_changed(&[&short_path]);
-    assert_eq!(ids(&f.search("shortonly")), ["c1"]);
-
-    let full_path = format!("{logs}/transcript_full.jsonl");
-    fs::write(
-        f.path(&full_path),
-        include_str!("../../fixtures/agy/transcript_full.jsonl"),
-    )
-    .unwrap();
-    let (s, _) = f.sync_changed(&[&full_path]);
-    assert_eq!((s.removed, s.replaced), (1, 1));
-    assert!(f.search("shortonly").is_empty());
-    assert_eq!(ids(&f.search("uncommitted")), ["c1"]);
-
-    // `agy conversations clean` deletes the database, not the brain.
-    fs::remove_file(f.path("agy/conversations/c1.db")).unwrap();
-    assert_eq!(f.sync_changed(&["agy/conversations/c1.db"]).0.removed, 1);
-    assert!(f.search("uncommitted").is_empty());
-    assert!(f.changes(&["agy/conversation_summaries.db-wal"]).metadata);
-    assert!(f.changes(&["agy/brain"]).rescan);
-    for dir in [
-        "agy/brain/c1",
-        "agy/brain/c1/.system_generated",
-        "agy/brain/c1/.system_generated/logs",
-    ] {
-        assert_eq!(f.changes(&[dir]).sources.len(), 2, "{dir}");
-    }
-    let none = [
-        "agy/brain/c1/.system_generated/steps",
-        "agy/cli.log",
-        "agy/brain/c1/scratch/x",
-        "agy/conversation_summaries.db-shm",
-    ];
-    assert!(f.changes(&none).is_empty());
-}
-
-#[test]
 fn a_foreign_or_old_database_is_rebuilt_or_left_alone() {
     {
         let mut f = Fixture::new();
@@ -676,6 +513,32 @@ fn a_foreign_or_old_database_is_rebuilt_or_left_alone() {
         assert!(f.search("").is_empty());
         assert_eq!(f.sync().replaced, 1);
         assert_eq!(ids(&f.search("alpha")), ["a1"]);
+    }
+    {
+        // An index written before Codex, Antigravity and OpenCode were
+        // dropped is rebuilt empty, not refused.
+        let mut f = Fixture::new();
+        let db = f.tmp.path().join(INDEX_FILE);
+        {
+            let conn = Connection::open(&db).unwrap();
+            for (i, h) in ["codex", "agy", "opencode"].into_iter().enumerate() {
+                conn.execute(
+                    "INSERT INTO sessions (harness, native_id, path) VALUES (?1, ?2, '/x')",
+                    (h, format!("old{i}")),
+                )
+                .unwrap();
+            }
+            conn.pragma_update(None, "user_version", 17).unwrap();
+        }
+        drop(f.index);
+        f.index =
+            Index::open(&db, vec![Box::new(Claude::at(f.tmp.path().join("claude")))]).unwrap();
+        assert!(f.search("").is_empty());
+        let rows: i64 = Connection::open(&db)
+            .unwrap()
+            .query_row("SELECT count(*) FROM sessions", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(rows, 0);
     }
     {
         let tmp = tempfile::tempdir().unwrap();
@@ -730,35 +593,6 @@ fn sessions_continue_from_files_that_remain() {
         .unwrap();
         f.sync();
         assert!(f.search("alpha").is_empty());
-    }
-    {
-        let mut f = Fixture::new();
-        let transcript = include_str!("../../fixtures/agy/transcript_full.jsonl");
-        for id in ["kept", "cleaned"] {
-            fs::write(
-                f.path(&format!(
-                    "agy/brain/{id}/.system_generated/logs/transcript_full.jsonl"
-                )),
-                transcript,
-            )
-            .unwrap();
-            fs::write(f.path(&format!("agy/conversations/{id}.db")), "").unwrap();
-        }
-        f.sync();
-        let mut found = ids(&f.search("uncommitted")).join(" ");
-        assert!(
-            found == "kept cleaned" || found == "cleaned kept",
-            "{found}"
-        );
-
-        // `agy conversations clean` deletes the database, not the brain.
-        fs::remove_file(f.path("agy/conversations/cleaned.db")).unwrap();
-        assert_eq!(f.sync().removed, 1);
-        assert_eq!(ids(&f.search("uncommitted")), ["kept"]);
-        // Not found again.
-        f.sync();
-        found = ids(&f.search("uncommitted")).join(" ");
-        assert_eq!(found, "kept");
     }
 }
 
@@ -1320,58 +1154,6 @@ fn a_sessions_messages_page_back_from_the_newest() {
 }
 
 #[test]
-fn agy_tool_rows_keep_native_names_and_bounded_display_inputs() {
-    let mut f = Fixture::new();
-    fs::write(f.path("agy/conversations/c1.db"), "").unwrap();
-    let calls = serde_json::json!({
-        "step_index": 1, "source": "MODEL", "type": "PLANNER_RESPONSE",
-        "tool_calls": [
-            {"name":"grep_search","args":{"Query":"fn main","SearchPath":"/w/src"}},
-            {"name":"read_file","args":{"Path":"/w/src/main.rs","StartLine":801,"EndLine":1200}},
-            {"name":"grep_search","args":{"Query":"x".repeat(1000)}}
-        ]
-    });
-    let prompt = include_str!("../../fixtures/agy/transcript_full.jsonl")
-        .lines()
-        .next()
-        .unwrap();
-    let legacy = r#"{"step_index":2,"source":"MODEL","type":"PLANNER_RESPONSE","tool_calls":"[{'name': 'grep_search'}]"}"#;
-    fs::write(
-        f.path("agy/brain/c1/.system_generated/logs/transcript_full.jsonl"),
-        format!("{prompt}\n{calls}\n{legacy}\n"),
-    )
-    .unwrap();
-    f.sync();
-    let page = Searcher::open(&f.tmp.path().join(INDEX_FILE))
-        .unwrap()
-        .messages_page(Harness::Agy, "c1", None, 10, None)
-        .unwrap()
-        .unwrap();
-    let calls: Vec<crate::ToolCall> = page
-        .messages
-        .iter()
-        .filter(|m| m.role == Role::Tool)
-        .map(|m| serde_json::from_str(&m.text).unwrap())
-        .collect();
-    assert_eq!(calls.len(), 4);
-    assert_eq!(calls[0].tool, crate::ToolKind::Grep);
-    assert_eq!(calls[0].name, "grep_search");
-    assert_eq!(
-        calls[0].input,
-        serde_json::json!({"pattern":"fn main","path":"/w/src"})
-    );
-    assert_eq!(calls[1].tool, crate::ToolKind::Read);
-    assert_eq!(calls[1].name, "read_file");
-    assert_eq!(
-        calls[1].input,
-        serde_json::json!({"file_path":"/w/src/main.rs","offset":801,"limit":400})
-    );
-    assert_eq!(calls[2].input["pattern"], "x".repeat(300) + "…");
-    assert_eq!(calls[3].name, "grep_search");
-    assert_eq!(calls[3].input, serde_json::json!({}));
-}
-
-#[test]
 fn tool_calls_page_with_the_messages_but_are_never_searched() {
     let mut f = Fixture::new();
     let call = r#"{"type":"assistant","sessionId":"t","cwd":"/code/proj/wt","timestamp":"2026-01-01T00:00:02Z","message":{"id":"m2","content":[{"type":"tool_use","id":"u1","name":"Bash","input":{"command":"zebrafish --count"}}]}}"#;
@@ -1549,12 +1331,12 @@ fn sessions_a_tool_logged_are_hidden_from_lists_and_search_but_kept_ones_are_not
     append(
         &log.path,
         &(consult_line("claude_cli", "c1")
-            + &consult_line("codex_cli", "c2")
+            + &consult_line("pi_cli", "c2")
             + "not json\n"
             + &consult_line("api", "c3")),
     );
     let s = f.index.sync_hidden(std::slice::from_ref(&log)).unwrap();
-    // c2 is logged as a Codex session, not the Claude one indexed.
+    // c2 is logged as a Pi session, not the Claude one indexed.
     assert_eq!((s.read, s.hidden), (1, 2));
     let (browsed, searched, all) = listed(&f, "yak");
     assert_eq!(browsed, ["c3", "c2", "mine"]);

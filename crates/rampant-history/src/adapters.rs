@@ -20,7 +20,7 @@ use serde_json::Value;
 
 use rampant_model::{ContextCommand, Notice, ResetCause};
 
-use crate::{Harness, Parsed, Role, SessionRef, Source, ToolKind, home};
+use crate::{Harness, Parsed, Role, SessionRef, Source, home};
 
 /// What an adapter carries from one line of a file to the next, kept with
 /// the file's cursor so an append is read on from where it was left.
@@ -85,11 +85,6 @@ impl Watched {
 pub trait Adapter: Send + Sync {
     fn harness(&self) -> Harness;
 
-    /// A shared SQLite store instead of individual transcript files.
-    fn database(&self) -> Option<&Path> {
-        None
-    }
-
     /// Appends every transcript of the harness to `out`. A missing root
     /// is no transcripts.
     fn discover(&self, out: &mut Vec<Source>);
@@ -146,7 +141,6 @@ pub struct Changes {
     /// Every transcript is to be listed again: a directory listing them
     /// changed, or changes may have been missed.
     pub rescan: bool,
-    pub opencode: bool,
     /// What a harness keeps outside its transcripts changed
     /// ([`Adapter::metadata`]).
     pub metadata: bool,
@@ -156,7 +150,7 @@ pub struct Changes {
 
 impl Changes {
     pub fn is_empty(&self) -> bool {
-        !self.rescan && !self.opencode && !self.metadata && self.sources.is_empty()
+        !self.rescan && !self.metadata && self.sources.is_empty()
     }
 
     fn source(&mut self, source: Source) {
@@ -171,7 +165,7 @@ fn env_dir(var: &str) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// The directories Claude, Pi and Codex keep their transcripts in under
+/// The directories Claude and Pi keep their transcripts in under
 /// the user's home or where the harness's own variables name, each the
 /// implicit profile's.
 pub fn env_stores() -> Vec<Store> {
@@ -179,7 +173,7 @@ pub fn env_stores() -> Vec<Store> {
         return Vec::new();
     };
     let profile = rampant_config::IMPLICIT_PROFILE;
-    [Harness::Claude, Harness::Pi, Harness::Codex]
+    [Harness::Claude, Harness::Pi]
         .into_iter()
         .map(|harness| {
             let root = harness
@@ -189,57 +183,6 @@ pub fn env_stores() -> Vec<Store> {
             Store::new(harness, root, profile)
         })
         .collect()
-}
-
-/// The rollout Codex keeps thread `id` in under `root`:
-/// `sessions/<year>/<month>/<day>/rollout-<time>-<id>.jsonl` (newest day first),
-/// else `archived_sessions/`. Compressed `.zst` rollouts are matched too.
-pub fn codex_rollout(root: &Path, id: &str) -> Option<PathBuf> {
-    codex_rollout_in(&root.join("sessions"), id)
-        .or_else(|| codex_file_in(&root.join("archived_sessions"), id))
-}
-
-fn codex_rollout_in(sessions: &Path, id: &str) -> Option<PathBuf> {
-    let dirs = |dir: &Path| -> Vec<PathBuf> {
-        let mut dirs: Vec<PathBuf> = std::fs::read_dir(dir)
-            .into_iter()
-            .flatten()
-            .filter_map(Result::ok)
-            .map(|e| e.path())
-            .filter(|p| p.is_dir())
-            .collect();
-        dirs.sort();
-        dirs.reverse();
-        dirs
-    };
-    for year in dirs(sessions) {
-        for month in dirs(&year) {
-            for day in dirs(&month) {
-                if let Some(found) = codex_file_in(&day, id) {
-                    return Some(found);
-                }
-            }
-        }
-    }
-    None
-}
-
-fn codex_file_in(dir: &Path, id: &str) -> Option<PathBuf> {
-    std::fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-        .map(|e| e.path())
-        .find(|p| {
-            p.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
-                let n = n.strip_suffix(".zst").unwrap_or(n);
-                n.starts_with("rollout-")
-                    && n.strip_suffix(".jsonl").is_some_and(|stem| {
-                        stem.strip_suffix(id)
-                            .is_some_and(|rest| rest.ends_with('-') || rest.ends_with('_'))
-                    })
-            })
-        })
 }
 
 /// The file Pi keeps session `id` in: `<time>_<id>.jsonl` in
@@ -280,23 +223,13 @@ pub fn adapters() -> Vec<Box<dyn Adapter>> {
     adapters_with(Stores::new(env_stores()))
 }
 
-/// [`adapters`], Claude's, Pi's and Codex's transcripts found in `stores`.
+/// [`adapters`], Claude's and Pi's transcripts found in `stores`.
 pub fn adapters_with(stores: Stores) -> Vec<Box<dyn Adapter>> {
-    let Some(home) = home() else {
-        return Vec::new();
-    };
     vec![
         Box::new(Claude {
             stores: stores.clone(),
         }),
-        Box::new(Pi {
-            stores: stores.clone(),
-        }),
-        Box::new(Agy {
-            root: env_dir(crate::agy::STORE_ENV).unwrap_or_else(|| home.join(crate::agy::STORE)),
-        }),
-        Box::new(Codex { stores }),
-        Box::new(crate::opencode::OpenCode::default()),
+        Box::new(Pi { stores }),
     ]
 }
 
@@ -344,13 +277,10 @@ fn layout(harness: Harness) -> &'static [(&'static str, usize)] {
     match harness {
         Harness::Claude => &[("projects", 2)],
         Harness::Pi => &[("sessions", 2)],
-        // `sessions/<year>/<month>/<day>/<rollout>`.
-        Harness::Codex => &[("sessions", 4), ("archived_sessions", 1)],
-        Harness::Agy | Harness::OpenCode => &[],
     }
 }
 
-/// The directories Claude, Pi and Codex sessions are listed from. Shared,
+/// The directories Claude and Pi sessions are listed from. Shared,
 /// so adapters follow a change of them. A session with transcripts in two
 /// of them is one session, as one resumed in two directories is.
 #[derive(Clone, Debug, Default)]
@@ -971,472 +901,6 @@ impl Adapter for Pi {
             "pi".to_owned(),
             "--session".to_owned(),
             session.path.to_string_lossy().into_owned(),
-        ]
-    }
-}
-
-// ---------------------------------------------------------------- agy
-
-/// Antigravity CLI: `brain/<conversation uuid>/.system_generated/logs/`
-/// `transcript_full.jsonl`, or `transcript.jsonl`, which shortens long
-/// messages (see [`crate::agy`]). Titles and directories are in
-/// `conversation_summaries.db`. A conversation agy no longer lists is left
-/// out, though its brain directory stays.
-pub struct Agy {
-    pub root: PathBuf,
-}
-
-impl Agy {
-    /// The conversation a transcript under `brain/` belongs to.
-    fn conversation(path: &Path) -> Option<&str> {
-        // brain/<id>/.system_generated/logs/<file>
-        path.ancestors().nth(3)?.file_name()?.to_str()
-    }
-}
-
-impl Adapter for Agy {
-    fn harness(&self) -> Harness {
-        Harness::Agy
-    }
-
-    fn discover(&self, out: &mut Vec<Source>) {
-        let listed = crate::agy::listed(&self.root);
-        for dir in entries(&self.root.join("brain")) {
-            let Some(id) = dir.file_name().and_then(|n| n.to_str()) else {
-                continue;
-            };
-            if listed.as_ref().is_some_and(|l| !l.contains(id)) {
-                continue;
-            }
-            let Some(path) = crate::agy::transcript_in(&dir) else {
-                continue;
-            };
-            out.push(Source {
-                harness: Harness::Agy,
-                native_id: Some(id.to_owned()),
-                path,
-                compressed: false,
-            });
-        }
-    }
-
-    fn watched(&self) -> Vec<Watched> {
-        vec![Watched::recursive(self.root.clone())]
-    }
-
-    /// A conversation's transcripts change with its directory under
-    /// `brain/`, its logs, and the files that list it; its name and
-    /// directory with `conversation_summaries.db`. `brain/` and
-    /// `conversations/` themselves change what is listed.
-    fn changed(&self, path: &Path, changes: &mut Changes) {
-        let Ok(rest) = path.strip_prefix(&self.root) else {
-            return;
-        };
-        let Some(parts) = rest.iter().map(|p| p.to_str()).collect::<Option<Vec<_>>>() else {
-            return;
-        };
-        let id = match parts[..] {
-            [] | ["brain" | "conversations"] => {
-                changes.rescan = true;
-                return;
-            }
-            // Not its `-shm`, which reading it writes.
-            ["conversation_summaries.db" | "conversation_summaries.db-wal"] => {
-                changes.metadata = true;
-                return;
-            }
-            ["brain", id, ..]
-                if parts.len() <= 3 || parts[2..4] == [".system_generated", "logs"] =>
-            {
-                id
-            }
-            ["conversations", file] => match file.rsplit_once('.') {
-                Some((id, "db" | "pb")) => id,
-                _ => return,
-            },
-            _ => return,
-        };
-        let logs = crate::agy::brain(&self.root, id).join(".system_generated/logs");
-        use crate::agy::Transcript;
-        for t in [Transcript::Full, Transcript::Short] {
-            changes.source(Source {
-                harness: Harness::Agy,
-                native_id: Some(id.to_owned()),
-                path: logs.join(t.file_name()),
-                compressed: false,
-            });
-        }
-        // A conversation read anew takes its name from agy's records.
-        changes.metadata = true;
-    }
-
-    fn line(&self, source: &Source, line: &[u8], _state: &mut LineState, out: &mut Parsed) {
-        let Some(step) = crate::agy::Step::decode(line) else {
-            return;
-        };
-        let at = step.at_ms();
-        let text = if step.is_user_input() {
-            // The blocks of a prompt come as one text, the lines naming
-            // its attachments' files first.
-            (step.user_request())
-                .map(|t| (Role::User, rampant_model::without_leading_source_lines(t)))
-        } else if step.is_model_call() {
-            step.content.as_deref().map(|t| (Role::Assistant, t))
-        } else {
-            None
-        };
-        match text {
-            Some((role, text)) => out.push(role, at, text),
-            None => out.saw(at),
-        }
-        if !step.is_model_call() {
-            return;
-        }
-        use crate::agy::{ToolCalls, Transcript};
-        match step.tool_calls(Transcript::of(&source.path)) {
-            Some(ToolCalls::Calls(calls)) => {
-                for call in calls {
-                    let input = rampant_agy::tool_input(&call.name, &Value::Object(call.args));
-                    out.push_tool(
-                        at,
-                        rampant_agy::tool_kind(&call.name, None),
-                        &call.name,
-                        &input,
-                    );
-                }
-            }
-            // Its names alone.
-            Some(calls @ ToolCalls::Text(_)) => {
-                for name in calls.names() {
-                    let input = Value::Object(Default::default());
-                    out.push_tool(at, rampant_agy::tool_kind(&name, None), &name, &input);
-                }
-            }
-            None => {}
-        }
-    }
-
-    fn metadata(&self) -> Vec<Metadata> {
-        crate::agy::metadata(&self.root, None).unwrap_or_default()
-    }
-
-    /// The conversation's directory under `brain/`, which holds its
-    /// transcripts, and the files under `conversations/` by which agy
-    /// lists it ([`crate::agy::listed`]).
-    fn deleted(&self, native_id: &str, transcripts: &[PathBuf]) -> Vec<PathBuf> {
-        if !crate::native_id_ok(native_id) {
-            return transcripts.to_vec();
-        }
-        let brain = crate::agy::brain(&self.root, native_id);
-        let mut out: Vec<PathBuf> = (transcripts.iter())
-            .filter(|t| !t.starts_with(&brain))
-            .cloned()
-            .collect();
-        if brain.is_dir() {
-            out.push(brain);
-        }
-        let conversations = self.root.join("conversations");
-        for ext in ["db", "db-wal", "db-shm", "pb"] {
-            let file = conversations.join(format!("{native_id}.{ext}"));
-            if file.is_file() {
-                out.push(file);
-            }
-        }
-        out
-    }
-
-    /// A transcript is gone once agy no longer lists its conversation,
-    /// and a short one once the full one is there to read instead.
-    fn gone(&self, path: &Path) -> bool {
-        use crate::agy::Transcript;
-        !path.exists()
-            || (Transcript::of(path) == Transcript::Short
-                && path.with_file_name(Transcript::Full.file_name()).is_file())
-            || Self::conversation(path)
-                .and_then(|id| crate::agy::is_listed(&self.root, id))
-                .is_some_and(|listed| !listed)
-    }
-
-    fn resume(&self, session: &SessionRef<'_>) -> Vec<String> {
-        vec![
-            "agy".to_owned(),
-            "--conversation".to_owned(),
-            session.native_id.to_owned(),
-        ]
-    }
-}
-
-// ---------------------------------------------------------------- Codex
-
-/// Codex: `sessions/YYYY/MM/DD/rollout-<time>-<uuid>.jsonl`, older ones
-/// zstd-compressed as `.jsonl.zst`, and `archived_sessions/`.
-/// Codex's rollouts, under each of its home directories.
-pub struct Codex {
-    pub stores: Stores,
-}
-
-impl Codex {
-    /// Codex's rollouts under home directory `root`.
-    pub fn at(root: PathBuf) -> Self {
-        Self {
-            stores: Stores::new(vec![Store::new(
-                Harness::Codex,
-                root,
-                rampant_config::IMPLICIT_PROFILE,
-            )]),
-        }
-    }
-}
-
-/// The session ID at the end of a rollout file's name.
-fn rollout_id(path: &Path) -> Option<String> {
-    let name = path.file_name()?.to_str()?;
-    let name = name.strip_suffix(".zst").unwrap_or(name);
-    let name = name.strip_suffix(".jsonl")?;
-    // A UUID is the last 36 characters.
-    let id = name.get(name.len().checked_sub(36)?..)?;
-    (id.len() == 36 && id.as_bytes()[8] == b'-').then(|| id.to_owned())
-}
-
-impl Codex {
-    fn rollouts(dir: &Path, depth: u32, out: &mut Vec<Source>) {
-        for path in entries(dir) {
-            if depth > 0 {
-                if path.is_dir() {
-                    Self::rollouts(&path, depth - 1, out);
-                }
-                continue;
-            }
-            out.extend(Self::source(path));
-        }
-    }
-
-    /// The rollout at `path`, by its name.
-    fn source(path: PathBuf) -> Option<Source> {
-        let name = path.file_name()?.to_str()?;
-        let compressed = name.ends_with(".jsonl.zst");
-        (name.starts_with("rollout-") && (compressed || name.ends_with(".jsonl"))).then(|| Source {
-            harness: Harness::Codex,
-            native_id: rollout_id(&path),
-            path,
-            compressed,
-        })
-    }
-}
-
-/// Text Codex sends as user messages that the user didn't type: its
-/// context blocks, tagged in snake_case or kebab-case (unlike the markup a
-/// prompt may start with), image wrappers and a few fixed lines.
-fn codex_generated(text: &str) -> bool {
-    const FIXED: &[&str] = &["# AGENTS.md instructions", "<no retained ", "</"];
-    let t = text.trim_start();
-    if FIXED.iter().any(|p| t.starts_with(p)) {
-        return true;
-    }
-    let Some(rest) = t.strip_prefix('<') else {
-        return false;
-    };
-    let end = rest
-        .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
-        .unwrap_or(rest.len());
-    let (name, after) = rest.split_at(end);
-    let closed = after.starts_with(|c: char| c == '>' || c.is_whitespace());
-    closed && (name.contains(['_', '-']) || matches!(name, "image" | "skill"))
-}
-
-/// The tool family of Codex tool `name` and its input with the keys
-/// rampant's renderers read: a shell command as `command`, a patch as the
-/// `file_path` it edits first. Code mode's `exec` is read for the tool it
-/// calls (`tools.exec_command({cmd: "…"})`, `tools.apply_patch("…")`).
-fn codex_call(name: &str, input: Value) -> (ToolKind, Value) {
-    let text = |v: &Value| v.as_str().map(str::to_owned);
-    let command = |input: &Value| {
-        let cmd = input.get("command").or_else(|| input.get("cmd"))?;
-        match cmd {
-            Value::Array(words) => Some(
-                words
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .collect::<Vec<_>>()
-                    .join(" "),
-            ),
-            other => text(other),
-        }
-    };
-    let patched = |patch: &str| {
-        patch.lines().find_map(|l| {
-            ["*** Add File: ", "*** Update File: ", "*** Delete File: "]
-                .iter()
-                .find_map(|p| l.strip_prefix(p))
-                .map(|p| p.trim().to_owned())
-        })
-    };
-    let bash = |c: String| (ToolKind::Bash, serde_json::json!({ "command": c }));
-    let edit = |p: String| (ToolKind::Edit, serde_json::json!({ "file_path": p }));
-    match name {
-        "shell" | "shell_command" | "exec_command" | "container.exec" => match command(&input) {
-            Some(c) => bash(c),
-            None => (ToolKind::Bash, input),
-        },
-        "apply_patch" => {
-            let patch = text(&input).or_else(|| input.get("input").and_then(text));
-            match patch.as_deref().and_then(patched) {
-                Some(p) => edit(p),
-                None => (ToolKind::Edit, Value::Null),
-            }
-        }
-        "web_search" => (ToolKind::WebSearch, input),
-        "exec" if let Some(code) = input.as_str() => {
-            if code.contains("tools.apply_patch(")
-                && let Some(p) = patched(&code.replace("\\n", "\n"))
-            {
-                return edit(p);
-            }
-            // The command is the string literal after `cmd:`.
-            let cmd = code
-                .find("cmd:")
-                .and_then(|at| js_string(code[at + 4..].trim_start()));
-            match cmd {
-                Some(c) if code.contains("tools.exec_command(") => bash(c),
-                _ => (ToolKind::Other, serde_json::json!({ "code": code })),
-            }
-        }
-        _ => (
-            if name.starts_with("mcp__") {
-                ToolKind::Mcp
-            } else {
-                ToolKind::Other
-            },
-            input,
-        ),
-    }
-}
-
-/// The JavaScript string literal `code` starts with, in double, single or
-/// back quotes, with its common escapes read; `None` if it starts with
-/// none or doesn't end.
-fn js_string(code: &str) -> Option<String> {
-    let mut chars = code.chars();
-    let quote = chars.next().filter(|q| ['"', '\'', '`'].contains(q))?;
-    let mut out = String::new();
-    while let Some(c) = chars.next() {
-        match c {
-            '\\' => match chars.next()? {
-                'n' => out.push('\n'),
-                't' => out.push('\t'),
-                c => out.push(c),
-            },
-            c if c == quote => return Some(out),
-            c => out.push(c),
-        }
-    }
-    None
-}
-
-impl Adapter for Codex {
-    fn harness(&self) -> Harness {
-        Harness::Codex
-    }
-
-    fn discover(&self, out: &mut Vec<Source>) {
-        for root in self.stores.roots(Harness::Codex) {
-            Self::rollouts(&root.join("sessions"), 3, out);
-            Self::rollouts(&root.join("archived_sessions"), 0, out);
-        }
-    }
-
-    fn watched(&self) -> Vec<Watched> {
-        self.stores.watched(Harness::Codex)
-    }
-
-    fn changed(&self, path: &Path, changes: &mut Changes) {
-        (self.stores).changed(Harness::Codex, path, changes, Self::source);
-    }
-
-    /// A rollout is gone once its file is, or once its home directory is
-    /// no longer one of [`Codex::stores`].
-    fn gone(&self, path: &Path) -> bool {
-        !path.exists() || !self.stores.holds(Harness::Codex, path)
-    }
-
-    fn line(&self, _source: &Source, line: &[u8], _state: &mut LineState, out: &mut Parsed) {
-        #[derive(Deserialize)]
-        struct Line<'a> {
-            #[serde(rename = "type", borrow)]
-            kind: Option<Cow<'a, str>>,
-            #[serde(borrow)]
-            timestamp: Option<Cow<'a, str>>,
-            payload: Option<Payload>,
-        }
-        #[derive(Deserialize)]
-        struct Payload {
-            #[serde(rename = "type")]
-            kind: Option<String>,
-            id: Option<String>,
-            cwd: Option<String>,
-            role: Option<String>,
-            content: Option<Content>,
-            name: Option<String>,
-            /// A `function_call`'s input, as JSON.
-            arguments: Option<String>,
-            /// A `custom_tool_call`'s input.
-            input: Option<String>,
-        }
-        // Tool output carries no text the user reads.
-        static CUSTOM_TOOL_OUTPUT: LazyLock<memmem::Finder<'static>> =
-            LazyLock::new(|| memmem::Finder::new(br#""payload":{"type":"custom_tool_call_output"#));
-        static FUNCTION_OUTPUT: LazyLock<memmem::Finder<'static>> =
-            LazyLock::new(|| memmem::Finder::new(br#""payload":{"type":"function_call_output"#));
-        if CUSTOM_TOOL_OUTPUT.find(line).is_some() || FUNCTION_OUTPUT.find(line).is_some() {
-            return;
-        }
-        let Ok(l) = serde_json::from_slice::<Line>(line) else {
-            return;
-        };
-        let at = l.timestamp.as_deref().and_then(parse_time);
-        let Some(p) = l.payload else {
-            return out.saw(at);
-        };
-        match (l.kind.as_deref(), p.kind.as_deref()) {
-            (Some("session_meta"), _) => {
-                out.native_id = p.id.or(out.native_id.take());
-                out.cwd = p.cwd.or(out.cwd.take());
-                out.saw(at);
-            }
-            (Some("response_item"), Some("function_call" | "custom_tool_call")) => {
-                let Some(name) = p.name else { return };
-                let input = match (p.arguments, p.input) {
-                    (Some(args), _) => serde_json::from_str(&args).unwrap_or(Value::String(args)),
-                    (None, Some(input)) => Value::String(input),
-                    (None, None) => Value::Null,
-                };
-                let (tool, input) = codex_call(&name, input);
-                out.push_tool(at, tool, &name, &input);
-            }
-            (Some("response_item"), Some("message")) => {
-                let Some(content) = p.content else { return };
-                match p.role.as_deref() {
-                    Some("user") => {
-                        let text = content.text_where(&["input_text"], |t| {
-                            (!codex_generated(t) && typed(t)).then_some(Cow::Borrowed(t))
-                        });
-                        out.push(Role::User, at, &text);
-                    }
-                    Some("assistant") => {
-                        out.push(Role::Assistant, at, &content.text(&["output_text"]));
-                    }
-                    _ => out.saw(at),
-                }
-            }
-            _ => out.saw(at),
-        }
-    }
-
-    fn resume(&self, session: &SessionRef<'_>) -> Vec<String> {
-        vec![
-            "codex".to_owned(),
-            "resume".to_owned(),
-            session.native_id.to_owned(),
         ]
     }
 }

@@ -14,40 +14,22 @@ use crate::{CanonicalEvent, RunOutcome};
 pub enum Harness {
     Claude,
     Pi,
-    Agy,
-    Codex,
-    OpenCode,
 }
 
 impl Harness {
-    pub const ALL: [Harness; 5] = [
-        Self::Claude,
-        Self::Pi,
-        Self::Agy,
-        Self::Codex,
-        Self::OpenCode,
-    ];
+    pub const ALL: [Harness; 2] = [Self::Claude, Self::Pi];
 
     /// Environment variable overriding Claude's configuration directory.
     pub const CLAUDE_CONFIG_ENV: &'static str = "CLAUDE_CONFIG_DIR";
     /// Environment variable overriding Pi's agent directory.
     pub const PI_CONFIG_ENV: &'static str = "PI_CODING_AGENT_DIR";
-    /// Environment variable overriding Codex's home directory.
-    pub const CODEX_CONFIG_ENV: &'static str = "CODEX_HOME";
 
     /// The environment variable that overrides this harness's configuration
     /// directory, if it has one.
-    ///
-    /// Antigravity intentionally returns `None`: `RAMPANT_AGY_STORE` is a
-    /// transcript-store override (for history/demos) and must not redirect
-    /// configuration or OAuth credential lookup.
     pub const fn config_env_var(self) -> Option<&'static str> {
         match self {
             Self::Claude => Some(Self::CLAUDE_CONFIG_ENV),
             Self::Pi => Some(Self::PI_CONFIG_ENV),
-            Self::Codex => Some(Self::CODEX_CONFIG_ENV),
-            Self::OpenCode => Some("OPENCODE_CONFIG_DIR"),
-            Self::Agy => None,
         }
     }
 
@@ -56,9 +38,6 @@ impl Harness {
         match self {
             Self::Claude => ".claude",
             Self::Pi => ".pi/agent",
-            Self::Codex => ".codex",
-            Self::OpenCode => ".config/opencode",
-            Self::Agy => ".gemini/antigravity-cli",
         }
     }
 
@@ -93,9 +72,6 @@ impl Harness {
         match self {
             Self::Claude => "claude",
             Self::Pi => "pi",
-            Self::OpenCode => "opencode",
-            Self::Agy => "agy",
-            Self::Codex => "codex",
         }
     }
 
@@ -103,14 +79,25 @@ impl Harness {
         Self::ALL.into_iter().find(|h| h.as_str() == s)
     }
 
+    /// Whether `name` is one of the agents rampant once ran and no longer
+    /// does, as stored sessions, saved settings and config files may still
+    /// name it. Such a name is skipped, not an error.
+    pub fn is_removed(name: &str) -> bool {
+        matches!(name, "codex" | "agy" | "antigravity" | "opencode")
+    }
+
+    /// Whether the config key `path` was a setting of a removed agent, which
+    /// a config file may still have and which is ignored without a warning.
+    pub fn is_removed_setting(path: &str) -> bool {
+        let rest = path.strip_prefix("agents.default_mode.");
+        rest.is_some_and(Self::is_removed) || path == "agents.hide_older_models.codex"
+    }
+
     /// The name people know the agent by.
     pub fn display_name(self) -> &'static str {
         match self {
             Self::Claude => "Claude Code",
             Self::Pi => "Pi",
-            Self::OpenCode => "OpenCode",
-            Self::Agy => "Antigravity",
-            Self::Codex => "Codex",
         }
     }
 
@@ -119,7 +106,7 @@ impl Harness {
     pub fn short_name(self) -> &'static str {
         match self {
             Self::Claude => "Claude",
-            other => other.display_name(),
+            Self::Pi => "Pi",
         }
     }
 
@@ -128,8 +115,7 @@ impl Harness {
     /// its own interface (`/login`), so it is started with none.
     pub fn sign_in_args(self) -> &'static [&'static str] {
         match self {
-            Self::Claude | Self::OpenCode => &["auth", "login"],
-            Self::Codex | Self::Agy => &["login"],
+            Self::Claude => &["auth", "login"],
             Self::Pi => &[],
         }
     }
@@ -153,15 +139,14 @@ impl Harness {
     }
 
     /// Whether a subagent can be stopped on its own, as a background
-    /// command can where [`HarnessCaps::stop_task`] says so. Codex stops
-    /// its commands that way, but not its subagents.
+    /// command can where [`HarnessCaps::stop_task`] says so.
     pub fn stops_subagents(self) -> bool {
         matches!(self, Self::Claude)
     }
 
     /// Whether rampant learns a subagent's steps one by one for its tape.
     pub fn tells_steps(self) -> bool {
-        matches!(self, Self::Claude | Self::Agy | Self::OpenCode)
+        matches!(self, Self::Claude)
     }
 
     /// What rampant can do with a session of this harness, for the controls a
@@ -180,37 +165,14 @@ impl Harness {
                 side_chats: true,
                 moves: true,
             },
-            Self::Agy => HarnessCaps {
+            Self::Pi => HarnessCaps {
                 interrupt_turn_scoped: false,
                 stop_task: false,
-                // Read from each subagent's own transcript.
-                subagent_items: true,
-                context_split: false,
-                reported_models: true,
-                approvals_mode: true,
-                goals: false,
-                side_chats: true,
-                moves: true,
-            },
-            Self::Pi | Self::OpenCode => HarnessCaps {
-                interrupt_turn_scoped: false,
-                stop_task: false,
-                subagent_items: self == Self::OpenCode,
+                subagent_items: false,
                 context_split: false,
                 reported_models: true,
                 approvals_mode: false,
                 goals: false,
-                side_chats: true,
-                moves: true,
-            },
-            Self::Codex => HarnessCaps {
-                interrupt_turn_scoped: true,
-                stop_task: true,
-                subagent_items: true,
-                context_split: false,
-                reported_models: true,
-                approvals_mode: true,
-                goals: true,
                 side_chats: true,
                 moves: true,
             },
@@ -223,27 +185,22 @@ impl Harness {
         q.options.is_empty()
             || match self {
                 Self::Pi => false,
-                Self::OpenCode => q.id.as_deref().is_some_and(|id| id.ends_with("_custom")),
-                _ => true,
+                Self::Claude => true,
             }
     }
 
     /// Whether the agent takes a prompt while one of its requests is
-    /// open. Antigravity refuses a prompt while its running prompt waits
-    /// for a permission or an answer.
+    /// open.
     pub fn prompts_while_asking(self) -> bool {
-        !matches!(self, Self::Agy | Self::OpenCode)
+        true
     }
 
     /// The context command a prompt is, when it is one alone with no
     /// arguments: its whole outcome is a notice, not a turn's work.
     pub fn context_command(self, prompt: &str) -> Option<ContextCommand> {
         match (self, prompt.trim()) {
-            (Self::Claude, "/clear" | "/reset" | "/new")
-            | (Self::Codex | Self::Agy, "/clear" | "/new") => Some(ContextCommand::Clear),
-            (Self::Claude | Self::Codex | Self::OpenCode, "/compact") => {
-                Some(ContextCommand::Compact)
-            }
+            (Self::Claude, "/clear" | "/reset" | "/new") => Some(ContextCommand::Clear),
+            (Self::Claude, "/compact") => Some(ContextCommand::Compact),
             _ => None,
         }
     }
@@ -382,30 +339,9 @@ impl AgentMode {
 
 /// Permission modes in menu order.
 const CLAUDE_MODES: &[AgentMode] = &AgentMode::ALL;
-const AGY_MODES: &[AgentMode] = &[
-    AgentMode::Default,
-    AgentMode::AcceptEdits,
-    AgentMode::Plan,
-    AgentMode::Bypass,
-];
-
-/// Codex's, each an approval policy and sandbox for its turns: asking in
-/// a read-only sandbox, writing the workspace unasked with the user or
-/// Codex's own reviewer deciding what leaves it, or no sandbox.
-const CODEX_MODES: &[AgentMode] = &[
-    AgentMode::Default,
-    AgentMode::AcceptEdits,
-    AgentMode::Auto,
-    AgentMode::Bypass,
-];
-
 /// Claude Code's reasoning efforts, lowest first, as its models list them
 /// (`supportedEffortLevels`).
 const CLAUDE_EFFORTS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
-
-/// agy's thinking levels (its `thought_level` option), lowest first:
-/// the most any of its models offers, which lists its own.
-const AGY_EFFORTS: &[&str] = &["low", "medium", "high", "xhigh"];
 
 /// Pi's thinking levels, lowest first. Pi takes any of them for any model
 /// and uses the nearest one the model supports.
@@ -420,9 +356,6 @@ impl Harness {
     pub fn modes(self) -> &'static [AgentMode] {
         match self {
             Self::Claude => CLAUDE_MODES,
-            Self::Agy => AGY_MODES,
-            Self::OpenCode => &[AgentMode::Default, AgentMode::Plan],
-            Self::Codex => CODEX_MODES,
             Self::Pi => &[],
         }
     }
@@ -436,26 +369,23 @@ impl Harness {
 
     /// Whether switching approvals requires a new process.
     pub fn approvals_require_restart(self) -> bool {
-        matches!(self, Self::Agy)
+        false
     }
 
     /// Whether the agent itself switches between its modes between turns,
-    /// as Claude Code and agy do; Codex takes its mode with each turn.
+    /// as Claude Code does.
     pub fn agent_modes(self) -> bool {
-        matches!(self, Self::Claude | Self::Agy | Self::OpenCode)
+        matches!(self, Self::Claude)
     }
 
     /// The reasoning efforts a session of this harness can be given,
     /// lowest first, as known without an agent running; none for a
-    /// harness that takes none, or whose efforts are each model's own
-    /// (Codex's), which its agent lists. For Pi, the levels it clamps a
+    /// harness that takes none. For Pi, the levels it clamps a
     /// model's to: the model's own are the agent's to list.
     pub fn efforts(self) -> &'static [&'static str] {
         match self {
             Self::Claude => CLAUDE_EFFORTS,
-            Self::Agy => AGY_EFFORTS,
             Self::Pi => PI_EFFORTS,
-            Self::Codex | Self::OpenCode => &[],
         }
     }
 }
@@ -541,22 +471,23 @@ mod tests {
             (Harness::Claude, " /reset ", Some(Clear)),
             (Harness::Claude, "/new", Some(Clear)),
             (Harness::Claude, "/compact", Some(Compact)),
-            (Harness::Codex, "/clear", Some(Clear)),
-            (Harness::Codex, "/new", Some(Clear)),
-            (Harness::Codex, "/reset", None),
-            (Harness::Codex, "/compact", Some(Compact)),
-            (Harness::OpenCode, "/compact", Some(Compact)),
-            (Harness::Codex, "/clear now", None),
+            (Harness::Claude, "/clear now", None),
             (Harness::Pi, "/clear", None),
-            (Harness::Agy, "/clear", Some(Clear)),
-            (Harness::Agy, "/new", Some(Clear)),
-            (Harness::Agy, "/compact", None),
         ] {
             assert_eq!(
                 harness.context_command(prompt),
                 command,
                 "{harness:?} {prompt}"
             );
+        }
+    }
+
+    #[test]
+    fn removed_harness_names_are_unknown() {
+        for name in ["codex", "agy", "antigravity", "opencode"] {
+            assert!(Harness::is_removed(name), "{name}");
+            assert_eq!(Harness::parse(name), None, "{name}");
+            assert!(name.parse::<Harness>().is_err(), "{name}");
         }
     }
 
@@ -571,23 +502,10 @@ mod tests {
             Harness::Pi.default_config_dir(home),
             PathBuf::from("/Users/alice/.pi/agent")
         );
-        assert_eq!(
-            Harness::Codex.default_config_dir(home),
-            PathBuf::from("/Users/alice/.codex")
-        );
-        assert_eq!(
-            Harness::Agy.default_config_dir(home),
-            PathBuf::from("/Users/alice/.gemini/antigravity-cli")
-        );
 
         let mut env = BTreeMap::from([
             ("CLAUDE_CONFIG_DIR".to_owned(), "/custom/claude".to_owned()),
             ("PI_CODING_AGENT_DIR".to_owned(), "".to_owned()),
-            ("CODEX_HOME".to_owned(), "/custom/codex".to_owned()),
-            (
-                "RAMPANT_AGY_STORE".to_owned(),
-                "/custom/agy-store".to_owned(),
-            ),
         ]);
         assert_eq!(
             Harness::Claude.config_dir_from_env(&env, home),
@@ -597,16 +515,6 @@ mod tests {
         assert_eq!(
             Harness::Pi.config_dir_from_env(&env, home),
             PathBuf::from("/Users/alice/.pi/agent")
-        );
-        assert_eq!(
-            Harness::Codex.config_dir_from_env(&env, home),
-            PathBuf::from("/custom/codex")
-        );
-        // RAMPANT_AGY_STORE is a transcript-store override, never a config/credential dir.
-        assert_eq!(Harness::Agy.config_env_var(), None);
-        assert_eq!(
-            Harness::Agy.config_dir_from_env(&env, home),
-            PathBuf::from("/Users/alice/.gemini/antigravity-cli")
         );
 
         env.remove("CLAUDE_CONFIG_DIR");
@@ -624,17 +532,9 @@ mod tests {
             "claude auth login"
         );
         assert_eq!(
-            Harness::Codex.sign_in_command("/opt/bin/codex"),
-            "/opt/bin/codex login"
-        );
-        assert_eq!(
-            Harness::Agy.sign_in_command("/Users/a b/it's/agy"),
-            r"'/Users/a b/it'\''s/agy' login"
+            Harness::Claude.sign_in_command("/Users/a b/it's/claude"),
+            r"'/Users/a b/it'\''s/claude' auth login"
         );
         assert_eq!(Harness::Pi.sign_in_command("pi"), "pi");
-        assert_eq!(
-            Harness::OpenCode.sign_in_command("opencode"),
-            "opencode auth login"
-        );
     }
 }

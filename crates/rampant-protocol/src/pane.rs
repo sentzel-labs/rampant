@@ -4,13 +4,7 @@ use crate::{TerminalLifecycle, WorktreeRef};
 use rampant_model::{Harness, PaneId, RunSeq, SessionId, TerminalId, WindowId};
 use serde::{Deserialize, Serialize};
 
-pub const FALLBACKS: [Harness; 5] = [
-    Harness::Claude,
-    Harness::Codex,
-    Harness::Pi,
-    Harness::Agy,
-    Harness::OpenCode,
-];
+pub const FALLBACKS: [Harness; 2] = [Harness::Claude, Harness::Pi];
 
 /// What a new session runs when nothing else chooses, of those `ready`
 /// says can run: `last`, its project's last harness, if `order` offers

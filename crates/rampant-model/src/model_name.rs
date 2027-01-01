@@ -11,7 +11,7 @@ impl Harness {
     pub fn check_model(self, model: &str) -> Result<(), String> {
         let named = match self {
             // `<provider>/<model ID>`, as Pi's `set_model` takes it.
-            Self::Pi | Self::OpenCode => model
+            Self::Pi => model
                 .split_once('/')
                 .is_some_and(|(provider, id)| !provider.trim().is_empty() && !id.trim().is_empty()),
             _ => !model.trim().is_empty(),
@@ -20,7 +20,7 @@ impl Harness {
             true => Ok(()),
             false => Err(format!(
                 "{model:?} isn't a model name {self} takes{}",
-                if matches!(self, Self::Pi | Self::OpenCode) {
+                if matches!(self, Self::Pi) {
                     "; use <provider>/<model>"
                 } else {
                     ""
@@ -30,9 +30,7 @@ impl Harness {
     }
 
     /// Whether `effort` can be what a session of this harness starts at:
-    /// one of its [`efforts`](Self::efforts); for a harness whose models
-    /// each have their own (Codex's), any name, which the model's list,
-    /// once read, decides.
+    /// one of its [`efforts`](Self::efforts).
     pub fn check_effort(self, effort: &str) -> Result<(), String> {
         let efforts = self.efforts();
         if efforts.is_empty() {
@@ -459,7 +457,7 @@ mod tests {
         );
         // Nothing but a version and variants is left: the family stays.
         assert_eq!(model_short_name("Claude 4 Pro"), "Claude 4 Pro");
-        // agy's own names, and IDs, show as they are.
+        // Other vendors' names, and IDs, show as they are.
         assert_eq!(
             model_short_name("Gemini 4 Neon (High)"),
             "Gemini 4 Neon (High)"
@@ -523,29 +521,6 @@ mod tests {
                 default,
                 ..Default::default()
             };
-            let codex = [
-                option("gpt-6.2-sol", &["low", "high"], true),
-                option("gpt-6.2-astra", &["low", "high", "xhigh"], false),
-            ];
-            let check = |model, effort, default| {
-                Harness::Codex.check_listed(&codex, model, effort, default)
-            };
-            assert!(check(Some("gpt-6.2-sol"), Some("high"), None).is_ok());
-            // By the name the agent shows, too.
-            assert!(check(Some("GPT-6.2-ASTRA"), None, None).is_ok());
-            let err = check(Some("nope"), None, None).unwrap_err();
-            assert_eq!(
-                err,
-                "unknown model \"nope\" for codex; one of gpt-6.2-sol, gpt-6.2-astra"
-            );
-            let err = check(Some("gpt-6.2-sol"), Some("xhigh"), None).unwrap_err();
-            assert_eq!(
-                err,
-                "unknown effort \"xhigh\" for codex on gpt-6.2-sol; one of low, high"
-            );
-            // Without a model, the effort is the default model's.
-            assert!(check(None, Some("xhigh"), None).is_err());
-            assert!(check(None, Some("xhigh"), Some("gpt-6.2-astra")).is_ok());
             // Pi's models are `<provider>/<ID>`, and may be named without it.
             let pi = [option("openai/gpt-6.2-sol", &[], false)];
             assert!(
@@ -558,16 +533,9 @@ mod tests {
                     .check_listed(&pi, Some("x/y"), None, None)
                     .is_err()
             );
-            // agy's models carry their levels as efforts.
-            let agy = [option("gemini-4-neon", &["low", "high"], false)];
-            assert!(
-                Harness::Agy
-                    .check_listed(&agy, Some("gemini-4-neon"), Some("medium"), None)
-                    .is_err()
-            );
             // Not knowing the models, anything goes.
             assert!(
-                Harness::Codex
+                Harness::Pi
                     .check_listed(&[], Some("nope"), Some("x"), None)
                     .is_ok()
             );
@@ -585,8 +553,6 @@ mod tests {
             assert!(Harness::Claude.check_model("opus").is_ok());
             assert!(Harness::Claude.check_model("claude-opus-5-5").is_ok());
             assert!(Harness::Claude.check_model(" ").is_err());
-            assert!(Harness::Agy.check_model("gemini-4-neon").is_ok());
-            assert!(Harness::Agy.check_model(" ").is_err());
             assert!(Harness::Pi.check_model("x").is_err());
             assert!(Harness::Pi.check_model("/x").is_err());
             assert!(
@@ -594,17 +560,10 @@ mod tests {
                     .check_model("openai-codex/gpt-6.2-astra")
                     .is_ok()
             );
-            assert!(Harness::Codex.check_model("gpt-6.2-sol").is_ok());
-            assert!(Harness::Codex.check_model(" ").is_err());
             assert!(Harness::Claude.check_effort("max").is_ok());
-            assert!(Harness::Agy.check_effort("xhigh").is_ok());
-            assert!(Harness::Agy.check_effort("max").is_err());
             assert!(Harness::Pi.check_effort("off").is_ok());
             let err = Harness::Pi.check_effort("ultra").unwrap_err();
             assert!(err.contains("one of off, minimal"), "{err}");
-            // Codex's efforts are its models' own, which it lists.
-            assert!(Harness::Codex.check_effort("high").is_ok());
-            assert!(Harness::Codex.check_effort("").is_err());
             assert!(Harness::Claude.check_effort("").is_err());
         }
     }

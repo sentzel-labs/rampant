@@ -487,47 +487,44 @@ fn default_harness_and_mode_are_checked() {
     {
         let parsed = parse(
             "agents:\n  default_mode:\n    claude: bypassPermissions\n    agy: plan\n    \
-             codex: plan\n    pi: default\n",
+             codex: plan\n    opencode: plan\n    pi: default\n    claude2: plan\n",
         );
         let c = parsed.config.as_ref().unwrap();
         assert_eq!(
             c.agents.default_mode,
-            BTreeMap::from([
-                (Harness::Claude, AgentMode::Bypass),
-                (Harness::Agy, AgentMode::Plan),
-            ])
+            BTreeMap::from([(Harness::Claude, AgentMode::Bypass)])
         );
+        // The removed agents' modes are ignored without a word.
         assert_eq!(
             rendered(&parsed),
             [
-                "config.yaml:5: agents.default_mode.codex: expected one of default, \
-                 acceptEdits, auto, bypassPermissions, not \"plan\"",
                 "config.yaml:6: warning: agents.default_mode.pi: unknown key",
+                "config.yaml:7: warning: agents.default_mode.claude2: unknown key",
             ]
         );
     }
     {
-        let agents =
-            config("agents: { default_harness: opencode, default_mode: { opencode: plan } }")
-                .agents;
-        assert_eq!(agents.default_harness, Some(Harness::OpenCode));
-        assert_eq!(agents.default_mode[&Harness::OpenCode], AgentMode::Plan);
+        // A removed agent as the default is as if not written.
+        for name in ["opencode", "codex", "agy", "antigravity"] {
+            let parsed = parse(&format!("agents: {{ default_harness: {name} }}\n"));
+            assert_eq!(parsed.config.as_ref().unwrap().agents.default_harness, None);
+            assert_eq!(rendered(&parsed), Vec::<String>::new(), "{name}");
+        }
     }
     {
         assert_eq!(config("").agents.default_harness, None);
         assert_eq!(
-            config("agents: { default_harness: codex }\n")
+            config("agents: { default_harness: pi }\n")
                 .agents
                 .default_harness,
-            Some(Harness::Codex)
+            Some(Harness::Pi)
         );
         let parsed = parse("agents: { default_harness: gpt }\n");
         assert_eq!(parsed.config.unwrap().agents.default_harness, None);
         assert!(
             rendered(&parse("agents: { default_harness: gpt }\n"))
                 .iter()
-                .any(|d| d.contains("agents.default_harness")
-                    && d.contains("claude, agy, pi, codex or opencode")),
+                .any(|d| d.contains("agents.default_harness") && d.contains("claude or pi")),
             "{:?}",
             rendered(&parse("agents: { default_harness: gpt }\n"))
         );
@@ -536,66 +533,41 @@ fn default_harness_and_mode_are_checked() {
 
 #[test]
 fn hiding_older_models_is_opt_in_per_harness() {
-    {
-        let enabled = "agents:\n  hide_older_models:\n    codex: true\n";
-        assert!(!config("").agents.hide_older_codex_models);
-        assert!(config(enabled).agents.hide_older_codex_models);
-        let overridden = format!(
-            "{enabled}channels:\n  dev-x:\n    agents: {{ hide_older_models: {{ codex: false }} }}\n"
-        );
-        assert!(!config(&overridden).agents.hide_older_codex_models);
-        let bad = parse("agents: { hide_older_models: { codex: sometimes, pi: true } }");
-        assert!(!bad.config.as_ref().unwrap().agents.hide_older_codex_models);
-        assert_eq!(
-            rendered(&bad),
-            [
-                "config.yaml:1: agents.hide_older_models.codex: expected true or false, not \"sometimes\"",
-                "config.yaml:1: warning: agents.hide_older_models.pi: unknown key",
-            ]
-        );
-    }
-    {
-        let hidden = |yaml: &str| {
-            let agents = config(yaml).agents;
-            (
-                agents.hide_older_claude_models,
-                agents.hide_older_codex_models,
-            )
-        };
-        let enabled = "agents:\n  hide_older_models:\n    claude: true\n";
-        assert_eq!(hidden(""), (false, false));
-        assert_eq!(hidden(enabled), (true, false));
-        assert_eq!(
-            hidden("agents: { hide_older_models: { codex: true } }"),
-            (false, true)
-        );
-        let overridden = format!(
-            "{enabled}channels:\n  dev-x:\n    agents: {{ hide_older_models: {{ claude: false }} }}\n"
-        );
-        assert_eq!(hidden(&overridden), (false, false));
-        let bad = parse("agents: { hide_older_models: { claude: sometimes } }");
-        assert_eq!(
-            rendered(&bad),
-            [
-                "config.yaml:1: agents.hide_older_models.claude: expected true or false, not \"sometimes\"",
-            ]
-        );
-    }
+    let hidden = |yaml: &str| config(yaml).agents.hide_older_claude_models;
+    let enabled = "agents:\n  hide_older_models:\n    claude: true\n";
+    assert!(!hidden(""));
+    assert!(hidden(enabled));
+    let overridden = format!(
+        "{enabled}channels:\n  dev-x:\n    agents: {{ hide_older_models: {{ claude: false }} }}\n"
+    );
+    assert!(!hidden(&overridden));
+    let bad = parse("agents: { hide_older_models: { claude: sometimes } }");
+    assert_eq!(
+        rendered(&bad),
+        [
+            "config.yaml:1: agents.hide_older_models.claude: expected true or false, not \"sometimes\"",
+        ]
+    );
+    // The removed Codex setting is ignored without a word.
+    assert_eq!(
+        rendered(&parse("agents: { hide_older_models: { codex: true } }")),
+        Vec::<String>::new()
+    );
 }
 
 #[test]
 fn agent_presets_are_checked_against_their_harness() {
     let parsed = parse(
         "agents:\n  presets:\n    fast: { model: opus, effort: low }\n    \
-         rev: { harness: codex }\n    bad: { harness: agy, effort: max }\n    \
+         rev: { harness: codex }\n    bad: { harness: gpt, effort: max }\n    \
          odd: { harness: pi, model: nope }\n    \"a b\": {}\n    \
          new: { model: claude-mythos-6 }\n",
     );
     let presets = &parsed.config.as_ref().unwrap().agents.presets;
     // Claude's models are checked against those it lists when a preset
     // starts an agent; a name of the form it takes passes here.
-    assert_eq!(presets.keys().collect::<Vec<_>>(), ["fast", "new", "rev"]);
-    assert_eq!(presets["rev"].harness, Some(Harness::Codex));
+    // A preset of a removed agent is left out without a word.
+    assert_eq!(presets.keys().collect::<Vec<_>>(), ["fast", "new"]);
     assert_eq!(presets["fast"].model.as_deref(), Some("opus"));
     assert_eq!(rendered(&parsed).len(), 3, "{:?}", rendered(&parsed));
 }
@@ -1169,20 +1141,19 @@ fn titles_default_to_haiku_or_take_a_harness_and_model() {
         );
     }
     {
-        let c = config("titles: { harness: codex }\n");
-        assert_eq!(c.titles.harness, Some(Harness::Codex));
-        assert_eq!(c.titles.candidates(), [Harness::Codex]);
-        assert_eq!(c.titles.model(Harness::Codex), None);
-        let c = config("titles: { harness: codex, model: gpt-6-luna }\n");
-        assert_eq!(c.titles.model(Harness::Codex), Some("gpt-6-luna"));
+        let c = config("titles: { harness: pi, model: gpt-6-luna }\n");
+        assert_eq!(c.titles.model(Harness::Pi), Some("gpt-6-luna"));
         let c = config("titles: { harness: pi }\n");
         assert_eq!(c.titles.harness, Some(Harness::Pi));
         assert_eq!(c.titles.model(Harness::Pi), None);
+        // A removed agent leaves it unset, without a word.
         let parsed = parse("titles: { harness: agy }\n");
         assert_eq!(parsed.config.as_ref().unwrap().titles.harness, None);
+        assert_eq!(rendered(&parsed), Vec::<String>::new());
+        let parsed = parse("titles: { harness: gpt }\n");
         assert_eq!(
             rendered(&parsed),
-            ["config.yaml:1: titles.harness: expected claude, codex or pi, not \"agy\""]
+            ["config.yaml:1: titles.harness: expected claude or pi, not \"gpt\""]
         );
     }
 }
@@ -1335,9 +1306,9 @@ fn hidden_sources_default_to_consult_llm_and_read_both_harness_forms() {
         "history:\n  hidden_sources:\n\
          \x20   - path: ~/a.jsonl\n      id_field: sid\n      harness: claude\n\
          \x20   - path: ~/b.jsonl\n      id_field: tid\n      harness_field: kind\n\
-         \x20     harness_values: { cx: codex }\n\
+         \x20     harness_values: { cx: pi }\n\
          \x20   - path: ~/c.jsonl\n      id_field: tid\n      harness_field: h\n\
-         \x20   - dir: ~/runs\n      id_field: sid\n      harness: agy\n",
+         \x20   - dir: ~/runs\n      id_field: sid\n      harness: pi\n",
     );
     let sources = c.history.hidden_sources(none, home);
     assert_eq!(sources.len(), 4);
@@ -1348,7 +1319,7 @@ fn hidden_sources_default_to_consult_llm_and_read_both_harness_forms() {
     assert_eq!(
         sources[3].render(),
         format!(
-            "{{dir: {}, id_field: sid, harness: agy}}",
+            "{{dir: {}, id_field: sid, harness: pi}}",
             home.join("runs").display()
         )
     );
@@ -1359,7 +1330,7 @@ fn hidden_sources_default_to_consult_llm_and_read_both_harness_forms() {
     );
     assert_eq!(
         sources[1].session_of(&line(r#"{"kind":"cx","tid":"t1"}"#)),
-        Some((Harness::Codex, "t1".into()))
+        Some((Harness::Pi, "t1".into()))
     );
     assert_eq!(
         sources[1].session_of(&line(r#"{"kind":"api","tid":"t1"}"#)),
@@ -1435,7 +1406,7 @@ fn ids(c: &Config) -> Vec<&str> {
 #[test]
 fn profiles_are_read_with_defaults_and_home_expanded() {
     let parsed = parse(
-        "profiles:\n  personal:\n    roots: [~/code]\n  work:\n    label: Acme Corp\n    color: '#AABBCC'\n    roots: [~/work, ~/w]\n    claude_dir: ~/.claude-work\n    pi_dir: ~/.pi-work/agent\n    codex_dir: ~/.codex-work\n    gh_config_dir: ~/.gh-work\n    env: { GEMINI_API_KEY: k, EMPTY: }\n    agy: false\n    codex: false\n    default: true\n",
+        "profiles:\n  personal:\n    roots: [~/code]\n  work:\n    label: Acme Corp\n    color: '#AABBCC'\n    roots: [~/work, ~/w]\n    claude_dir: ~/.claude-work\n    pi_dir: ~/.pi-work/agent\n    codex_dir: ~/.codex-work\n    gh_config_dir: ~/.gh-work\n    env: { GEMINI_API_KEY: k, EMPTY: }\n    agy: false\n    codex: false\n    opencode: false\n    default: true\n",
     );
     let c = parsed.config.clone().unwrap();
     let [personal, work] = profiles(&c) else {
@@ -1446,9 +1417,8 @@ fn profiles_are_read_with_defaults_and_home_expanded() {
     assert_eq!(personal.roots, [Path::new(HOME).join("code")]);
     assert_eq!(personal.claude_dir, Path::new(HOME).join(".claude"));
     assert_eq!(personal.pi_dir, Path::new(HOME).join(".pi/agent"));
-    assert_eq!(personal.codex_dir, Path::new(HOME).join(".codex"));
     assert_eq!(personal.gh_config_dir, None);
-    assert!(personal.agy && !personal.default);
+    assert!(!personal.default);
     assert_eq!(work.label, "Acme Corp");
     assert_eq!(work.color, "#aabbcc");
     assert_ne!(personal.color, work.color);
@@ -1460,8 +1430,7 @@ fn profiles_are_read_with_defaults_and_home_expanded() {
     assert_eq!(work.gh_config_dir, Some(Path::new(HOME).join(".gh-work")));
     assert_eq!(work.env["GEMINI_API_KEY"], "k");
     assert_eq!(work.env["EMPTY"], "");
-    assert!(!work.agy && !work.codex && work.default);
-    assert!(personal.codex);
+    assert!(work.default);
     assert_eq!(default_profile(profiles(&c)).unwrap().id, "work");
     assert!(!parsed.has_errors(), "{:?}", rendered(&parsed));
     // Set directories that don't exist warn, on their own line; unset
@@ -1475,11 +1444,8 @@ fn profiles_are_read_with_defaults_and_home_expanded() {
         !shown.iter().any(|d| d.contains("profiles.personal.")),
         "{shown:?}"
     );
-    // Codex is off there, so its directory isn't looked for.
-    assert!(
-        !shown.iter().any(|d| d.contains("work.codex_dir")),
-        "{shown:?}"
-    );
+    // The removed agents' keys are ignored without a word.
+    assert!(!shown.iter().any(|d| d.contains("codex")), "{shown:?}");
     // Values stay out of debug output.
     assert!(!format!("{work:?}").contains("\"k\""));
 }
@@ -1685,17 +1651,24 @@ fn composer_keys_are_read_and_checked() {
 fn agent_order_lists_each_harness_once_or_is_left_unset() {
     assert_eq!(config("").agents.order, None);
     assert_eq!(
-        config("agents: { order: [codex, claude] }\n").agents.order,
-        Some(vec![Harness::Codex, Harness::Claude])
+        config("agents: { order: [pi, claude] }\n").agents.order,
+        Some(vec![Harness::Pi, Harness::Claude])
     );
+    // Removed agents are skipped; a list of only them is left unset.
+    assert_eq!(
+        config("agents: { order: [codex, claude, agy] }\n")
+            .agents
+            .order,
+        Some(vec![Harness::Claude])
+    );
+    let only_removed = parse("agents: { order: [codex, opencode] }\n");
+    assert_eq!(only_removed.config.as_ref().unwrap().agents.order, None);
+    assert_eq!(rendered(&only_removed), Vec::<String>::new());
     for (text, message) in [
-        ("[codex, gpt]", "not \"gpt\""),
+        ("[pi, gpt]", "not \"gpt\""),
         ("[pi, pi]", "pi is listed twice"),
         ("[]", "expected at least one agent"),
-        (
-            "codex",
-            "expected a list of claude, agy, pi, codex or opencode",
-        ),
+        ("codex", "expected a list of claude or pi"),
     ] {
         let yaml = format!("agents: {{ order: {text} }}\n");
         let parsed = parse(&yaml);
@@ -2353,15 +2326,15 @@ fn github_actions_keep_their_order_and_take_a_later_preset() {
          - name: Fix it\n      prompt: Fix {url}\n      agent: deep\n      send: true\n    \
          - name: Ask\n      prompt: Explain {url}\n      where: main\n  \
          pr_actions:\n    - { name: Review, prompt: 'Review {url}' }\n\
-         agents:\n  presets:\n    deep: { harness: codex, model: gpt-5.4, effort: high }\n",
+         agents:\n  presets:\n    deep: { harness: pi, model: openai/gpt-5.4, effort: high }\n",
     );
     assert_eq!(parsed.diagnostics, []);
     let github = &parsed.config.as_ref().unwrap().github;
     let names: Vec<_> = github.issue_actions.iter().map(|a| &a.name).collect();
     assert_eq!(names, ["Triage", "Fix it", "Ask"]);
     let fix = &github.issue_actions[1];
-    assert_eq!(fix.harness, Some(Harness::Codex));
-    assert_eq!(fix.model.as_deref(), Some("gpt-5.4"));
+    assert_eq!(fix.harness, Some(Harness::Pi));
+    assert_eq!(fix.model.as_deref(), Some("openai/gpt-5.4"));
     assert_eq!(fix.effort.as_deref(), Some("high"));
     assert!(fix.send && !fix.main);
     assert!(github.issue_actions[2].main);

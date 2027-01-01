@@ -489,7 +489,6 @@ impl CommandKind {
     /// What a prompt puts before the name of one of `harness`'s.
     pub fn prefix(self, harness: crate::Harness) -> &'static str {
         match (self, harness) {
-            (Self::Skill, crate::Harness::Codex) => "$",
             (Self::Command | Self::Skill, _) => "/",
             (Self::Agent, _) => "@agent-",
         }

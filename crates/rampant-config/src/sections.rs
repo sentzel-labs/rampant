@@ -448,6 +448,7 @@ impl Merge<'_> {
         let mut preset = AgentPreset::default();
         let mut ok = true;
         let mut harness_ok = true;
+        let mut removed = false;
         for field in fields {
             let shown = format!("{label}.{}", field.key);
             let value = &field.value;
@@ -455,13 +456,16 @@ impl Merge<'_> {
                 continue;
             }
             let result = match field.key.as_str() {
-                "harness" => scalar(value, "claude, agy, pi, codex or opencode").and_then(|text| {
+                "harness" => scalar(value, "claude or pi").and_then(|text| {
+                    // A preset of a removed agent can't start: it is left out.
+                    if Harness::is_removed(text.trim()) {
+                        removed = true;
+                        return Ok(());
+                    }
                     text.trim()
                         .parse::<Harness>()
                         .map(|h| preset.harness = Some(h))
-                        .map_err(|_| {
-                            format!("expected claude, agy, pi, codex or opencode, not {text:?}")
-                        })
+                        .map_err(|_| format!("expected claude or pi, not {text:?}"))
                 }),
                 "model" => {
                     scalar(value, "a model").map(|t| preset.model = Some(t.trim().to_owned()))
@@ -480,7 +484,7 @@ impl Merge<'_> {
                 harness_ok &= field.key != "harness";
             }
         }
-        if !harness_ok {
+        if !harness_ok || removed {
             return None;
         }
         let harness = preset.harness.unwrap_or(Harness::Claude);
