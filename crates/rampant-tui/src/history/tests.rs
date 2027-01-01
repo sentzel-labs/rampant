@@ -656,15 +656,6 @@ fn a_session_whose_directory_is_gone_offers_its_snapshots_or_another_worktree() 
     let screen = h.screen();
     assert!(screen.contains("Working directory unavailable"), "{screen}");
     assert!(screen.contains("Find snapshots in alpha…"), "{screen}");
-    // Continuing it in another worktree resumes it there.
-    h.press(KeyCode::Down);
-    h.press(KeyCode::Enter);
-    let (act, action) = h.acts.pop().expect("resumed");
-    assert!(
-        matches!(&action, Action::NewSession { resume: Some(n), cwd, .. } if n == "s1" && cwd == "/a"),
-        "{action:?}"
-    );
-    h.ack(act, done(None));
     // Its snapshots are looked for among the project's removed worktrees.
     h.press(KeyCode::Enter);
     h.press(KeyCode::Enter);

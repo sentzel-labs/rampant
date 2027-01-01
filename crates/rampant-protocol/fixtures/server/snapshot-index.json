@@ -27,7 +27,7 @@
                       }
                     },
                     {
-                      "harness": "Codex",
+                      "harness": "Pi",
                       "availability": {
                         "Unavailable": {
                           "reason": "codex_dir /Users/me/.codex-personal doesn't exist"
@@ -57,7 +57,7 @@
                       }
                     },
                     {
-                      "harness": "Codex",
+                      "harness": "Pi",
                       "availability": {
                         "Unavailable": {
                           "reason": "turned off in this profile"
@@ -65,7 +65,7 @@
                       }
                     },
                     {
-                      "harness": "Agy",
+                      "harness": "Pi",
                       "availability": {
                         "SignedOut": {}
                       },

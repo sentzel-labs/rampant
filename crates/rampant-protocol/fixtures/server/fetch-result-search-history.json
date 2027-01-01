@@ -42,7 +42,7 @@
               "resume_command": "pi --session /home/u/.pi/agent/sessions/x/s.jsonl"
             },
             {
-              "harness": "Agy",
+              "harness": "Pi",
               "native_id": "d40df78f-4cc3-4e25-8a29-4e9183b51949",
               "title": "",
               "last_ms": 1764806400000,
@@ -50,7 +50,7 @@
               "resume_command": "agy --conversation d40df78f-4cc3-4e25-8a29-4e9183b51949"
             },
             {
-              "harness": "Codex",
+              "harness": "Pi",
               "native_id": "01a24a21-5353-7e51-ab03-575e90ca5833",
               "title": "Fix the parser",
               "cwd": "/code/x",

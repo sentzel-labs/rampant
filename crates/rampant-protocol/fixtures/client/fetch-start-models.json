@@ -3,7 +3,7 @@
     "req": 14,
     "what": {
       "StartModels": {
-        "harness": "Codex",
+        "harness": "Pi",
         "cwd": "/code/rampant"
       }
     }

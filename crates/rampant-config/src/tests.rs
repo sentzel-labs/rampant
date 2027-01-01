@@ -498,8 +498,8 @@ fn default_harness_and_mode_are_checked() {
         assert_eq!(
             rendered(&parsed),
             [
-                "config.yaml:6: warning: agents.default_mode.pi: unknown key",
-                "config.yaml:7: warning: agents.default_mode.claude2: unknown key",
+                "config.yaml:7: warning: agents.default_mode.pi: unknown key",
+                "config.yaml:8: warning: agents.default_mode.claude2: unknown key",
             ]
         );
     }
@@ -2347,7 +2347,7 @@ fn github_actions_keep_their_order_and_take_a_later_preset() {
     };
     assert_eq!(
         line("github.issue_actions.2.model"),
-        ("gpt-5.4", Source::File)
+        ("openai/gpt-5.4", Source::File)
     );
     assert_eq!(line("github.issue_actions.3.where"), ("main", Source::File));
     assert_eq!(line("github.pr_actions.1.name"), ("Review", Source::File));

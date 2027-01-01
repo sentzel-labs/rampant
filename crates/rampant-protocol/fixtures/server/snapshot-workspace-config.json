@@ -29,7 +29,7 @@
               "prompt": "Review {url}",
               "main": true,
               "send": true,
-              "harness": "Codex",
+              "harness": "Pi",
               "model": "gpt-5.4",
               "effort": "high"
             }
