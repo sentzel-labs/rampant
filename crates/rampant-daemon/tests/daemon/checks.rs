@@ -341,3 +341,96 @@ fn a_flaky_test_is_quarantined_and_does_not_block() {
     assert!(matches!(released, ActResult::Done { .. }), "{released:?}");
     assert!(quarantine(&mut app).is_empty());
 }
+
+/// `t::a` fails on the first run and passes on every later one.
+const FAILS_ONCE: &str = "checks:
+  - name: test
+    on: both
+    run: |
+      n=$(cat \"$RAMPANT_WORKTREE/../../runs\" 2>/dev/null || echo 0)
+      n=$((n + 1)); echo $n > \"$RAMPANT_WORKTREE/../../runs\"
+      if [ $n = 1 ]; then echo 'test t::a ... FAILED'; exit 101; fi
+      echo 'test t::a ... ok'
+";
+
+/// A worktree's evidence says what its checks did, failing then passing,
+/// and what its diff flags; the merge freezes it, and that copy answers
+/// once the worktree is gone.
+#[test]
+fn evidence_records_checks_and_flags_and_survives_the_merge() {
+    use rampant_protocol::SignalKind;
+    let fx = Fixture::new(FAILS_ONCE);
+    let wt = fx.path();
+    fs::create_dir(wt.join("tests")).unwrap();
+    fs::write(wt.join("tests/a.rs"), "#[test]\n#[ignore]\nfn a() {}\n").unwrap();
+    git(&wt, &["add", "-A"]);
+    git(&wt, &["commit", "-q", "-m", "skip a"]);
+    let mut app = App::new(&fx.live);
+    let session = fx.agent(&mut app, "hi");
+    wait_until("the failure to be told", || !fx.told(session).is_empty());
+    wait_until("the passing round", || fx.runs("turn-end") >= 2);
+    let evidence = |app: &mut App| match app.fetch(FetchReq::Evidence {
+        worktree: fx.worktree(),
+    }) {
+        Ok(FetchBody::Evidence { evidence }) => evidence,
+        other => panic!("{other:?}"),
+    };
+    wait_until("the signals and diff to be stored", || {
+        let e = evidence(&mut app);
+        !e.signals.is_empty() && e.diff.is_some()
+    });
+    let live = evidence(&mut app);
+    assert!(live.landed.is_none());
+    assert_eq!(live.branch.as_deref(), Some("one"));
+    let outcomes: Vec<&str> = live.checks.iter().map(|c| c.outcome.as_str()).collect();
+    assert_eq!(&outcomes[..2], ["fail", "pass"], "{:?}", live.checks);
+    let failed = &live.checks[0];
+    assert_eq!(
+        (failed.exit_code, failed.failing.clone()),
+        (Some(101), vec!["t::a".to_owned()])
+    );
+    let log = failed.log.as_deref().expect("a full log");
+    assert!(fs::read_to_string(log).unwrap().contains("t::a ... FAILED"));
+    assert!(
+        !log.starts_with(&*wt.to_string_lossy()),
+        "out of the worktree"
+    );
+    assert!(
+        live.signals
+            .iter()
+            .any(|s| s.kind == SignalKind::TestSkipped)
+    );
+    let diff = live.diff.as_ref().unwrap();
+    assert_eq!(diff.files.len(), 2, "{diff:?}");
+    assert_eq!(diff.added(), 4);
+    let md = live.to_markdown();
+    assert!(md.contains("FAIL `test`"), "{md}");
+    assert!(md.contains("test skipped: tests/a.rs:2"), "{md}");
+
+    let merged = app.act(Action::MergeWorktree {
+        worktree: fx.worktree(),
+        wait: false,
+        into: None,
+        rebase: Some(true),
+        no_verify: false,
+        from: None,
+        remove: false,
+        rebase_busy: false,
+        allow_flagged: true,
+    });
+    assert!(matches!(merged, ActResult::Done { .. }), "{merged:?}");
+    git(
+        &fx.root,
+        &["worktree", "remove", "--force", &wt.to_string_lossy()],
+    );
+    assert!(!wt.exists());
+
+    let frozen = evidence(&mut app);
+    let landed = frozen.landed.as_ref().expect("the merge's copy");
+    assert_eq!(landed.into, "main");
+    assert_eq!(landed.head, git(&fx.root, &["rev-parse", "main"]));
+    assert_eq!(frozen.checks.last().unwrap().trigger, "merge");
+    assert!(frozen.checks.len() >= 3);
+    assert!(!frozen.signals.is_empty());
+    assert_eq!(frozen.diff.as_ref().map(|d| d.added()), Some(4));
+}

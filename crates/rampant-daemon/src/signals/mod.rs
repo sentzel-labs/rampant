@@ -118,6 +118,13 @@ pub(crate) fn check(
         Some(target) => {
             let defaults = &shared.settings.config().worktree.defaults;
             let protected = Protected::lookup(&found.path, &catalog.project.root, defaults)?;
+            // The diff's size, for its evidence, at the same times.
+            let (branch, head) = (found.branch_name(), found.head.as_deref());
+            if let Err(e) =
+                crate::evidence::measure(shared, &tools, worktree, branch, head, &target)
+            {
+                eprintln!("rampantd: diff of {}: {e}", worktree.path);
+            }
             read(&tools, &found.path, &target, &protected)?
         }
     };

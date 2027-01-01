@@ -234,11 +234,21 @@ pub fn spawn(
         move || match request {
             Request::Browser(call) => browser(&run_shared, call, caller),
             // An action is called off with whoever asked for it.
-            Request::Device(used) => Response::Device(Box::new(crate::devices::drive(
-                &run_shared,
-                &used,
-                caller.gone(),
-            ))),
+            Request::Device(used) => {
+                let report = crate::devices::drive(&run_shared, &used, caller.gone());
+                if let Some(picture) = &report.picture {
+                    let dir = used.worktree.as_ref().map(|w| w.path.as_str());
+                    let file = std::path::Path::new(&picture.file);
+                    crate::evidence::capture(
+                        &run_shared,
+                        used.from,
+                        dir,
+                        "device-screenshot",
+                        file,
+                    );
+                }
+                Response::Device(Box::new(report))
+            }
             request => answer(&run_shared, request),
         },
         move |response| ServerMsg::CtlResult {
@@ -272,8 +282,18 @@ fn browser(shared: &Shared, request: rampant_protocol::BrowserCall, caller: Arc<
         Err(e) => return Response::Error(e),
     };
     let ended = || caller.is_closed();
+    let screenshot = matches!(
+        request.command,
+        rampant_protocol::BrowserCommand::Screenshot { .. }
+    );
     match (shared.browsers).call(session, store, request.command, &ended) {
-        Ok(reply) => Response::Browser(reply),
+        Ok(reply) => {
+            if screenshot && reply.picture.is_none() {
+                let file = std::path::Path::new(&reply.text);
+                crate::evidence::capture(shared, Some(session), None, "browser-screenshot", file);
+            }
+            Response::Browser(reply)
+        }
         Err(message) => Response::Error(message),
     }
 }

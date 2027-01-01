@@ -667,6 +667,7 @@ pub(super) fn merge(
     refresh(shared, &catalog.project.root);
     if let Ok(merged) = &merged {
         crate::metrics::record(shared, worktree, from, merged);
+        crate::evidence::freeze(shared, worktree, merged);
     }
     match merged {
         Ok(merged) => ActResult::Done {
