@@ -434,3 +434,36 @@ fn evidence_records_checks_and_flags_and_survives_the_merge() {
     assert!(!frozen.signals.is_empty());
     assert_eq!(frozen.diff.as_ref().map(|d| d.added()), Some(4));
 }
+
+/// A correction the user sent agents in three of the project's sessions
+/// is suggested as a rule; one said in fewer isn't.
+#[test]
+fn a_correction_repeated_across_sessions_is_suggested() {
+    let fx = Fixture::new("");
+    let mut app = App::new(&fx.live);
+    for (n, correction) in [
+        "Don't use unwrap in library code",
+        "never unwrap in library code",
+    ]
+    .iter()
+    .cycle()
+    .take(3)
+    .enumerate()
+    {
+        let session = fx.agent(&mut app, &format!("task {n}"));
+        fx.tell(&mut app, session, correction);
+        if n == 0 {
+            fx.tell(&mut app, session, "stop mocking the database");
+        }
+    }
+    let suggestions = match app.fetch(FetchReq::RuleSuggestions {
+        project: fx.project.clone(),
+        fresh: true,
+    }) {
+        Ok(FetchBody::RuleSuggestions { suggestions }) => suggestions,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(suggestions.len(), 1, "{suggestions:?}");
+    assert_eq!(suggestions[0].text, "never unwrap in library code");
+    assert_eq!(suggestions[0].sessions, 3);
+}

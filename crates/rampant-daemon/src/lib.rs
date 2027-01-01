@@ -42,6 +42,7 @@ pub mod claude_usage;
 mod cleanup;
 pub mod command;
 mod config;
+mod corrections;
 mod create;
 mod patch_cache;
 pub use rampant_protocol::ctl;

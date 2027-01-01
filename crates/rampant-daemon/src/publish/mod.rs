@@ -1663,6 +1663,17 @@ fn handle_fetch(shared: &Arc<Shared>, conn: &Arc<Conn>, req: FetchId, what: Fetc
                 move || crate::metrics::fetch(&job_shared, project.as_ref(), days),
             );
         }
+        FetchReq::RuleSuggestions { project, fresh } => {
+            // Reads every prompt of the project's sessions.
+            let job_shared = shared.clone();
+            submit_fetch(
+                &shared.pools.inspections,
+                conn,
+                req,
+                Disconnect::Skip,
+                move || crate::corrections::fetch(&job_shared, &project, fresh),
+            );
+        }
         FetchReq::Quarantine { project } => {
             let job_shared = shared.clone();
             submit_fetch(
