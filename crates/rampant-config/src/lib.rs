@@ -38,6 +38,7 @@ mod edit;
 mod editor;
 pub mod ghostty;
 mod hidden;
+pub mod instructions;
 pub use rampant_model::config::keys;
 pub use rampant_model::config::popups;
 pub use yaml::{flat_mapping as yaml_flat_mapping, within_diagnostic_limits};
@@ -457,6 +458,13 @@ pub struct Agents {
     ///     reviewer: { harness: pi, model: openai/gpt-5.5, effort: high }
     /// ```
     pub presets: BTreeMap<String, AgentPreset>,
+    /// `agents.instruction_lines`: how many lines the project's agent
+    /// instruction files (`CLAUDE.md`, `AGENTS.md` and what they import)
+    /// may have before Rampant warns that they cost tokens every session,
+    /// or `0` never to warn. The TUI warns once per project until the files
+    /// change; session info and `rampant doctor` show their size. Default
+    /// `100`.
+    pub instruction_lines: u32,
 }
 
 /// One entry of `agents.presets`.
@@ -482,6 +490,7 @@ impl Default for Agents {
             default_harness: None,
             order: None,
             presets: BTreeMap::new(),
+            instruction_lines: instructions::DEFAULT_LINES,
         }
     }
 }
@@ -1330,6 +1339,17 @@ const KEYS: &[Key] = &[
                     .map_or_else(|| "off".to_owned(), format_duration),
             )
         },
+        default: "",
+    },
+    Key {
+        path: "agents.instruction_lines",
+        set: |c, n, _| {
+            let text = scalar(n, "a number of lines, or 0 for off")?;
+            c.agents.instruction_lines = (text.trim().parse().ok())
+                .ok_or_else(|| format!("expected a number of lines, or 0 for off, not {text:?}"))?;
+            Ok(())
+        },
+        get: |c| Some(c.agents.instruction_lines.to_string()),
         default: "",
     },
     Key {

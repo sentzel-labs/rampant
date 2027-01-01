@@ -32,6 +32,11 @@ pub struct SessionInfo {
     /// run, empty if none; `None` before a run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub direnv: Option<Vec<String>>,
+    /// The size of the agent instruction files the session's agent reads
+    /// (`CLAUDE.md`, `AGENTS.md` and their imports) and their estimated
+    /// tokens, in a few words; `None` without a directory.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instructions: Option<String>,
     pub channel: String,
     /// rampantd's build.
     pub build: String,
@@ -107,6 +112,7 @@ impl SessionInfo {
             false => keys.join(", "),
         });
         line("direnv variables", direnv.as_deref());
+        line("agent instructions", self.instructions.as_deref());
         line("channel", Some(&self.channel));
         line("rampant build", Some(&self.build));
         line("rampantd socket", Some(&self.socket.display().to_string()));
@@ -164,6 +170,7 @@ mod tests {
             ],
             config_dir: Some("/home/u/.claude".into()),
             direnv: Some(vec!["GH_HOST".into(), "PATH".into()]),
+            instructions: Some("12 lines in 1 project file, 12 in all, about 90 tokens".into()),
             channel: "dev".into(),
             build: "abc1234".into(),
             socket: "/tmp/rampant-501/dev/rampantd.sock".into(),
@@ -191,6 +198,7 @@ mod tests {
              runs: 3 (current, pid 4242, running), 2\n\
              config dir: /home/u/.claude\n\
              direnv variables: GH_HOST, PATH\n\
+             agent instructions: 12 lines in 1 project file, 12 in all, about 90 tokens\n\
              channel: dev\n\
              rampant build: abc1234\n\
              rampantd socket: /tmp/rampant-501/dev/rampantd.sock\n\
@@ -216,6 +224,6 @@ mod tests {
         info.title = Some("one\nbranch: forged".into());
         let lines = info.to_lines();
         assert!(lines.contains("\ntitle: one\\nbranch: forged\n"), "{lines}");
-        assert_eq!(lines.lines().count(), 20);
+        assert_eq!(lines.lines().count(), 21);
     }
 }

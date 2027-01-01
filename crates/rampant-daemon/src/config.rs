@@ -226,6 +226,7 @@ impl Settings {
             default_modes: current.config.agents.default_mode.clone(),
             hide_older_claude_models: current.config.agents.hide_older_claude_models,
             agent_order: current.config.agents.order.clone(),
+            instruction_lines: Some(current.config.agents.instruction_lines),
             diagnostics: current.diagnostics.clone(),
             settings: current.settings.clone(),
         }

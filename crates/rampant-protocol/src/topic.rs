@@ -266,6 +266,11 @@ pub struct AppConfig {
     /// offers every one in the default order.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_order: Option<Vec<rampant_model::Harness>>,
+    /// `agents.instruction_lines`: the project instruction lines past which
+    /// the UI warns, `0` for never; `None` from a rampantd that doesn't
+    /// say, which takes the default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instruction_lines: Option<u32>,
     /// The file's problems as of its last reading, for the UI to show.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub diagnostics: Vec<rampant_model::config::Diagnostic>,
@@ -482,6 +487,7 @@ mod tests {
             default_modes: Default::default(),
             hide_older_claude_models: false,
             agent_order: None,
+            instruction_lines: None,
             diagnostics: Vec::new(),
             settings: Vec::new(),
         }

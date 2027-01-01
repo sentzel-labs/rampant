@@ -2522,3 +2522,27 @@ fn switches_keep_their_default_until_set() {
         assert_eq!(get(&config(yaml)), !default, "{yaml}");
     }
 }
+
+#[test]
+fn instruction_lines_defaults_to_100_and_0_turns_it_off() {
+    assert_eq!(Config::default().agents.instruction_lines, 100);
+    assert_eq!(
+        config("agents: { instruction_lines: 0 }\n")
+            .agents
+            .instruction_lines,
+        0
+    );
+    assert_eq!(
+        config("agents: { instruction_lines: 250 }\n")
+            .agents
+            .instruction_lines,
+        250
+    );
+    let parsed = parse("agents: { instruction_lines: lots }\n");
+    assert_eq!(
+        rendered(&parsed),
+        [
+            "config.yaml:1: agents.instruction_lines: expected a number of lines, or 0 for off, not \"lots\""
+        ]
+    );
+}

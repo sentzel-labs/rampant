@@ -123,6 +123,16 @@ pub(crate) fn info(shared: &Shared, session: SessionId) -> Result<SessionInfo, F
     let cwd = intent.and_then(|i| i.cwd).or(stored.cwd.clone());
     let place = cwd.as_deref().and_then(|cwd| place(shared, cwd));
     let (project, worktree, branch) = place.unwrap_or_default();
+    let instructions = cwd.as_deref().map(|cwd| {
+        let home = rampant_core::os::home_dir();
+        let user = match harness {
+            Harness::Claude => Some(config_dir.clone().unwrap_or_else(|| profile.claude_dir())),
+            Harness::Pi => (home.as_deref())
+                .map(|h| rampant_config::instructions::default_user_dir(harness, h)),
+        };
+        rampant_config::instructions::measure(harness, cwd, user.as_deref(), home.as_deref())
+            .summary()
+    });
     let paths = &shared.paths;
     let session_dir = paths.data_dir.join(rampant_run::SESSIONS_DIR).join(&id);
     Ok(SessionInfo {
@@ -148,6 +158,7 @@ pub(crate) fn info(shared: &Shared, session: SessionId) -> Result<SessionInfo, F
         transcript,
         runs,
         config_dir,
+        instructions,
         channel: paths.channel.as_str().to_owned(),
         build: rampant_build::BUILD_ID.to_owned(),
         socket: (paths.socket_path(rampant_core::daemon::SOCKET))
