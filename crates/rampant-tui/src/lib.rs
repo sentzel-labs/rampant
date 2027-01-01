@@ -64,6 +64,7 @@ pub mod notify;
 pub mod palette;
 pub mod pickers;
 pub mod remote;
+pub mod review;
 pub mod runtime;
 pub mod settings;
 pub mod shell;

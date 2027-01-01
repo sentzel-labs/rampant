@@ -93,6 +93,11 @@ pub enum Run {
     /// Lists the chats whose checks need you and the quarantined tests
     /// ([`checks`]).
     Checks,
+    /// The worktrees waiting for review ([`crate::review`]).
+    Review,
+    /// The corrections repeated across sessions, looked for again
+    /// ([`crate::review`]).
+    SuggestRules,
 }
 
 /// A command the palette lists, before it is laid out.
@@ -200,8 +205,26 @@ fn items(keymap: &Keymap, popups: &BTreeMap<String, Popup>, state: &State) -> Ve
         keys: Vec::new(),
         dim: None,
     };
+    let review = Item {
+        name: "review".to_owned(),
+        title: "Review…".to_owned(),
+        group: Group::Agents,
+        keywords: "review queue evidence approve reject merge signals checks".to_owned(),
+        run: Run::Review,
+        keys: Vec::new(),
+        dim: None,
+    };
+    let suggest_rules = Item {
+        name: "suggest-rules".to_owned(),
+        title: "Suggest rules from repeated corrections…".to_owned(),
+        group: Group::Agents,
+        keywords: "corrections rules lint test history repeated".to_owned(),
+        run: Run::SuggestRules,
+        keys: Vec::new(),
+        dim: None,
+    };
     (commands
-        .chain([watches, checks])
+        .chain([watches, checks, review, suggest_rules])
         .chain(popups)
         .chain(scripts))
     .collect()
@@ -432,6 +455,8 @@ impl View for Palette {
                     }
                     Run::Watches => out.ui(Ui::Overlay(Box::new(watches::Watches::new()))),
                     Run::Checks => out.ui(Ui::Overlay(Box::new(checks::Checks::new()))),
+                    Run::Review => out.ui(Ui::Overlay(crate::review::open())),
+                    Run::SuggestRules => out.ui(Ui::Overlay(crate::review::suggest_rules())),
                 }
             }
             Outcome::Complete if self.list.query().trim().is_empty() => {

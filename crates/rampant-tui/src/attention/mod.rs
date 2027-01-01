@@ -9,7 +9,8 @@
 //!   card has them; the keymap's `show-processes`, `stop-process` and
 //!   `open-port` list every worktree's;
 //! - `i` on a project: its GitHub inbox ([`inbox`]);
-//! - `s`: the status bar's details ([`crate::status::details`]).
+//! - `s`: the status bar's details ([`crate::status::details`]);
+//! - `v`: the worktrees waiting for review ([`crate::review`]).
 
 pub mod inbox;
 pub mod merge;
@@ -97,6 +98,8 @@ pub fn sidebar_key(app: &mut App, pressed: &Pressed, out: &mut Out) -> bool {
         }
     } else if is(pressed, "s") {
         out.ui(Ui::Overlay(crate::status::details::open(app)));
+    } else if is(pressed, "v") {
+        out.ui(Ui::Overlay(crate::review::open()));
     } else {
         return false;
     }
