@@ -32,6 +32,7 @@ pub fn reason(reason: &RampantSource, name: impl FnOnce(SessionId) -> String) ->
         RampantSource::Device {} => "Device control".to_owned(),
         RampantSource::Checks {} => "Checks".to_owned(),
         RampantSource::Task {} => "Task retried".to_owned(),
+        RampantSource::Evaluator {} => "Evaluator".to_owned(),
         RampantSource::Report { session, .. } => format!("Report on {}", name(*session)),
     }
 }

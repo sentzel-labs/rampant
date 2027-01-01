@@ -1,0 +1,13 @@
+{
+  "Act": {
+    "action_id": "01JEB6Q9X1Y2Z3A4B5C6D7E8G3",
+    "action": {
+      "EvaluateWorktree": {
+        "worktree": {
+          "project": "p-rampant",
+          "path": "/Users/me/src/rampant__worktrees/one"
+        }
+      }
+    }
+  }
+}

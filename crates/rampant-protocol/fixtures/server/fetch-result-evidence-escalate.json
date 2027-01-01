@@ -1,0 +1,27 @@
+{
+  "FetchResult": {
+    "req": 16,
+    "body": {
+      "Ok": {
+        "Evidence": {
+          "evidence": {
+            "project": "p-rampant",
+            "worktree": "/Users/me/code/rampant__worktrees/feature",
+            "checks": [],
+            "signals": [],
+            "ci": [],
+            "artifacts": [],
+            "evaluation": {
+              "session": "01JZ0000000000000000000006",
+              "harness": "pi",
+              "tree": "9bc2a3e1f0d4c5b6a7e8f9a0b1c2d3e4f5a6b7c8",
+              "verdict": "escalate",
+              "started_ms": 1767225700000,
+              "finished_ms": 1767225760000
+            }
+          }
+        }
+      }
+    }
+  }
+}

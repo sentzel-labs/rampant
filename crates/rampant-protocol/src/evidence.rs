@@ -40,6 +40,65 @@ pub struct Evidence {
     /// The merge that froze this copy; `None` for a live record.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub landed: Option<EvidenceLanding>,
+    /// The latest independent evaluation of the worktree's change
+    /// (`review.evaluator` in `.rampant.yaml`). Advice only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evaluation: Option<EvidenceEvaluation>,
+}
+
+/// What an evaluator, a fresh session that saw only the task, the evidence
+/// and the diff, made of the change.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EvidenceEvaluation {
+    /// The evaluator's session.
+    pub session: rampant_model::SessionId,
+    /// `claude` or `pi`.
+    pub harness: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// The tree of the worktree's files it judged, what isn't committed
+    /// included.
+    pub tree: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head: Option<String>,
+    /// `None` while it runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verdict: Option<Verdict>,
+    /// Why, in its words.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub reasons: String,
+    pub started_ms: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finished_ms: Option<i64>,
+}
+
+/// An evaluator's verdict.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Verdict {
+    Approve,
+    Reject,
+    /// It can't tell, or a human should decide.
+    Escalate,
+}
+
+impl Verdict {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Approve => "approve",
+            Self::Reject => "reject",
+            Self::Escalate => "escalate",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "approve" => Some(Self::Approve),
+            "reject" => Some(Self::Reject),
+            "escalate" => Some(Self::Escalate),
+            _ => None,
+        }
+    }
 }
 
 /// One run of one check.
@@ -314,6 +373,30 @@ impl Evidence {
             md.push_str("\n### Artifacts\n\n");
             for a in &self.artifacts {
                 md.push_str(&format!("- {}: `{}`\n", a.kind, a.path));
+            }
+        }
+
+        if let Some(e) = &self.evaluation {
+            md.push_str("\n### Evaluation\n\n");
+            let by = match &e.model {
+                Some(model) => format!("{} ({model})", e.harness),
+                None => e.harness.clone(),
+            };
+            match e.verdict {
+                None => md.push_str(&format!("Running ({by}, tree `{}`).\n", short(&e.tree))),
+                Some(v) => {
+                    md.push_str(&format!(
+                        "{} by an independent evaluator ({by}, tree `{}`). Advice only.\n",
+                        v.as_str().to_uppercase(),
+                        short(&e.tree)
+                    ));
+                    if !e.reasons.is_empty() {
+                        md.push('\n');
+                        for line in e.reasons.lines() {
+                            md.push_str(&format!("> {line}\n"));
+                        }
+                    }
+                }
             }
         }
         md

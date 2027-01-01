@@ -387,6 +387,10 @@ pub enum RampantSource {
     Checks {},
     /// The factory ledger sent the agent's task back to it to try again.
     Task {},
+    /// The project's independent evaluator (`review.evaluator`): the
+    /// evaluator's own prompt, or its reasons for rejecting the agent's
+    /// change (`review.feedback`).
+    Evaluator {},
 }
 
 impl PromptSource {

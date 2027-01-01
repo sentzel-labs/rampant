@@ -584,6 +584,7 @@ fn fixtures_cover_every_variant() {
         ("AnsweredBy", variants::<rampant_protocol::AnsweredBy>()),
         ("UsageRange", variants::<rampant_protocol::UsageRange>()),
         ("SignalKind", variants::<rampant_protocol::SignalKind>()),
+        ("Verdict", variants::<rampant_protocol::Verdict>()),
         ("Result", &["Ok", "Err"][..]),
     ]);
     let unlisted: Vec<_> = seen

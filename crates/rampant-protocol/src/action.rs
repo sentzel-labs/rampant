@@ -1316,6 +1316,12 @@ pub enum Action {
         check: String,
         test: String,
     },
+    /// Starts an independent evaluator of `worktree`'s change now, as
+    /// `review.evaluator` in `.rampant.yaml` describes it (Claude if
+    /// unset), whether or not the evaluator is on and the tree was
+    /// evaluated: a fresh session that sees the task, the evidence and the
+    /// diff, not the worker's conversation. `Created::Session` names it.
+    EvaluateWorktree { worktree: crate::WorktreeRef },
 }
 
 /// When a snooze ends by itself.

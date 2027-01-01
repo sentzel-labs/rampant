@@ -86,6 +86,17 @@
               "head": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
               "commits": 3,
               "merged_at": 1767225900000
+            },
+            "evaluation": {
+              "session": "01JZ0000000000000000000005",
+              "harness": "claude",
+              "model": "opus",
+              "tree": "9bc2a3e1f0d4c5b6a7e8f9a0b1c2d3e4f5a6b7c8",
+              "head": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+              "verdict": "reject",
+              "reasons": "The new test only asserts that the function returns.",
+              "started_ms": 1767225700000,
+              "finished_ms": 1767225760000
             }
           }
         }
