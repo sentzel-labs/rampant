@@ -259,9 +259,9 @@ pub(crate) fn remove(
     )?;
     tx.execute(
         "INSERT OR REPLACE INTO removed_prompts (action_id, seq, session_id, text, attachments, \
-         mode, queued_at, source, catch_up, finding_cutoff, removed_at) \
+         mode, queued_at, source, catch_up, goal, finding_cutoff, removed_at) \
          SELECT action_id, seq, session_id, text, attachments, mode, queued_at, source, \
-         catch_up, finding_cutoff, ?3 FROM prompts \
+         catch_up, goal, finding_cutoff, ?3 FROM prompts \
          WHERE session_id = ?1 AND action_id = ?2 AND status = 'queued'",
         params![session, prompt.to_string(), now],
     )?;
