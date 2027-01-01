@@ -22,6 +22,7 @@ It's built to replace tmux without breaking muscle memory. There are prefix-base
 - Runs agents and terminals on Linux servers over SSH, where they keep working while your computer sleeps.
 - Isolates work and personal accounts into separate profiles, each with its own harness config directories, credentials, project roots, sidebar, and live usage meters.
 - Checks sessions against the Rule of Two, for profiles that opt in with a `capabilities` block: such a profile that gives an agent untrusted input (web pages, GitHub issues), secrets and external actions (push, `gh` writes, deploys) all at once gets a notice, or no session with `agents.rule_of_two: refuse`. Declare what a profile holds with `profiles.<id>.capabilities: { untrusted_input, secrets, external_actions }`; `external_actions: false` also makes Rampant refuse the pushes it runs for that profile. This is hygiene that lowers risk, not a security boundary: an agent can still run shell commands with your machine's credentials.
+- Measures outcomes of agent work per project and agent (`show-metrics`, `rampant ctl metrics [--project P] [--days N] [--json]`): merges, lead time from a worktree's first session to its merge, merges later reverted, files changed again on the base within a week, CI results and token cost. No PR or line counts.
 - Scriptable like tmux via the `rampant` CLI: automate worktrees, tabs, splits, terminals, and browser previews, and let agents start workers, message each other, and watch CI.
 
 ## Install
