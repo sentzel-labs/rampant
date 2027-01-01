@@ -79,7 +79,7 @@ fn here(app: &App) -> Here {
 
 /// Draws the card centred over `area`.
 pub fn render(app: &App, area: Rect, buf: &mut Buffer) {
-    let theme = &app.theme;
+    let styles = &app.styles;
     let popups = app.popups();
     let here = here(app);
     let mut groups = card::groups(&app.keymap, &popups, &here);
@@ -114,34 +114,34 @@ pub fn render(app: &App, area: Rect, buf: &mut Buffer) {
     let heading = here.heading(&app.keymap.prefix_label());
     let block = Block::new()
         .borders(Borders::ALL)
-        .border_style(theme.border())
-        .style(theme.panel())
-        .title(Span::styled(format!(" {heading} "), theme.strong()))
-        .title_bottom(Span::styled(" Esc closes ", theme.muted()));
+        .border_style(styles.border())
+        .style(styles.panel())
+        .title(Span::styled(format!(" {heading} "), styles.strong()))
+        .title_bottom(Span::styled(" Esc closes ", styles.muted()));
     let inner = block.inner(rect);
     block.render(rect, buf);
     for (k, column) in columns.into_iter().enumerate() {
         let mut lines = Vec::new();
         for (name, group) in &groups[column] {
-            lines.push(Line::from(Span::styled(*name, theme.accent())));
+            lines.push(Line::from(Span::styled(*name, styles.accent())));
             for line in group {
                 let keys = line.keys.join(" ");
                 let style = match line.dim {
-                    Some(_) => theme.faint(),
-                    None => theme.text(),
+                    Some(_) => styles.faint(),
+                    None => styles.text(),
                 };
                 let mut spans = vec![
-                    Span::styled(format!(" {keys:<9}"), theme.key()),
+                    Span::styled(format!(" {keys:<9}"), styles.key()),
                     Span::styled(format!(" {}", line.text), style),
                 ];
                 if let Some(args) = &line.args {
-                    spans.push(Span::styled(format!(" {args}"), theme.muted()));
+                    spans.push(Span::styled(format!(" {args}"), styles.muted()));
                 }
                 lines.push(Line::from(spans));
                 if !line.also.is_empty() {
                     lines.push(Line::from(Span::styled(
                         format!("{:11}also {}", "", line.also.join(" ")),
-                        theme.faint(),
+                        styles.faint(),
                     )));
                 }
             }
@@ -167,7 +167,7 @@ pub fn render(app: &App, area: Rect, buf: &mut Buffer) {
             height: 1,
             ..inner
         };
-        Paragraph::new(Span::styled(note, theme.faint())).render(at, buf);
+        Paragraph::new(Span::styled(note, styles.faint())).render(at, buf);
     }
 }
 

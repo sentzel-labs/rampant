@@ -25,11 +25,11 @@ use super::notice::{self, Tone};
 use super::thumbs::{Of, Spot};
 use super::tool;
 use crate::chat::dock::asked::AsyncState;
-use crate::theme::Theme;
+use crate::style::Styles;
 
 /// What a row is drawn from, besides itself.
 pub struct Scene<'a> {
-    pub theme: &'a Theme,
+    pub styles: &'a Styles,
     pub main: Option<&'a TimelineView>,
     pub live: Option<&'a LiveSnapshot>,
     pub index: Option<&'a HashMap<Key, IndexRow>>,
@@ -81,21 +81,21 @@ pub fn render(scene: &Scene, row: &Row, width: usize) -> Lines {
     }
     let indent = usize::from(row.depth) * 2;
     let pad = vec![Span::raw(" ".repeat(indent))];
-    let theme = scene.theme;
+    let styles = scene.styles;
     let open = scene.model.is_open(&row.key);
     match &row.key {
         RowKey::Older(_) => out.line(vec![Span::styled(
             "↑ Loading earlier messages…",
-            theme.faint(),
+            styles.faint(),
         )]),
-        RowKey::Pending(_) => out.line(vec![Span::styled("Loading messages…", theme.faint())]),
+        RowKey::Pending(_) => out.line(vec![Span::styled("Loading messages…", styles.faint())]),
         RowKey::Skill(..) => {
             // Drawn with its prompt; a gap alone is no row.
             out.lines.clear();
         }
         RowKey::Status => status(&mut out, scene, row),
         RowKey::Ci(_, text) => {
-            out.text(text, theme.muted(), &[Span::styled("· ", theme.faint())]);
+            out.text(text, styles.muted(), &[Span::styled("· ", styles.faint())]);
         }
         RowKey::Finding(id) => finding(&mut out, scene, *id),
         RowKey::Watch(id) => watch(&mut out, scene, id),
@@ -116,23 +116,23 @@ pub fn render(scene: &Scene, row: &Row, width: usize) -> Lines {
                     let mut first = pad.to_vec();
                     first.push(Span::styled(
                         "› ",
-                        theme.accent().add_modifier(Modifier::BOLD),
+                        styles.accent().add_modifier(Modifier::BOLD),
                     ));
                     let mut rest = pad.to_vec();
-                    rest.push(Span::styled("  ", theme.accent()));
+                    rest.push(Span::styled("  ", styles.accent()));
                     out.wrap(
-                        &[Piece::new(p.text.trim_end(), theme.strong())],
+                        &[Piece::new(p.text.trim_end(), styles.strong())],
                         &first,
                         &rest,
                     );
                     for a in &p.attachments {
                         out.line(vec![
                             Span::raw("  "),
-                            Span::styled(format!("[{}]", a.label()), theme.muted()),
+                            Span::styled(format!("[{}]", a.label()), styles.muted()),
                         ]);
                     }
                 }
-                None => out.line(vec![Span::styled("Sending…", theme.faint())]),
+                None => out.line(vec![Span::styled("Sending…", styles.faint())]),
             },
         },
         RowKey::Run(scope, _) | RowKey::Explored(scope, _) => {
@@ -154,9 +154,9 @@ pub fn render(scene: &Scene, row: &Row, width: usize) -> Lines {
                 .size
                 .map_or("image".to_owned(), |(w, h)| format!("image {w}×{h}"));
             let mut spans = pad.clone();
-            spans.push(Span::styled(format!("  [{size}]"), theme.faint()));
-            spans.push(Span::styled("  i", theme.key()));
-            spans.push(Span::styled(" opens it", theme.faint()));
+            spans.push(Span::styled(format!("  [{size}]"), styles.faint()));
+            spans.push(Span::styled("  i", styles.key()));
+            spans.push(Span::styled(" opens it", styles.faint()));
             out.line(spans);
             if scene.graphics {
                 thumb(&mut out, &pad, Of::Tool(image.clone(), n as u32));
@@ -182,14 +182,14 @@ fn row_scope(key: &RowKey) -> Option<&ScopeId> {
 fn reply_part(out: &mut Lines, scene: &Scene, item: &TimelineRow, n: usize, pad: &[Span<'static>]) {
     let Some(parsed) = scene.parsed.get(&item.item.id) else {
         if let ItemBody::AssistantText { text, .. } = &item.item.body {
-            out.text(text, scene.theme.text(), pad);
+            out.text(text, scene.styles.text(), pad);
         }
         return;
     };
     let Some(part) = parsed.parts.get(n) else {
         return;
     };
-    let md = Md::new(scene.theme).citing(scene.linker);
+    let md = Md::new(scene.styles).citing(scene.linker);
     let block = parsed.block(part);
     // A blank line between blocks, but not between a tight list's items.
     let tight_item = matches!(
@@ -208,12 +208,12 @@ fn reply_part(out: &mut Lines, scene: &Scene, item: &TimelineRow, n: usize, pad:
         match item.item.status {
             ItemStatus::Streaming => {
                 if let Some(line) = out.lines.last_mut() {
-                    line.spans.push(Span::styled(" ▍", scene.theme.accent()));
+                    line.spans.push(Span::styled(" ▍", scene.styles.accent()));
                 }
             }
             ItemStatus::Interrupted => {
                 let mut spans = pad.to_vec();
-                spans.push(Span::styled("Cut off", scene.theme.faint()));
+                spans.push(Span::styled("Cut off", scene.styles.faint()));
                 out.line(spans);
             }
             ItemStatus::Complete => {}
@@ -222,7 +222,7 @@ fn reply_part(out: &mut Lines, scene: &Scene, item: &TimelineRow, n: usize, pad:
             let mut spans = pad.to_vec();
             spans.push(Span::styled(
                 "… the reply goes on · o shows it all",
-                scene.theme.faint(),
+                scene.styles.faint(),
             ));
             out.line(spans);
         }
@@ -237,7 +237,7 @@ fn item(
     open: bool,
     pad: &[Span<'static>],
 ) {
-    let theme = scene.theme;
+    let styles = scene.styles;
     match &item.item.body {
         ItemBody::UserMessage {
             text,
@@ -251,26 +251,26 @@ fn item(
             match from {
                 Sender::User => {}
                 Sender::Agent(name) => {
-                    out.line(vec![Span::styled(format!("from {name}"), theme.muted())])
+                    out.line(vec![Span::styled(format!("from {name}"), styles.muted())])
                 }
                 Sender::Rampant(why) => {
-                    out.line(vec![Span::styled(why, theme.muted())]);
+                    out.line(vec![Span::styled(why, styles.muted())]);
                 }
             }
             let mut first = pad.to_vec();
             first.push(Span::styled(
                 "› ",
-                theme.accent().add_modifier(Modifier::BOLD),
+                styles.accent().add_modifier(Modifier::BOLD),
             ));
             let mut rest = pad.to_vec();
-            rest.push(Span::styled("  ", theme.accent()));
-            let style = theme.strong();
+            rest.push(Span::styled("  ", styles.accent()));
+            let style = styles.strong();
             match report {
                 Some(report) if !open => {
                     out.wrap(&[Piece::new(report.gist.clone(), style)], &first, &rest);
                     out.line(vec![Span::styled(
                         "  ↵ shows the whole report",
-                        theme.faint(),
+                        styles.faint(),
                     )]);
                 }
                 _ => out.wrap(&[Piece::new(body.trim_end(), style)], &first, &rest),
@@ -286,7 +286,7 @@ fn item(
                     } => {
                         let label = format!("[image {width}×{height}] {}", a.label());
                         let url = crate::external::picture::attachment_link(&blob.to_string());
-                        let piece = Piece::link(label, theme.muted(), url);
+                        let piece = Piece::link(label, styles.muted(), url);
                         out.wrap(&[piece], &[Span::raw("  ")], &[Span::raw("  ")]);
                         if scene.graphics {
                             thumb(out, pad, Of::Blob(blob.to_string()));
@@ -300,7 +300,7 @@ fn item(
                         let label = format!("[{}]", a.label());
                         let blob = poster.blob.to_string();
                         let url = crate::external::picture::attachment_link(&blob);
-                        let piece = Piece::link(label, theme.muted(), url);
+                        let piece = Piece::link(label, styles.muted(), url);
                         out.wrap(&[piece], &[Span::raw("  ")], &[Span::raw("  ")]);
                         if scene.graphics {
                             thumb(out, pad, Of::Blob(blob));
@@ -310,19 +310,19 @@ fn item(
                     rampant_model::Attachment::Text { blob, .. } => {
                         let label = format!("[{}]", a.label());
                         let url = crate::chat::composer::pasted::link(blob.as_str());
-                        let piece = Piece::link(label, theme.muted(), url);
+                        let piece = Piece::link(label, styles.muted(), url);
                         out.wrap(&[piece], &[Span::raw("  ")], &[Span::raw("  ")]);
                     }
                     _ => {
                         let label = format!("[{}]", a.label());
-                        out.line(vec![Span::raw("  "), Span::styled(label, theme.muted())]);
+                        out.line(vec![Span::raw("  "), Span::styled(label, styles.muted())]);
                     }
                 }
             }
         }
         ItemBody::AssistantText { .. } => reply_part(out, scene, item, 0, pad),
         ItemBody::AsyncQuestions { context, questions } => {
-            let md = Md::new(theme);
+            let md = Md::new(styles);
             if !context.is_empty() {
                 let doc = markup::github::parse_reply(context);
                 md.blocks(&doc.blocks, out, pad);
@@ -330,13 +330,13 @@ fn item(
             for q in questions {
                 out.line(pad.to_vec());
                 let mut first = pad.to_vec();
-                first.push(Span::styled("? ", theme.fg(theme.scheme.ask)));
-                out.wrap(&[Piece::new(q.title.clone(), theme.strong())], &first, pad);
+                first.push(Span::styled("? ", styles.fg(styles.colors.ask)));
+                out.wrap(&[Piece::new(q.title.clone(), styles.strong())], &first, pad);
                 let state = scene.asked.get(&q.id);
                 for (n, option) in q.options.iter().enumerate() {
                     let mut spans = pad.to_vec();
-                    spans.push(Span::styled(format!("  {}. ", n + 1), theme.muted()));
-                    spans.push(Span::styled(option.clone(), theme.text()));
+                    spans.push(Span::styled(format!("  {}. ", n + 1), styles.muted()));
+                    spans.push(Span::styled(option.clone(), styles.text()));
                     out.line(spans);
                 }
                 let note = match state {
@@ -348,7 +348,7 @@ fn item(
                     Some(AsyncState::Skipped) => "  Moved on without an answer".to_owned(),
                 };
                 let mut spans = pad.to_vec();
-                spans.push(Span::styled(note, theme.faint()));
+                spans.push(Span::styled(note, styles.faint()));
                 out.line(spans);
             }
         }
@@ -373,14 +373,14 @@ fn item(
         ItemBody::ToolCall { .. } if wake_up(out, scene, &item.item.body, pad) => {}
         ItemBody::ToolCall { .. } | ItemBody::Subagent { .. } => {
             let mut head = pad.to_vec();
-            head.extend(tool::header(item, scene.dirs, theme));
+            head.extend(tool::header(item, scene.dirs, styles));
             head.push(Span::styled(
                 if open { "  ▾" } else { "  ▸" },
-                theme.faint(),
+                styles.faint(),
             ));
             out.line(head);
             if open {
-                tool::card(out, item, scene.dirs, theme, indent_of(pad) + 2);
+                tool::card(out, item, scene.dirs, styles, indent_of(pad) + 2);
             }
         }
         ItemBody::SubagentReport {
@@ -395,10 +395,10 @@ fn item(
                 SubagentOutcome::Stopped => "was stopped",
             };
             let mut head = pad.to_vec();
-            head.push(Span::styled("◆ ", theme.accent()));
+            head.push(Span::styled("◆ ", styles.accent()));
             head.push(Span::styled(
                 format!("Subagent {title} {how}"),
-                theme.text(),
+                styles.text(),
             ));
             out.line(head);
             if let Some(text) = text {
@@ -406,10 +406,10 @@ fn item(
                 inner.push(Span::raw("  "));
                 if open {
                     let doc = markup::github::parse_reply(text);
-                    Md::new(theme).blocks(&doc.blocks, out, &inner);
+                    Md::new(styles).blocks(&doc.blocks, out, &inner);
                 } else {
                     let (gist, _) = rampant_view::chat::gist::gist(text);
-                    out.text(&gist, theme.muted(), &inner);
+                    out.text(&gist, styles.muted(), &inner);
                 }
             }
         }
@@ -421,19 +421,19 @@ fn item(
             let mut head = pad.to_vec();
             head.push(Span::styled(
                 format!("Tasks {done}/{}", todos.len()),
-                theme.strong(),
+                styles.strong(),
             ));
             out.line(head);
             for todo in todos {
                 let (mark, style) = match todo.status {
                     TodoStatus::Completed => {
-                        ("☑ ", theme.muted().add_modifier(Modifier::CROSSED_OUT))
+                        ("☑ ", styles.muted().add_modifier(Modifier::CROSSED_OUT))
                     }
-                    TodoStatus::InProgress => ("▸ ", theme.text().add_modifier(Modifier::BOLD)),
-                    TodoStatus::Pending => ("☐ ", theme.text()),
+                    TodoStatus::InProgress => ("▸ ", styles.text().add_modifier(Modifier::BOLD)),
+                    TodoStatus::Pending => ("☐ ", styles.text()),
                 };
                 let mut first = pad.to_vec();
-                first.push(Span::styled(format!("  {mark}"), theme.muted()));
+                first.push(Span::styled(format!("  {mark}"), styles.muted()));
                 let mut rest = pad.to_vec();
                 rest.push(Span::raw("    "));
                 out.wrap(&[Piece::new(todo.content.clone(), style)], &first, &rest);
@@ -441,12 +441,12 @@ fn item(
         }
         ItemBody::Plan { markdown } => {
             let mut head = pad.to_vec();
-            head.push(Span::styled("Plan", theme.strong()));
+            head.push(Span::styled("Plan", styles.strong()));
             out.line(head);
             let doc = markup::github::parse_reply(markdown);
             let mut inner = pad.to_vec();
-            inner.push(Span::styled("│ ", theme.border()));
-            Md::new(theme).blocks(&doc.blocks, out, &inner);
+            inner.push(Span::styled("│ ", styles.border()));
+            Md::new(styles).blocks(&doc.blocks, out, &inner);
         }
         ItemBody::Request {
             req, resolution, ..
@@ -463,7 +463,7 @@ fn item(
                 }
                 _ => notice::text(notice, item.item.status),
             };
-            divider(out, &text, tone, theme);
+            divider(out, &text, tone, styles);
             let sending = !scene.pending.is_empty();
             let offer = (scene.main.filter(|_| scene.offers))
                 .and_then(|view| super::acts::offer(view, scene.live, sending, &item.item.id));
@@ -473,8 +473,8 @@ fn item(
                 let side = out.width.saturating_sub(w) / 2;
                 out.line(vec![
                     Span::raw(" ".repeat(side)),
-                    Span::styled(key, theme.key()),
-                    Span::styled(format!(" {what}"), theme.faint()),
+                    Span::styled(key, styles.key()),
+                    Span::styled(format!(" {what}"), styles.faint()),
                 ]);
             }
             if open
@@ -483,11 +483,11 @@ fn item(
                     ..
                 } = notice
             {
-                out.text(detail, theme.muted(), &[Span::raw("  ")]);
+                out.text(detail, styles.muted(), &[Span::raw("  ")]);
             }
         }
         ItemBody::Raw { preview, .. } => {
-            out.verbatim(&ellipsis(preview, 400), theme.faint(), pad);
+            out.verbatim(&ellipsis(preview, 400), styles.faint(), pad);
         }
         ItemBody::SkillInstructions { .. } | ItemBody::TurnDiff { .. } => {}
     }
@@ -517,8 +517,8 @@ fn thoughts<'t>(
     open: bool,
     pad: &[Span<'static>],
 ) {
-    let theme = scene.theme;
-    let style = theme.faint().add_modifier(Modifier::ITALIC);
+    let styles = scene.styles;
+    let style = styles.faint().add_modifier(Modifier::ITALIC);
     let texts: Vec<&str> = texts.collect();
     if !open {
         let line = (texts.iter().rev())
@@ -526,13 +526,13 @@ fn thoughts<'t>(
             .find(|l| !l.is_empty())
             .unwrap_or_default();
         let mut spans = pad.to_vec();
-        spans.push(Span::styled("∴ Thought  ", theme.faint()));
+        spans.push(Span::styled("∴ Thought  ", styles.faint()));
         spans.push(Span::styled(line, style));
         out.line(spans);
         return;
     }
     let mut first = pad.to_vec();
-    first.push(Span::styled("∴ ", theme.faint()));
+    first.push(Span::styled("∴ ", styles.faint()));
     let mut rest = pad.to_vec();
     rest.push(Span::raw("  "));
     for text in texts {
@@ -548,20 +548,20 @@ fn run(
     open: bool,
     pad: &[Span<'static>],
 ) {
-    let theme = scene.theme;
+    let styles = scene.styles;
     // A lone call reads as its own header; its card opens under it.
     if row.inline_card()
         && let [one] = members
     {
         let mut head = pad.to_vec();
-        head.extend(tool::header(one, scene.dirs, theme));
+        head.extend(tool::header(one, scene.dirs, styles));
         head.push(Span::styled(
             if open { "  ▾" } else { "  ▸" },
-            theme.faint(),
+            styles.faint(),
         ));
         out.line(head);
         if open {
-            tool::card(out, one, scene.dirs, theme, indent_of(pad) + 2);
+            tool::card(out, one, scene.dirs, styles, indent_of(pad) + 2);
         }
         return;
     }
@@ -589,10 +589,14 @@ fn run(
         .any(|m| tool::state(m) == rampant_view::chat::rows::tool::ToolState::Running);
     let mark = if open { "▾ " } else { "▸ " };
     let mut head = pad.to_vec();
-    head.push(Span::styled(mark, theme.faint()));
+    head.push(Span::styled(mark, styles.faint()));
     head.push(Span::styled(
         sentence,
-        if running { theme.text() } else { theme.muted() },
+        if running {
+            styles.text()
+        } else {
+            styles.muted()
+        },
     ));
     out.line(head);
     if open {
@@ -600,10 +604,10 @@ fn run(
         inner.push(Span::raw("  "));
         for m in members {
             let mut line = inner.clone();
-            line.extend(tool::header(m, scene.dirs, theme));
+            line.extend(tool::header(m, scene.dirs, styles));
             out.line(line);
             if matches!(m.item.body, ItemBody::ToolCall { .. }) {
-                tool::card(out, m, scene.dirs, theme, indent_of(&inner) + 2);
+                tool::card(out, m, scene.dirs, styles, indent_of(&inner) + 2);
             }
         }
     }
@@ -612,12 +616,12 @@ fn run(
 /// The latest call of a running turn, with the end of what it printed,
 /// and the thought after it.
 fn live(out: &mut Lines, scene: &Scene, members: &[&TimelineRow], pad: &[Span<'static>]) {
-    let theme = scene.theme;
+    let styles = scene.styles;
     let Some((call, rest)) = members.split_first() else {
         return;
     };
     let mut head = pad.to_vec();
-    head.extend(tool::header(call, scene.dirs, theme));
+    head.extend(tool::header(call, scene.dirs, styles));
     out.line(head);
     if let ItemBody::ToolCall {
         live_tail: Some(tail),
@@ -628,9 +632,9 @@ fn live(out: &mut Lines, scene: &Scene, members: &[&TimelineRow], pad: &[Span<'s
         let tail = markup::terminal::plain_output(tail);
         let lines: Vec<&str> = tail.trim_end().lines().collect();
         let mut prefix = pad.to_vec();
-        prefix.push(Span::styled("  │ ", theme.border()));
+        prefix.push(Span::styled("  │ ", styles.border()));
         for line in &lines[lines.len().saturating_sub(3)..] {
-            out.verbatim(line, theme.faint(), &prefix);
+            out.verbatim(line, styles.faint(), &prefix);
         }
     }
     for thought in rest {
@@ -642,7 +646,7 @@ fn live(out: &mut Lines, scene: &Scene, members: &[&TimelineRow], pad: &[Span<'s
 
 /// The files a finished turn edited, each a line; open, their diffs.
 fn files(out: &mut Lines, scene: &Scene, members: &[&TimelineRow], open: bool) {
-    let theme = scene.theme;
+    let styles = scene.styles;
     let mut paths: Vec<String> = Vec::new();
     for m in members {
         if let ItemBody::ToolCall { input, .. } = &m.item.body {
@@ -660,10 +664,10 @@ fn files(out: &mut Lines, scene: &Scene, members: &[&TimelineRow], open: bool) {
     let n = paths.len();
     let mark = if open { "▾ " } else { "▸ " };
     out.line(vec![
-        Span::styled(mark, theme.faint()),
+        Span::styled(mark, styles.faint()),
         Span::styled(
             format!("Edited {n} file{}", if n == 1 { "" } else { "s" }),
-            theme.text(),
+            styles.text(),
         ),
     ]);
     for path in &paths {
@@ -671,14 +675,14 @@ fn files(out: &mut Lines, scene: &Scene, members: &[&TimelineRow], open: bool) {
             Span::raw("  "),
             Span::styled(
                 rampant_view::paths::shown_path(path, scene.dirs),
-                theme.muted(),
+                styles.muted(),
             ),
         ]);
     }
     if open {
         for m in members {
             if let ItemBody::ToolCall { .. } = &m.item.body {
-                tool::card(out, m, scene.dirs, theme, 2);
+                tool::card(out, m, scene.dirs, styles, 2);
             }
         }
     }
@@ -691,7 +695,7 @@ fn request(
     resolution: Option<&Resolution>,
     pad: &[Span<'static>],
 ) {
-    let theme = scene.theme;
+    let styles = scene.styles;
     let what = match req {
         Request::Approval { tool, input, .. } => {
             let kind = super::tool::title(rampant_model::ToolKind::Other, tool);
@@ -712,8 +716,8 @@ fn request(
         }
     };
     let (how, style) = match resolution {
-        None => ("waiting for you".to_owned(), theme.fg(theme.scheme.wait)),
-        Some(Resolution::Approved { .. }) => ("allowed".to_owned(), theme.fg(theme.scheme.run)),
+        None => ("waiting for you".to_owned(), styles.fg(styles.colors.wait)),
+        Some(Resolution::Approved { .. }) => ("allowed".to_owned(), styles.fg(styles.colors.run)),
         Some(Resolution::Denied { message, .. }) => (
             match message {
                 Some(m) if !m.is_empty() && m != rampant_model::DENIED_WITHOUT_MESSAGE => {
@@ -721,7 +725,7 @@ fn request(
                 }
                 _ => "denied".to_owned(),
             },
-            theme.fg(theme.scheme.fail),
+            styles.fg(styles.colors.fail),
         ),
         Some(Resolution::Answered { answers, .. }) => (
             {
@@ -732,18 +736,18 @@ fn request(
                     format!("answered: {}", labels.join(", "))
                 }
             },
-            theme.muted(),
+            styles.muted(),
         ),
-        Some(Resolution::Refused {}) => ("refused".to_owned(), theme.muted()),
-        Some(Resolution::Cancelled {}) => ("cancelled".to_owned(), theme.muted()),
-        Some(Resolution::Expired {}) => ("expired".to_owned(), theme.muted()),
+        Some(Resolution::Refused {}) => ("refused".to_owned(), styles.muted()),
+        Some(Resolution::Cancelled {}) => ("cancelled".to_owned(), styles.muted()),
+        Some(Resolution::Expired {}) => ("expired".to_owned(), styles.muted()),
     };
     let mut first = pad.to_vec();
-    first.push(Span::styled("? ", theme.fg(theme.scheme.ask)));
+    first.push(Span::styled("? ", styles.fg(styles.colors.ask)));
     out.wrap(
         &[
-            Piece::new(what, theme.text()),
-            Piece::new(" · ", theme.faint()),
+            Piece::new(what, styles.text()),
+            Piece::new(" · ", styles.faint()),
             Piece::new(how, style),
         ],
         &first,
@@ -752,28 +756,28 @@ fn request(
 }
 
 /// A line across the transcript with `text` at its middle.
-fn divider(out: &mut Lines, text: &str, tone: Tone, theme: &Theme) {
+fn divider(out: &mut Lines, text: &str, tone: Tone, styles: &Styles) {
     let style = match tone {
-        Tone::Faint => theme.faint(),
-        Tone::Wait => theme.fg(theme.scheme.wait),
-        Tone::Fail => theme.fg(theme.scheme.fail),
+        Tone::Faint => styles.faint(),
+        Tone::Wait => styles.fg(styles.colors.wait),
+        Tone::Fail => styles.fg(styles.colors.fail),
     };
     let width = out.width;
     let text = ellipsis(text, width.saturating_sub(6));
     let w = unicode_width::UnicodeWidthStr::width(text.as_str());
     let side = width.saturating_sub(w + 2) / 2;
     out.line(vec![
-        Span::styled("─".repeat(side), theme.border()),
+        Span::styled("─".repeat(side), styles.border()),
         Span::styled(format!(" {text} "), style),
         Span::styled(
             "─".repeat(width.saturating_sub(side + w + 2)),
-            theme.border(),
+            styles.border(),
         ),
     ]);
 }
 
 fn status(out: &mut Lines, scene: &Scene, row: &Row) {
-    let theme = scene.theme;
+    let styles = scene.styles;
     let Some(live) = scene.live else {
         return;
     };
@@ -785,10 +789,13 @@ fn status(out: &mut Lines, scene: &Scene, row: &Row) {
             let secs = (scene.now_ms - since_ms + prior_ms).max(0) / 1000;
             (
                 format!("◌ Working · {}", rampant_view::fmt::duration(secs)),
-                theme.fg(theme.scheme.run),
+                styles.fg(styles.colors.run),
             )
         }
-        Status::Waiting => ("◌ Waiting for you".to_owned(), theme.fg(theme.scheme.wait)),
+        Status::Waiting => (
+            "◌ Waiting for you".to_owned(),
+            styles.fg(styles.colors.wait),
+        ),
         Status::Ended { outcome, ms, .. } => match outcome {
             Outcome::Completed => (
                 match row.worked.or(ms) {
@@ -797,15 +804,15 @@ fn status(out: &mut Lines, scene: &Scene, row: &Row) {
                     }
                     _ => "Done".to_owned(),
                 },
-                theme.faint(),
+                styles.faint(),
             ),
-            Outcome::Interrupted => ("Interrupted".to_owned(), theme.fg(theme.scheme.wait)),
+            Outcome::Interrupted => ("Interrupted".to_owned(), styles.fg(styles.colors.wait)),
             Outcome::Failed => (
                 match &live.state.last_turn_error {
                     Some(e) => format!("Failed · {e}"),
                     None => "Failed".to_owned(),
                 },
-                theme.fg(theme.scheme.fail),
+                styles.fg(styles.colors.fail),
             ),
         },
     };
@@ -814,7 +821,7 @@ fn status(out: &mut Lines, scene: &Scene, row: &Row) {
 
 fn finding(out: &mut Lines, scene: &Scene, id: rampant_protocol::FindingId) {
     use rampant_view::chat::findings::{found, shown_items};
-    let theme = scene.theme;
+    let styles = scene.styles;
     let Some(card) = scene
         .live
         .and_then(|l| l.findings.iter().find(|f| f.id == id))
@@ -827,24 +834,24 @@ fn finding(out: &mut Lines, scene: &Scene, id: rampant_protocol::FindingId) {
         None if card.changed => format!("◆ {} · changed", card.title),
         None => format!("◆ {} found {}", card.title, found(card)),
     };
-    out.line(vec![Span::styled(head, theme.fg(theme.scheme.accent))]);
+    out.line(vec![Span::styled(head, styles.fg(styles.colors.accent))]);
     let shown = shown_items(card, open);
     for item in card.items.iter().take(shown) {
         let pieces = match &item.link {
             Some(link) => vec![Piece::link(
                 item.summary.clone(),
-                theme.text(),
+                styles.text(),
                 link.clone(),
             )],
-            None => vec![Piece::new(item.summary.clone(), theme.text())],
+            None => vec![Piece::new(item.summary.clone(), styles.text())],
         };
         out.wrap(
             &pieces,
-            &[Span::styled("  • ", theme.muted())],
+            &[Span::styled("  • ", styles.muted())],
             &[Span::raw("    ")],
         );
         if !item.reason.is_empty() {
-            out.text(&item.reason, theme.faint(), &[Span::raw("    ")]);
+            out.text(&item.reason, styles.faint(), &[Span::raw("    ")]);
         }
     }
     let rest = found(card).saturating_sub(shown);
@@ -853,18 +860,18 @@ fn finding(out: &mut Lines, scene: &Scene, id: rampant_protocol::FindingId) {
         // Opened, its full copy still on its way.
         (rest, true) => out.line(vec![Span::styled(
             format!("  and {rest} more · loading…"),
-            theme.faint(),
+            styles.faint(),
         )]),
         (rest, false) => out.line(vec![
-            Span::styled(format!("  and {rest} more  "), theme.faint()),
-            Span::styled("↵", theme.key()),
-            Span::styled(" shows them", theme.faint()),
+            Span::styled(format!("  and {rest} more  "), styles.faint()),
+            Span::styled("↵", styles.key()),
+            Span::styled(" shows them", styles.faint()),
         ]),
     }
 }
 
 fn watch(out: &mut Lines, scene: &Scene, id: &rampant_protocol::WatchId) {
-    let theme = scene.theme;
+    let styles = scene.styles;
     let Some(w) = scene
         .live
         .and_then(|l| l.watches.iter().find(|w| w.id == *id))
@@ -891,20 +898,20 @@ fn watch(out: &mut Lines, scene: &Scene, id: &rampant_protocol::WatchId) {
         _ => String::new(),
     };
     out.line(vec![
-        Span::styled("◎ ", theme.accent()),
-        Span::styled(format!("Watching: {}", w.title), theme.text()),
-        Span::styled(format!("{every}{state}"), theme.muted()),
-        Span::styled("  p", theme.key()),
-        Span::styled(paused_word, theme.faint()),
-        Span::styled("  x", theme.key()),
-        Span::styled(" stop", theme.faint()),
+        Span::styled("◎ ", styles.accent()),
+        Span::styled(format!("Watching: {}", w.title), styles.text()),
+        Span::styled(format!("{every}{state}"), styles.muted()),
+        Span::styled("  p", styles.key()),
+        Span::styled(paused_word, styles.faint()),
+        Span::styled("  x", styles.key()),
+        Span::styled(" stop", styles.faint()),
     ]);
 }
 
 /// The card where the agent made one of the user's status bar items: the
 /// item as it looks now in the bar, where it stands, and how to remove it.
 fn status_card(out: &mut Lines, scene: &Scene, item: &TimelineRow, pad: &[Span<'static>]) {
-    let theme = scene.theme;
+    let styles = scene.styles;
     let Some(file) = rampant_view::chat::status_items::item_checked(&item.item.body) else {
         return;
     };
@@ -923,26 +930,26 @@ fn status_card(out: &mut Lines, scene: &Scene, item: &TimelineRow, pad: &[Span<'
         .filter(|row| {
             !removed && !matches!(row.state, rampant_protocol::StatusItemState::Failed { .. })
         })
-        .map(|row| crate::status::items::bar(row, theme))
+        .map(|row| crate::status::items::bar(row, styles))
         .filter(|spans| !spans.is_empty());
     let mut line = pad.to_vec();
-    line.push(Span::styled("▣ ", theme.accent()));
+    line.push(Span::styled("▣ ", styles.accent()));
     line.push(Span::styled(
         rampant_protocol::item_name(file).to_owned(),
-        theme.strong(),
+        styles.strong(),
     ));
     if let Some(picture) = picture {
         line.push(Span::raw("  "));
         line.extend(picture);
     }
     let style = match bad {
-        true => theme.fg(theme.scheme.fail),
-        false => theme.muted(),
+        true => styles.fg(styles.colors.fail),
+        false => styles.muted(),
     };
     line.push(Span::styled(format!(" · {says}"), style));
     if removes && scene.offers {
-        line.push(Span::styled("  x", theme.key()));
-        line.push(Span::styled(" remove", theme.faint()));
+        line.push(Span::styled("  x", styles.key()));
+        line.push(Span::styled(" remove", styles.faint()));
     }
     out.line(line);
 }
@@ -953,7 +960,7 @@ fn status_card(out: &mut Lines, scene: &Scene, item: &TimelineRow, pad: &[Span<'
 fn wake_up(out: &mut Lines, scene: &Scene, body: &ItemBody, pad: &[Span<'static>]) -> bool {
     use rampant_protocol::{HeartbeatCadence, HeartbeatEnd};
     use rampant_view::fmt::clock;
-    let theme = scene.theme;
+    let styles = scene.styles;
     let Some(id) = rampant_view::chat::heartbeats::wake_up_set(body) else {
         return false;
     };
@@ -981,15 +988,19 @@ fn wake_up(out: &mut Lines, scene: &Scene, body: &ItemBody, pad: &[Span<'static>
     let mut line = pad.to_vec();
     line.push(Span::styled(
         "⏰ ",
-        if over { theme.faint() } else { theme.accent() },
+        if over {
+            styles.faint()
+        } else {
+            styles.accent()
+        },
     ));
     line.push(Span::styled(
         state,
-        if over { theme.muted() } else { theme.text() },
+        if over { styles.muted() } else { styles.text() },
     ));
     if !over {
-        line.push(Span::styled("  x", theme.key()));
-        line.push(Span::styled(" cancel", theme.faint()));
+        line.push(Span::styled("  x", styles.key()));
+        line.push(Span::styled(" cancel", styles.faint()));
     }
     out.line(line);
     true

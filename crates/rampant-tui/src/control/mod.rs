@@ -447,7 +447,7 @@ fn state_json(app: &App, size: (u16, u16)) -> Value {
     let ctx = Ctx {
         sync: &app.sync,
         sidebar: &app.sidebar.model,
-        theme: &app.theme,
+        styles: &app.styles,
         keymap: &app.keymap,
         env: &app.env,
         hosts: &app.hosts,
@@ -581,7 +581,8 @@ mod tests {
         assert_eq!(styles.len(), 24);
         let first = &styles[0][0];
         assert_eq!(first["x"], 0, "{first}");
-        assert!(first["fg"].as_str().unwrap().starts_with('#'), "{first}");
+        // The terminal's own colours, which have no name.
+        assert_eq!(first["fg"], Value::Null, "{first}");
     }
 
     #[test]

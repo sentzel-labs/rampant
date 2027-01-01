@@ -9,7 +9,7 @@ use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 
 use super::Data;
-use crate::theme::Theme;
+use crate::style::Styles;
 
 /// The goal the banner shows: one not yet met.
 pub fn shown<'a>(data: &Data<'a>) -> Option<&'a Goal> {
@@ -18,15 +18,15 @@ pub fn shown<'a>(data: &Data<'a>) -> Option<&'a Goal> {
 }
 
 /// Draws the banner in `area`'s first row.
-pub fn render(data: &Data, theme: &Theme, area: Rect, buf: &mut Buffer) {
+pub fn render(data: &Data, styles: &Styles, area: Rect, buf: &mut Buffer) {
     let Some(goal) = shown(data) else {
         return;
     };
     let working = data
         .live
         .is_some_and(|l| matches!(l.state.turn, TurnState::Running { .. }));
-    let s = theme.scheme;
-    let tint = theme.fg(match goal.status {
+    let s = styles.colors;
+    let tint = styles.fg(match goal.status {
         GoalStatus::Active => s.accent,
         GoalStatus::Complete => s.run,
         GoalStatus::Paused => s.muted,
@@ -35,14 +35,14 @@ pub fn render(data: &Data, theme: &Theme, area: Rect, buf: &mut Buffer) {
     let mut spans = vec![
         Span::styled(" ◎ ", tint),
         Span::styled(label(goal.status, working), tint),
-        Span::styled(format!(" · {}", preview(&goal.objective)), theme.text()),
+        Span::styled(format!(" · {}", preview(&goal.objective)), styles.text()),
     ];
     if let Some(spent) = spent(goal) {
-        spans.push(Span::styled(format!(" · {spent}"), theme.faint()));
+        spans.push(Span::styled(format!(" · {spent}"), styles.faint()));
     }
     let keys = [
-        Span::styled("  m", theme.key()),
-        Span::styled(" pause, resume or clear ", theme.faint()),
+        Span::styled("  m", styles.key()),
+        Span::styled(" pause, resume or clear ", styles.faint()),
     ];
     let used: usize = spans.iter().map(Span::width).sum();
     let keys_w: usize = keys.iter().map(Span::width).sum();

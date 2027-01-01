@@ -3,7 +3,7 @@
 //! says and how its value is changed. The values in force are rampantd's
 //! (`AppConfig::settings`); a control asks it to write its one key.
 
-use rampant_config::{Setting, Source, ThemeId};
+use rampant_config::{Setting, Source};
 
 /// How a row's value is changed.
 #[derive(Clone, Copy)]
@@ -17,10 +17,6 @@ pub enum Control {
     Select(&'static [(&'static str, &'static str)]),
     /// A notification sound: none or one of macOS's.
     Sound,
-    /// `ui.theme`: the system's appearance, or one theme and which.
-    Theme,
-    /// `ui.light_theme` / `ui.dark_theme`: any theme.
-    ThemeId(Target),
     /// A number changed a step at a time.
     Step { step: f32, min: f32, max: f32 },
     /// Shown as it is in force, and edited in the file.
@@ -169,30 +165,6 @@ pub const NOTIFICATIONS: &[Group] = &[
     },
 ];
 
-pub const APPEARANCE: &[Group] = &[Group {
-    title: None,
-    rows: &[
-        row(
-            "ui.theme",
-            "Theme",
-            "The app's colours: one theme, or one for light and one for dark mode as the system switches.",
-            Control::Theme,
-        ),
-        row(
-            "ui.light_theme",
-            "Light theme",
-            "Used while the system is in light mode.",
-            Control::ThemeId(Target::Light),
-        ),
-        row(
-            "ui.dark_theme",
-            "Dark theme",
-            "Used while the system is in dark mode.",
-            Control::ThemeId(Target::Dark),
-        ),
-    ],
-}];
-
 pub const STATUS_BAR: &[Group] = &[Group {
     title: None,
     rows: &[row(
@@ -251,15 +223,6 @@ pub const SIDEBAR: &[Group] = &[Group {
 }];
 
 pub const TERMINAL: &[Group] = &[
-    Group {
-        title: Some("Colours"),
-        rows: &[row(
-            "terminal.theme",
-            "Colours",
-            "The app theme's terminal colours, or Ghostty's config with its theme and cursor, kept in step as it changes. Keys set here win over Ghostty's.",
-            Control::Segments(&[("app", "App theme"), ("ghostty", "Ghostty")]),
-        )],
-    },
     Group {
         title: Some("Behaviour"),
         rows: &[
@@ -355,7 +318,6 @@ pub enum Section {
     Agents,
     Servers,
     Notifications,
-    Appearance,
     StatusBar,
     Sidebar,
     Terminal,
@@ -370,11 +332,10 @@ pub enum Section {
 
 impl Section {
     /// Those changed on the page, then those mostly edited in the file.
-    pub const ORDINARY: [Self; 9] = [
+    pub const ORDINARY: [Self; 8] = [
         Self::Agents,
         Self::Servers,
         Self::Notifications,
-        Self::Appearance,
         Self::StatusBar,
         Self::Sidebar,
         Self::Terminal,
@@ -388,7 +349,6 @@ impl Section {
             Self::Agents => "agents",
             Self::Servers => "servers",
             Self::Notifications => "notifications",
-            Self::Appearance => "appearance",
             Self::StatusBar => "status-bar",
             Self::Terminal => "terminal",
             Self::Devices => "devices",
@@ -406,7 +366,6 @@ impl Section {
             Self::Agents => "Agents",
             Self::Servers => "Servers",
             Self::Notifications => "Notifications",
-            Self::Appearance => "Appearance",
             Self::StatusBar => "Status bar",
             Self::Terminal => "Terminal",
             Self::Devices => "Devices",
@@ -433,7 +392,7 @@ impl Section {
             Self::StatusBar => {
                 "What stands at either end of the bar, in this order. Drag to reorder."
             }
-            Self::Appearance | Self::Sidebar | Self::Terminal | Self::Devices => "",
+            Self::Sidebar | Self::Terminal | Self::Devices => "",
             Self::Profiles => {
                 "Profiles separate your accounts, such as work and personal, within one Rampant. Each has its own harness sign-ins, credentials and project roots, and the sidebar shows the active profile's projects."
             }
@@ -468,7 +427,6 @@ impl Section {
         match self {
             Self::Agents => AGENTS,
             Self::Notifications => NOTIFICATIONS,
-            Self::Appearance => APPEARANCE,
             Self::StatusBar => STATUS_BAR,
             Self::Terminal => TERMINAL,
             Self::Devices => DEVICES,
@@ -504,72 +462,6 @@ impl Section {
     }
 }
 
-/// The setting a theme is chosen for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Target {
-    /// The one shown, whatever the system's appearance.
-    Theme,
-    /// The one shown while the system is light, as the UI follows it.
-    Light,
-    /// The one shown while the system is dark, likewise.
-    Dark,
-}
-
-impl Target {
-    /// Its key in the config file.
-    pub fn key(self) -> &'static str {
-        match self {
-            Self::Theme => "ui.theme",
-            Self::Light => "ui.light_theme",
-            Self::Dark => "ui.dark_theme",
-        }
-    }
-
-    /// The themes to offer first.
-    pub fn kinds(self) -> Kinds {
-        match self {
-            Self::Theme => Kinds::All,
-            Self::Light => Kinds::Light,
-            Self::Dark => Kinds::Dark,
-        }
-    }
-}
-
-/// Which themes the picker lists.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kinds {
-    All,
-    Dark,
-    Light,
-}
-
-impl Kinds {
-    pub const EACH: [Self; 3] = [Self::All, Self::Dark, Self::Light];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::All => "All",
-            Self::Dark => "Dark",
-            Self::Light => "Light",
-        }
-    }
-
-    pub fn has(self, id: ThemeId) -> bool {
-        match self {
-            Self::All => true,
-            Self::Dark => id.is_dark(),
-            Self::Light => !id.is_dark(),
-        }
-    }
-
-    /// The one after or before this, wrapping.
-    pub fn step(self, forward: bool) -> Self {
-        let n = Self::EACH.len();
-        let by = if forward { 1 } else { n - 1 };
-        Self::EACH[(self as usize + by) % n]
-    }
-}
-
 /// Ported from the desktop app's settings page tests, for the rows kept here.
 #[cfg(test)]
 mod tests {
@@ -596,7 +488,7 @@ mod tests {
             .collect();
         ids.sort();
         ids.dedup();
-        assert_eq!(ids.len(), 13);
+        assert_eq!(ids.len(), 12);
         let mut keys: Vec<_> = (Section::ORDINARY.iter())
             .flat_map(|s| s.rows())
             .map(|r| r.key)

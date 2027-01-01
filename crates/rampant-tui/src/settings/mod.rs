@@ -12,8 +12,8 @@
 //! scripts, every setting) are listed as they are in force, to be edited in
 //! the file (`e` opens it at the line).
 //!
-//! [`commands`] runs the commands of this package: settings, themes,
-//! diagnostics, support and updates.
+//! [`commands`] runs the commands of this package: settings, diagnostics,
+//! support and updates.
 
 pub mod commands;
 mod draw;
@@ -282,9 +282,6 @@ impl Settings {
                 let next = ((now + by) / step).round() * step;
                 Some(format_number(next.clamp(min, max), step))
             }
-            Control::Theme | Control::ThemeId(_) => {
-                return self.enter(ctx, config, row, out);
-            }
             Control::Fixed => None,
         };
         if let Some(next) = next.filter(|n| *n != value) {
@@ -293,7 +290,7 @@ impl Settings {
     }
 
     /// Enter on a row: flips a switch, opens the menu or the field that
-    /// changes it, or the theme picker.
+    /// changes it.
     fn enter(&mut self, ctx: &Ctx, config: &AppConfig, row: &'static Row, out: &mut Out) {
         if let Some(why) = self.locked(ctx, config, row.key) {
             return out.message(Tone::Plain, why);
@@ -311,16 +308,6 @@ impl Settings {
             Control::Sound => {
                 self.edit = Some(edit::Edit::menu(row.key, edit::sounds(), &value));
             }
-            Control::Theme => out.ui(Ui::Overlay(Box::new(crate::themes::Picker::new(
-                crate::themes::Target::Theme,
-                Some(config),
-                light(ctx),
-            )))),
-            Control::ThemeId(target) => out.ui(Ui::Overlay(Box::new(crate::themes::Picker::new(
-                target,
-                Some(config),
-                light(ctx),
-            )))),
             Control::Step { .. } | Control::Fixed => {
                 let shown = setting(config, row.key)
                     .filter(|s| !s.unset)
@@ -367,11 +354,6 @@ pub fn away(ctx: &Ctx, config: &AppConfig) -> Option<Away> {
     (config.diagnostics.iter())
         .any(|d| d.severity == Severity::Error && d.line.is_none() && d.file.is_none())
         .then_some(Away::File)
-}
-
-/// Whether the terminal's background is light, for `system`.
-fn light(ctx: &Ctx) -> bool {
-    ctx.env.light
 }
 
 /// The value after or before `value` among `values`, wrapping; the first

@@ -28,6 +28,7 @@
 //! scripts. A bell or a finished command out of view marks the sidebar's
 //! line ([`marks`]).
 
+pub mod background;
 pub mod colors;
 pub mod command;
 pub mod find;
@@ -221,15 +222,15 @@ impl TerminalView {
                 }
             }
         };
-        let t = &ctx.theme.scheme.terminal;
+        // What a program that asks for the colours is told: the host's
+        // background as light or dark, and xterm's palette.
         let rgb = |[r, g, b]: [u8; 3]| Rgb { r, g, b };
+        let (fg, bg) = match ctx.env.light {
+            true => (colors::BACKGROUND, colors::FOREGROUND),
+            false => (colors::FOREGROUND, colors::BACKGROUND),
+        };
         viewer
-            .set_theme(
-                rgb(t.foreground),
-                rgb(t.background),
-                rgb(t.cursor),
-                Some(t.ansi.map(rgb)),
-            )
+            .set_theme(rgb(fg), rgb(bg), rgb(fg), Some(colors::ANSI.map(rgb)))
             .ok();
         self.run = Some(row.run);
         self.viewer = Some(viewer);
@@ -674,14 +675,14 @@ impl TerminalView {
 
     /// The line over the pane's last row, if one shows.
     fn bar(&self, ctx: &Ctx) -> Option<Line<'static>> {
-        let theme = ctx.theme;
-        let hint = |s: &str| Span::styled(s.to_owned(), theme.muted());
+        let styles = ctx.styles;
+        let hint = |s: &str| Span::styled(s.to_owned(), styles.muted());
         if let Some(find) = &self.find {
             return Some(Line::from(vec![
-                Span::styled(" Find ", theme.key()),
-                Span::styled(format!(" {}", find.query), theme.strong()),
-                Span::styled("▏", theme.accent()),
-                Span::styled(format!(" {} ", find.summary()), theme.text()),
+                Span::styled(" Find ", styles.key()),
+                Span::styled(format!(" {}", find.query), styles.strong()),
+                Span::styled("▏", styles.accent()),
+                Span::styled(format!(" {} ", find.summary()), styles.text()),
                 hint(" ↵ older  ⇧↵ newer  Esc closes"),
             ]));
         }
@@ -691,11 +692,11 @@ impl TerminalView {
             } else {
                 "copy mode"
             };
-            let mut spans = vec![Span::styled(format!(" {what} "), theme.key())];
+            let mut spans = vec![Span::styled(format!(" {what} "), styles.key())];
             if let Some((_, route)) = self.link_at_mark(ctx) {
                 spans.push(Span::styled(
                     format!("  o {}", route.hint()),
-                    theme.accent(),
+                    styles.accent(),
                 ));
             }
             spans.push(hint(
@@ -710,7 +711,10 @@ impl TerminalView {
             return Some(Line::from(hint(&format!(" {}", sending.shown()))));
         }
         if let Some(notice) = &self.notice {
-            return Some(Line::from(Span::styled(format!(" {notice}"), theme.text())));
+            return Some(Line::from(Span::styled(
+                format!(" {notice}"),
+                styles.text(),
+            )));
         }
         match &self.status {
             Status::Exited { status, signal } => {
@@ -720,13 +724,13 @@ impl TerminalView {
                     (None, None) => String::new(),
                 };
                 return Some(Line::from(vec![
-                    Span::styled(format!(" The shell exited {how}. "), theme.text()),
+                    Span::styled(format!(" The shell exited {how}. "), styles.text()),
                     hint("↵ starts a new one"),
                 ]));
             }
             Status::Failed(failure) => {
                 return Some(Line::from(vec![
-                    Span::styled(format!(" Lost the shell: {failure}. "), theme.text()),
+                    Span::styled(format!(" Lost the shell: {failure}. "), styles.text()),
                     hint("↵ starts a new one"),
                 ]));
             }
@@ -848,15 +852,13 @@ impl View for TerminalView {
                 self.sent_focus.set(Some(ctx.focused));
             }
         }
-        let t = &ctx.theme.scheme.terminal;
-        let rgb = |[r, g, b]: [u8; 3]| Rgb { r, g, b };
         let Some(screen) = &self.screen else {
-            buf.set_style(area, ctx.theme.base());
+            buf.set_style(area, ctx.styles.base());
             Paragraph::new(vec![
                 Line::default(),
                 Line::from(Span::styled(
                     format!("  {}", self.waiting_text()),
-                    ctx.theme.muted(),
+                    ctx.styles.muted(),
                 )),
             ])
             .wrap(Wrap { trim: false })
@@ -870,26 +872,18 @@ impl View for TerminalView {
                 Some(LineId::Primary(n)) => n,
                 _ => 0,
             };
-            let accent = ctx.theme.scheme.accent;
-            let byte = |c: f32| (c.clamp(0., 1.) * 255.).round() as u8;
-            let current = Rgb {
-                r: byte(accent.r),
-                g: byte(accent.g),
-                b: byte(accent.b),
-            };
             marks.extend(find.marks(
                 first..first + screen.rows.len() as u64,
                 cols(screen),
-                rgb(t.selection),
-                current,
+                ctx.styles.found(false),
+                ctx.styles.found(true),
             ));
         }
         if let Some(copy) = &self.copy {
             marks.push(Mark {
                 line: copy.mark.line,
                 cols: copy.mark.col..copy.mark.col + 1,
-                bg: rgb(t.cursor),
-                fg: Some(rgb(t.cursor_text)),
+                style: ctx.styles.selection(),
             });
         }
         let selection = self.selection().or_else(|| self.selection.clone());
@@ -897,13 +891,11 @@ impl View for TerminalView {
             screen,
             scroll: &self.scroll,
             palette: Palette {
-                scheme: t,
-                depth: ctx.theme.depth,
+                depth: ctx.env.depth,
                 changed: &screen.palette,
                 defaults: screen.default_colors,
             },
             selection: selection.as_ref(),
-            selection_bg: rgb(t.selection),
             marks: &marks,
         }
         .render(area, buf);
@@ -913,7 +905,7 @@ impl View for TerminalView {
                 height: 1,
                 ..area
             };
-            buf.set_style(row, ctx.theme.bar());
+            buf.set_style(row, ctx.styles.bar());
             Paragraph::new(bar).render(row, buf);
         }
     }

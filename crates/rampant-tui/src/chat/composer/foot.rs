@@ -14,7 +14,7 @@ use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Clear, Paragraph, Widget};
 
-use crate::theme::Theme;
+use crate::style::Styles;
 
 /// What the next turn runs with, as the pills show it.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -136,32 +136,32 @@ impl Settings {
 
     /// Draws the footer on the first row of `area`: the pills, and `hint`
     /// on the right.
-    pub fn render(&self, theme: &Theme, hint: &str, area: Rect, buf: &mut Buffer) {
+    pub fn render(&self, styles: &Styles, hint: &str, area: Rect, buf: &mut Buffer) {
         let mut spans = Vec::new();
         for (i, pill) in self.pills().into_iter().enumerate() {
             if i > 0 {
-                spans.push(Span::styled(" · ", theme.faint()));
+                spans.push(Span::styled(" · ", styles.faint()));
             }
-            spans.push(Span::styled(pill, theme.muted()));
+            spans.push(Span::styled(pill, styles.muted()));
         }
         if let Some(pct) = self.context {
             // As the desktop's ring: muted, then waiting past 70 %,
             // failing past 90 %.
-            let s = theme.scheme;
+            let s = styles.colors;
             let tone = match pct {
                 91.. => s.fail,
                 71..=90 => s.wait,
                 _ => s.muted,
             };
-            spans.push(Span::styled(" · ", theme.faint()));
-            spans.push(Span::styled(format!("◔ {pct}% context"), theme.fg(tone)));
+            spans.push(Span::styled(" · ", styles.faint()));
+            spans.push(Span::styled(format!("◔ {pct}% context"), styles.fg(tone)));
         }
         let left: usize = spans.iter().map(Span::width).sum();
         let room = usize::from(area.width).saturating_sub(left + 2);
         if !hint.is_empty() && room >= hint.chars().count() {
             let pad = room - hint.chars().count() + 2;
             spans.push(Span::raw(" ".repeat(pad)));
-            spans.push(Span::styled(hint.to_owned(), theme.faint()));
+            spans.push(Span::styled(hint.to_owned(), styles.faint()));
         }
         Paragraph::new(Line::from(spans)).render(area, buf);
     }
@@ -275,22 +275,22 @@ impl Picker {
     }
 
     /// Draws the picker at the bottom of `area`.
-    pub fn render(&self, theme: &Theme, area: Rect, buf: &mut Buffer) {
+    pub fn render(&self, styles: &Styles, area: Rect, buf: &mut Buffer) {
         let height = self.height().min(area.height);
         if height == 0 {
             return;
         }
         let area = Rect::new(area.x, area.bottom() - height, area.width, height);
         Clear.render(area, buf);
-        buf.set_style(area, theme.panel());
+        buf.set_style(area, styles.panel());
         let title = match self.setting {
             Setting::Model => "Model",
             Setting::Mode => "Mode",
             Setting::Effort => "Effort",
         };
         let head = Line::from(vec![
-            Span::styled(format!(" {title} "), theme.strong()),
-            Span::styled("↑↓ move · Enter choose · Esc close", theme.faint()),
+            Span::styled(format!(" {title} "), styles.strong()),
+            Span::styled("↑↓ move · Enter choose · Esc close", styles.faint()),
         ]);
         Paragraph::new(head).render(Rect { height: 1, ..area }, buf);
         let shown = usize::from(height - 1);
@@ -305,11 +305,11 @@ impl Picker {
         {
             let lit = i == self.selected;
             let line = Line::from(vec![
-                Span::styled(if lit { "› " } else { "  " }, theme.accent()),
-                Span::styled(label.clone(), theme.text()),
+                Span::styled(if lit { "› " } else { "  " }, styles.accent()),
+                Span::styled(label.clone(), styles.text()),
             ]);
             let line = if lit {
-                line.style(theme.selected(true))
+                line.style(styles.selected(true))
             } else {
                 line
             };

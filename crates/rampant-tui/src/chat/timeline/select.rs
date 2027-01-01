@@ -8,7 +8,6 @@
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::Style;
 use unicode_width::UnicodeWidthChar;
 
 use rampant_view::chat::model::RowKey;
@@ -17,7 +16,7 @@ use super::lines::text_of;
 use super::{Data, GUTTER, Scroll, Taken, Timeline};
 use crate::app::Effect;
 use crate::status::Tone;
-use crate::theme::Theme;
+use crate::style::Styles;
 use crate::views::Out;
 
 /// Lines the wheel scrolls a notch.
@@ -84,9 +83,9 @@ impl Timeline {
     }
 
     /// The text the mouse selected.
-    pub fn selection_text(&self, data: &Data, theme: &Theme) -> Option<String> {
+    pub fn selection_text(&self, data: &Data, styles: &Styles) -> Option<String> {
         let (from, to) = self.span()?;
-        let scene = self.scene(data, theme);
+        let scene = self.scene(data, styles);
         let mut out: Vec<String> = Vec::new();
         for ix in from.0..=to.0 {
             let lines = self.lines(&scene, ix);
@@ -109,7 +108,7 @@ impl Timeline {
         ix: usize,
         line: usize,
         at: Rect,
-        theme: &Theme,
+        styles: &Styles,
         buf: &mut Buffer,
     ) {
         let Some((a, b)) = self.selected_cols(ix, line) else {
@@ -117,13 +116,13 @@ impl Timeline {
         };
         let a = (a as u16).min(at.width);
         let b = (b.min(usize::from(at.width)) as u16).max(a);
-        let style = Style::new().bg(theme.color(theme.scheme.highlights.selection));
+        let style = styles.selection();
         buf.set_style(Rect::new(at.x + a, at.y, b - a, 1), style);
     }
 
     /// The place in the rows at screen cell `(x, y)`; `clamp` takes a
     /// cell outside the list to its nearest edge.
-    fn hit(&self, data: &Data, theme: &Theme, x: u16, y: u16, clamp: bool) -> Option<Point> {
+    fn hit(&self, data: &Data, styles: &Styles, x: u16, y: u16, clamp: bool) -> Option<Point> {
         let area = self.area.get();
         let inside = area.contains(ratatui::layout::Position { x, y });
         if !inside && !clamp || area.is_empty() {
@@ -131,7 +130,7 @@ impl Timeline {
         }
         let y = y.clamp(area.y, area.bottom().saturating_sub(1));
         let dy = usize::from(y - area.y);
-        let scene = self.scene(data, theme);
+        let scene = self.scene(data, styles);
         let layout = self.layout(&scene, self.height.get().max(1));
         let slice = (layout.iter())
             .find(|s| (s.y..s.y + (s.to - s.from)).contains(&dy))
@@ -149,9 +148,9 @@ impl Timeline {
     }
 
     /// The link at `point`.
-    fn link_at(&self, data: &Data, theme: &Theme, point: &Point) -> Option<String> {
+    fn link_at(&self, data: &Data, styles: &Styles, point: &Point) -> Option<String> {
         let ix = self.rows.iter().position(|r| r.key == point.row)?;
-        let lines = self.lines(&self.scene(data, theme), ix);
+        let lines = self.lines(&self.scene(data, styles), ix);
         (lines.links.iter())
             .find(|l| {
                 l.line == point.line
@@ -165,7 +164,7 @@ impl Timeline {
     pub fn mouse(
         &mut self,
         data: &Data,
-        theme: &Theme,
+        styles: &Styles,
         event: &MouseEvent,
         copy: bool,
         out: &mut Out,
@@ -180,9 +179,9 @@ impl Timeline {
                     MouseEventKind::ScrollUp => NOTCH,
                     _ => -NOTCH,
                 };
-                self.scroll_by(data, theme, by, out);
+                self.scroll_by(data, styles, by, out);
                 if self.gesture == Gesture::Select
-                    && let Some(head) = self.hit(data, theme, x, y, true)
+                    && let Some(head) = self.hit(data, styles, x, y, true)
                     && let Some(s) = &mut self.selection
                 {
                     s.head = head;
@@ -196,12 +195,12 @@ impl Timeline {
                     return Some(Taken::Done);
                 }
                 if on(pills.new) {
-                    self.to_new(data, theme);
+                    self.to_new(data, styles);
                     return Some(Taken::Done);
                 }
                 self.selection = None;
-                let point = self.hit(data, theme, x, y, false)?;
-                if let Some(url) = self.link_at(data, theme, &point) {
+                let point = self.hit(data, styles, x, y, false)?;
+                if let Some(url) = self.link_at(data, styles, &point) {
                     self.gesture = Gesture::Link(url);
                     return Some(Taken::Done);
                 }
@@ -216,11 +215,11 @@ impl Timeline {
             MouseEventKind::Drag(MouseButton::Left) if self.gesture == Gesture::Select => {
                 let area = self.area.get();
                 if y < area.y {
-                    self.scroll_by(data, theme, 1, out);
+                    self.scroll_by(data, styles, 1, out);
                 } else if y >= area.bottom() {
-                    self.scroll_by(data, theme, -1, out);
+                    self.scroll_by(data, styles, -1, out);
                 }
-                let head = self.hit(data, theme, x, y, true)?;
+                let head = self.hit(data, styles, x, y, true)?;
                 let anchor = self.selection.as_ref().map(|s| s.anchor.clone());
                 let past = anchor.is_some_and(|a| self.at(&head) >= self.at(&a));
                 if let Some(s) = &mut self.selection {
@@ -235,13 +234,13 @@ impl Timeline {
             MouseEventKind::Up(MouseButton::Left) if self.gesture != Gesture::None => {
                 match std::mem::take(&mut self.gesture) {
                     Gesture::Link(url) => {
-                        let point = self.hit(data, theme, x, y, false);
-                        let over = point.and_then(|p| self.link_at(data, theme, &p));
+                        let point = self.hit(data, styles, x, y, false);
+                        let over = point.and_then(|p| self.link_at(data, styles, &p));
                         if over.as_ref() == Some(&url) {
                             return Some(Taken::Link(url));
                         }
                     }
-                    Gesture::Select => match self.selection_text(data, theme) {
+                    Gesture::Select => match self.selection_text(data, styles) {
                         None => self.selection = None,
                         Some(text) if copy => {
                             out.effect(Effect::Copy(text));

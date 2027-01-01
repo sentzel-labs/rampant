@@ -152,7 +152,7 @@ impl Source for Queue {
     }
 
     fn entries(&self, ctx: &Ctx) -> Vec<Entry> {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let mut out = Vec::new();
         if !self.rules_only {
             let waiting = rank::waiting(ctx.sidebar, &self.evidence);
@@ -160,27 +160,27 @@ impl Source for Queue {
             if waiting.is_empty() {
                 out.push(Entry::text(
                     "No worktree waits: none has finished changes that aren't merged.",
-                    theme.muted(),
+                    styles.muted(),
                 ));
             }
             for w in waiting {
                 let mut spans = vec![
-                    Span::styled(w.label.clone(), theme.strong()),
-                    Span::styled(format!("  {}", w.project), theme.faint()),
+                    Span::styled(w.label.clone(), styles.strong()),
+                    Span::styled(format!("  {}", w.project), styles.faint()),
                     Span::styled(
                         format!(
                             "  {} · {} lines changed",
                             rampant_view::fmt::plural(w.risk.files as usize, "file", "files"),
                             w.risk.lines
                         ),
-                        theme.muted(),
+                        styles.muted(),
                     ),
                 ];
                 let flags = w.risk.flags();
                 if !flags.is_empty() {
                     spans.push(Span::styled(
                         format!("  ⚑ {}", flags.join(", ")),
-                        theme.fg(theme.scheme.fail),
+                        styles.fg(styles.colors.fail),
                     ));
                 }
                 let at = w.worktree.clone();
@@ -193,7 +193,7 @@ impl Source for Queue {
         if self.suggestions.is_empty() {
             out.push(Entry::text(
                 "None yet: no correction was said in three sessions of a project.",
-                theme.muted(),
+                styles.muted(),
             ));
         }
         for (project, s) in &self.suggestions {
@@ -202,11 +202,11 @@ impl Source for Queue {
                 .map_or(String::new(), |p| p.name.clone());
             out.push(
                 Entry::spans(vec![
-                    Span::styled("Make this a rule: ", theme.accent()),
-                    Span::styled(quoted(&s.text), theme.text()),
+                    Span::styled("Make this a rule: ", styles.accent()),
+                    Span::styled(quoted(&s.text), styles.text()),
                     Span::styled(
                         format!("  {name}, said in {} sessions", s.sessions),
-                        theme.faint(),
+                        styles.faint(),
                     ),
                 ])
                 .act(rule_entry(ctx, project, &s.text, None)),
@@ -262,15 +262,15 @@ fn verdict(e: &Evidence, ctx: &Ctx) -> Vec<Entry> {
     let Some(ev) = &e.evaluation else {
         return Vec::new();
     };
-    let theme = ctx.theme;
-    let s = theme.scheme;
+    let styles = ctx.styles;
+    let s = styles.colors;
     let by = match &ev.model {
         Some(model) => format!("{}, {model}", ev.harness),
         None => ev.harness.clone(),
     };
     let mut out = vec![Entry::heading("Verdict", ctx)];
     let Some(v) = ev.verdict else {
-        out.push(Entry::text(format!("  Evaluating… ({by})"), theme.muted()));
+        out.push(Entry::text(format!("  Evaluating… ({by})"), styles.muted()));
         return out;
     };
     let (glyph, word, color) = match v {
@@ -279,14 +279,14 @@ fn verdict(e: &Evidence, ctx: &Ctx) -> Vec<Entry> {
         rampant_protocol::Verdict::Escalate => ("?", "Escalate", s.wait),
     };
     out.push(Entry::spans(vec![
-        Span::styled(format!("  {glyph} {word}"), theme.fg(color)),
+        Span::styled(format!("  {glyph} {word}"), styles.fg(color)),
         Span::styled(
             format!("  by an independent evaluator ({by})"),
-            theme.muted(),
+            styles.muted(),
         ),
     ]));
     for line in ev.reasons.lines().filter(|l| !l.trim().is_empty()) {
-        wrapped(&mut out, line.trim(), "    ", theme.text());
+        wrapped(&mut out, line.trim(), "    ", styles.text());
     }
     out
 }
@@ -299,13 +299,13 @@ fn wrapped(out: &mut Vec<Entry>, text: &str, indent: &str, style: ratatui::style
 
 /// The evidence, section by section.
 fn evidence_entries(e: &Evidence, ctx: &Ctx) -> Vec<Entry> {
-    let theme = ctx.theme;
-    let s = theme.scheme;
+    let styles = ctx.styles;
+    let s = styles.colors;
     let mut out = Vec::new();
     out.push(Entry::heading("Checks", ctx));
     let latest = e.latest_checks();
     if latest.is_empty() {
-        out.push(Entry::text("  No checks ran.", theme.muted()));
+        out.push(Entry::text("  No checks ran.", styles.muted()));
     }
     for run in latest {
         let (glyph, color) = match run.outcome.as_str() {
@@ -315,20 +315,20 @@ fn evidence_entries(e: &Evidence, ctx: &Ctx) -> Vec<Entry> {
         };
         let mut lines = wrap(&run.describe(), WIDTH - 4).into_iter();
         out.push(Entry::spans(vec![
-            Span::styled(format!("  {glyph} "), theme.fg(color)),
-            Span::styled(lines.next().unwrap_or_default(), theme.text()),
+            Span::styled(format!("  {glyph} "), styles.fg(color)),
+            Span::styled(lines.next().unwrap_or_default(), styles.text()),
         ]));
-        out.extend(lines.map(|l| Entry::text(format!("    {l}"), theme.text())));
+        out.extend(lines.map(|l| Entry::text(format!("    {l}"), styles.text())));
     }
 
     out.push(Entry::heading("Reward-hacking signals", ctx));
     if e.signals_checked_ms.is_none() {
-        out.push(Entry::text("  Not checked.", theme.muted()));
+        out.push(Entry::text("  Not checked.", styles.muted()));
     } else if e.signals.is_empty() {
-        out.push(Entry::text("  None found.", theme.muted()));
+        out.push(Entry::text("  None found.", styles.muted()));
     }
     for signal in &e.signals {
-        wrapped(&mut out, &signal.describe(), "  ⚑ ", theme.fg(s.fail));
+        wrapped(&mut out, &signal.describe(), "  ⚑ ", styles.fg(s.fail));
     }
 
     out.extend(verdict(e, ctx));
@@ -340,14 +340,14 @@ fn evidence_entries(e: &Evidence, ctx: &Ctx) -> Vec<Entry> {
                 &mut out,
                 n.text.lines().next().unwrap_or(""),
                 "  ",
-                theme.text(),
+                styles.text(),
             );
         }
     }
 
     out.push(Entry::heading("Diff", ctx));
     match &e.diff {
-        None => out.push(Entry::text("  Not measured.", theme.muted())),
+        None => out.push(Entry::text("  Not measured.", styles.muted())),
         Some(d) => {
             out.push(Entry::text(
                 format!(
@@ -357,20 +357,20 @@ fn evidence_entries(e: &Evidence, ctx: &Ctx) -> Vec<Entry> {
                     d.removed(),
                     d.base
                 ),
-                theme.text(),
+                styles.text(),
             ));
             let mut files: Vec<_> = d.files.iter().collect();
             files.sort_by_key(|f| std::cmp::Reverse(f.added + f.removed));
             for f in files.iter().take(FILES) {
                 out.push(Entry::text(
                     format!("    {}  +{} -{}", f.path, f.added, f.removed),
-                    theme.muted(),
+                    styles.muted(),
                 ));
             }
             if files.len() > FILES {
                 out.push(Entry::text(
                     format!("    and {} more", files.len() - FILES),
-                    theme.faint(),
+                    styles.faint(),
                 ));
             }
         }
@@ -381,7 +381,7 @@ fn evidence_entries(e: &Evidence, ctx: &Ctx) -> Vec<Entry> {
         let cost = u.cost_usd.map_or(String::new(), |c| format!(", ${c:.2}"));
         out.push(Entry::text(
             format!("  {} tokens{cost}", u.tokens),
-            theme.text(),
+            styles.text(),
         ));
     }
 
@@ -392,7 +392,7 @@ fn evidence_entries(e: &Evidence, ctx: &Ctx) -> Vec<Entry> {
                 &mut out,
                 &format!("{}: {}", a.kind, a.path),
                 "  ",
-                theme.text(),
+                styles.text(),
             );
         }
     }
@@ -415,7 +415,7 @@ impl Source for Detail {
     }
 
     fn entries(&self, ctx: &Ctx) -> Vec<Entry> {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let group = ctx.sidebar.worktree(&self.worktree).map(|(_, g)| g);
         let label = group.map_or(self.worktree.path.clone(), |g| g.label.clone());
         let agent = group.and_then(|g| g.agents.last()).map(|a| a.id);
@@ -426,7 +426,7 @@ impl Source for Detail {
                     Some(into) => format!("Approve: merge into {into}"),
                     None => "Approve: merge".to_owned(),
                 },
-                theme.accent(),
+                styles.accent(),
             )
             .act(Act::Pick(Pick::Work(Box::new(Do::Merge {
                 worktree: self.worktree.clone(),
@@ -438,24 +438,24 @@ impl Source for Detail {
             let (at, label) = (self.worktree.clone(), label.clone());
             let opens: crate::attention::sheet::Opens =
                 Rc::new(move || Box::new(Note::new(at.clone(), agent, label.clone())));
-            out.push(Entry::text("Reject with a note…", theme.accent()).act(Act::Sheet(opens)));
+            out.push(Entry::text("Reject with a note…", styles.accent()).act(Act::Sheet(opens)));
         }
         out.push(
-            Entry::text("Open the changes", theme.accent())
+            Entry::text("Open the changes", styles.accent())
                 .act(Act::Open(Item::Worktree(self.worktree.clone()))),
         );
         if let Some(agent) = agent {
             out.push(
-                Entry::text("Open its agent", theme.accent()).act(Act::Open(Item::Session(agent))),
+                Entry::text("Open its agent", styles.accent()).act(Act::Open(Item::Session(agent))),
             );
         }
         out.push(
-            Entry::text("Back to the review queue", theme.faint()).act(Act::Sheet(Rc::new(open))),
+            Entry::text("Back to the review queue", styles.faint()).act(Act::Sheet(Rc::new(open))),
         );
         out.push(Entry::blank());
         match &self.evidence {
-            None => out.push(Entry::text("Fetching its evidence…", theme.muted())),
-            Some(Err(why)) => out.push(Entry::text(format!("No evidence: {why}"), theme.muted())),
+            None => out.push(Entry::text("Fetching its evidence…", styles.muted())),
+            Some(Err(why)) => out.push(Entry::text(format!("No evidence: {why}"), styles.muted())),
             Some(Ok(e)) => out.extend(evidence_entries(e, ctx)),
         }
         out
@@ -502,12 +502,12 @@ impl Note {
 
 /// After a rejection: make its note a rule, or not.
 fn offer_rule(ctx: &Ctx, project: &ProjectId, note: &str, label: &str) -> Box<dyn View> {
-    let theme = ctx.theme;
+    let styles = ctx.styles;
     let context = format!("rejecting the changes on `{label}` in review");
     let entries = vec![
-        Entry::text("Sent the note to its agent.", theme.muted()),
+        Entry::text("Sent the note to its agent.", styles.muted()),
         Entry::blank(),
-        Entry::text("Make this a rule", theme.accent()).act(rule_entry(
+        Entry::text("Make this a rule", styles.accent()).act(rule_entry(
             ctx,
             project,
             note,
@@ -515,10 +515,10 @@ fn offer_rule(ctx: &Ctx, project: &ProjectId, note: &str, label: &str) -> Box<dy
         )),
         Entry::text(
             "  A new agent writes a lint rule or a test that catches it.",
-            theme.faint(),
+            styles.faint(),
         ),
         Entry::blank(),
-        Entry::text("Esc closes.", theme.faint()),
+        Entry::text("Esc closes.", styles.faint()),
     ];
     crate::attention::sheet::choose(format!("Rejected · {label}"), entries)
 }
@@ -533,17 +533,17 @@ impl View for Note {
     }
 
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         self.input.render(
             "› ",
             "What should the agent change?",
-            theme,
+            styles,
             Rect { height: 1, ..area },
             buf,
         );
         let help = Line::from(Span::styled(
             " Enter sends it to the worktree's agent. Esc closes.",
-            theme.faint(),
+            styles.faint(),
         ));
         let below = Rect {
             y: area.y + 2,

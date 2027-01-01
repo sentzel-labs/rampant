@@ -17,7 +17,7 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::Span;
 
 use super::lines::{Lines, Piece};
-use crate::theme::Theme;
+use crate::style::Styles;
 
 /// The lines of output an open card shows before it says how many more
 /// there are, which the pager shows.
@@ -163,9 +163,9 @@ pub fn glyph(state: ToolState) -> &'static str {
 }
 
 /// The style of a call's glyph in `state`.
-pub fn glyph_style(theme: &Theme, state: ToolState) -> Style {
-    let s = theme.scheme;
-    theme.fg(match state {
+pub fn glyph_style(styles: &Styles, state: ToolState) -> Style {
+    let s = styles.colors;
+    styles.fg(match state {
         ToolState::Running => s.run,
         ToolState::Done => s.done,
         ToolState::Failed => s.fail,
@@ -174,11 +174,11 @@ pub fn glyph_style(theme: &Theme, state: ToolState) -> Style {
 }
 
 /// A call's header line: its glyph, what it did and what on.
-pub fn header(row: &TimelineRow, dirs: &[String], theme: &Theme) -> Vec<Span<'static>> {
+pub fn header(row: &TimelineRow, dirs: &[String], styles: &Styles) -> Vec<Span<'static>> {
     let state = state(row);
     let mut spans = vec![Span::styled(
         format!("{} ", glyph(state)),
-        glyph_style(theme, state),
+        glyph_style(styles, state),
     )];
     match &row.item.body {
         ItemBody::ToolCall {
@@ -186,7 +186,7 @@ pub fn header(row: &TimelineRow, dirs: &[String], theme: &Theme) -> Vec<Span<'st
         } => {
             if *tool == ToolKind::Agents {
                 let text = agents_call(name, input, state == ToolState::Running);
-                spans.push(Span::styled(text, theme.text()));
+                spans.push(Span::styled(text, styles.text()));
                 return spans;
             }
             let verb = verb(*tool, name, state);
@@ -195,14 +195,14 @@ pub fn header(row: &TimelineRow, dirs: &[String], theme: &Theme) -> Vec<Span<'st
                 ToolKind::Other if name != TOOL_SEARCH => name.clone(),
                 _ => arg(*tool, input, dirs),
             };
-            spans.push(Span::styled(format!("{verb} "), theme.text()));
-            spans.push(Span::styled(what, theme.muted()));
+            spans.push(Span::styled(format!("{verb} "), styles.text()));
+            spans.push(Span::styled(what, styles.muted()));
             if matches!(tool, ToolKind::Mcp | ToolKind::Other)
                 && name != TOOL_SEARCH
                 && let a = arg(*tool, input, dirs)
                 && !a.is_empty()
             {
-                spans.push(Span::styled(format!("  {a}"), theme.faint()));
+                spans.push(Span::styled(format!("  {a}"), styles.faint()));
             }
         }
         ItemBody::Subagent { description, .. } => {
@@ -211,14 +211,14 @@ pub fn header(row: &TimelineRow, dirs: &[String], theme: &Theme) -> Vec<Span<'st
             } else {
                 "Subagent"
             };
-            spans.push(Span::styled(format!("{verb} "), theme.text()));
-            spans.push(Span::styled(description.clone(), theme.muted()));
+            spans.push(Span::styled(format!("{verb} "), styles.text()));
+            spans.push(Span::styled(description.clone(), styles.muted()));
         }
         ItemBody::Reasoning { text } => {
-            spans[0] = Span::styled("∴ ", theme.faint());
+            spans[0] = Span::styled("∴ ", styles.faint());
             spans.push(Span::styled(
                 rampant_view::chat::rows::thought::thought_line(text),
-                theme.faint().add_modifier(Modifier::ITALIC),
+                styles.faint().add_modifier(Modifier::ITALIC),
             ));
         }
         _ => {}
@@ -331,12 +331,12 @@ pub fn run_sentence(members: &[&TimelineRow]) -> String {
 
 /// An open call's card under its header: its input, as a well, and its
 /// output, cut short to [`OUTPUT_LINES`].
-pub fn card(out: &mut Lines, row: &TimelineRow, dirs: &[String], theme: &Theme, indent: usize) {
+pub fn card(out: &mut Lines, row: &TimelineRow, dirs: &[String], styles: &Styles, indent: usize) {
     let pad = vec![Span::raw(" ".repeat(indent))];
-    let well = theme.text().bg(theme.color(theme.scheme.well));
+    let well = styles.text().patch(styles.well());
     let label = |text: &str| {
         let mut spans = pad.clone();
-        spans.push(Span::styled(text.to_owned(), theme.faint()));
+        spans.push(Span::styled(text.to_owned(), styles.faint()));
         spans
     };
     match &row.item.body {
@@ -353,31 +353,31 @@ pub fn card(out: &mut Lines, row: &TimelineRow, dirs: &[String], theme: &Theme, 
                 if let Some((path, ..)) = &edit {
                     out.line(label(&shown_path(path, dirs)));
                 }
-                diff_hunks(out, hunks, theme, &pad);
+                diff_hunks(out, hunks, styles, &pad);
             } else if let Some((path, old, new)) = &edit {
                 out.line(label(&shown_path(path, dirs)));
-                diff_text(out, old, new, theme, &pad);
+                diff_text(out, old, new, styles, &pad);
             } else if let Some(questions) = tool_questions(input) {
                 for (text, options) in question_lines(&questions) {
-                    out.text(&text, theme.text(), &pad);
+                    out.text(&text, styles.text(), &pad);
                     if !options.is_empty() {
-                        out.text(&options, theme.muted(), &pad);
+                        out.text(&options, styles.muted(), &pad);
                     }
                 }
             } else if *tool == ToolKind::Bash {
                 let command = input["command"].as_str().unwrap_or_default();
                 let mut first = pad.clone();
-                first.push(Span::styled("$ ", theme.faint()));
+                first.push(Span::styled("$ ", styles.faint()));
                 let mut rest = pad.clone();
                 rest.push(Span::raw("  "));
-                out.wrap(&[Piece::new(command, theme.strong())], &first, &rest);
+                out.wrap(&[Piece::new(command, styles.strong())], &first, &rest);
             } else if input_well_shown(*tool, name, input) {
                 match input_fields(input) {
                     Some(fields) => {
                         for (key, value) in fields {
                             let mut first = pad.clone();
-                            first.push(Span::styled(format!("{key}: "), theme.muted()));
-                            out.wrap(&[Piece::new(value, theme.text())], &first, &pad);
+                            first.push(Span::styled(format!("{key}: "), styles.muted()));
+                            out.wrap(&[Piece::new(value, styles.text())], &first, &pad);
                         }
                     }
                     None => out.verbatim(&input_json(input), well, &pad),
@@ -390,7 +390,7 @@ pub fn card(out: &mut Lines, row: &TimelineRow, dirs: &[String], theme: &Theme, 
             };
             if let Some((text, cut, exit)) = output {
                 let text = markup::terminal::plain_output(text);
-                output_lines(out, &text, cut, theme, &pad);
+                output_lines(out, &text, cut, styles, &pad);
                 if let Some(code) = exit.filter(|c| *c != 0) {
                     out.line(label(&format!("exit {code}")));
                 }
@@ -399,11 +399,11 @@ pub fn card(out: &mut Lines, row: &TimelineRow, dirs: &[String], theme: &Theme, 
         ItemBody::Subagent { prompt, result, .. } => {
             out.text(
                 prompt.lines().next().unwrap_or_default(),
-                theme.muted(),
+                styles.muted(),
                 &pad,
             );
             if let Some(r) = result {
-                output_lines(out, &r.preview, r.full.is_some(), theme, &pad);
+                output_lines(out, &r.preview, r.full.is_some(), styles, &pad);
             }
         }
         _ => {}
@@ -426,7 +426,7 @@ pub fn edit_of(tool: ToolKind, input: &serde_json::Value) -> Option<(String, Str
 
 /// `text` as output, its first [`OUTPUT_LINES`] lines and how many more
 /// there are; `cut`, when the preview is not the whole output.
-fn output_lines(out: &mut Lines, text: &str, cut: bool, theme: &Theme, pad: &[Span<'static>]) {
+fn output_lines(out: &mut Lines, text: &str, cut: bool, styles: &Styles, pad: &[Span<'static>]) {
     let text = text.trim_end_matches('\n');
     if text.is_empty() {
         return;
@@ -434,9 +434,9 @@ fn output_lines(out: &mut Lines, text: &str, cut: bool, theme: &Theme, pad: &[Sp
     let lines: Vec<&str> = text.lines().collect();
     let shown = lines.len().min(OUTPUT_LINES);
     let mut prefix = pad.to_vec();
-    prefix.push(Span::styled("│ ", theme.border()));
+    prefix.push(Span::styled("│ ", styles.border()));
     for line in &lines[..shown] {
-        out.verbatim(line, theme.muted(), &prefix);
+        out.verbatim(line, styles.muted(), &prefix);
     }
     let more = lines.len() - shown;
     if more > 0 || cut {
@@ -449,19 +449,19 @@ fn output_lines(out: &mut Lines, text: &str, cut: bool, theme: &Theme, pad: &[Sp
         let mut spans = pad.to_vec();
         spans.push(Span::styled(
             format!("… {what} · o shows it all"),
-            theme.faint(),
+            styles.faint(),
         ));
         out.line(spans);
     }
 }
 
 /// An edit's hunks as a diff with line numbers, its changed words marked.
-pub fn diff_hunks(out: &mut Lines, hunks: &[Hunk], theme: &Theme, pad: &[Span<'static>]) {
+pub fn diff_hunks(out: &mut Lines, hunks: &[Hunk], styles: &Styles, pad: &[Span<'static>]) {
     let mut shown = 0;
     for (n, hunk) in hunks.iter().enumerate() {
         if n > 0 {
             let mut gap = pad.to_vec();
-            gap.push(Span::styled("  ⋯", theme.faint()));
+            gap.push(Span::styled("  ⋯", styles.faint()));
             out.line(gap);
         }
         let (mut old_no, mut new_no) = (hunk.old_start, hunk.new_start);
@@ -470,7 +470,7 @@ pub fn diff_hunks(out: &mut Lines, hunks: &[Hunk], theme: &Theme, pad: &[Span<'s
         let mut i = 0;
         while i < hunk.lines.len() {
             if shown >= DIFF_LINES {
-                more(out, theme, pad);
+                more(out, styles, pad);
                 return;
             }
             let line = &hunk.lines[i];
@@ -487,19 +487,19 @@ pub fn diff_hunks(out: &mut Lines, hunks: &[Hunk], theme: &Theme, pad: &[Span<'s
                 let new: Vec<&str> = hunk.lines[mid..i].iter().map(|l| &l[1..]).collect();
                 let ([old_marks, new_marks], _) = words::changed(&old, &new);
                 for (text, marks) in old.iter().zip(&old_marks) {
-                    diff_line(out, Some(old_no), '-', text, marks, theme, pad);
+                    diff_line(out, Some(old_no), '-', text, marks, styles, pad);
                     old_no += 1;
                     shown += 1;
                 }
                 for (text, marks) in new.iter().zip(&new_marks) {
-                    diff_line(out, Some(new_no), '+', text, marks, theme, pad);
+                    diff_line(out, Some(new_no), '+', text, marks, styles, pad);
                     new_no += 1;
                     shown += 1;
                 }
                 continue;
             }
             let text = line.strip_prefix(' ').unwrap_or(line);
-            diff_line(out, Some(new_no), ' ', text, &[], theme, pad);
+            diff_line(out, Some(new_no), ' ', text, &[], styles, pad);
             old_no += 1;
             new_no += 1;
             shown += 1;
@@ -510,7 +510,7 @@ pub fn diff_hunks(out: &mut Lines, hunks: &[Hunk], theme: &Theme, pad: &[Span<'s
 
 /// `old` replaced by `new`, as a diff of its lines: what the two have in
 /// common at their ends stands as context.
-pub fn diff_text(out: &mut Lines, old: &str, new: &str, theme: &Theme, pad: &[Span<'static>]) {
+pub fn diff_text(out: &mut Lines, old: &str, new: &str, styles: &Styles, pad: &[Span<'static>]) {
     let old: Vec<&str> = if old.is_empty() {
         Vec::new()
     } else {
@@ -528,30 +528,30 @@ pub fn diff_text(out: &mut Lines, old: &str, new: &str, theme: &Theme, pad: &[Sp
     let mut shown = 0;
     let context = head.saturating_sub(2)..head;
     for text in &old[context] {
-        diff_line(out, None, ' ', text, &[], theme, pad);
+        diff_line(out, None, ' ', text, &[], styles, pad);
     }
     for (text, marks) in removed.iter().zip(&old_marks) {
         if shown >= DIFF_LINES {
-            return more(out, theme, pad);
+            return more(out, styles, pad);
         }
-        diff_line(out, None, '-', text, marks, theme, pad);
+        diff_line(out, None, '-', text, marks, styles, pad);
         shown += 1;
     }
     for (text, marks) in added.iter().zip(&new_marks) {
         if shown >= DIFF_LINES {
-            return more(out, theme, pad);
+            return more(out, styles, pad);
         }
-        diff_line(out, None, '+', text, marks, theme, pad);
+        diff_line(out, None, '+', text, marks, styles, pad);
         shown += 1;
     }
     for text in old[old.len() - tail..].iter().take(2) {
-        diff_line(out, None, ' ', text, &[], theme, pad);
+        diff_line(out, None, ' ', text, &[], styles, pad);
     }
 }
 
-fn more(out: &mut Lines, theme: &Theme, pad: &[Span<'static>]) {
+fn more(out: &mut Lines, styles: &Styles, pad: &[Span<'static>]) {
     let mut spans = pad.to_vec();
-    spans.push(Span::styled("… more of the diff", theme.faint()));
+    spans.push(Span::styled("… more of the diff", styles.faint()));
     out.line(spans);
 }
 
@@ -563,20 +563,18 @@ fn diff_line(
     sign: char,
     text: &str,
     marks: &[std::ops::Range<usize>],
-    theme: &Theme,
+    styles: &Styles,
     pad: &[Span<'static>],
 ) {
-    let s = theme.scheme;
-    let (fg, mark) = match sign {
-        '-' => (s.diff_removed, s.diff_removed_mark),
-        '+' => (s.diff_added, s.diff_added_mark),
-        _ => (s.muted, s.well),
+    let s = styles.colors;
+    let (base, marked) = match sign {
+        '-' => (styles.fg(s.diff_removed), styles.diff_mark(false)),
+        '+' => (styles.fg(s.diff_added), styles.diff_mark(true)),
+        _ => (styles.fg(s.muted), styles.fg(s.muted)),
     };
-    let base = theme.fg(fg);
-    let marked = base.bg(theme.color(mark));
     let mut spans = pad.to_vec();
     if let Some(n) = number {
-        spans.push(Span::styled(format!("{n:>4} "), theme.faint()));
+        spans.push(Span::styled(format!("{n:>4} "), styles.faint()));
     }
     spans.push(Span::styled(format!("{sign} "), base));
     let text = text.replace('\t', "    ");
@@ -602,39 +600,39 @@ mod tests {
 
     #[test]
     fn an_edit_shows_its_lines_and_marks_the_words_that_changed() {
-        let theme = Theme::default();
+        let styles = Styles::default();
         let mut out = Lines::new(60);
         diff_text(
             &mut out,
             "let a = 1;\nkeep\n",
             "let a = 2;\nkeep\n",
-            &theme,
+            &styles,
             &[],
         );
         let text: Vec<String> = out.lines.iter().map(text_of).collect();
         assert_eq!(text, ["- let a = 1;", "+ let a = 2;", "  keep"]);
-        // The changed word is a span of its own, on the mark's colour.
+        // The changed word is a span of its own, in the mark's style.
         let added = &out.lines[1];
-        let mark = theme.color(theme.scheme.diff_added_mark);
+        let mark = styles.diff_mark(true);
         assert!(
             added
                 .spans
                 .iter()
-                .any(|s| s.content == "2" && s.style.bg == Some(mark)),
+                .any(|s| s.content == "2" && s.style == mark),
             "{added:?}"
         );
     }
 
     #[test]
     fn hunks_number_their_lines() {
-        let theme = Theme::default();
+        let styles = Styles::default();
         let mut out = Lines::new(60);
         let hunk = Hunk {
             old_start: 10,
             new_start: 10,
             lines: vec![" a".into(), "-b".into(), "+c".into()],
         };
-        diff_hunks(&mut out, &[hunk], &theme, &[]);
+        diff_hunks(&mut out, &[hunk], &styles, &[]);
         let text: Vec<String> = out.lines.iter().map(text_of).collect();
         assert_eq!(text, ["  10   a", "  11 - b", "  11 + c"]);
     }

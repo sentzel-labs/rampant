@@ -1303,7 +1303,7 @@ impl View for Launch {
     }
 
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let hints_at = Rect::new(area.x, area.bottom().saturating_sub(1), area.width, 1);
         let body = Rect {
             height: area.height.saturating_sub(1),
@@ -1325,22 +1325,22 @@ impl View for Launch {
                 height: top.height.saturating_sub(1),
                 ..top
             };
-            picker.list.render(theme, list, buf, None);
+            picker.list.render(styles, list, buf, None);
             let at = Rect::new(top.x, top.bottom().saturating_sub(1), top.width, 1);
             buf.set_line(
                 at.x,
                 at.y,
-                &Line::styled(picker.hints(), theme.faint()),
+                &Line::styled(picker.hints(), styles.faint()),
                 at.width,
             );
         } else if let Some(chooser) = &self.chooser {
-            chooser.render(theme, top, buf, None);
+            chooser.render(styles, top, buf, None);
         } else {
             let mut shown: Vec<Line> = Vec::new();
             let lines = self.lines(ctx);
             let (head, rest) = lines.split_at(lines.len().min(2));
             for (kind, text) in head {
-                shown.push(Line::styled(text.clone(), kind.style(theme)));
+                shown.push(Line::styled(text.clone(), kind.style(styles)));
             }
             let form_at = shown.len() as u16;
             if self.spot == Spot::New {
@@ -1348,7 +1348,7 @@ impl View for Launch {
                 shown.push(Line::raw(""));
             }
             for (kind, text) in rest {
-                shown.push(Line::styled(text.clone(), kind.style(theme)));
+                shown.push(Line::styled(text.clone(), kind.style(styles)));
             }
             Paragraph::new(shown)
                 .wrap(Wrap { trim: false })
@@ -1357,9 +1357,9 @@ impl View for Launch {
                 let row = |n: u16| Rect::new(top.x, top.y + form_at + n, top.width, 1);
                 if form_at + 1 < top.height {
                     self.branch
-                        .render("Branch  › ", "named from the prompt", theme, row(0), buf);
+                        .render("Branch  › ", "named from the prompt", styles, row(0), buf);
                     self.base
-                        .render("Base    › ", "the project's base", theme, row(1), buf);
+                        .render("Base    › ", "the project's base", styles, row(1), buf);
                 }
             }
             self.composer.popup(ctx, top, buf);
@@ -1368,7 +1368,7 @@ impl View for Launch {
         buf.set_line(
             hints_at.x,
             hints_at.y,
-            &Line::from(Span::styled(self.hints(), theme.faint())),
+            &Line::from(Span::styled(self.hints(), styles.faint())),
             hints_at.width,
         );
     }

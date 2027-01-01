@@ -91,7 +91,7 @@ pub fn banners(app: &App) -> Vec<Banner> {
 /// Draws `banners` a row each from the top of `area`; returns the room
 /// left under them.
 pub fn render(app: &App, banners: &[Banner], area: Rect, buf: &mut Buffer) -> Rect {
-    let theme = &app.theme;
+    let styles = &app.styles;
     let n = (banners.len() as u16).min(area.height.saturating_sub(1));
     for (i, b) in banners.iter().take(usize::from(n)).enumerate() {
         let row = Rect {
@@ -99,19 +99,19 @@ pub fn render(app: &App, banners: &[Banner], area: Rect, buf: &mut Buffer) -> Re
             height: 1,
             ..area
         };
-        buf.set_style(row, theme.bar());
+        buf.set_style(row, styles.bar());
         let dot = match b.tone {
             Tone::Bad => "✗",
             _ => "!",
         };
         let mut spans = vec![
-            Span::styled(format!(" {dot} "), b.tone.style(theme)),
-            Span::styled(b.text.clone(), theme.text()),
+            Span::styled(format!(" {dot} "), b.tone.style(styles)),
+            Span::styled(b.text.clone(), styles.text()),
         ];
         if let Some((key, what)) = b.key {
             spans.push(Span::raw("  "));
-            spans.push(Span::styled(format!(" {key} "), theme.key()));
-            spans.push(Span::styled(format!(" {what}"), theme.muted()));
+            spans.push(Span::styled(format!(" {key} "), styles.key()));
+            spans.push(Span::styled(format!(" {what}"), styles.muted()));
         }
         Paragraph::new(Line::from(spans)).render(row, buf);
     }
@@ -124,15 +124,15 @@ pub fn render(app: &App, banners: &[Banner], area: Rect, buf: &mut Buffer) -> Re
 
 /// The undo toast in the bottom right of `area`, while one is offered.
 pub fn toast(app: &App, area: Rect, buf: &mut Buffer) {
-    let theme = &app.theme;
+    let styles = &app.styles;
     let Some((text, label, undoing)) = super::toast::shown(app) else {
         return;
     };
     let action = if undoing { "Undoing…" } else { label };
     let line = Line::from(vec![
-        Span::styled(format!(" {text}  "), theme.text()),
-        Span::styled(" u ", theme.key()),
-        Span::styled(format!(" {action} "), theme.accent()),
+        Span::styled(format!(" {text}  "), styles.text()),
+        Span::styled(" u ", styles.key()),
+        Span::styled(format!(" {action} "), styles.accent()),
     ]);
     let width = (line.width() as u16 + 2).min(area.width);
     if area.height < 3 || width < 10 {
@@ -147,8 +147,8 @@ pub fn toast(app: &App, area: Rect, buf: &mut Buffer) {
     Clear.render(rect, buf);
     let block = Block::new()
         .borders(Borders::ALL)
-        .border_style(theme.border())
-        .style(theme.panel());
+        .border_style(styles.border())
+        .style(styles.panel());
     let inner = block.inner(rect);
     block.render(rect, buf);
     Paragraph::new(line).render(inner, buf);

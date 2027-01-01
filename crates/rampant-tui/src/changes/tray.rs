@@ -200,7 +200,7 @@ impl ChangesView {
 
 /// Draws the tray over the panel's `area`.
 pub(super) fn render(view: &ChangesView, ctx: &Ctx, at: usize, area: Rect, buf: &mut Buffer) {
-    let theme = ctx.theme;
+    let styles = ctx.styles;
     let rows = view.tray_rows();
     let mut lines: Vec<Line> = Vec::new();
     for (i, row) in rows.iter().enumerate() {
@@ -233,21 +233,21 @@ pub(super) fn render(view: &ChangesView, ctx: &Ctx, at: usize, area: Rect, buf: 
             }
         };
         let mut spans = vec![
-            Span::styled(format!(" {place}  "), theme.muted()),
+            Span::styled(format!(" {place}  "), styles.muted()),
             Span::styled(
                 text,
                 match italic {
-                    true => theme.muted(),
-                    false => theme.text(),
+                    true => styles.muted(),
+                    false => styles.text(),
                 },
             ),
         ];
         if let Some(why) = away {
-            spans.push(Span::styled(format!("  · {why}"), theme.faint()));
+            spans.push(Span::styled(format!("  · {why}"), styles.faint()));
         }
         let mut line = Line::from(spans);
         if i == at.min(rows.len().saturating_sub(1)) {
-            line = line.style(theme.selected(true));
+            line = line.style(styles.selected(true));
         }
         lines.push(line);
     }
@@ -257,12 +257,12 @@ pub(super) fn render(view: &ChangesView, ctx: &Ctx, at: usize, area: Rect, buf: 
         .count();
     let mut status = vec![Span::styled(
         format!(" {}", rampant_core::fmt::plural(n, "comment", "comments")),
-        theme.accent(),
+        styles.accent(),
     )];
     if away > 0 {
         status.push(Span::styled(
             format!(" · {away} out of view"),
-            theme.faint(),
+            styles.faint(),
         ));
     }
     let goes = view.comments_go(ctx);
@@ -271,27 +271,27 @@ pub(super) fn render(view: &ChangesView, ctx: &Ctx, at: usize, area: Rect, buf: 
             Some(goes) => format!("  → {}", goes.name()),
             None => "  · no chat can get them here".to_owned(),
         },
-        theme.muted(),
+        styles.muted(),
     ));
     if let Some(sending) = &view.sending {
         status.push(Span::styled(
             format!("  · sending to {}…", sending.to),
-            theme.faint(),
+            styles.faint(),
         ));
     }
     lines.push(Line::default());
     lines.push(Line::from(status));
     lines.push(Line::from(Span::styled(
         " Enter go to it · d remove · s who gets them · S send all · Esc",
-        theme.faint(),
+        styles.faint(),
     )));
     let widest = (lines.iter()).map(|l| l.width()).max().unwrap_or(30) as u16;
     let rect = super::render::boxed(area, (widest + 4).max(40), lines.len() as u16 + 2);
     Clear.render(rect, buf);
     let block = Block::bordered()
         .title(" Comments ")
-        .border_style(theme.border())
-        .style(theme.panel());
+        .border_style(styles.border())
+        .style(styles.panel());
     let inner = block.inner(rect);
     block.render(rect, buf);
     Paragraph::new(lines).render(inner, buf);

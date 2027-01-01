@@ -22,8 +22,8 @@ pub fn open(worktree: WorktreeRef) -> Box<dyn View> {
 }
 
 fn glyph(glyph: StepGlyph, ctx: &Ctx, now_ms: i64) -> Span<'static> {
-    let theme = ctx.theme;
-    let s = theme.scheme;
+    let styles = ctx.styles;
+    let s = styles.colors;
     let (text, color) = match glyph {
         StepGlyph::Clock => ("◷".to_owned(), s.muted),
         StepGlyph::Spinner => (
@@ -38,7 +38,7 @@ fn glyph(glyph: StepGlyph, ctx: &Ctx, now_ms: i64) -> Span<'static> {
         StepGlyph::Ask => ("?".to_owned(), s.ask),
         StepGlyph::Stopped => ("○".to_owned(), s.fail),
     };
-    Span::styled(format!("{text} "), theme.fg(color))
+    Span::styled(format!("{text} "), styles.fg(color))
 }
 
 impl Source for MergeCard {
@@ -49,15 +49,15 @@ impl Source for MergeCard {
     }
 
     fn entries(&self, ctx: &Ctx) -> Vec<Entry> {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let now_ms = rampant_view::sidebar::now_ms();
         let Some(m) = merge::of_worktree(ctx.sidebar, &self.worktree) else {
-            return vec![Entry::text("No merge to tell of.", theme.muted())];
+            return vec![Entry::text("No merge to tell of.", styles.muted())];
         };
         let mut out = vec![Entry::spans(vec![
-            Span::styled(m.row.branch.clone(), theme.strong()),
-            Span::styled(" into ", theme.faint()),
-            Span::styled(m.row.into.clone(), theme.strong()),
+            Span::styled(m.row.branch.clone(), styles.strong()),
+            Span::styled(" into ", styles.faint()),
+            Span::styled(m.row.into.clone(), styles.strong()),
         ])];
         for line in m.card(now_ms) {
             match line {
@@ -68,27 +68,30 @@ impl Source for MergeCard {
                 } => {
                     let mut lines = wrap(&text, super::WIDTH).into_iter();
                     let mut spans = vec![glyph(g, ctx, now_ms)];
-                    spans.push(Span::styled(lines.next().unwrap_or_default(), theme.text()));
+                    spans.push(Span::styled(
+                        lines.next().unwrap_or_default(),
+                        styles.text(),
+                    ));
                     if let Some(time) = time {
-                        spans.push(Span::styled(format!("  {time}"), theme.faint()));
+                        spans.push(Span::styled(format!("  {time}"), styles.faint()));
                     }
                     out.push(Entry::spans(spans));
-                    out.extend(lines.map(|l| Entry::text(format!("  {l}"), theme.text())));
+                    out.extend(lines.map(|l| Entry::text(format!("  {l}"), styles.text())));
                 }
                 CardLine::Output(lines) => {
                     for line in lines {
                         for l in wrap(&line, super::WIDTH - 4) {
-                            out.push(Entry::text(format!("    {l}"), theme.muted()));
+                            out.push(Entry::text(format!("    {l}"), styles.muted()));
                         }
                     }
                 }
-                CardLine::Note(text) => out.push(Entry::text(format!("  {text}"), theme.faint())),
+                CardLine::Note(text) => out.push(Entry::text(format!("  {text}"), styles.faint())),
             }
         }
         if let Some(from) = m.row.from.filter(|id| ctx.sidebar.agent(*id).is_some()) {
             out.push(Entry::blank());
             out.push(
-                Entry::text("Open the agent that asked for it", theme.accent())
+                Entry::text("Open the agent that asked for it", styles.accent())
                     .act(Act::Open(Item::Session(from))),
             );
         }

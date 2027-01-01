@@ -8,7 +8,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear, Paragraph, Widget};
 
 use crate::keys::is;
-use crate::theme::Theme;
+use crate::style::Styles;
 use crate::views::Key;
 
 /// An entry of the menu.
@@ -125,7 +125,7 @@ impl<A: Clone> Popup<A> {
     }
 
     /// Draws it boxed, centred in `area`.
-    pub fn render(&self, theme: &Theme, area: Rect, buf: &mut Buffer) {
+    pub fn render(&self, styles: &Styles, area: Rect, buf: &mut Buffer) {
         let label_w = (self.entries.iter())
             .map(|e| {
                 let side = e.value.as_deref().or(e.disabled.as_deref());
@@ -145,32 +145,32 @@ impl<A: Clone> Popup<A> {
         Clear.render(at, buf);
         let block = Block::new()
             .borders(Borders::ALL)
-            .border_style(theme.border())
-            .title(Span::styled(format!(" {} ", self.title), theme.strong()));
+            .border_style(styles.border())
+            .title(Span::styled(format!(" {} ", self.title), styles.strong()));
         let inner = block.inner(at);
         block.render(at, buf);
-        buf.set_style(inner, theme.panel());
+        buf.set_style(inner, styles.panel());
         for (i, e) in self.entries.iter().enumerate().take(inner.height.into()) {
             let selected = i == self.cursor;
             let style = match (&e.disabled, selected) {
-                (Some(_), _) => theme.faint(),
-                (None, true) => theme.selected(true).patch(theme.strong()),
-                (None, false) => theme.text(),
+                (Some(_), _) => styles.faint(),
+                (None, true) => styles.selected(true).patch(styles.strong()),
+                (None, false) => styles.text(),
             };
             let y = inner.y + i as u16;
             let row = Rect::new(inner.x, y, inner.width, 1);
             if selected {
-                buf.set_style(row, theme.selected(true));
+                buf.set_style(row, styles.selected(true));
             }
             let mark = if selected { "›" } else { " " };
             Paragraph::new(Line::from(vec![
-                Span::styled(mark, theme.accent()),
+                Span::styled(mark, styles.accent()),
                 Span::styled(format!(" {}", e.label), style),
             ]))
             .render(row, buf);
             let side = match (&e.value, &e.disabled) {
-                (Some(v), _) => Some((format!("‹ {v} ›"), theme.accent())),
-                (None, Some(why)) => Some((why.clone(), theme.faint())),
+                (Some(v), _) => Some((format!("‹ {v} ›"), styles.accent())),
+                (None, Some(why)) => Some((why.clone(), styles.faint())),
                 (None, None) => None,
             };
             if let Some((text, style)) = side {

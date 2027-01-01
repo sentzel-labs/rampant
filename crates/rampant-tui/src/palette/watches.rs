@@ -85,7 +85,7 @@ impl View for Watches {
     }
 
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-        self.list.render(ctx.theme, area, buf, None);
+        self.list.render(ctx.styles, area, buf, None);
     }
 
     fn cursor(&self, _: &Ctx, area: Rect) -> Option<(u16, u16)> {

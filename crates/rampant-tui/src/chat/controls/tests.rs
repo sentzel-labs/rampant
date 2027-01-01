@@ -498,7 +498,7 @@ fn the_context_row_opens_its_figures_and_what_the_chat_used() {
         _ => None,
     });
     assert_eq!(opened.as_deref(), Some("Context"));
-    let lines = crate::chat::context::lines(w.ctx().theme, &l, rampant_model::Harness::Claude, 50);
+    let lines = crate::chat::context::lines(w.ctx().styles, &l, rampant_model::Harness::Claude, 50);
     let text: Vec<String> = (lines.iter())
         .map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect())
         .collect();

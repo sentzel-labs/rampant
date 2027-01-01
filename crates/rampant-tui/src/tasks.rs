@@ -71,9 +71,9 @@ impl TasksView {
     }
 
     fn lines(&self, ctx: &Ctx) -> Vec<Line<'static>> {
-        let muted = ctx.theme.muted();
-        let text = ctx.theme.text();
-        let accent = ctx.theme.accent();
+        let muted = ctx.styles.muted();
+        let text = ctx.styles.text();
+        let accent = ctx.styles.accent();
         let mut lines = vec![
             Line::default(),
             Line::from(Span::styled(
@@ -125,7 +125,7 @@ impl TasksView {
             }
             let mut line = Line::from(spans);
             if i == self.cursor {
-                line = line.style(ctx.theme.selected(ctx.focused));
+                line = line.style(ctx.styles.selected(ctx.focused));
             }
             lines.push(line);
         }
@@ -166,7 +166,7 @@ impl View for TasksView {
                 ..area
             };
             if row.bottom() <= area.bottom() {
-                input.render(PROMPT, "title, then Enter", ctx.theme, row, buf);
+                input.render(PROMPT, "title, then Enter", ctx.styles, row, buf);
             }
         }
     }

@@ -17,7 +17,7 @@ use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Widget};
 
-use crate::theme::Theme;
+use crate::style::Styles;
 
 /// The rows the tray shows while the text has the keyboard.
 pub const SHOWN: usize = 3;
@@ -95,7 +95,13 @@ pub fn height(rows: &[Row], open: bool) -> u16 {
 }
 
 /// Draws `rows` in `area`, `selected` lit while it has the keyboard.
-pub fn render(theme: &Theme, rows: &[Row], selected: Option<usize>, area: Rect, buf: &mut Buffer) {
+pub fn render(
+    styles: &Styles,
+    rows: &[Row],
+    selected: Option<usize>,
+    area: Rect,
+    buf: &mut Buffer,
+) {
     let open = selected.is_some();
     let cap = if open { OPEN } else { SHOWN };
     let at = selected.unwrap_or(0);
@@ -130,16 +136,16 @@ pub fn render(theme: &Theme, rows: &[Row], selected: Option<usize>, area: Rect, 
         };
         let lit = selected == Some(i);
         let mut spans = vec![
-            Span::styled(if lit { "› " } else { "  " }, theme.accent()),
-            Span::styled(format!("{tag:<9} "), theme.muted()),
-            Span::styled(text.to_owned(), theme.text()),
+            Span::styled(if lit { "› " } else { "  " }, styles.accent()),
+            Span::styled(format!("{tag:<9} "), styles.muted()),
+            Span::styled(text.to_owned(), styles.text()),
         ];
         if lit {
-            spans.push(Span::styled(format!("   {keys}"), theme.faint()));
+            spans.push(Span::styled(format!("   {keys}"), styles.faint()));
         }
         let line = Line::from(spans);
         let line = if lit {
-            line.style(theme.selected(true))
+            line.style(styles.selected(true))
         } else {
             line
         };
@@ -152,6 +158,6 @@ pub fn render(theme: &Theme, rows: &[Row], selected: Option<usize>, area: Rect, 
             true => format!("  … {} more", rows.len() - cap),
             false => format!("  … {} more · {key} to see", rows.len() - cap),
         };
-        buf.set_stringn(area.x, y, more, usize::from(area.width), theme.faint());
+        buf.set_stringn(area.x, y, more, usize::from(area.width), styles.faint());
     }
 }

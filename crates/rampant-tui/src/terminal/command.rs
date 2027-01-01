@@ -420,7 +420,7 @@ impl View for CommandPopup {
                 Line::default(),
                 Line::from(Span::styled(
                     format!("  Starting {}…", self.name),
-                    ctx.theme.muted(),
+                    ctx.styles.muted(),
                 )),
             ])
             .render(area, buf);
@@ -435,10 +435,10 @@ impl View for CommandPopup {
                 height: 1,
                 ..area
             };
-            buf.set_style(row, ctx.theme.bar());
+            buf.set_style(row, ctx.styles.bar());
             Paragraph::new(Line::from(vec![
-                Span::styled(format!(" {failed}. "), ctx.theme.text()),
-                Span::styled("Any key closes", ctx.theme.muted()),
+                Span::styled(format!(" {failed}. "), ctx.styles.text()),
+                Span::styled("Any key closes", ctx.styles.muted()),
             ]))
             .render(row, buf);
         }

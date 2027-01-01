@@ -42,7 +42,7 @@ pub(crate) fn defaults() -> Vec<Setting> {
             unset: true,
             ..set("terminal.shell", "your login shell", Source::Default)
         },
-        set("ui.theme", "default", Source::Default),
+        set("ui.project_icons", "true", Source::Default),
         set("keys.prefix_key", "ctrl-f", Source::Default),
     ]
 }
@@ -144,8 +144,6 @@ fn screen(app: &App) -> String {
 
 #[test]
 fn the_sections_have_their_rows() {
-    let keys: Vec<&str> = rows(Section::Appearance).map(|r| r.key).collect();
-    assert_eq!(keys, ["ui.theme", "ui.light_theme", "ui.dark_theme"]);
     let terminal: Vec<&str> = rows(Section::Terminal).map(|r| r.key).collect();
     assert!(terminal.contains(&"terminal.copy_on_select"));
     assert!(sections().contains(&Section::Servers));
@@ -168,7 +166,7 @@ fn show_settings_opens_the_page_with_the_values_in_force() {
     // The cursor's row says what it does and where its value is from.
     assert!(text.contains("agents.idle_stop · default"), "{text}");
     assert!(text.contains("› Agents"), "{text}");
-    assert!(text.contains("Appearance"), "{text}");
+    assert!(text.contains("Status bar"), "{text}");
 }
 
 #[test]
@@ -297,15 +295,9 @@ fn a_fixed_value_is_typed_in() {
 }
 
 #[test]
-fn the_theme_row_opens_the_picker_and_listed_settings_open_the_file() {
+fn listed_settings_open_the_file() {
     let mut app = connected(config(defaults()));
     run(&mut app, Cmd::ShowSettings);
-    go_to(&mut app, Section::Appearance);
-    key(&mut app, KeyCode::Enter);
-    assert!(app.overlay.is_some());
-    assert!(screen(&app).contains("Theme · All"));
-    key(&mut app, KeyCode::Esc);
-    assert!(app.overlay.is_none());
     // Keys list the prefix as it is in force; Enter opens it in the file.
     go_to(&mut app, Section::Keys);
     let text = screen(&app);

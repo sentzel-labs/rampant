@@ -262,7 +262,7 @@ impl Workers {
         &self,
         ix: usize,
         data: &crate::chat::Data,
-        theme: &crate::theme::Theme,
+        styles: &crate::style::Styles,
         out: &mut Lines,
     ) {
         let Some(row) = self.rows.get(ix) else {
@@ -283,31 +283,31 @@ impl Workers {
             false => row.name.clone(),
         };
         out.line(vec![
-            Span::styled("◆ ".to_owned(), theme.fg(theme.scheme.wait)),
-            Span::styled(name, theme.accent()),
-            Span::styled(format!(" {}", row.wants), theme.strong()),
+            Span::styled("◆ ".to_owned(), styles.fg(styles.colors.wait)),
+            Span::styled(name, styles.accent()),
+            Span::styled(format!(" {}", row.wants), styles.strong()),
         ]);
         let lead = if row.shell { "$ " } else { "  " };
         for line in row.text.lines().take(5) {
             out.verbatim(
                 line,
-                theme.text(),
-                &[Span::styled(lead.to_owned(), theme.faint())],
+                styles.text(),
+                &[Span::styled(lead.to_owned(), styles.faint())],
             );
         }
         let keys = match (row.answerable, &row.state) {
-            (_, State::Sent) => vec![Span::styled("Sending…".to_owned(), theme.muted())],
+            (_, State::Sent) => vec![Span::styled("Sending…".to_owned(), styles.muted())],
             (true, State::Open) => vec![
-                Span::styled(" y ".to_owned(), theme.key()),
-                Span::styled(" Allow  ".to_owned(), theme.text()),
-                Span::styled(" n ".to_owned(), theme.key()),
-                Span::styled(" Deny  ".to_owned(), theme.text()),
-                Span::styled(" o ".to_owned(), theme.key()),
-                Span::styled(" Open its chat".to_owned(), theme.text()),
+                Span::styled(" y ".to_owned(), styles.key()),
+                Span::styled(" Allow  ".to_owned(), styles.text()),
+                Span::styled(" n ".to_owned(), styles.key()),
+                Span::styled(" Deny  ".to_owned(), styles.text()),
+                Span::styled(" o ".to_owned(), styles.key()),
+                Span::styled(" Open its chat".to_owned(), styles.text()),
             ],
             (false, State::Open) => vec![
-                Span::styled(" o ".to_owned(), theme.key()),
-                Span::styled(" Open its chat to answer".to_owned(), theme.text()),
+                Span::styled(" o ".to_owned(), styles.key()),
+                Span::styled(" Open its chat to answer".to_owned(), styles.text()),
             ],
         };
         out.line(keys);

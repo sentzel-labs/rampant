@@ -92,20 +92,23 @@ impl View for DebugInfo {
     }
 
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let lines: Vec<Line> = match &self.text {
-            None => vec![Line::from(Span::styled(" Asking rampantd…", theme.muted()))],
+            None => vec![Line::from(Span::styled(
+                " Asking rampantd…",
+                styles.muted(),
+            ))],
             Some(Err(why)) => vec![Line::from(Span::styled(
                 format!(" {why}"),
-                Tone::Bad.style(theme),
+                Tone::Bad.style(styles),
             ))],
             Some(Ok(text)) => std::iter::once(Line::from(Span::styled(
                 " Copied to the clipboard:",
-                theme.muted(),
+                styles.muted(),
             )))
             .chain(
                 text.lines()
-                    .map(|l| Line::from(Span::styled(format!(" {l}"), theme.text()))),
+                    .map(|l| Line::from(Span::styled(format!(" {l}"), styles.text()))),
             )
             .collect(),
         };

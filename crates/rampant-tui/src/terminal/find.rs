@@ -6,8 +6,9 @@
 //! view's bottom, as the desktop's find bar does.
 
 use rampant_client::terminal::{FindMatch, FindQuery, Found, MAX_FIND_QUERY, Viewer};
-use rampant_shim_protocol::Rgb;
 use rampant_terminal_model::viewport::LineId;
+
+use ratatui::style::Style;
 
 use super::render::Mark;
 
@@ -103,15 +104,15 @@ impl Find {
         &self,
         lines: std::ops::Range<u64>,
         cols: usize,
-        hit: Rgb,
-        current: Rgb,
+        hit: Style,
+        current: Style,
     ) -> Vec<Mark> {
         let mut marks = Vec::new();
         for (i, m) in self.matches.iter().enumerate() {
             if m.end_line < lines.start || m.start_line >= lines.end {
                 continue;
             }
-            let bg = if Some(i) == self.current {
+            let style = if Some(i) == self.current {
                 current
             } else {
                 hit
@@ -130,8 +131,7 @@ impl Find {
                 marks.push(Mark {
                     line: LineId::Primary(line),
                     cols: from..to,
-                    bg,
-                    fg: None,
+                    style,
                 });
             }
         }
@@ -206,16 +206,15 @@ mod tests {
             m(9, 0),
         ];
         find.current = Some(0);
-        let hit = Rgb { r: 1, g: 1, b: 1 };
-        let cur = Rgb { r: 2, g: 2, b: 2 };
+        let hit = Style::new().bold();
+        let cur = Style::new().italic();
         let marks = find.marks(4..9, 10, hit, cur);
         assert_eq!(
             marks,
             [Mark {
                 line: LineId::Primary(4),
                 cols: 0..1,
-                bg: cur,
-                fg: None,
+                style: cur,
             }]
         );
     }

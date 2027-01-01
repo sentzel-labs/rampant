@@ -1,6 +1,5 @@
 """The settings page writes a setting through rampantd, which reads the
-file back; the theme picker shows a theme as it is highlighted and keeps
-the configured one on Escape."""
+file back, and moves between its sections."""
 
 
 def run(tui):
@@ -29,11 +28,6 @@ def run(tui):
         tui.keys("r")
         tui.wait(appears="agents.auto_continue · default", timeout=30)
 
-    with tui.step("the theme picker previews and Escape goes back"):
+    with tui.step("Tab moves to the next sections"):
         tui.keys("Tab", "Tab", "Tab")
-        tui.wait(appears="Settings · Appearance")
-        tui.keys("Enter")
-        tui.wait(appears="Theme · All")
-        tui.keys("Down")
-        tui.keys("Esc")
-        tui.wait(disappears="Theme · All")
+        tui.wait(appears="Settings · Status bar")

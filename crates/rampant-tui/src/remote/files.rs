@@ -498,7 +498,7 @@ impl View for Opening {
 
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
         let text = format!(" Copying {} from {}… · Esc stops", self.path, self.server);
-        Paragraph::new(Line::styled(text, ctx.theme.muted()))
+        Paragraph::new(Line::styled(text, ctx.styles.muted()))
             .wrap(Wrap { trim: false })
             .render(area, buf);
     }

@@ -119,7 +119,7 @@ impl View for Pasted {
     }
 
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         if area.height == 0 {
             return;
         }
@@ -131,8 +131,8 @@ impl View for Pasted {
             .take(usize::from(body))
             .map(|(i, text)| {
                 Line::from(vec![
-                    Span::styled(format!("{:>width$} ", i + 1), theme.faint()),
-                    Span::styled(text.clone(), theme.text()),
+                    Span::styled(format!("{:>width$} ", i + 1), styles.faint()),
+                    Span::styled(text.clone(), styles.text()),
                 ])
             })
             .collect();
@@ -153,7 +153,7 @@ impl View for Pasted {
             area.bottom() - 1,
             foot,
             usize::from(area.width),
-            theme.faint(),
+            styles.faint(),
         );
     }
 

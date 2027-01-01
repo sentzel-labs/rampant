@@ -92,20 +92,20 @@ impl View for Placeholder {
     }
 
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let (facts, later) = self.facts(ctx);
         let mut lines = vec![Line::default()];
         for (label, value) in facts {
             lines.push(Line::from(vec![
-                Span::styled(format!("  {label:<10}"), theme.muted()),
-                Span::styled(value, theme.text()),
+                Span::styled(format!("  {label:<10}"), styles.muted()),
+                Span::styled(value, styles.text()),
             ]));
         }
         if !later.is_empty() {
             lines.push(Line::default());
             lines.push(Line::from(Span::styled(
                 format!("  {later}"),
-                theme.faint(),
+                styles.faint(),
             )));
         }
         Paragraph::new(lines)

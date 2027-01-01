@@ -238,7 +238,7 @@ pub fn render(
     if beside {
         Block::new()
             .borders(Borders::LEFT)
-            .border_style(ctx.theme.border())
+            .border_style(ctx.styles.border())
             .render(Rect { width: 1, ..area }, buf);
         area.x += 1;
         area.width -= 1;
@@ -253,12 +253,12 @@ pub fn render(
         ..area
     };
     let style = match ctx.focused {
-        true => ctx.theme.strong(),
-        false => ctx.theme.muted(),
+        true => ctx.styles.strong(),
+        false => ctx.styles.muted(),
     };
     let mut spans = vec![Span::raw(" "), Span::styled(side.view.title(ctx), style)];
     if side.max {
-        spans.push(Span::styled("  · maximised", ctx.theme.faint()));
+        spans.push(Span::styled("  · maximised", ctx.styles.faint()));
     }
     Paragraph::new(Line::from(spans)).render(title, buf);
     side.view.render(ctx, pane, buf);

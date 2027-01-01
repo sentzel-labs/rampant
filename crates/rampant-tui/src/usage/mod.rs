@@ -542,7 +542,7 @@ impl View for UsageView {
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
         draw::render(self, ctx, area, buf);
         if let Some(menu) = &self.menu {
-            menu.render(ctx.theme, area, buf);
+            menu.render(ctx.styles, area, buf);
         }
     }
 

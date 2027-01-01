@@ -191,11 +191,11 @@ impl View for OpenProject {
                     "Makes {path} a new git repository with an empty first commit, and opens it."
                 ),
             };
-            Paragraph::new(Line::from(Span::styled(text, ctx.theme.muted())))
+            Paragraph::new(Line::from(Span::styled(text, ctx.styles.muted())))
                 .wrap(Wrap { trim: true })
                 .render(area, buf);
         };
-        self.list.render(ctx.theme, area, buf, Some(&preview));
+        self.list.render(ctx.styles, area, buf, Some(&preview));
     }
 
     fn cursor(&self, _: &Ctx, area: Rect) -> Option<(u16, u16)> {

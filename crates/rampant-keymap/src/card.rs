@@ -174,7 +174,6 @@ const GROUPS: &[(&str, &[Row])] = &[
             row(&["toggle-focus"], &["⌃O"], "focus on this project"),
             row(&["remove-worktree"], &["⌃X"], "remove worktree…"),
             row(&["clean-up-worktrees"], &["⌃W"], "clean up worktrees…"),
-            row(&["select-theme"], &["t"], "select theme…"),
         ],
     ),
 ];

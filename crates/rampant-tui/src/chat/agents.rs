@@ -31,7 +31,7 @@ use super::Data;
 use super::timeline::lines::ellipsis;
 use crate::keys::is;
 use crate::status::Tone;
-use crate::theme::Theme;
+use crate::style::Styles;
 use crate::views::{Key, Out};
 
 /// The ticks a dock row's tape shows at most.
@@ -126,8 +126,8 @@ fn asks<'a>(agent: &Subagent, live: Option<&'a LiveState>) -> Option<&'a OpenReq
 }
 
 /// The glyph of an agent in `phase` at `now_ms`, and its style.
-pub fn phase_glyph(theme: &Theme, phase: SubagentPhase, now_ms: i64) -> Span<'static> {
-    let s = theme.scheme;
+pub fn phase_glyph(styles: &Styles, phase: SubagentPhase, now_ms: i64) -> Span<'static> {
+    let s = styles.colors;
     let (glyph, color) = match phase {
         SubagentPhase::Starting | SubagentPhase::Working => {
             (SPINNER[(now_ms / 100).rem_euclid(10) as usize], s.run)
@@ -137,13 +137,13 @@ pub fn phase_glyph(theme: &Theme, phase: SubagentPhase, now_ms: i64) -> Span<'st
         SubagentPhase::Failed => ("✗", s.fail),
         SubagentPhase::Stopped => ("◌", s.wait),
     };
-    Span::styled(glyph, theme.fg(color))
+    Span::styled(glyph, styles.fg(color))
 }
 
 /// The style a phase is told in, in words.
-pub fn phase_style(theme: &Theme, phase: SubagentPhase) -> Style {
-    let s = theme.scheme;
-    theme.fg(match phase {
+pub fn phase_style(styles: &Styles, phase: SubagentPhase) -> Style {
+    let s = styles.colors;
+    styles.fg(match phase {
         SubagentPhase::Starting | SubagentPhase::Working => s.run,
         SubagentPhase::NeedsApproval | SubagentPhase::Stopped => s.wait,
         SubagentPhase::Finished => s.muted,
@@ -155,8 +155,8 @@ pub fn phase_style(theme: &Theme, phase: SubagentPhase) -> Style {
 /// tick's height says its kind (short a read or search, medium a command,
 /// tall an edit), its colour how it went: failed, waiting on an approval,
 /// under way, done.
-pub fn tape(theme: &Theme, tape: &Tape, n: usize) -> Vec<Span<'static>> {
-    let s = theme.scheme;
+pub fn tape(styles: &Styles, tape: &Tape, n: usize) -> Vec<Span<'static>> {
+    let s = styles.colors;
     (tape.last(n).iter())
         .map(|&(kind, mark)| {
             let glyph = match (mark, kind) {
@@ -173,7 +173,7 @@ pub fn tape(theme: &Theme, tape: &Tape, n: usize) -> Vec<Span<'static>> {
                 (StepMark::Done, StepKind::Command) => s.muted,
                 (StepMark::Done, _) => s.faint,
             };
-            Span::styled(glyph, theme.fg(color))
+            Span::styled(glyph, styles.fg(color))
         })
         .collect()
 }
@@ -325,28 +325,35 @@ impl Agents {
         Some(Asked::Done)
     }
 
-    pub fn render(&self, data: &Data, theme: &Theme, focused: bool, area: Rect, buf: &mut Buffer) {
+    pub fn render(
+        &self,
+        data: &Data,
+        styles: &Styles,
+        focused: bool,
+        area: Rect,
+        buf: &mut Buffer,
+    ) {
         let live = live(data);
         if live.is_empty() || area.height == 0 {
             return;
         }
         let width = area.width as usize;
-        let s = theme.scheme;
+        let s = styles.colors;
         // The header: "Agents", the counts at the right.
         let mut right: Vec<Span> = Vec::new();
         for (text, waits) in dock_counts(&live) {
             let style = match waits {
-                true => theme.fg(s.wait),
-                false => theme.fg(s.run),
+                true => styles.fg(s.wait),
+                false => styles.fg(s.run),
             };
             right.push(Span::styled(format!("{text}  "), style));
         }
         right.push(Span::styled(
             if self.folded { "▸ " } else { "▾ " },
-            theme.faint(),
+            styles.faint(),
         ));
         let right_w: usize = right.iter().map(|s| s.content.width()).sum();
-        let mut head = vec![Span::styled(" Agents", theme.muted())];
+        let mut head = vec![Span::styled(" Agents", styles.muted())];
         head.push(Span::raw(" ".repeat(width.saturating_sub(7 + right_w))));
         head.extend(right);
         buf.set_line(area.x, area.y, &Line::from(head), area.width);
@@ -360,10 +367,10 @@ impl Agents {
             if y >= area.bottom() {
                 break;
             }
-            let line = self.row(data, theme, agent, asks(agent, state), width);
+            let line = self.row(data, styles, agent, asks(agent, state), width);
             buf.set_line(area.x, y, &line, area.width);
             if focused && i == selected {
-                buf.set_style(Rect::new(area.x, y, area.width, 1), theme.selected(true));
+                buf.set_style(Rect::new(area.x, y, area.width, 1), styles.selected(true));
             }
         }
     }
@@ -371,25 +378,25 @@ impl Agents {
     fn row(
         &self,
         data: &Data,
-        theme: &Theme,
+        styles: &Styles,
         agent: &Subagent,
         asks: Option<&OpenRequest>,
         width: usize,
     ) -> Line<'static> {
-        let s = theme.scheme;
+        let s = styles.colors;
         // The right end: the tape and the clock.
-        let mut right = tape(theme, &agent.tape, COMPACT_TICKS.min(width / 6));
+        let mut right = tape(styles, &agent.tape, COMPACT_TICKS.min(width / 6));
         if let Some(elapsed) = agent.elapsed_text(data.now_ms) {
-            right.push(Span::styled(format!(" {elapsed:>7}"), theme.faint()));
+            right.push(Span::styled(format!(" {elapsed:>7}"), styles.faint()));
         }
         if agent.task.as_ref().is_some_and(|t| self.stopping(t)) {
-            right.push(Span::styled(" stopping", theme.faint()));
+            right.push(Span::styled(" stopping", styles.faint()));
         }
         right.push(Span::raw(" "));
         let right_w: usize = right.iter().map(|s| s.content.width()).sum();
         let mut left = vec![
             Span::raw("  "),
-            phase_glyph(theme, agent.phase, data.now_ms),
+            phase_glyph(styles, agent.phase, data.now_ms),
             Span::raw(" "),
         ];
         let room = width.saturating_sub(right_w + 4);
@@ -406,15 +413,15 @@ impl Agents {
         if let Some(title) = &title {
             let t = ellipsis(title, (room / 3).max(8));
             used += t.width() + 2;
-            left.push(Span::styled(t, theme.text()));
+            left.push(Span::styled(t, styles.text()));
             left.push(Span::raw("  "));
             let n = ellipsis(&name, room.saturating_sub(used).max(1));
             used += n.width() + 2;
-            left.push(Span::styled(n, theme.faint()));
+            left.push(Span::styled(n, styles.faint()));
         } else {
             let n = ellipsis(&name, room.max(1));
             used += n.width() + 2;
-            left.push(Span::styled(n, theme.text()));
+            left.push(Span::styled(n, styles.text()));
         }
         let rest = room.saturating_sub(used);
         if rest > 1 && !words.is_empty() {
@@ -422,8 +429,8 @@ impl Agents {
             let words = ellipsis(&words, rest);
             let w = words.width();
             let style = match waits {
-                true => theme.fg(s.wait),
-                false => theme.muted(),
+                true => styles.fg(s.wait),
+                false => styles.muted(),
             };
             left.push(Span::styled(words, style));
             if let Some(command) = command
@@ -432,7 +439,7 @@ impl Agents {
                 left.push(Span::raw(" "));
                 left.push(Span::styled(
                     ellipsis(&command, rest - w - 1),
-                    theme.fg(s.soft),
+                    styles.fg(s.soft),
                 ));
             }
         }

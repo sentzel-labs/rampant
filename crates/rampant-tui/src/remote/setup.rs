@@ -273,12 +273,12 @@ impl Setup {
     }
 
     fn lines(&self, ctx: &Ctx) -> Vec<Line<'static>> {
-        let theme = ctx.theme;
-        let text = |s: String| Line::from(Span::styled(s, theme.text()));
-        let muted = |s: String| Line::from(Span::styled(s, theme.muted()));
-        let bad = |s: String| Line::from(Span::styled(s, Tone::Bad.style(theme)));
+        let styles = ctx.styles;
+        let text = |s: String| Line::from(Span::styled(s, styles.text()));
+        let muted = |s: String| Line::from(Span::styled(s, styles.muted()));
+        let bad = |s: String| Line::from(Span::styled(s, Tone::Bad.style(styles)));
         let mut lines = vec![
-            Line::from(Span::styled(self.machine.phase.heading(), theme.strong())),
+            Line::from(Span::styled(self.machine.phase.heading(), styles.strong())),
             Line::default(),
         ];
         match &self.machine.phase {
@@ -298,8 +298,8 @@ impl Setup {
                     lines.push(muted("From your SSH config:".into()));
                     for (i, host) in suggested.iter().enumerate() {
                         let style = match self.highlighted == Some(i) {
-                            true => theme.selected(true),
-                            false => theme.text(),
+                            true => styles.selected(true),
+                            false => styles.text(),
                         };
                         lines.push(Line::from(Span::styled(format!("  {host}"), style)));
                     }
@@ -411,11 +411,11 @@ impl Setup {
                         StepState::Failed { message } => ("✗", Tone::Bad, Some(message.clone())),
                     };
                     let mut spans = vec![
-                        Span::styled(format!("{glyph} "), tone.style(theme)),
-                        Span::styled(step.title, theme.text()),
+                        Span::styled(format!("{glyph} "), tone.style(styles)),
+                        Span::styled(step.title, styles.text()),
                     ];
                     if let Some(more) = more {
-                        spans.push(Span::styled(format!("  {more}"), theme.faint()));
+                        spans.push(Span::styled(format!("  {more}"), styles.faint()));
                     }
                     lines.push(Line::from(spans));
                 }
@@ -438,7 +438,7 @@ impl Setup {
             lines.push(muted("Copied.".into()));
         }
         lines.push(Line::default());
-        lines.push(Line::from(Span::styled(self.hint(), theme.faint())));
+        lines.push(Line::from(Span::styled(self.hint(), styles.faint())));
         lines
     }
 
@@ -545,7 +545,7 @@ impl View for Setup {
             .render(inner, buf);
         if matches!(self.machine.phase, SetupPhase::Destination { .. }) {
             let placeholder = "build or dev@example.com";
-            (self.input).render("ssh ", placeholder, ctx.theme, self.field(inner), buf);
+            (self.input).render("ssh ", placeholder, ctx.styles, self.field(inner), buf);
         }
     }
 
@@ -683,18 +683,18 @@ impl View for Uninstall {
     }
 
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let (text, style): (String, Style) = match &self.failed {
-            Some(why) => (why.clone(), Tone::Bad.style(theme)),
+            Some(why) => (why.clone(), Tone::Bad.style(styles)),
             None => (
                 format!("Uninstalling Rampant from {}…", self.name),
-                theme.muted(),
+                styles.muted(),
             ),
         };
         let lines = vec![
             Line::from(Span::styled(format!(" {text}"), style)),
             Line::default(),
-            Line::from(Span::styled(" Esc closes", theme.faint())),
+            Line::from(Span::styled(" Esc closes", styles.faint())),
         ];
         Paragraph::new(lines)
             .wrap(Wrap { trim: false })

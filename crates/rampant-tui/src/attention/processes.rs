@@ -79,38 +79,44 @@ fn worktree_label(ctx: &Ctx, at: &WorktreeRef) -> String {
 
 /// `job`'s line, and what can be done to it.
 fn line(ctx: &Ctx, s: &JobsSnapshot, job: &Job, now_ms: i64) -> Entry {
-    let theme = ctx.theme;
+    let styles = ctx.styles;
     let mut spans = vec![
-        Span::styled(format!("{:>8}", bytes(job.footprint)), theme.text()),
+        Span::styled(format!("{:>8}", bytes(job.footprint)), styles.text()),
         Span::styled(
             format!("{:>6}  ", job.cpu.map(cpu).unwrap_or_default()),
-            theme.muted(),
+            styles.muted(),
         ),
-        Span::styled(owner(ctx, job), theme.text()),
-        Span::styled(format!(" · {} · {}", role(job), job.command), theme.muted()),
+        Span::styled(owner(ctx, job), styles.text()),
+        Span::styled(
+            format!(" · {} · {}", role(job), job.command),
+            styles.muted(),
+        ),
     ];
     for port in &job.ports {
-        spans.push(Span::styled(format!(" :{}", port.port), theme.accent()));
+        spans.push(Span::styled(format!(" :{}", port.port), styles.accent()));
     }
     if !job.dismissed
         && let Some(chip) = Chip::of(s, job, now_ms)
     {
         let color = if chip.red {
-            theme.scheme.fail
+            styles.colors.fail
         } else {
-            theme.scheme.wait
+            styles.colors.wait
         };
-        spans.push(Span::styled(format!("  ⚠ {}", chip.label), theme.fg(color)));
+        spans.push(Span::styled(
+            format!("  ⚠ {}", chip.label),
+            styles.fg(color),
+        ));
     }
     Entry::spans(spans).act(Act::Choose(job.command.clone(), menu(ctx, job)))
 }
 
 /// What can be done to `job`.
 fn menu(ctx: &Ctx, job: &Job) -> Vec<Entry> {
-    let theme = ctx.theme;
+    let styles = ctx.styles;
     let mut out = Vec::new();
     if stoppable(job) {
-        out.push(Entry::text(stop_label(job), theme.text()).act(Act::Send {
+        out.push(Entry::text(stop_label(job), styles.text()).act(Act::Send {
             action: Action::StopJob {
                 pid: job.pid,
                 start_us: job.start_us,
@@ -120,7 +126,7 @@ fn menu(ctx: &Ctx, job: &Job) -> Vec<Entry> {
     }
     if job.runaway.is_some() && !job.dismissed {
         out.push(
-            Entry::text("Don't flag it while it runs", theme.text()).act(Act::Send {
+            Entry::text("Don't flag it while it runs", styles.text()).act(Act::Send {
                 action: Action::DismissRunaway {
                     pid: job.pid,
                     start_us: job.start_us,
@@ -134,7 +140,7 @@ fn menu(ctx: &Ctx, job: &Job) -> Vec<Entry> {
             .named_origin()
             .map_or_else(|| format!("http://localhost:{}", port.port), str::to_owned);
         out.push(
-            Entry::text(format!("Copy {url}"), theme.text()).act(Act::Copy {
+            Entry::text(format!("Copy {url}"), styles.text()).act(Act::Copy {
                 what: url.clone(),
                 text: url,
             }),
@@ -142,15 +148,15 @@ fn menu(ctx: &Ctx, job: &Job) -> Vec<Entry> {
     }
     match &job.owner {
         JobOwner::Agent { session } => out.push(
-            Entry::text("Go to its agent", theme.text()).act(Act::Open(Item::Session(*session))),
+            Entry::text("Go to its agent", styles.text()).act(Act::Open(Item::Session(*session))),
         ),
         JobOwner::Terminal { terminal } => out.push(
-            Entry::text("Go to its shell", theme.text()).act(Act::Open(Item::Shell(*terminal))),
+            Entry::text("Go to its shell", styles.text()).act(Act::Open(Item::Shell(*terminal))),
         ),
         JobOwner::Stray {} => {}
     }
     out.push(
-        Entry::text(format!("Copy its pid, {}", job.pid), theme.text()).act(Act::Copy {
+        Entry::text(format!("Copy its pid, {}", job.pid), styles.text()).act(Act::Copy {
             text: job.pid.to_string(),
             what: format!("pid {}", job.pid),
         }),
@@ -194,11 +200,11 @@ impl Source for Processes {
     }
 
     fn entries(&self, ctx: &Ctx) -> Vec<Entry> {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let Some(s) = jobs(ctx) else {
             return vec![Entry::text(
                 "Waiting for rampantd's first sample…",
-                theme.faint(),
+                styles.faint(),
             )];
         };
         let now_ms = rampant_core::clock::now_ms();
@@ -207,7 +213,7 @@ impl Source for Processes {
             Scope::ToStop => {
                 let jobs = to_stop(s);
                 if jobs.is_empty() {
-                    out.push(Entry::text("Nothing to stop.", theme.muted()));
+                    out.push(Entry::text("Nothing to stop.", styles.muted()));
                 }
                 out.extend(jobs.into_iter().map(|j| line(ctx, s, j, now_ms)));
                 return out;
@@ -218,10 +224,10 @@ impl Source for Processes {
                 let total: u64 = jobs.iter().map(|j| j.footprint).sum();
                 out.push(Entry::text(
                     format!("{} in {} jobs", bytes(total), jobs.len()),
-                    theme.muted(),
+                    styles.muted(),
                 ));
                 if jobs.is_empty() {
-                    out.push(Entry::text("Nothing runs here.", theme.muted()));
+                    out.push(Entry::text("Nothing runs here.", styles.muted()));
                 }
                 out.extend(jobs.into_iter().map(|j| line(ctx, s, j, now_ms)));
                 return out;
@@ -232,7 +238,7 @@ impl Source for Processes {
                 if jobs.is_empty() {
                     out.push(Entry::text(
                         "No process of Rampant's listens on a port.",
-                        theme.muted(),
+                        styles.muted(),
                     ));
                 }
                 out.extend(jobs.into_iter().map(|j| line(ctx, s, j, now_ms)));
@@ -248,7 +254,7 @@ impl Source for Processes {
         if under_pressure(s) {
             head.push_str(" · the system is short of memory");
         }
-        out.push(Entry::text(head, theme.muted()));
+        out.push(Entry::text(head, styles.muted()));
         // By worktree, in the sidebar's order; then what is in none.
         let mut places: Vec<Option<WorktreeRef>> = Vec::new();
         for job in &s.jobs {
@@ -276,8 +282,8 @@ impl Source for Processes {
             };
             out.push(Entry::blank());
             out.push(Entry::spans(vec![
-                Span::styled(label, theme.strong()),
-                Span::styled(format!("  {}", bytes(total)), theme.muted()),
+                Span::styled(label, styles.strong()),
+                Span::styled(format!("  {}", bytes(total)), styles.muted()),
             ]));
             out.extend(jobs.into_iter().map(|j| line(ctx, s, j, now_ms)));
         }
@@ -289,11 +295,11 @@ impl Source for Processes {
             out.push(Entry::blank());
             out.push(Entry::text(
                 format!("Removed worktree {name}"),
-                theme.strong(),
+                styles.strong(),
             ));
         }
         if s.jobs.is_empty() {
-            out.push(Entry::text("Nothing runs.", theme.muted()));
+            out.push(Entry::text("Nothing runs.", styles.muted()));
         }
         out
     }

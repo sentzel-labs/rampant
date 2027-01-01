@@ -16,7 +16,7 @@ impl View for Home {
     }
 
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let state = ctx.sync.state();
         let mut lines = vec![Line::default()];
         if !state.settled() {
@@ -25,20 +25,20 @@ impl View for Home {
                 .unwrap_or_else(|| crate::status::connection(state).text);
             lines.push(Line::from(Span::styled(
                 format!("  {waiting}"),
-                theme.muted(),
+                styles.muted(),
             )));
         } else {
             let prefix = ctx.keymap.prefix_label();
             let hint = |keys: String, what: &str| {
                 Line::from(vec![
                     Span::raw("  "),
-                    Span::styled(format!(" {keys} "), theme.key()),
-                    Span::styled(format!("  {what}"), theme.text()),
+                    Span::styled(format!(" {keys} "), styles.key()),
+                    Span::styled(format!("  {what}"), styles.text()),
                 ])
             };
             lines.push(Line::from(Span::styled(
                 "  Choose an agent in the sidebar.",
-                theme.strong(),
+                styles.strong(),
             )));
             lines.push(Line::default());
             lines.push(hint("↑ ↓  j k".into(), "move"));

@@ -880,7 +880,9 @@ impl View for Sheet {
 
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
         let lines: Vec<Line> = (self.lines().into_iter())
-            .map(|(tone, text)| Line::from(Span::styled(format!(" {text}"), tone.style(ctx.theme))))
+            .map(|(tone, text)| {
+                Line::from(Span::styled(format!(" {text}"), tone.style(ctx.styles)))
+            })
             .collect();
         let height = (lines.len() as u16 + 1).min(area.height);
         let [top, rest] =
@@ -889,9 +891,9 @@ impl View for Sheet {
             .wrap(Wrap { trim: false })
             .render(top, buf);
         if self.has_list() {
-            self.list.render(ctx.theme, rest, buf, None);
+            self.list.render(ctx.styles, rest, buf, None);
         } else if let Some((prompt, input)) = self.editing() {
-            input.render(prompt, "", ctx.theme, rest, buf);
+            input.render(prompt, "", ctx.styles, rest, buf);
         }
     }
 

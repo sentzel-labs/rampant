@@ -66,7 +66,7 @@ impl Entry {
 
     /// A heading over a group of lines.
     pub fn heading(text: impl Into<String>, ctx: &Ctx) -> Self {
-        Self::text(text, ctx.theme.strong())
+        Self::text(text, ctx.styles.strong())
     }
 
     pub fn blank() -> Self {
@@ -202,7 +202,7 @@ impl<S: Source> View for Sheet<S> {
     }
 
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let entries = self.source.entries(ctx);
         let actionable = Self::actionable(&entries);
         let chosen = actionable.get(self.cursor.min(actionable.len().saturating_sub(1)));
@@ -215,7 +215,7 @@ impl<S: Source> View for Sheet<S> {
                 spans.extend(e.spans);
                 let mut line = Line::from(spans);
                 if Some(&i) == chosen {
-                    line = line.style(theme.selected(true));
+                    line = line.style(styles.selected(true));
                 }
                 line
             })
@@ -280,11 +280,11 @@ mod tests {
         fn entries(&self, ctx: &Ctx) -> Vec<Entry> {
             vec![
                 Entry::heading("Things", ctx),
-                Entry::text("first", ctx.theme.text()).act(Act::Copy {
+                Entry::text("first", ctx.styles.text()).act(Act::Copy {
                     text: "1".into(),
                     what: "the first".into(),
                 }),
-                Entry::text("second", ctx.theme.text()).act(Act::Copy {
+                Entry::text("second", ctx.styles.text()).act(Act::Copy {
                     text: "2".into(),
                     what: "the second".into(),
                 }),

@@ -1,113 +1,21 @@
 //! Pure serde config DTOs shared between `rampant-config` and `rampant-protocol`.
 
-mod custom_theme;
 pub mod editor;
 pub mod keys;
 pub mod popups;
 mod status_bar;
-mod theme_id;
 
 use serde::{Deserialize, Serialize};
 
 use crate::Harness;
 
-pub use custom_theme::{CustomColors, CustomTerminal, CustomTheme, Rgb, SYNTAX_ROLES};
 pub use editor::{Editor, Fill, Place, Template};
 pub use keys::{KeyBinding, Keys, nearest};
 pub use popups::{Dim, Dims, Dir, POPUP_SHELL_PRESET, Paste, Popup, SizeSpec};
 pub use status_bar::{BarEntry, BarLayout, BarMove, BarPart, BarSide};
-pub use theme_id::ThemeId;
 
 /// Default value of `ui.project_icon_size`.
 pub const DEFAULT_PROJECT_ICON_SIZE: u8 = 18;
-
-/// Default value of `ui.light_theme`.
-pub const DEFAULT_LIGHT_THEME: ThemeId = ThemeId::CatppuccinLatte;
-
-/// Default value of `ui.dark_theme`.
-pub const DEFAULT_DARK_THEME: ThemeId = ThemeId::Default;
-
-/// The values of `ui.theme`: a fixed theme, or `system` to follow
-/// the OS appearance using `ui.light_theme` and `ui.dark_theme`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum ThemeSetting {
-    /// A fixed theme.
-    Fixed(ThemeId),
-    /// `system`: follow the OS light/dark appearance.
-    System,
-}
-
-impl Default for ThemeSetting {
-    fn default() -> Self {
-        Self::Fixed(ThemeId::Default)
-    }
-}
-
-impl ThemeSetting {
-    /// The built-in `ui.theme` options in display order: `Default`, `System`, then the
-    /// remaining built-in themes in [`ThemeId::ALL`] order.
-    pub const ALL: &[ThemeSetting] = &{
-        assert!(matches!(ThemeId::ALL[0], ThemeId::Default));
-        let mut settings = [Self::System; ThemeId::ALL.len() + 1];
-        settings[0] = Self::Fixed(ThemeId::Default);
-        let mut i = 1;
-        while i < ThemeId::ALL.len() {
-            settings[i + 1] = Self::Fixed(ThemeId::ALL[i]);
-            i += 1;
-        }
-        settings
-    };
-
-    pub const fn as_str(&self) -> &'static str {
-        match self {
-            Self::Fixed(id) => id.as_str(),
-            Self::System => "system",
-        }
-    }
-
-    pub const fn label(&self) -> &'static str {
-        match self {
-            Self::Fixed(id) => id.label(),
-            Self::System => "Follow system",
-        }
-    }
-
-    pub const fn is_default(&self) -> bool {
-        matches!(self, Self::Fixed(ThemeId::Default))
-    }
-
-    pub fn parse(s: &str) -> Option<Self> {
-        match s {
-            "system" => Some(Self::System),
-            other => ThemeId::parse(other).map(Self::Fixed),
-        }
-    }
-
-    /// The setting called `s`, its theme built in or among `custom`.
-    pub fn find(s: &str, custom: &[ThemeId]) -> Option<Self> {
-        Self::parse(s).or_else(|| ThemeId::find(s, custom).map(Self::Fixed))
-    }
-
-    /// Resolves the active theme for the current OS appearance.
-    pub const fn resolve(self, system_dark: bool, light: ThemeId, dark: ThemeId) -> ThemeId {
-        match self {
-            Self::Fixed(id) => id,
-            Self::System => {
-                if system_dark {
-                    dark
-                } else {
-                    light
-                }
-            }
-        }
-    }
-}
-
-impl std::fmt::Display for ThemeSetting {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
 
 /// A personal command invoked from the palette or a key.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -137,63 +45,6 @@ impl PopupScope {
             Self::Global => "global",
         }
     }
-}
-
-/// The values of `terminal.theme`: where terminals take their colours from.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum TerminalThemeSetting {
-    /// `app`: the UI theme's terminal colours (`ui.theme`).
-    #[default]
-    App,
-    /// `ghostty`: the user's Ghostty config, read again whenever it or its
-    /// theme file changes.
-    Ghostty,
-}
-
-impl TerminalThemeSetting {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::App => "app",
-            Self::Ghostty => "ghostty",
-        }
-    }
-
-    pub fn is_default(&self) -> bool {
-        *self == Self::default()
-    }
-}
-
-/// A terminal's colours as `#rrggbb` bytes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct TerminalColors {
-    pub foreground: [u8; 3],
-    pub background: [u8; 3],
-    /// What bold text in the default foreground is drawn in.
-    pub bold: [u8; 3],
-    pub cursor: [u8; 3],
-    /// Text under a block cursor.
-    pub cursor_text: [u8; 3],
-    /// The background of selected text.
-    pub selection: [u8; 3],
-    /// Palette entries 0-15: normal then bright.
-    pub ansi: [[u8; 3]; 16],
-}
-
-/// What `terminal.theme: ghostty` found: the terminal colours for each OS
-/// appearance and where they came from.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct GhosttyTerminal {
-    /// The Ghostty config files read, in the order they apply.
-    pub files: Vec<String>,
-    /// `theme` as the config writes it, e.g. `Dracula` or
-    /// `light:Rose Pine Dawn,dark:Rose Pine`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub theme: Option<String>,
-    /// The colours while the OS appearance is dark.
-    pub dark: TerminalColors,
-    /// The colours while it is light; the same as `dark` unless `theme`
-    /// names a theme for each.
-    pub light: TerminalColors,
 }
 
 /// The values of `status_bar.usage.style`. Either way a provider has one bar
@@ -590,7 +441,7 @@ pub struct Diagnostic {
     pub key: Option<String>,
     pub message: String,
     /// The file it is in when that isn't the config file, relative to the
-    /// config file's directory: a theme's, `themes/mine.yaml`.
+    /// config file's directory.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file: Option<String>,
 }
@@ -660,7 +511,6 @@ impl Diagnostic {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Source {
     Default,
-    Ghostty,
     /// The file's top level.
     File,
     /// The running channel's entry under `channels`.
@@ -671,7 +521,6 @@ impl std::fmt::Display for Source {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
             Source::Default => "default",
-            Source::Ghostty => "ghostty",
             Source::File => "file",
             Source::Channel => "channel",
         })

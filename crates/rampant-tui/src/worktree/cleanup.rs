@@ -645,7 +645,7 @@ impl View for Cleanup {
                 sheet::button("Esc", "Cancel"),
             ],
         };
-        sheet::draw(ctx.theme, &lines, &keys, area, buf);
+        sheet::draw(ctx.styles, &lines, &keys, area, buf);
     }
 
     fn key(&mut self, ctx: &Ctx, key: &Key, out: &mut Out) -> bool {

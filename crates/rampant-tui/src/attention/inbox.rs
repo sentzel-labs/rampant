@@ -49,18 +49,18 @@ impl Inbox {
     }
 
     fn line(&self, item: &GithubItem, ctx: &Ctx) -> Entry {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let kind = if item.pr { "PR" } else { "issue" };
         let mut spans = vec![
-            Span::styled(format!("#{} ", item.number), theme.accent()),
-            Span::styled(item.title.clone(), theme.text()),
-            Span::styled(format!("  {kind} by {}", item.author), theme.muted()),
+            Span::styled(format!("#{} ", item.number), styles.accent()),
+            Span::styled(item.title.clone(), styles.text()),
+            Span::styled(format!("  {kind} by {}", item.author), styles.muted()),
         ];
         if item.draft {
-            spans.push(Span::styled(" · draft", theme.muted()));
+            spans.push(Span::styled(" · draft", styles.muted()));
         }
         if let Some(checks) = item.checks {
-            let (glyph, style) = checks_glyph(checks, theme);
+            let (glyph, style) = checks_glyph(checks, styles);
             spans.push(Span::styled(format!(" {glyph}"), style));
             if checks == Checks::Failing {
                 spans.push(Span::styled(" failing", style));
@@ -74,16 +74,16 @@ impl Inbox {
             };
             spans.push(Span::styled(
                 format!(" · {why}"),
-                theme.fg(theme.scheme.wait),
+                styles.fg(styles.colors.wait),
             ));
         }
         let mut menu = vec![
-            Entry::text("Open on GitHub", theme.text())
+            Entry::text("Open on GitHub", styles.text())
                 .act(Act::Pick(Pick::OpenUrl(item.url.clone()))),
         ];
         if let Some((at, name)) = worktree_of(ctx, &self.project, item) {
             menu.push(
-                Entry::text(format!("Go to {name}"), theme.text())
+                Entry::text(format!("Go to {name}"), styles.text())
                     .act(Act::Open(crate::sidebar::Item::Worktree(at))),
             );
         }
@@ -100,15 +100,15 @@ impl Inbox {
                 prefill: Box::new(rampant_view::intent::Prefill::github(item, &action)),
                 seen: item.new.then(|| seen(item)),
             };
-            menu.push(Entry::text(label, theme.accent()).act(Act::Pick(start)));
+            menu.push(Entry::text(label, styles.accent()).act(Act::Pick(start)));
         }
-        menu.push(Entry::text("Copy its link", theme.text()).act(Act::Copy {
+        menu.push(Entry::text("Copy its link", styles.text()).act(Act::Copy {
             text: item.url.clone(),
             what: format!("the link to #{}", item.number),
         }));
         if item.new {
             menu.push(
-                Entry::text("Mark it seen", theme.text())
+                Entry::text("Mark it seen", styles.text())
                     .act(self.mark(vec![seen(item)], format!("Marked #{} seen", item.number))),
             );
         }
@@ -199,13 +199,13 @@ impl Source for Inbox {
     }
 
     fn entries(&self, ctx: &Ctx) -> Vec<Entry> {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let items = match &self.came {
-            None => return vec![Entry::text("Reading…", theme.faint())],
+            None => return vec![Entry::text("Reading…", styles.faint())],
             Some(Err(why)) => {
                 return vec![Entry::text(
                     format!("Couldn't read the inbox: {why}"),
-                    theme.fg(theme.scheme.fail),
+                    styles.fg(styles.colors.fail),
                 )];
             }
             Some(Ok(items)) => items,
@@ -213,14 +213,14 @@ impl Source for Inbox {
         if items.is_empty() {
             return vec![Entry::text(
                 "Nothing open, or the project isn't on GitHub.",
-                theme.muted(),
+                styles.muted(),
             )];
         }
         let mut out = Vec::new();
         let new: Vec<&GithubItem> = items.iter().filter(|i| i.new).collect();
         if !new.is_empty() {
             out.push(
-                Entry::text(format!("Mark all {} new seen", new.len()), theme.accent()).act(
+                Entry::text(format!("Mark all {} new seen", new.len()), styles.accent()).act(
                     self.mark(
                         new.iter().map(|i| seen(i)).collect(),
                         "Marked the inbox seen".to_owned(),

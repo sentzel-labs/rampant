@@ -142,14 +142,14 @@ pub fn fetched(app: &mut App, id: FetchId, body: &Result<FetchBody, FetchError>)
 
 /// The card's lines of the branch's log ("On this branch"): its verdict, then
 /// its own commits, or what it sits on.
-pub fn lines(theme: &crate::theme::Theme, said: Said, lines: &mut Vec<Line<'static>>) {
+pub fn lines(styles: &crate::style::Styles, said: Said, lines: &mut Vec<Line<'static>>) {
     let summary = match said {
         Said::Read(summary) => summary,
         Said::Reading => {
             lines.push(Line::default());
             lines.push(Line::from(Span::styled(
                 "  Reading the branch's log…",
-                theme.faint(),
+                styles.faint(),
             )));
             return;
         }
@@ -157,7 +157,7 @@ pub fn lines(theme: &crate::theme::Theme, said: Said, lines: &mut Vec<Line<'stat
             lines.push(Line::default());
             lines.push(Line::from(Span::styled(
                 "  The branch's log couldn't be read",
-                theme.faint(),
+                styles.faint(),
             )));
             return;
         }
@@ -165,28 +165,28 @@ pub fn lines(theme: &crate::theme::Theme, said: Said, lines: &mut Vec<Line<'stat
     let Some(verdict) = &summary.verdict else {
         return;
     };
-    let note = |text: String| Line::from(Span::styled(format!("  {text}"), theme.muted()));
+    let note = |text: String| Line::from(Span::styled(format!("  {text}"), styles.muted()));
     lines.push(Line::default());
     let mut head = vec![
-        Span::styled("  On this branch  ", theme.muted()),
-        Span::styled(verdict.text(), theme.strong()),
+        Span::styled("  On this branch  ", styles.muted()),
+        Span::styled(verdict.text(), styles.strong()),
     ];
     if summary.done {
         head.push(Span::styled(
             "  · removing it loses nothing",
-            theme.fg(theme.scheme.done),
+            styles.fg(styles.colors.done),
         ));
     }
     lines.push(Line::from(head));
     let commit = |role: Option<&str>, line: &rampant_view::shell::worktree_log::Line| {
         let mut spans = vec![Span::raw("  ")];
         if let Some(role) = role {
-            spans.push(Span::styled(format!("{role}  "), theme.faint()));
+            spans.push(Span::styled(format!("{role}  "), styles.faint()));
         }
         spans.extend([
-            Span::styled(format!("{}  ", line.sha), theme.faint()),
-            Span::styled(line.subject.clone(), theme.text()),
-            Span::styled(format!("  {}", line.age), theme.faint()),
+            Span::styled(format!("{}  ", line.sha), styles.faint()),
+            Span::styled(line.subject.clone(), styles.text()),
+            Span::styled(format!("  {}", line.age), styles.faint()),
         ]);
         Line::from(spans)
     };
@@ -207,7 +207,7 @@ pub fn lines(theme: &crate::theme::Theme, said: Said, lines: &mut Vec<Line<'stat
     if summary.more > 0 {
         lines.push(Line::from(Span::styled(
             format!("  +{} more", summary.more),
-            theme.faint(),
+            styles.faint(),
         )));
     }
 }

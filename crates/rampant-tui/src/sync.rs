@@ -18,7 +18,7 @@ use crate::app::Effect;
 
 /// What the whole window is drawn from, held from the start: the sidebar's
 /// rows and the workspace (the sidebar's projects, the active profile and
-/// the config, keys and theme included).
+/// the config and keys included).
 pub const APP_TOPICS: [Topic; 2] = [Topic::Index {}, Topic::Workspace {}];
 
 #[derive(Debug, Default)]

@@ -389,7 +389,7 @@ impl View for OnServer {
 
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
         let Some(server) = ctx.hosts.get(&self.server) else {
-            Paragraph::new(Line::styled(" The server was removed.", ctx.theme.muted()))
+            Paragraph::new(Line::styled(" The server was removed.", ctx.styles.muted()))
                 .wrap(Wrap { trim: false })
                 .render(area, buf);
             return;

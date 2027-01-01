@@ -130,16 +130,16 @@ pub fn popup_chip(ctx: &Ctx, worktree: &WorktreeRef) -> Option<String> {
 /// popup shell while one runs. Where each is goes to
 /// [`super::Shell::strip`], for the mouse.
 pub fn tab_strip(app: &App, ctx: &Ctx, worktree: &WorktreeRef, area: Rect, buf: &mut Buffer) {
-    let theme = ctx.theme;
+    let styles = ctx.styles;
     let Some(view) = app.workspace_view() else {
         return;
     };
     let label = (ctx.sidebar.worktree(worktree))
         .map_or_else(|| worktree.path.clone(), |(_, w)| w.label.clone());
     let mut spans = vec![
-        Span::styled(" ⎇ ", theme.faint()),
-        Span::styled(label, theme.muted()),
-        Span::styled(" │", theme.faint()),
+        Span::styled(" ⎇ ", styles.faint()),
+        Span::styled(label, styles.muted()),
+        Span::styled(" │", styles.faint()),
     ];
     let mut hits = Vec::new();
     let x = |spans: &[Span]| area.x + spans.iter().map(|s| s.width() as u16).sum::<u16>();
@@ -152,17 +152,17 @@ pub fn tab_strip(app: &App, ctx: &Ctx, worktree: &WorktreeRef, area: Rect, buf: 
     if let Some(layout) = view.layouts.get(worktree) {
         for tab in workspace::tabs(layout, ctx.sidebar, |_| Mark::None) {
             let style = match tab.active {
-                true => theme.selected(ctx.focused).patch(theme.strong()),
-                false => theme.muted(),
+                true => styles.selected(ctx.focused).patch(styles.strong()),
+                false => styles.muted(),
             };
             spans.push(Span::raw(" "));
             let from = x(&spans);
             let attention = match tab.attention {
                 Some(rampant_protocol::AttentionRank::NeedsYou) => {
-                    Some(Span::styled("!", theme.fg(theme.scheme.ask)))
+                    Some(Span::styled("!", styles.fg(styles.colors.ask)))
                 }
                 Some(rampant_protocol::AttentionRank::FinishedUnread) => {
-                    Some(Span::styled("•", theme.fg(theme.scheme.done)))
+                    Some(Span::styled("•", styles.fg(styles.colors.done)))
                 }
                 None => None,
             };
@@ -180,13 +180,13 @@ pub fn tab_strip(app: &App, ctx: &Ctx, worktree: &WorktreeRef, area: Rect, buf: 
     }
     spans.push(Span::raw(" "));
     let from = x(&spans);
-    spans.push(Span::styled(" + ", theme.faint()));
+    spans.push(Span::styled(" + ", styles.faint()));
     hit(&spans, from, StripHit::New(worktree.clone()));
     if let Some(name) = popup_chip(ctx, worktree) {
         spans.push(Span::raw("  "));
         let from = x(&spans);
-        spans.push(Span::styled("●", theme.fg(theme.scheme.done)));
-        spans.push(Span::styled(format!(" popup · {name} "), theme.muted()));
+        spans.push(Span::styled("●", styles.fg(styles.colors.done)));
+        spans.push(Span::styled(format!(" popup · {name} "), styles.muted()));
         hit(&spans, from, StripHit::Popup);
     }
     *app.shell.strip.borrow_mut() = hits;
@@ -276,7 +276,7 @@ pub fn header(
     area: Rect,
     buf: &mut Buffer,
 ) {
-    let theme = ctx.theme;
+    let styles = ctx.styles;
     let mut spans = vec![Span::raw(" ")];
     match Selection::from(binding) {
         Selection::Agent(id) => {
@@ -285,39 +285,39 @@ pub fn header(
             let now_ms = rampant_view::sidebar::now_ms();
             spans.push(Span::styled(
                 crate::sidebar::render_glyph(glyph, now_ms),
-                crate::sidebar::render_tone(theme, tone),
+                crate::sidebar::render_tone(styles, tone),
             ));
             spans.push(Span::raw(" "));
             let style = if selected {
-                theme.strong()
+                styles.strong()
             } else {
-                theme.muted()
+                styles.muted()
             };
             spans.push(Span::styled(title, style));
             if let Some(model) = row.and_then(|r| r.model.clone()) {
-                spans.push(Span::styled(format!("  {model}"), theme.faint()));
+                spans.push(Span::styled(format!("  {model}"), styles.faint()));
             }
             if let Some(limit) = row.and_then(|r| {
                 rampant_view::sidebar::limit::Limit::of(r.effective.as_ref(), r.usage_limit)
             }) {
                 spans.push(Span::styled(
                     format!("  {}", limit.label(now_ms)),
-                    theme.fg(theme.scheme.wait),
+                    styles.fg(styles.colors.wait),
                 ));
             }
         }
         Selection::Terminal(_) => {
-            spans.push(Span::styled("$ ", theme.muted()));
+            spans.push(Span::styled("$ ", styles.muted()));
             let style = if selected {
-                theme.strong()
+                styles.strong()
             } else {
-                theme.muted()
+                styles.muted()
             };
             spans.push(Span::styled(title, style));
         }
     }
     let style = if selected && ctx.focused {
-        theme.selected(true)
+        styles.selected(true)
     } else {
         ratatui::style::Style::new()
     };
@@ -336,7 +336,7 @@ pub fn panes(
     area: Rect,
     buf: &mut Buffer,
 ) -> Option<(u16, u16)> {
-    let theme = ctx.theme;
+    let styles = ctx.styles;
     let (leaves, rules) = leaves(window, area);
     for (rule, axis) in rules {
         let symbol = match axis {
@@ -345,7 +345,7 @@ pub fn panes(
         };
         for y in rule.top()..rule.bottom() {
             for x in rule.left()..rule.right() {
-                buf[(x, y)].set_symbol(symbol).set_style(theme.border());
+                buf[(x, y)].set_symbol(symbol).set_style(styles.border());
             }
         }
     }
@@ -398,19 +398,19 @@ pub fn worktree_card(
     area: Rect,
     buf: &mut Buffer,
 ) {
-    let theme = ctx.theme;
+    let styles = ctx.styles;
     let mut lines = vec![Line::default()];
     let fact = |label: &str, value: String| {
         Line::from(vec![
-            Span::styled(format!("  {label:<12}"), theme.muted()),
-            Span::styled(value, theme.text()),
+            Span::styled(format!("  {label:<12}"), styles.muted()),
+            Span::styled(value, styles.text()),
         ])
     };
     match ctx.sidebar.worktree(worktree) {
         Some((project, group)) => {
             lines.push(Line::from(Span::styled(
                 format!("  {} · {}", project.name, group.label),
-                theme.strong(),
+                styles.strong(),
             )));
             lines.push(Line::default());
             if let Some(base) = &group.base {
@@ -458,14 +458,14 @@ pub fn worktree_card(
                 lines.push(Line::from(vec![
                     Span::styled(
                         format!("  ⚑ {} ", crate::worktree::flags_title(group.signals.len())),
-                        theme.fg(theme.scheme.fail),
+                        styles.fg(styles.colors.fail),
                     ),
-                    Span::styled("· merging it needs your confirmation", theme.muted()),
+                    Span::styled("· merging it needs your confirmation", styles.muted()),
                 ]));
                 for s in group.signals.iter().take(crate::worktree::FLAGS_LISTED) {
                     lines.push(Line::from(Span::styled(
                         format!("  {}", s.describe()),
-                        theme.text(),
+                        styles.text(),
                     )));
                 }
                 if group.signals.len() > crate::worktree::FLAGS_LISTED {
@@ -474,7 +474,7 @@ pub fn worktree_card(
                             "  +{} more: rampant ctl worktree signals",
                             group.signals.len() - crate::worktree::FLAGS_LISTED
                         ),
-                        theme.faint(),
+                        styles.faint(),
                     )));
                 }
             }
@@ -482,11 +482,11 @@ pub fn worktree_card(
         None => lines.push(fact("Folder", worktree.path.clone())),
     }
     if let Some(log) = log {
-        super::worktree_log::lines(theme, log, &mut lines);
+        super::worktree_log::lines(styles, log, &mut lines);
     }
     if let Some(recent) = recent {
         lines.push(Line::default());
-        lines.push(Line::from(Span::styled("  Past sessions", theme.muted())));
+        lines.push(Line::from(Span::styled("  Past sessions", styles.muted())));
         let now = rampant_view::sidebar::now_ms();
         for hit in &recent.hits {
             let title = match hit.title.trim() {
@@ -496,12 +496,12 @@ pub fn worktree_card(
             lines.push(Line::from(vec![
                 Span::styled(
                     format!("  {:<8}", hit.harness.display_name()),
-                    theme.faint(),
+                    styles.faint(),
                 ),
-                Span::styled(title, theme.text()),
+                Span::styled(title, styles.text()),
                 Span::styled(
                     format!("  {}", crate::pickers::project::ago(now, hit.last_ms)),
-                    theme.faint(),
+                    styles.faint(),
                 ),
             ]));
         }
@@ -512,13 +512,13 @@ pub fn worktree_card(
         };
         lines.push(Line::from(Span::styled(
             format!("  {more}the worktree's menu, Past sessions"),
-            theme.faint(),
+            styles.faint(),
         )));
     }
     lines.push(Line::default());
     lines.push(Line::from(Span::styled(
         "  No tabs open here.",
-        theme.muted(),
+        styles.muted(),
     )));
     for (cmd, what) in [
         (Cmd::NewAgentTab, "new agent tab"),
@@ -527,8 +527,8 @@ pub fn worktree_card(
         if let Some(key) = ctx.keymap.shortcut(cmd) {
             lines.push(Line::from(vec![
                 Span::raw("  "),
-                Span::styled(format!(" {key} "), theme.key()),
-                Span::styled(format!("  {what}"), theme.text()),
+                Span::styled(format!(" {key} "), styles.key()),
+                Span::styled(format!("  {what}"), styles.text()),
             ]));
         }
     }

@@ -46,7 +46,6 @@ use rampant_view::chat::model::{self, ChatModel, Row, RowKey, Tail, diff};
 use rampant_view::chat::{findings, status_items};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::Style;
 use ratatui::text::Span;
 
 use self::find::Find;
@@ -55,7 +54,7 @@ use self::rows::Scene;
 use super::Data;
 use crate::app::Effect;
 use crate::keys::is;
-use crate::theme::Theme;
+use crate::style::Styles;
 use crate::views::{Key, Out};
 
 /// Where the view is in the rows.
@@ -474,9 +473,9 @@ impl Timeline {
         }
     }
 
-    pub fn scene<'a>(&'a self, data: &'a Data<'a>, theme: &'a Theme) -> Scene<'a> {
+    pub fn scene<'a>(&'a self, data: &'a Data<'a>, styles: &'a Styles) -> Scene<'a> {
         Scene {
-            theme,
+            styles,
             main: data.main,
             live: data.live,
             index: data.index,
@@ -514,7 +513,7 @@ impl Timeline {
         let width = self.width.get().max(1);
         let mut lines = rows::render(scene, &self.rows[ix], width);
         if self.away_row == Some(ix) {
-            lines = follow::with_rule(lines, scene.theme, width);
+            lines = follow::with_rule(lines, scene.styles, width);
         }
         let lines = Rc::new(lines);
         self.laid_out.set(self.laid_out.get() + 1);
@@ -596,8 +595,8 @@ impl Timeline {
     }
 
     /// Scrolls `lines` up (negative: down).
-    pub fn scroll_by(&mut self, data: &Data, theme: &Theme, lines: i64, out: &mut Out) {
-        let scene = self.scene(data, theme);
+    pub fn scroll_by(&mut self, data: &Data, styles: &Styles, lines: i64, out: &mut Out) {
+        let scene = self.scene(data, styles);
         let Some((mut ix, mut line)) = self.top(&scene) else {
             return;
         };
@@ -633,21 +632,21 @@ impl Timeline {
             Some(key) => Scroll::At { key, line },
             None => Scroll::Follow,
         };
-        self.settle_scroll(data, theme);
+        self.settle_scroll(data, styles);
         self.load_older_in_view(data, out);
     }
 
     /// Back to following the end once the end is in view.
-    pub fn settle(&mut self, data: &Data, theme: &Theme) {
-        self.settle_scroll(data, theme);
+    pub fn settle(&mut self, data: &Data, styles: &Styles) {
+        self.settle_scroll(data, styles);
     }
 
     /// Back to following the end once the end is in view.
-    fn settle_scroll(&mut self, data: &Data, theme: &Theme) {
+    fn settle_scroll(&mut self, data: &Data, styles: &Styles) {
         let Scroll::At { key, line } = &self.scroll else {
             return;
         };
-        let scene = self.scene(data, theme);
+        let scene = self.scene(data, styles);
         let Some(ix) = self.rows.iter().position(|r| r.key == *key) else {
             self.scroll = Scroll::Follow;
             return;
@@ -694,8 +693,8 @@ impl Timeline {
         if self.width.get() == 0 {
             return;
         }
-        let theme = Theme::default();
-        let scene = self.scene(data, &theme);
+        let styles = Styles::default();
+        let scene = self.scene(data, &styles);
         let in_view = self
             .layout(&scene, self.height.get().max(1))
             .first()
@@ -718,8 +717,8 @@ impl Timeline {
 
     /// Moves the cursor `by` rows that show something, from the bottom
     /// row in view if there is none.
-    pub fn step(&mut self, data: &Data, theme: &Theme, by: i64, out: &mut Out) {
-        let scene = self.scene(data, theme);
+    pub fn step(&mut self, data: &Data, styles: &Styles, by: i64, out: &mut Out) {
+        let scene = self.scene(data, styles);
         let start = self.cursor_ix().unwrap_or_else(|| {
             let layout = self.layout(&scene, self.height.get().max(1));
             layout.last().map_or(0, |s| s.ix + usize::from(by < 0))
@@ -740,13 +739,13 @@ impl Timeline {
         }
         let key = self.rows.get(last).map(|r| r.key.clone());
         self.cursor = key;
-        self.reveal(data, theme, last, out);
+        self.reveal(data, styles, last, out);
     }
 
     /// Scrolls row `ix` into view: its top at the top if it is above the
     /// view, its bottom at the bottom if below.
-    pub fn reveal(&mut self, data: &Data, theme: &Theme, ix: usize, out: &mut Out) {
-        let scene = self.scene(data, theme);
+    pub fn reveal(&mut self, data: &Data, styles: &Styles, ix: usize, out: &mut Out) {
+        let scene = self.scene(data, styles);
         let height = self.height.get().max(1);
         let layout = self.layout(&scene, height);
         let Some(row) = self.rows.get(ix) else {
@@ -794,7 +793,7 @@ impl Timeline {
         if let Some(next) = next {
             self.scroll = next;
         }
-        self.settle_scroll(data, theme);
+        self.settle_scroll(data, styles);
         self.load_older_in_view(data, out);
     }
 
@@ -817,7 +816,7 @@ impl Timeline {
     pub fn step_prompt(
         &mut self,
         data: &Data,
-        theme: &Theme,
+        styles: &Styles,
         forward: bool,
         out: &mut Out,
     ) -> bool {
@@ -826,7 +825,7 @@ impl Timeline {
             // From the end, the latest prompt is the one before.
             Scroll::Follow => self.rows.len(),
             Scroll::At { .. } => {
-                let scene = self.scene(data, theme);
+                let scene = self.scene(data, styles);
                 self.top(&scene).map_or(self.rows.len(), |(ix, _)| ix)
             }
         });
@@ -847,14 +846,14 @@ impl Timeline {
             key: self.rows[ix].key.clone(),
             line: 0,
         };
-        self.settle_scroll(data, theme);
+        self.settle_scroll(data, styles);
         self.load_older_in_view(data, out);
         true
     }
 
     /// The text of row `ix` as copied: a reply's or a prompt's own text,
     /// else what the row shows.
-    pub fn row_text(&self, data: &Data, theme: &Theme, ix: usize) -> String {
+    pub fn row_text(&self, data: &Data, styles: &Styles, ix: usize) -> String {
         let row = &self.rows[ix];
         let item = match &row.key {
             RowKey::Item(ScopeId::Main {}, id) | RowKey::Part(ScopeId::Main {}, id, _) => {
@@ -870,7 +869,7 @@ impl Timeline {
             }) => return message.clone(),
             _ => {}
         }
-        let scene = self.scene(data, theme);
+        let scene = self.scene(data, styles);
         let lines = self.lines(&scene, ix);
         let text: Vec<String> = lines
             .lines
@@ -882,7 +881,7 @@ impl Timeline {
 
     /// The text of the rows the cursor selects, a reply once however many
     /// of its parts are in it.
-    pub fn selected_text(&self, data: &Data, theme: &Theme) -> Option<String> {
+    pub fn selected_text(&self, data: &Data, styles: &Styles) -> Option<String> {
         let cursor = self.cursor_ix()?;
         let anchor = (self.anchor.as_ref())
             .and_then(|a| self.rows.iter().position(|r| r.key == *a))
@@ -896,7 +895,7 @@ impl Timeline {
             {
                 continue;
             }
-            let text = self.row_text(data, theme, ix);
+            let text = self.row_text(data, styles, ix);
             if !text.is_empty() {
                 texts.push(text);
             }
@@ -998,7 +997,7 @@ impl Timeline {
 
     /// `y`, `v`, `>`, `o`, `f` and the moves, while the transcript has the
     /// keys. Returns whether it took `key`.
-    pub fn key(&mut self, data: &Data, theme: &Theme, key: &Key, out: &mut Out) -> Option<Taken> {
+    pub fn key(&mut self, data: &Data, styles: &Styles, key: &Key, out: &mut Out) -> Option<Taken> {
         let p = key.pressed;
         if let Some(hints) = &self.hints {
             if let Some(text) = &p.typed
@@ -1012,25 +1011,25 @@ impl Timeline {
             return Some(Taken::Done);
         }
         if self.find.is_some() {
-            return self.find_key(data, theme, key, out).then_some(Taken::Done);
+            return self.find_key(data, styles, key, out).then_some(Taken::Done);
         }
         let k = |name: &str| is(p, name);
         if k("up") || k("k") {
-            self.step(data, theme, -1, out);
+            self.step(data, styles, -1, out);
         } else if k("down") || k("j") {
-            self.step(data, theme, 1, out);
+            self.step(data, styles, 1, out);
         } else if k("pageup") || k("ctrl-b") {
             let page = self.page();
-            self.scroll_by(data, theme, page, out);
+            self.scroll_by(data, styles, page, out);
         } else if k("pagedown") || k("ctrl-f") {
             let page = self.page();
-            self.scroll_by(data, theme, -page, out);
+            self.scroll_by(data, styles, -page, out);
         } else if k("ctrl-u") {
             let page = self.page() / 2;
-            self.scroll_by(data, theme, page, out);
+            self.scroll_by(data, styles, page, out);
         } else if k("ctrl-d") {
             let page = self.page() / 2;
-            self.scroll_by(data, theme, -page, out);
+            self.scroll_by(data, styles, -page, out);
         } else if k("home") || k("g") {
             self.cursor = self.rows.first().map(|r| r.key.clone());
             self.to_top(data, out);
@@ -1045,36 +1044,36 @@ impl Timeline {
         } else if k("enter") || k("space") {
             self.toggle();
         } else if k("[") {
-            self.step_prompt(data, theme, false, out);
+            self.step_prompt(data, styles, false, out);
         } else if k("]") {
-            self.step_prompt(data, theme, true, out);
+            self.step_prompt(data, styles, true, out);
         } else if k("v") {
             self.anchor = match self.anchor {
                 Some(_) => None,
                 None => self.cursor.clone(),
             };
-        } else if k("n") && self.to_new(data, theme) {
+        } else if k("n") && self.to_new(data, styles) {
         } else if k("shift-p") {
             return Some(Taken::Prompts);
         } else if k("y")
-            && let Some(text) = self.selection_text(data, theme)
+            && let Some(text) = self.selection_text(data, styles)
         {
             out.effect(Effect::Copy(text));
             out.message(crate::status::Tone::Plain, "Copied");
         } else if k(">")
-            && let Some(text) = self.selection_text(data, theme)
+            && let Some(text) = self.selection_text(data, styles)
         {
             self.selection = None;
             return Some(Taken::Quote(text));
         } else if k("y") {
-            let text = self.selected_text(data, theme);
+            let text = self.selected_text(data, styles);
             self.anchor = None;
             if let Some(text) = text {
                 out.effect(Effect::Copy(text));
                 out.message(crate::status::Tone::Plain, "Copied");
             }
         } else if k(">") {
-            let text = self.selected_text(data, theme);
+            let text = self.selected_text(data, styles);
             self.anchor = None;
             if let Some(text) = text {
                 return Some(Taken::Quote(text));
@@ -1132,7 +1131,7 @@ impl Timeline {
         Some(Taken::Done)
     }
 
-    fn find_key(&mut self, data: &Data, theme: &Theme, key: &Key, out: &mut Out) -> bool {
+    fn find_key(&mut self, data: &Data, styles: &Styles, key: &Key, out: &mut Out) -> bool {
         let p = key.pressed;
         let Some(find) = &mut self.find else {
             return false;
@@ -1156,41 +1155,48 @@ impl Timeline {
         } else {
             return true;
         };
-        self.search(data, theme);
+        self.search(data, styles);
         if let Some(forward) = step
             && let Some(find) = &mut self.find
         {
             find.step(forward);
         }
-        self.reveal_match(data, theme, out);
+        self.reveal_match(data, styles, out);
         true
     }
 
     /// Steps to the next match, or the one before.
-    pub fn find_step(&mut self, data: &Data, theme: &Theme, forward: bool, out: &mut Out) {
-        self.search(data, theme);
+    pub fn find_step(&mut self, data: &Data, styles: &Styles, forward: bool, out: &mut Out) {
+        self.search(data, styles);
         if let Some(find) = &mut self.find {
             find.step(forward);
         }
-        self.reveal_match(data, theme, out);
+        self.reveal_match(data, styles, out);
     }
 
     /// Opens find on `query` at its first match from row `ix` on, and
     /// shows it, as the chat opens at a message a search found.
-    pub fn find_from(&mut self, data: &Data, theme: &Theme, query: &str, ix: usize, out: &mut Out) {
+    pub fn find_from(
+        &mut self,
+        data: &Data,
+        styles: &Styles,
+        query: &str,
+        ix: usize,
+        out: &mut Out,
+    ) {
         let mut find = Find::default();
         find.query = query.to_owned();
         find.stale = true;
         self.find = Some(find);
-        self.search(data, theme);
+        self.search(data, styles);
         if let Some(find) = &mut self.find {
             find.first_from(ix);
         }
-        self.reveal_match(data, theme, out);
+        self.reveal_match(data, styles, out);
     }
 
     /// Finds the query among every row's lines, if they changed since.
-    pub fn search(&mut self, data: &Data, theme: &Theme) {
+    pub fn search(&mut self, data: &Data, styles: &Styles) {
         let Some(find) = &self.find else {
             return;
         };
@@ -1198,7 +1204,7 @@ impl Timeline {
             return;
         }
         let query = find.query.clone();
-        let scene = self.scene(data, theme);
+        let scene = self.scene(data, styles);
         let all: Vec<Rc<Lines>> = (0..self.rows.len())
             .map(|ix| self.lines(&scene, ix))
             .collect();
@@ -1207,11 +1213,11 @@ impl Timeline {
         }
     }
 
-    fn reveal_match(&mut self, data: &Data, theme: &Theme, _out: &mut Out) {
+    fn reveal_match(&mut self, data: &Data, styles: &Styles, _out: &mut Out) {
         let Some(m) = self.find.as_ref().and_then(Find::current) else {
             return;
         };
-        let scene = self.scene(data, theme);
+        let scene = self.scene(data, styles);
         let height = self.height.get().max(1);
         let layout = self.layout(&scene, height);
         let shown = layout
@@ -1223,14 +1229,21 @@ impl Timeline {
                 key: self.rows[m.row].key.clone(),
                 line: m.line.saturating_sub(2),
             };
-            self.settle_scroll(data, theme);
+            self.settle_scroll(data, styles);
         }
         self.cursor = Some(self.rows[m.row].key.clone());
     }
 
     /// Draws the rows in `area`, with the cursor's mark, find's matches
     /// and link labels.
-    pub fn render(&self, data: &Data, theme: &Theme, focused: bool, area: Rect, buf: &mut Buffer) {
+    pub fn render(
+        &self,
+        data: &Data,
+        styles: &Styles,
+        focused: bool,
+        area: Rect,
+        buf: &mut Buffer,
+    ) {
         let width = area.width.saturating_sub(GUTTER) as usize;
         self.set_width(width.max(1));
         let bar = u16::from(self.find.is_some());
@@ -1238,7 +1251,7 @@ impl Timeline {
         self.height.set(height);
         self.area
             .set(Rect::new(area.x, area.y, area.width, height as u16));
-        let scene = self.scene(data, theme);
+        let scene = self.scene(data, styles);
         let layout = self.layout(&scene, height);
         let cursor = self.cursor_ix();
         let anchor =
@@ -1248,9 +1261,8 @@ impl Timeline {
             (Some(c), None) => c == ix,
             _ => false,
         };
-        let s = &theme.scheme.highlights;
-        let found = Style::new().bg(theme.color(s.found));
-        let current = Style::new().bg(theme.color(s.found_current));
+        let found = styles.found(false);
+        let current = styles.found(true);
         let mut hints = Vec::new();
         for slice in &layout {
             let lines = self.lines(&scene, slice.ix);
@@ -1260,12 +1272,12 @@ impl Timeline {
                     break;
                 }
                 if picked(slice.ix) && focused {
-                    buf.set_string(area.x, y, "▎", theme.accent());
+                    buf.set_string(area.x, y, "▎", styles.accent());
                 }
                 let x = area.x + GUTTER;
                 buf.set_line(x, y, &lines.lines[line_ix], width as u16);
                 let at = Rect::new(x, y, width as u16, 1);
-                self.draw_selection(slice.ix, line_ix, at, theme, buf);
+                self.draw_selection(slice.ix, line_ix, at, styles, buf);
                 if let Some(find) = &self.find {
                     for m in find.on(slice.ix, line_ix) {
                         let style = if find.current() == Some(m) {
@@ -1305,28 +1317,28 @@ impl Timeline {
         }
         let new_above = self.note_new(&layout);
         let rows = Rect::new(area.x, area.y, area.width, height as u16);
-        self.pills(data, theme, rows, new_above, buf);
+        self.pills(data, styles, rows, new_above, buf);
         // The labels go over each link's start.
         for (n, (x, y, _)) in hints.iter().enumerate().take(LABELS.len()) {
             let label = LABELS.as_bytes()[n] as char;
-            buf.set_string(*x, *y, label.to_string(), theme.key());
+            buf.set_string(*x, *y, label.to_string(), styles.key());
         }
         if let Some(find) = &self.find {
             let y = area.y + area.height.saturating_sub(1);
             let line = ratatui::text::Line::from(vec![
-                Span::styled(" Find ", theme.key()),
-                Span::styled(format!(" {}", find.query), theme.strong()),
-                Span::styled("▏", theme.accent()),
-                Span::styled(format!(" {} ", find.summary()), theme.text()),
-                Span::styled(" ↵ next  ⇧↵ previous  Esc closes", theme.muted()),
+                Span::styled(" Find ", styles.key()),
+                Span::styled(format!(" {}", find.query), styles.strong()),
+                Span::styled("▏", styles.accent()),
+                Span::styled(format!(" {} ", find.summary()), styles.text()),
+                Span::styled(" ↵ next  ⇧↵ previous  Esc closes", styles.muted()),
             ]);
             buf.set_line(area.x, y, &line, area.width);
         }
     }
 
     /// The links in view as [`Self::render`] labels them, to pick from.
-    pub fn take_hints(&mut self, data: &Data, theme: &Theme) {
-        let scene = self.scene(data, theme);
+    pub fn take_hints(&mut self, data: &Data, styles: &Styles) {
+        let scene = self.scene(data, styles);
         let layout = self.layout(&scene, self.height.get().max(1));
         let mut hints = Vec::new();
         for slice in &layout {

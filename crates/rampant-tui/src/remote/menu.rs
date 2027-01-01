@@ -343,8 +343,8 @@ impl View for Menu {
 
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
         match &self.mode {
-            Mode::List => self.list.render(ctx.theme, area, buf, None),
-            Mode::Rename { input, .. } => input.render("Name: ", "", ctx.theme, area, buf),
+            Mode::List => self.list.render(ctx.styles, area, buf, None),
+            Mode::Rename { input, .. } => input.render("Name: ", "", ctx.styles, area, buf),
         }
     }
 

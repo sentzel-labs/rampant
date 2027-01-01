@@ -54,21 +54,21 @@ impl ArchiveView {
     }
 
     fn header(&self, ctx: &Ctx) -> Line<'static> {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let agent = ctx.sidebar.agent(self.session);
         let name = rampant_view::sidebar::model::agent_name(agent);
-        let mut spans = vec![Span::styled(format!(" {name}"), theme.strong())];
+        let mut spans = vec![Span::styled(format!(" {name}"), styles.strong())];
         if let Some(agent) = agent {
             spans.push(Span::styled(
                 format!("  {}", agent.harness.display_name()),
-                theme.muted(),
+                styles.muted(),
             ));
         }
         let state = match agent.is_some_and(|a| a.archived()) {
             true => "  Archived · read-only · ⌃R restores",
             false => "  Restored",
         };
-        spans.push(Span::styled(state, theme.faint()));
+        spans.push(Span::styled(state, styles.faint()));
         Line::from(spans)
     }
 }
@@ -132,7 +132,7 @@ impl View for ArchiveView {
         };
         let data = self.data(ctx);
         self.timeline
-            .render(&data, ctx.theme, ctx.focused, body, buf);
+            .render(&data, ctx.styles, ctx.focused, body, buf);
     }
 
     fn key(&mut self, ctx: &Ctx, key: &Key, out: &mut Out) -> bool {
@@ -145,7 +145,7 @@ impl View for ArchiveView {
             return true;
         }
         let data = Data::of(ctx, self.session, &self.asked, &self.prompts);
-        match self.timeline.key(&data, ctx.theme, key, out) {
+        match self.timeline.key(&data, ctx.styles, key, out) {
             Some(Taken::Done) => {}
             Some(Taken::Output(item)) => {
                 let pager =
@@ -167,7 +167,7 @@ impl View for ArchiveView {
                 );
             }
             Some(Taken::Hints) => {
-                self.timeline.take_hints(&data, ctx.theme);
+                self.timeline.take_hints(&data, ctx.styles);
                 if !self.timeline.hinting() {
                     out.message(Tone::Plain, "No links in view");
                 }
@@ -198,7 +198,7 @@ impl View for ArchiveView {
                 true
             }
             Cmd::StepMessage { forward } => {
-                self.timeline.step_prompt(&data, ctx.theme, forward, out);
+                self.timeline.step_prompt(&data, ctx.styles, forward, out);
                 true
             }
             _ => false,

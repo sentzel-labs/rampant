@@ -148,14 +148,6 @@ pub enum Cmd {
     OpenPort,
     /// Lists the jobs, runaways first, to stop one.
     StopProcess,
-    /// Lists the built-in themes, showing each as it is highlighted, to
-    /// keep one.
-    SelectTheme,
-    /// Shows the next or previous built-in theme in the picker's order,
-    /// wrapping, and keeps it once the steps pause.
-    StepTheme {
-        forward: bool,
-    },
     /// Shows the changes panel over the tabs, or back beside them.
     MaximiseChanges,
     /// Asks for the name of a project's new worktree.
@@ -409,9 +401,6 @@ impl Cmd {
             "show-processes" => ShowProcesses,
             "open-port" => OpenPort,
             "stop-process" => StopProcess,
-            "select-theme" => SelectTheme,
-            "next-theme" => StepTheme { forward: true },
-            "previous-theme" => StepTheme { forward: false },
             "maximise-changes" => MaximiseChanges,
             "new-worktree" => NewWorktree,
             "open-branch" => OpenBranch,

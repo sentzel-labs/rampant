@@ -62,7 +62,7 @@ impl Source for Peek {
     }
 
     fn entries(&self, ctx: &Ctx) -> Vec<Entry> {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let mut out = Vec::new();
         let row = ctx.sidebar.agent(self.session);
         if let Some(row) = row {
@@ -78,17 +78,17 @@ impl Source for Peek {
             if let Some((project, _, at)) = ctx.sidebar.place(row) {
                 line.push_str(&format!(" · {project} · {at}"));
             }
-            out.push(Entry::text(line, theme.muted()));
+            out.push(Entry::text(line, styles.muted()));
         }
         let preview = match &self.came {
             None => {
-                out.push(Entry::text("Reading…", theme.faint()));
+                out.push(Entry::text("Reading…", styles.faint()));
                 None
             }
             Some(Err(why)) => {
                 out.push(Entry::text(
                     format!("Couldn't read it: {why}"),
-                    theme.fg(theme.scheme.fail),
+                    styles.fg(styles.colors.fail),
                 ));
                 None
             }
@@ -101,7 +101,7 @@ impl Source for Peek {
             out.push(Entry::blank());
             out.push(Entry::heading("Waiting on", ctx));
             for line in wrap(&holds, super::WIDTH) {
-                out.push(Entry::text(line, theme.fg(theme.scheme.wait)));
+                out.push(Entry::text(line, styles.fg(styles.colors.wait)));
             }
         }
         for (heading, excerpt) in [
@@ -118,7 +118,7 @@ impl Source for Peek {
                 lines.push("…".to_owned());
             }
             for line in lines {
-                out.push(Entry::text(line, theme.text()));
+                out.push(Entry::text(line, styles.text()));
             }
         }
         if matches!(
@@ -131,11 +131,11 @@ impl Source for Peek {
                 })))
         ) {
             out.push(Entry::blank());
-            out.push(Entry::text("Nothing said yet.", theme.faint()));
+            out.push(Entry::text("Nothing said yet.", styles.faint()));
         }
         out.push(Entry::blank());
         out.push(
-            Entry::text("Open the agent", theme.accent())
+            Entry::text("Open the agent", styles.accent())
                 .act(Act::Open(Item::Session(self.session))),
         );
         out

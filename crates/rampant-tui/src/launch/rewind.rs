@@ -285,7 +285,7 @@ impl View for Rewind {
     }
 
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let mut body = vec![(
             Kind::Muted,
             "Choose where the conversation ends.".to_owned(),
@@ -336,7 +336,7 @@ impl View for Rewind {
                 false => sheet::button("Enter", label),
             });
         }
-        sheet::draw(theme, &body, &buttons, area, buf);
+        sheet::draw(styles, &body, &buttons, area, buf);
     }
 
     fn takes_focus(&self) -> bool {

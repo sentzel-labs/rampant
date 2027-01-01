@@ -49,9 +49,9 @@ impl MetricsView {
     }
 
     fn lines(&self, ctx: &Ctx) -> Vec<Line<'static>> {
-        let muted = ctx.theme.muted();
-        let text = ctx.theme.text();
-        let accent = ctx.theme.accent();
+        let muted = ctx.styles.muted();
+        let text = ctx.styles.text();
+        let accent = ctx.styles.accent();
         let windows: Vec<Span> = (METRICS_WINDOWS.iter().enumerate())
             .flat_map(|(i, d)| {
                 let style = if i == self.window { accent } else { muted };

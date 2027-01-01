@@ -8,7 +8,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Widget};
 
 use crate::keys::is;
-use crate::theme::Theme;
+use crate::style::Styles;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Input {
@@ -155,16 +155,16 @@ impl Input {
         &self,
         prompt: &str,
         placeholder: &str,
-        theme: &Theme,
+        styles: &Styles,
         area: Rect,
         buf: &mut Buffer,
     ) {
-        let mut spans = vec![Span::styled(prompt.to_owned(), theme.accent())];
+        let mut spans = vec![Span::styled(prompt.to_owned(), styles.accent())];
         let (shown, _) = self.window(prompt, area.width);
         if self.text.is_empty() {
-            spans.push(Span::styled(placeholder.to_owned(), theme.faint()));
+            spans.push(Span::styled(placeholder.to_owned(), styles.faint()));
         } else {
-            spans.push(Span::styled(shown.to_owned(), theme.text()));
+            spans.push(Span::styled(shown.to_owned(), styles.text()));
         }
         Paragraph::new(Line::from(spans)).render(area, buf);
     }

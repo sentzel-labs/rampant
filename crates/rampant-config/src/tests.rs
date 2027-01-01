@@ -1,5 +1,5 @@
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 use super::*;
@@ -468,13 +468,7 @@ fn the_path_follows_rampant_config_then_xdg_then_home() {
 fn a_missing_file_is_every_default() {
     let dir = tempfile::tempdir().unwrap();
     assert_eq!(
-        load_with_env(
-            &dir.path().join("config.yaml"),
-            "x",
-            dir.path(),
-            &env(dir.path(), dir.path()),
-            Themes::default()
-        ),
+        load(&dir.path().join("config.yaml"), "x", dir.path()),
         Parsed::defaults()
     );
     let unreadable = load(dir.path(), "x", dir.path());
@@ -1094,25 +1088,6 @@ fn problems_list_errors_first_then_by_line() {
             (Severity::Warning, Some(3)),
         ]
     );
-}
-
-/// Ghostty's files under `home` and `xdg` only, without bundled themes.
-fn env(home: &Path, xdg: &Path) -> ghostty::Env {
-    ghostty::Env {
-        home: home.to_owned(),
-        xdg: xdg.to_owned(),
-        theme_dirs: Vec::new(),
-    }
-}
-
-fn from_home(home: &Path) -> Parsed {
-    load_with_env(
-        &home.join("config.yaml"),
-        "dev-x",
-        home,
-        &env(home, &home.join("xdg")),
-        Themes::default(),
-    )
 }
 
 #[test]
@@ -1742,472 +1717,6 @@ fn scripts_bind_only_personal_names_without_arguments() {
 }
 
 #[test]
-fn theme_types_parse_format_and_resolve() {
-    let fold = |label: &str| {
-        let label = label.to_lowercase().replace('é', "e");
-        label.replace(' ', "-").replace('\'', "")
-    };
-    for (at, &id) in ThemeId::ALL.iter().enumerate() {
-        let slug = id.as_str();
-        if id == ThemeId::Default {
-            assert_eq!((at, slug, id.label()), (0, "default", "Default Dark"));
-        } else {
-            assert_eq!(slug, fold(id.label()), "a theme is called by its name");
-        }
-        assert_eq!(id.to_string(), slug);
-        assert_eq!(id.is_default(), id == ThemeId::Default);
-        assert_eq!(ThemeId::parse(slug), Some(id));
-        assert!(!id.is_custom());
-
-        let setting = ThemeSetting::Fixed(id);
-        assert_eq!(setting.as_str(), slug);
-        assert_eq!(setting.to_string(), slug);
-        assert_eq!(setting.label(), id.label());
-        assert_eq!(setting.is_default(), id.is_default());
-        assert_eq!(ThemeSetting::parse(slug), Some(setting));
-        for dark in [false, true] {
-            let resolved =
-                setting.resolve(dark, ThemeId::CatppuccinLatte, ThemeId::CatppuccinMocha);
-            assert_eq!(resolved, id);
-        }
-    }
-    // By name after the default, which also has each only once.
-    let names: Vec<_> = (ThemeId::ALL[1..].iter())
-        .map(|id| fold(id.label()))
-        .collect();
-    assert!(names.is_sorted_by(|a, b| a < b), "{names:?}");
-    assert!(ThemeId::CatppuccinMocha.is_dark());
-    assert!(!ThemeId::CatppuccinLatte.is_dark());
-
-    assert_eq!(ThemeId::default(), ThemeId::Default);
-    assert_eq!(
-        ThemeSetting::default(),
-        ThemeSetting::Fixed(ThemeId::Default)
-    );
-    assert_eq!(ThemeSetting::ALL.len(), ThemeId::ALL.len() + 1);
-    assert_eq!(
-        ThemeSetting::ALL[..2],
-        [ThemeSetting::default(), ThemeSetting::System]
-    );
-    let after = ThemeSetting::ALL[2..].iter().copied();
-    assert!(after.eq(ThemeId::ALL[1..].iter().map(|&id| ThemeSetting::Fixed(id))));
-
-    assert_eq!(ThemeSetting::System.as_str(), "system");
-    assert_eq!(ThemeSetting::System.to_string(), "system");
-    assert_eq!(ThemeSetting::System.label(), "Follow system");
-    assert!(!ThemeSetting::System.is_default());
-    assert_eq!(ThemeSetting::parse("system"), Some(ThemeSetting::System));
-    assert_eq!(
-        ThemeSetting::System.resolve(false, ThemeId::CatppuccinLatte, ThemeId::CatppuccinMocha),
-        ThemeId::CatppuccinLatte
-    );
-    assert_eq!(
-        ThemeSetting::System.resolve(true, ThemeId::CatppuccinLatte, ThemeId::CatppuccinMocha),
-        ThemeId::CatppuccinMocha
-    );
-
-    for bad in [
-        "",
-        "unknown",
-        "Default",
-        "catppuccin-frappé",
-        "mocha",
-        "solarized",
-        "github",
-        "gruvbox",
-        "rosé-pine",
-    ] {
-        assert_eq!(ThemeId::parse(bad), None, "{bad}");
-        assert_eq!(ThemeSetting::parse(bad), None, "{bad}");
-    }
-    assert_eq!(ThemeId::parse("system"), None);
-}
-
-#[test]
-fn theme_keys_parse_override_and_diagnose() {
-    // Defaults
-    let defaults = config("");
-    assert_eq!(defaults.ui.theme, ThemeSetting::Fixed(ThemeId::Default));
-    assert_eq!(defaults.ui.light_theme, ThemeId::CatppuccinLatte);
-    assert_eq!(defaults.ui.dark_theme, ThemeId::Default);
-
-    // All valid slugs for ui.theme
-    for &expected in ThemeSetting::ALL {
-        let slug = expected.as_str();
-        let parsed = parse(&format!("ui:\n  theme: {slug}\n"));
-        assert!(
-            parsed.diagnostics.is_empty(),
-            "{slug}: {:?}",
-            parsed.diagnostics
-        );
-        assert_eq!(parsed.config.unwrap().ui.theme, expected, "{slug}");
-    }
-
-    // All valid built-in slugs for ui.light_theme and ui.dark_theme
-    for &id in ThemeId::ALL {
-        let slug = id.as_str();
-        let parsed = parse(&format!(
-            "ui:\n  light_theme: {slug}\n  dark_theme: {slug}\n"
-        ));
-        assert!(
-            parsed.diagnostics.is_empty(),
-            "{slug}: {:?}",
-            parsed.diagnostics
-        );
-        let cfg = parsed.config.unwrap();
-        assert_eq!(cfg.ui.light_theme, id, "{slug}");
-        assert_eq!(cfg.ui.dark_theme, id, "{slug}");
-    }
-
-    // Reject "system" for light_theme/dark_theme and unknown names, keeping other valid keys
-    let parsed = parse(
-        "ui:\n  theme: system\n  light_theme: system\n  dark_theme: unknown\n  project_icons: false\n",
-    );
-    let cfg = parsed.config.as_ref().unwrap();
-    assert_eq!(cfg.ui.theme, ThemeSetting::System);
-    assert_eq!(cfg.ui.light_theme, ThemeId::CatppuccinLatte);
-    assert_eq!(cfg.ui.dark_theme, ThemeId::Default);
-    assert!(!cfg.ui.project_icons);
-    assert_eq!(parsed.source("ui.theme"), Source::File);
-    assert_eq!(parsed.source("ui.light_theme"), Source::Default);
-    assert_eq!(parsed.source("ui.dark_theme"), Source::Default);
-    assert_eq!(
-        rendered(&parsed),
-        [
-            "config.yaml:3: ui.light_theme: expected a theme's name, not \"system\"; \
-             Select theme… in the command palette lists them",
-            "config.yaml:4: ui.dark_theme: expected a theme's name, not \"unknown\"; \
-             Select theme… in the command palette lists them",
-        ]
-    );
-
-    // A family's name and a misspelt one say what may be meant.
-    let bad_theme = parse("ui:\n  theme: solarized\n  dark_theme: Tokio Night\n");
-    assert_eq!(
-        rendered(&bad_theme),
-        [
-            "config.yaml:2: ui.theme: expected a theme's name or system, not \"solarized\"; \
-             did you mean solarized-dark or solarized-light?",
-            "config.yaml:3: ui.dark_theme: expected a theme's name, not \"Tokio Night\"; \
-             did you mean tokyo-night?",
-        ]
-    );
-
-    // Non-scalar values are diagnosed cleanly
-    let non_scalar = parse("ui:\n  theme: [default]\n  light_theme: { a: b }\n");
-    assert_eq!(non_scalar.diagnostics.len(), 2);
-    assert!(rendered(&non_scalar)[0].contains("not a list"));
-    assert!(rendered(&non_scalar)[1].contains("not a mapping"));
-
-    // Channel override precedence (and invalid channel value falls back to file value)
-    let overridden = parse(
-        "ui:\n  theme: catppuccin-mocha\n  light_theme: catppuccin-latte\n  dark_theme: catppuccin-frappe\n\
-         channels:\n  dev-x:\n    ui:\n      theme: system\n      light_theme: default\n      dark_theme: catppuccin-macchiato\n",
-    );
-    assert!(
-        overridden.diagnostics.is_empty(),
-        "{:?}",
-        overridden.diagnostics
-    );
-    let cfg = overridden.config.as_ref().unwrap();
-    assert_eq!(cfg.ui.theme, ThemeSetting::System);
-    assert_eq!(cfg.ui.light_theme, ThemeId::Default);
-    assert_eq!(cfg.ui.dark_theme, ThemeId::CatppuccinMacchiato);
-    assert_eq!(overridden.source("ui.theme"), Source::Channel);
-    assert_eq!(overridden.source("ui.light_theme"), Source::Channel);
-    assert_eq!(overridden.source("ui.dark_theme"), Source::Channel);
-
-    let bad_channel = parse(
-        "ui:\n  dark_theme: catppuccin-mocha\n\
-         channels:\n  dev-x:\n    ui:\n      dark_theme: system\n",
-    );
-    assert_eq!(bad_channel.diagnostics.len(), 1);
-    assert_eq!(
-        bad_channel.diagnostics[0].key.as_deref(),
-        Some("channels.dev-x.ui.dark_theme")
-    );
-    assert_eq!(
-        bad_channel.config.as_ref().unwrap().ui.dark_theme,
-        ThemeId::CatppuccinMocha
-    );
-    assert_eq!(bad_channel.source("ui.dark_theme"), Source::File);
-}
-
-#[test]
-fn theme_keys_show_settings_and_with_setting_round_trip() {
-    let home = Path::new(HOME);
-    let defaults = Parsed::defaults();
-    let default_cfg = defaults.config.as_ref().unwrap();
-
-    let shown = show(default_cfg, &defaults);
-    let shown_row = |key: &str| shown.iter().find(|r| r.key == key).unwrap();
-    assert_eq!(
-        (
-            shown_row("ui.theme").value.as_str(),
-            shown_row("ui.theme").source
-        ),
-        ("default", Source::Default)
-    );
-    assert_eq!(
-        (
-            shown_row("ui.light_theme").value.as_str(),
-            shown_row("ui.light_theme").source
-        ),
-        ("catppuccin-latte", Source::Default)
-    );
-    assert_eq!(
-        (
-            shown_row("ui.dark_theme").value.as_str(),
-            shown_row("ui.dark_theme").source
-        ),
-        ("default", Source::Default)
-    );
-
-    let rows = settings(default_cfg, &defaults);
-    for (key, value) in [
-        ("ui.theme", "default"),
-        ("ui.light_theme", "catppuccin-latte"),
-        ("ui.dark_theme", "default"),
-    ] {
-        let row = rows.iter().find(|r| r.key == key).unwrap();
-        assert_eq!(row.value, value, "{key}");
-        assert!(!row.unset, "{key}");
-        assert_eq!(row.source, Source::Default, "{key}");
-        assert_eq!(row.line, None, "{key}");
-        assert_eq!(row.lock, None, "{key}");
-    }
-
-    // with_setting edits and resets for all three keys
-    let mut text = "# top\nui:\n  project_icons: false # keep\n".to_owned();
-    text = with_setting(&text, "stable", home, &[], "ui.theme", Some("system")).unwrap();
-    text = with_setting(
-        &text,
-        "stable",
-        home,
-        &[],
-        "ui.light_theme",
-        Some("catppuccin-latte"),
-    )
-    .unwrap();
-    text = with_setting(
-        &text,
-        "stable",
-        home,
-        &[],
-        "ui.dark_theme",
-        Some("catppuccin-mocha"),
-    )
-    .unwrap();
-    assert_eq!(
-        text,
-        "# top\nui:\n  project_icons: false # keep\n  theme: system\n  light_theme: catppuccin-latte\n  dark_theme: catppuccin-mocha\n"
-    );
-
-    let parsed = super::parse(&text, "stable", home);
-    let rows = settings(parsed.config.as_ref().unwrap(), &parsed);
-    let row = |key: &str| rows.iter().find(|r| r.key == key).unwrap();
-    assert_eq!(
-        (
-            row("ui.theme").value.as_str(),
-            row("ui.theme").source,
-            row("ui.theme").line
-        ),
-        ("system", Source::File, Some(4))
-    );
-    assert_eq!(
-        (
-            row("ui.light_theme").value.as_str(),
-            row("ui.light_theme").source,
-            row("ui.light_theme").line
-        ),
-        ("catppuccin-latte", Source::File, Some(5))
-    );
-    assert_eq!(
-        (
-            row("ui.dark_theme").value.as_str(),
-            row("ui.dark_theme").source,
-            row("ui.dark_theme").line
-        ),
-        ("catppuccin-mocha", Source::File, Some(6))
-    );
-
-    // Update in place, then reject invalid values
-    text = with_setting(
-        &text,
-        "stable",
-        home,
-        &[],
-        "ui.theme",
-        Some("catppuccin-frappe"),
-    )
-    .unwrap();
-    assert!(text.contains("  theme: catppuccin-frappe\n"));
-    assert!(with_setting(&text, "stable", home, &[], "ui.light_theme", Some("system")).is_err());
-    assert!(with_setting(&text, "stable", home, &[], "ui.dark_theme", Some("system")).is_err());
-    assert!(with_setting(&text, "stable", home, &[], "ui.theme", Some("bogus")).is_err());
-
-    // Reset all three keys
-    text = with_setting(&text, "stable", home, &[], "ui.theme", None).unwrap();
-    text = with_setting(&text, "stable", home, &[], "ui.light_theme", None).unwrap();
-    text = with_setting(&text, "stable", home, &[], "ui.dark_theme", None).unwrap();
-    assert_eq!(text, "# top\nui:\n  project_icons: false # keep\n");
-}
-
-/// A Ghostty config under `home/xdg/ghostty` with a theme of its own.
-fn ghostty_fixture(home: &Path) -> PathBuf {
-    let dir = home.join("xdg").join("ghostty");
-    fs::create_dir_all(dir.join("themes")).unwrap();
-    fs::write(
-        dir.join("themes/Fixture"),
-        "background = #202020\nforeground = c0c0c0\npalette = 1=#00ff00\npalette = 2=#0000ff\ncursor-color = #ff00ff\n",
-    )
-    .unwrap();
-    fs::write(
-        dir.join("config"),
-        "theme = Fixture\npalette = 1=#ff0000\nbackground = \"#101010\"\n\
-         config-file = ?extra\nconfig-file = ?absent\n",
-    )
-    .unwrap();
-    fs::write(
-        dir.join("extra"),
-        "cursor-style-blink = false\nconfig-file = config\n",
-    )
-    .unwrap();
-    dir
-}
-
-#[test]
-fn terminals_follow_ghostty_under_explicit_keys() {
-    let dir = tempfile::tempdir().unwrap();
-    let home = dir.path();
-    let ghostty = ghostty_fixture(home);
-    let rampant = home.join("config.yaml");
-    fs::write(&rampant, "terminal: {theme: ghostty}\n").unwrap();
-    let parsed = from_home(home);
-    assert_eq!(parsed.diagnostics, []);
-    let config = parsed.config.clone().unwrap();
-    let found = config.terminal.ghostty.as_deref().unwrap();
-    assert_eq!(
-        found.files,
-        [ghostty.join("config"), ghostty.join("extra")].map(|p| p.display().to_string())
-    );
-    assert_eq!(found.theme.as_deref(), Some("Fixture"));
-    let colors = found.dark;
-    assert_eq!(found.light, colors);
-    assert_eq!(colors.background, [0x10; 3]);
-    assert_eq!(colors.foreground, [0xc0; 3]);
-    assert_eq!(colors.ansi[1], [0xff, 0, 0], "the config's palette wins");
-    assert_eq!(colors.ansi[2], [0, 0, 0xff], "the theme's fills in");
-    assert_eq!(colors.ansi[3], [0xf0, 0xc6, 0x74], "Ghostty's default");
-    assert_eq!(colors.cursor, [0xff, 0, 0xff]);
-    assert_eq!(colors.cursor_text, [0x10; 3]);
-    assert_eq!(colors.bold, colors.foreground);
-    assert!(!config.terminal.cursor_blink);
-    assert_eq!(parsed.source("terminal.cursor_blink"), Source::Ghostty);
-    for watched in [
-        "config",
-        "config.ghostty",
-        "extra",
-        "absent",
-        "themes/Fixture",
-    ] {
-        assert!(parsed.watch.contains(&ghostty.join(watched)), "{watched}");
-    }
-
-    // An explicit key wins over Ghostty's.
-    fs::write(&rampant, "terminal: {theme: ghostty, cursor_blink: true}\n").unwrap();
-    let parsed = from_home(home);
-    assert_eq!(parsed.source("terminal.cursor_blink"), Source::File);
-    assert!(parsed.config.unwrap().terminal.cursor_blink);
-    fs::write(&rampant, "terminal: {theme: ghostty}\n").unwrap();
-
-    // Unset in Ghostty's config: Ghostty's defaults.
-    fs::write(ghostty.join("config"), "theme = Fixture\n").unwrap();
-    let config = from_home(home).config.unwrap();
-    assert!(config.terminal.cursor_blink);
-    assert_eq!(config.terminal.ghostty.unwrap().dark.background, [0x20; 3]);
-
-    // `app` leaves every key and colour to rampant.
-    fs::write(&rampant, "terminal: {theme: app}\n").unwrap();
-    let parsed = from_home(home);
-    assert_eq!(parsed.config.unwrap().terminal.ghostty, None);
-    assert_eq!(parsed.watch, Vec::<PathBuf>::new());
-}
-
-#[test]
-fn a_ghostty_theme_pair_gives_each_appearance_its_colours() {
-    let dir = tempfile::tempdir().unwrap();
-    let home = dir.path();
-    let ghostty = ghostty_fixture(home);
-    let bundled = home.join("bundled");
-    fs::create_dir_all(&bundled).unwrap();
-    fs::write(
-        bundled.join("Day"),
-        "background=#eeeeee\nforeground=#111111",
-    )
-    .unwrap();
-    fs::write(ghostty.join("config"), "theme = dark:Fixture, light:Day\n").unwrap();
-    fs::write(home.join("config.yaml"), "terminal:\n  theme: ghostty\n").unwrap();
-    let mut env = env(home, &home.join("xdg"));
-    env.theme_dirs = vec![bundled.clone()];
-    let parsed = load_with_env(
-        &home.join("config.yaml"),
-        "dev-x",
-        home,
-        &env,
-        Themes::default(),
-    );
-    assert_eq!(parsed.diagnostics, []);
-    let found = parsed.config.unwrap().terminal.ghostty.unwrap();
-    assert_eq!(found.dark.background, [0x20; 3]);
-    assert_eq!(found.light.background, [0xee; 3]);
-    assert_eq!(found.light.foreground, [0x11; 3]);
-    // A user theme of the same name would shadow the bundled one.
-    assert!(parsed.watch.contains(&ghostty.join("themes/Day")));
-    assert!(parsed.watch.contains(&bundled.join("Day")));
-}
-
-#[test]
-fn ghostty_problems_are_warnings_on_terminal_theme() {
-    let dir = tempfile::tempdir().unwrap();
-    let home = dir.path();
-    fs::write(home.join("config.yaml"), "terminal:\n  theme: ghostty\n").unwrap();
-    let parsed = from_home(home);
-    let shown = rendered(&parsed);
-    assert_eq!(shown.len(), 1, "{shown:?}");
-    assert!(
-        shown[0].starts_with("config.yaml:2: warning: terminal.theme: no Ghostty config in "),
-        "{shown:?}"
-    );
-    assert!(shown[0].ends_with("; terminals use Rampant's theme colours"));
-    let config = parsed.config.unwrap();
-    assert_eq!(config.terminal.ghostty, None);
-    assert!(!config.terminal.cursor_blink);
-    assert!(parsed.watch.contains(&home.join("xdg/ghostty/config")));
-
-    let ghostty = home.join("xdg").join("ghostty");
-    fs::create_dir_all(&ghostty).unwrap();
-    fs::write(
-        ghostty.join("config"),
-        "theme = Nowhere\nconfig-file = gone\n",
-    )
-    .unwrap();
-    let parsed = from_home(home);
-    assert_eq!(
-        rendered(&parsed),
-        [
-            format!(
-                "config.yaml:2: warning: terminal.theme: Ghostty: config-file {} not found",
-                ghostty.join("gone").display()
-            ),
-            "config.yaml:2: warning: terminal.theme: Ghostty: theme \"Nowhere\" not found; using Ghostty's default colours".to_owned(),
-        ]
-    );
-    let found = parsed.config.unwrap().terminal.ghostty.unwrap();
-    assert_eq!(found.dark.background, [0x28, 0x2c, 0x34]);
-}
-
-#[test]
 fn ci_is_project_only() {
     for text in [
         "ci: {notify_success: true}",
@@ -2444,46 +1953,6 @@ fn a_channels_github_actions_replace_or_leave_the_files() {
 }
 
 #[test]
-fn a_theme_file_can_be_chosen_wherever_a_theme_can() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("config.yaml");
-    fs::create_dir(dir.path().join("themes")).unwrap();
-    let file = dir.path().join("themes/mine.yaml");
-    let theme = "background: \"#1e2326\"\nforeground: \"#d3c6aa\"\naccent: \"#7fbbb3\"\n\
-        red: \"#e67e80\"\ngreen: \"#a7c080\"\nyellow: \"#dbbc7f\"\npurple: \"#d699b6\"\n\
-        cyan: \"#83c092\"\n";
-    fs::write(&file, theme).unwrap();
-    let text = "ui:\n  theme: mine\n  dark_theme: mine\n  light_theme: min\n";
-    fs::write(&path, text).unwrap();
-    let parsed = load(&path, "stable", dir.path());
-    let ui = &parsed.config.as_ref().unwrap().ui;
-    let mine = ui.custom_themes[0];
-    assert_eq!(ui.theme, ThemeSetting::Fixed(mine));
-    assert_eq!(ui.dark_theme, mine);
-    // The names a theme can have include the user's.
-    assert_eq!(parsed.diagnostics.len(), 1);
-    assert!(parsed.diagnostics[0].message.contains("did you mean mine?"));
-    assert!(parsed.watch.contains(&file));
-
-    // Written by name, once its file is known.
-    let set = |themes: &[ThemeId]| {
-        with_setting("", "stable", dir.path(), themes, "ui.theme", Some("mine"))
-    };
-    assert_eq!(set(&[mine]).unwrap(), "ui:\n  theme: mine\n");
-    assert!(set(&[]).is_err());
-
-    // A broken file's problem comes before the setting it breaks.
-    fs::write(&file, "background: [\n").unwrap();
-    let broken = load(&path, "stable", dir.path());
-    assert_eq!(
-        broken.diagnostics[0].file.as_deref(),
-        Some("themes/mine.yaml")
-    );
-    assert_eq!(broken.diagnostics.len(), 4);
-    assert_eq!(broken.config.unwrap().ui.theme, ThemeSetting::default());
-}
-
-#[test]
 fn devices_are_off_by_default_and_as_many_as_fit() {
     let c = Config::default();
     assert!(!c.devices.enabled);
@@ -2577,4 +2046,28 @@ fn instruction_lines_defaults_to_100_and_0_turns_it_off() {
             "config.yaml:1: agents.instruction_lines: expected a number of lines, or 0 for off, not \"lots\""
         ]
     );
+}
+
+#[test]
+fn old_theme_settings_and_theme_files_are_read_without_a_word() {
+    let text = "ui:\n  theme: catppuccin-mocha\n  light_theme: mine\n  dark_theme: system\n  \
+                project_icons: false\nterminal:\n  theme: ghostty\n  cursor_blink: true\n\
+                channels:\n  dev-x:\n    ui: {theme: nord}\n";
+    let parsed = parse(text);
+    assert_eq!(parsed.diagnostics, [], "{:?}", rendered(&parsed));
+    let config = parsed.config.unwrap();
+    assert!(!config.ui.project_icons);
+    assert!(config.terminal.cursor_blink);
+    // A theme file beside the config is left alone.
+    let dir = tempfile::tempdir().unwrap();
+    fs::create_dir_all(dir.path().join("themes")).unwrap();
+    fs::write(
+        dir.path().join("themes/mine.yaml"),
+        "background: '#000000'\n",
+    )
+    .unwrap();
+    fs::write(dir.path().join("config.yaml"), "ui:\n  theme: mine\n").unwrap();
+    let parsed = load(&dir.path().join("config.yaml"), "x", dir.path());
+    assert_eq!(parsed.diagnostics, []);
+    assert!(parsed.config.is_some());
 }

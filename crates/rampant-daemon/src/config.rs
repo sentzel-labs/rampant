@@ -13,10 +13,7 @@
 //!
 //! The watcher looks at the file's metadata every [`POLL`], so a save by
 //! rename, a symlink pointed elsewhere and a file created later are all
-//! seen, and reads it once it has stopped changing for [`SETTLE`]. It
-//! looks the same way at the other files the last reading named
-//! (`Parsed::watch`): Ghostty's config and theme with
-//! `terminal.theme: ghostty`, and the user's theme files.
+//! seen, and reads it once it has stopped changing for [`SETTLE`].
 
 use rampant_core::os::MetadataExt;
 use std::fs;
@@ -38,9 +35,6 @@ pub(crate) const POLL: Duration = Duration::from_millis(250);
 /// How long the metadata must stay the same before the file is read, so a
 /// save in several writes is read once.
 pub(crate) const SETTLE: Duration = Duration::from_millis(50);
-/// How many times in a row the config is read again because the reading
-/// before it named other files. More changes wait for the next look.
-const REREADS: usize = 3;
 
 /// The config in force and the file's problems as last read.
 pub struct Settings {
@@ -58,8 +52,6 @@ pub struct Settings {
     /// The file as rampantd last wrote and read it, which the watcher has
     /// no need to read again.
     written: Mutex<Option<Stamp>>,
-    /// The other files the last reading depends on.
-    watch: Mutex<Vec<PathBuf>>,
 }
 
 /// What a reading of the file changed.
@@ -104,7 +96,6 @@ impl Default for Settings {
             hosts: Default::default(),
             io: Mutex::new(()),
             written: Mutex::new(None),
-            watch: Mutex::new(Vec::new()),
         }
     }
 }
@@ -122,7 +113,6 @@ impl Settings {
             hosts: Default::default(),
             io: Mutex::new(()),
             written: Mutex::new(None),
-            watch: Mutex::new(Vec::new()),
         };
         settings.reload();
         settings
@@ -196,17 +186,12 @@ impl Settings {
                 .map(|p| p.display().to_string())
                 .unwrap_or_default(),
             editor: current.config.editor.clone(),
-            custom_themes: current.config.ui.custom_themes.clone(),
-            theme: current.config.ui.theme,
-            light_theme: current.config.ui.light_theme,
-            dark_theme: current.config.ui.dark_theme,
             cursor_blink: current.config.terminal.cursor_blink,
             copy_on_select: current.config.terminal.copy_on_select,
             status_bar: current.config.status_bar.layout(),
             usage_meters: current.config.status_bar.usage_style,
             project_icons: current.config.ui.project_icons,
             project_icon_size: current.config.ui.project_icon_size,
-            ghostty: current.config.terminal.ghostty.clone(),
             interaction: Box::new(rampant_protocol::Interaction {
                 keys: current.config.keys.clone(),
                 scripts: current.config.scripts.clone(),
@@ -235,9 +220,8 @@ impl Settings {
     /// Writes `value` into the file as the setting `key`, or takes the
     /// key out of it with `None`, and reads the file again.
     fn set(&self, key: &str, value: Option<&str>) -> Result<Change, String> {
-        let themes = self.config().ui.custom_themes.clone();
         self.edit(|text, channel, home| {
-            rampant_config::with_setting(text, channel, home, &themes, key, value)
+            rampant_config::with_setting(text, channel, home, key, value)
         })
     }
 
@@ -354,17 +338,13 @@ impl Settings {
     /// [`Self::reload`], `io` held.
     fn read(&self) -> Change {
         let parsed = match &self.path {
-            Some(path) => {
-                let themes = self.config().ui.custom_themes.clone();
-                rampant_config::reload(path, &self.channel, &self.home, &themes)
-            }
+            Some(path) => rampant_config::load(path, &self.channel, &self.home),
             None => Parsed::defaults(),
         };
         let file = self.path.as_deref().map_or("config", file_name);
         for diagnostic in &parsed.diagnostics {
             eprintln!("rampantd: {}", diagnostic.render(file));
         }
-        *self.watch.lock().unwrap() = parsed.watch.clone();
         let mut current = self.current.lock().unwrap();
         // A file that doesn't read keeps the settings of the last that did.
         let settings = match &parsed.config {
@@ -557,70 +537,41 @@ impl Stamp {
     }
 }
 
-/// Watches the file, and the others its last reading depends on, while
-/// rampantd runs, publishing the `Workspace` topic again when what it holds
-/// changes.
+/// Watches the file while rampantd runs, publishing the `Workspace` topic
+/// again when what it holds changes.
 pub(crate) fn watch(shared: Weak<Shared>) {
     let Some(path) = shared.upgrade().and_then(|s| s.settings.path.clone()) else {
         return;
     };
-    // The file first, then the others.
-    let watched = move |settings: &Settings| {
-        let mut paths = vec![path.clone()];
-        paths.extend(settings.watch.lock().unwrap().iter().cloned());
-        paths
-    };
-    let stamps = |paths: &[PathBuf]| paths.iter().map(|p| Stamp::of(p)).collect::<Vec<_>>();
     let _ = thread::Builder::new()
         .name("rampantd-config".into())
         .spawn(move || {
-            let Some(first) = shared.upgrade() else {
-                return;
-            };
-            let mut paths = watched(&first.settings);
-            drop(first);
-            let mut seen = stamps(&paths);
+            let mut seen = Stamp::of(&path);
             loop {
                 thread::sleep(POLL);
                 let Some(shared) = shared.upgrade() else {
                     return;
                 };
                 shared.status_bar().look_for_folder(&shared.settings);
-                let now_paths = watched(&shared.settings);
-                let mut now = stamps(&now_paths);
-                if now_paths == paths && now == seen {
+                let mut now = Stamp::of(&path);
+                if now == seen {
                     continue;
                 }
                 loop {
                     thread::sleep(SETTLE);
-                    let settled = stamps(&now_paths);
+                    let settled = Stamp::of(&path);
                     if settled == now {
                         break;
                     }
                     now = settled;
                 }
                 // Only rampantd's own write, which it has read.
-                let written = now_paths == paths
-                    && now[1..] == seen[1..]
-                    && shared.settings.written.lock().unwrap().as_ref() == Some(&now[0]);
-                paths = now_paths;
+                let written = shared.settings.written.lock().unwrap().as_ref() == Some(&now);
                 seen = now;
                 if written {
                     continue;
                 }
                 applied(&shared, shared.settings.reload());
-                // The reading may depend on other files now. Those may have
-                // changed since it read them, so it is read again with their
-                // stamps taken first.
-                for _ in 0..REREADS {
-                    let next = watched(&shared.settings);
-                    if next == paths {
-                        break;
-                    }
-                    seen = stamps(&next);
-                    paths = next;
-                    applied(&shared, shared.settings.reload());
-                }
             }
         });
 }

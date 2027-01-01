@@ -16,7 +16,7 @@ use ratatui::backend::Backend;
 
 use crate::app::{App, Effect, Exit, Setup};
 use crate::event::{Event, Events};
-use crate::theme::{self, Depth};
+use crate::terminal::colors::Depth;
 
 /// How many events one turn of the loop applies before it draws.
 const BATCH: usize = 256;
@@ -229,7 +229,8 @@ pub(crate) fn run_tty(
     let mut guard = crate::term::Guard::enter()?;
     // Asked before the input thread reads the terminal, which would take
     // the answer for keys.
-    let light = crate::themes::background::query().unwrap_or_else(|| theme::light_background(var));
+    let light = crate::terminal::background::query()
+        .unwrap_or_else(|| crate::terminal::background::light_background(var));
     let setup = Setup {
         depth: Depth::detect(var),
         light,

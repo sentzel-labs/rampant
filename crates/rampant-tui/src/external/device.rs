@@ -156,13 +156,13 @@ impl View for Card {
     }
 
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let mut lines = vec![Line::default()];
         let key = |k: &'static str, what: &'static str| {
             vec![
                 Span::raw(" "),
-                Span::styled(format!(" {k} "), theme.key()),
-                Span::styled(format!(" {what}"), theme.text()),
+                Span::styled(format!(" {k} "), styles.key()),
+                Span::styled(format!(" {what}"), styles.text()),
             ]
         };
         let Some(all) = devices(ctx) else {
@@ -170,7 +170,7 @@ impl View for Card {
                 Some(_) => " Devices are off: turn on devices.enabled in the config to use one.",
                 None => " Asking rampantd for its devices…",
             };
-            lines.push(Line::from(Span::styled(text, theme.muted())));
+            lines.push(Line::from(Span::styled(text, styles.muted())));
             Paragraph::new(lines)
                 .wrap(Wrap { trim: false })
                 .render(area, buf);
@@ -182,7 +182,7 @@ impl View for Card {
             Some(row) => {
                 lines.push(Line::from(Span::styled(
                     format!(" {} · {}", row.model, row.system),
-                    theme.strong(),
+                    styles.strong(),
                 )));
                 match self.wait(ctx, all, row) {
                     Some(wait) => {
@@ -194,16 +194,17 @@ impl View for Card {
                         }
                         lines.push(Line::from(Span::styled(
                             format!(" {title}"),
-                            theme.fg(theme.scheme.wait),
+                            styles.fg(styles.colors.wait),
                         )));
                         if let Some(hint) = &wait.hint {
-                            lines.push(Line::from(Span::styled(format!(" {hint}"), theme.muted())));
+                            lines
+                                .push(Line::from(Span::styled(format!(" {hint}"), styles.muted())));
                         }
                         closers = wait.closers;
                     }
                     None => lines.push(Line::from(Span::styled(
                         format!(" {}", phase_text(row)),
-                        theme.text(),
+                        styles.text(),
                     ))),
                 }
                 if let Some(lease) = &row.lease {
@@ -212,12 +213,12 @@ impl View for Card {
                         None if lease.session.is_some() => " In use by an agent".to_owned(),
                         None => " In use by you".to_owned(),
                     };
-                    lines.push(Line::from(Span::styled(who, theme.muted())));
+                    lines.push(Line::from(Span::styled(who, styles.muted())));
                 }
                 if let Some(problem) = &row.problem {
                     lines.push(Line::from(Span::styled(
                         format!(" {} {}", problem.message, problem.hint),
-                        theme.fg(theme.scheme.fail),
+                        styles.fg(styles.colors.fail),
                     )));
                 }
                 if row.phase == (DevicePhase::Off {}) {
@@ -232,7 +233,7 @@ impl View for Card {
             None => {
                 lines.push(Line::from(Span::styled(
                     " This worktree has no device yet.",
-                    theme.text(),
+                    styles.text(),
                 )));
                 keys.push(key("s", "Start one"));
             }
@@ -242,8 +243,8 @@ impl View for Card {
             .map(|(closer, n)| {
                 vec![
                     Span::raw(" "),
-                    Span::styled(format!(" {n} "), theme.key()),
-                    Span::styled(format!(" {}", closer.label()), theme.text()),
+                    Span::styled(format!(" {n} "), styles.key()),
+                    Span::styled(format!(" {}", closer.label()), styles.text()),
                 ]
             })
             .collect();
@@ -389,7 +390,7 @@ impl View for Kinds {
     }
 
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-        self.list.render(ctx.theme, area, buf, None);
+        self.list.render(ctx.styles, area, buf, None);
     }
 
     fn cursor(&self, _: &Ctx, area: Rect) -> Option<(u16, u16)> {

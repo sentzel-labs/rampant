@@ -77,21 +77,21 @@ impl Source for Details {
 
 impl Details {
     fn connection(&self, ctx: &Ctx, out: &mut Vec<Entry>) {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let said = connection(ctx.sync.state());
         out.push(Entry::heading("Connection", ctx));
-        out.push(Entry::text(said.text, said.tone.style(theme)));
+        out.push(Entry::text(said.text, said.tone.style(styles)));
         let mut conn = Conn::of(ctx.sync.state());
         if let Some(DaemonPhase::Failed { .. }) = ctx.sidebar.daemon {
             conn = Conn::Failed;
         }
         if let (_, Some(note)) = conn.label() {
-            out.push(Entry::text(note, theme.muted()));
+            out.push(Entry::text(note, styles.muted()));
         }
         if let Some(paths) = &ctx.env.paths {
             out.push(Entry::text(
                 format!("Channel {}", paths.channel),
-                theme.muted(),
+                styles.muted(),
             ));
         }
         if let Some(d) = daemon(ctx) {
@@ -101,30 +101,30 @@ impl Details {
                         "Agents start without Rampant's skill, so they don't know the \
                          Rampant command: {problem}"
                     ),
-                    theme.fg(theme.scheme.wait),
+                    styles.fg(styles.colors.wait),
                 ));
             }
             if d.disk_full {
                 out.push(Entry::text(
                     rampant_view::status::DISK_FULL,
-                    theme.fg(theme.scheme.fail),
+                    styles.fg(styles.colors.fail),
                 ));
             }
         }
         if let Some(update) = &self.update {
-            out.push(Entry::text(update.clone(), theme.accent()));
+            out.push(Entry::text(update.clone(), styles.accent()));
         }
     }
 
     /// The agents by what they want, as the agents item's card groups
     /// them; each opens.
     fn agents(&self, ctx: &Ctx, out: &mut Vec<Entry>) {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         out.push(Entry::blank());
         out.push(Entry::heading("Agents", ctx));
         let counts = Counts::of(ctx.sidebar);
         let text: Vec<String> = counts.text().into_iter().map(|(_, t)| t).collect();
-        out.push(Entry::text(text.join(" · "), theme.muted()));
+        out.push(Entry::text(text.join(" · "), styles.muted()));
         let mut groups: [(&str, Vec<_>); 3] = [
             ("Need you", Vec::new()),
             ("Working", Vec::new()),
@@ -145,11 +145,11 @@ impl Details {
             if rows.is_empty() {
                 continue;
             }
-            out.push(Entry::text(title, theme.text()));
+            out.push(Entry::text(title, styles.text()));
             for row in rows {
-                let mut spans = vec![Span::styled(format!("  {}", row.title), theme.text())];
+                let mut spans = vec![Span::styled(format!("  {}", row.title), styles.text())];
                 if let Some(request) = row.open_request.as_ref().filter(|_| row.needs_you) {
-                    spans.push(Span::styled(format!("  {request}"), theme.muted()));
+                    spans.push(Span::styled(format!("  {request}"), styles.muted()));
                 }
                 out.push(Entry::spans(spans).act(Act::Open(Item::Session(row.id))));
             }
@@ -165,9 +165,9 @@ impl Details {
         };
         out.push(Entry::blank());
         out.push(Entry::heading("Pull request", ctx));
-        let mut spans = super::bar::pr_spans(pr, ctx.theme);
+        let mut spans = super::bar::pr_spans(pr, ctx.styles);
         if let Some(title) = &pr.title {
-            spans.push(Span::styled(format!("  {title}"), ctx.theme.text()));
+            spans.push(Span::styled(format!("  {title}"), ctx.styles.text()));
         }
         let at = at.clone();
         out.push(
@@ -177,7 +177,7 @@ impl Details {
 
     /// Each provider's plan, window by window.
     fn usage(&self, ctx: &Ctx, out: &mut Vec<Entry>) {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let usage: &[HarnessUsage] = daemon(ctx).map_or(&[], |d| &d.usage);
         let now_ms = rampant_core::clock::now_ms();
         if usage.is_empty() {
@@ -193,7 +193,7 @@ impl Details {
                     head.push_str(&format!(" ({plan})"));
                 }
             }
-            out.push(Entry::text(head, theme.text()));
+            out.push(Entry::text(head, styles.text()));
             let mut any = false;
             for w in current_windows(u, now_ms) {
                 any = true;
@@ -215,26 +215,26 @@ impl Details {
                 }
                 let (filled, rest) = super::items::meter(f32::from(w.used_pct) / 100., 10);
                 let mut spans = vec![
-                    Span::styled("  ", theme.text()),
-                    Span::styled(filled, pace_style(pace, theme)),
-                    Span::styled(rest, theme.faint()),
-                    Span::styled(text, pace_style(pace, theme)),
+                    Span::styled("  ", styles.text()),
+                    Span::styled(filled, pace_style(pace, styles)),
+                    Span::styled(rest, styles.faint()),
+                    Span::styled(text, pace_style(pace, styles)),
                 ];
                 match pace {
-                    Pace::Ahead => spans.push(Span::styled(" · ahead of pace", theme.muted())),
-                    Pace::Near => spans.push(Span::styled(" · nearly used up", theme.muted())),
+                    Pace::Ahead => spans.push(Span::styled(" · ahead of pace", styles.muted())),
+                    Pace::Near => spans.push(Span::styled(" · nearly used up", styles.muted())),
                     Pace::Within => {}
                 }
                 out.push(Entry::spans(spans));
             }
             if !any {
-                out.push(Entry::text("  Every window reset since", theme.faint()));
+                out.push(Entry::text("  Every window reset since", styles.faint()));
             }
         }
     }
 
     fn memory(&self, ctx: &Ctx, out: &mut Vec<Entry>) {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let Some((TopicView::Jobs(s), _)) = ctx.sync.view(&Topic::Jobs {}) else {
             return;
         };
@@ -250,7 +250,7 @@ impl Details {
                 summary.daemon,
                 summary.app.unwrap_or_default()
             ),
-            theme.text(),
+            styles.text(),
         ));
         let runaways = (s.jobs.iter()).filter(|j| j.runaway.is_some() && !j.dismissed);
         let runaways = runaways.count();
@@ -260,7 +260,7 @@ impl Details {
             n => format!("Processes… {n} run away"),
         };
         out.push(
-            Entry::text(label, theme.accent()).act(Act::Sheet(std::rc::Rc::new(|| {
+            Entry::text(label, styles.accent()).act(Act::Sheet(std::rc::Rc::new(|| {
                 processes::open(processes::Scope::All)
             }))),
         );
@@ -268,7 +268,7 @@ impl Details {
 
     /// The user's items: those the bar lists, then those it doesn't.
     fn items(&self, ctx: &Ctx, out: &mut Vec<Entry>) {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let Some((TopicView::StatusBar(items), _)) = ctx.sync.view(&Topic::StatusBar {}) else {
             return;
         };
@@ -286,14 +286,14 @@ impl Details {
         for row in rows {
             let listed = layout.has_program(&row.file);
             let (state, color) = match &row.state {
-                StatusItemState::Running { .. } => ("running", theme.scheme.muted),
-                StatusItemState::Waiting { .. } => ("waiting to run again", theme.scheme.muted),
-                StatusItemState::Failed { .. } => ("broken", theme.scheme.fail),
-                StatusItemState::Off {} => ("not in the bar", theme.scheme.faint),
+                StatusItemState::Running { .. } => ("running", styles.colors.muted),
+                StatusItemState::Waiting { .. } => ("waiting to run again", styles.colors.muted),
+                StatusItemState::Failed { .. } => ("broken", styles.colors.fail),
+                StatusItemState::Off {} => ("not in the bar", styles.colors.faint),
             };
-            let mut spans = vec![Span::styled(row.name().to_owned(), theme.text())];
-            spans.push(Span::styled(format!(" · {state}  "), theme.fg(color)));
-            spans.extend(super::items::bar(row, theme));
+            let mut spans = vec![Span::styled(row.name().to_owned(), styles.text())];
+            spans.push(Span::styled(format!(" · {state}  "), styles.fg(color)));
+            spans.extend(super::items::bar(row, styles));
             out.push(Entry::spans(spans).act(Act::Choose(
                 row.name().to_owned(),
                 item_menu(row, listed, ctx),
@@ -301,27 +301,27 @@ impl Details {
             if let StatusItemState::Failed { error, stderr, .. } = &row.state {
                 out.push(Entry::text(
                     format!("  {error}"),
-                    theme.fg(theme.scheme.fail),
+                    styles.fg(styles.colors.fail),
                 ));
                 if let Some(stderr) = stderr.as_ref().and_then(|e| e.lines().last()) {
-                    out.push(Entry::text(format!("  {stderr}"), theme.faint()));
+                    out.push(Entry::text(format!("  {stderr}"), styles.faint()));
                 }
             }
             if let Some(picture) = &row.picture {
-                for line in super::items::card(picture, theme) {
+                for line in super::items::card(picture, styles) {
                     let mut spans = vec![Span::raw("  ")];
                     spans.extend(line);
                     out.push(Entry::spans(spans));
                 }
             }
             for warning in &row.warnings {
-                out.push(Entry::text(format!("  ⚠ {warning}"), theme.muted()));
+                out.push(Entry::text(format!("  ⚠ {warning}"), styles.muted()));
             }
         }
     }
 
     fn notifications(&self, ctx: &Ctx, out: &mut Vec<Entry>) {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let config = ctx.sync.workspace().and_then(|w| w.config.as_ref());
         out.push(Entry::blank());
         out.push(Entry::heading("Notifications", ctx));
@@ -342,8 +342,8 @@ impl Details {
         };
         out.push(
             Entry::spans(vec![
-                Span::styled(label, theme.text()),
-                Span::styled(hint, theme.faint()),
+                Span::styled(label, styles.text()),
+                Span::styled(hint, styles.faint()),
             ])
             .act(act),
         );
@@ -355,7 +355,7 @@ impl Details {
                 }
                 BannerScope::NeedsYou => "For agents that need you",
             },
-            theme.muted(),
+            styles.muted(),
         ));
         let sounds = config
             .map(|c| c.notification_sounds.clone())
@@ -373,7 +373,7 @@ impl Details {
                 [] => "The bell rings for none".to_owned(),
                 rings => format!("The bell rings for {}", rings.join(", ")),
             },
-            theme.muted(),
+            styles.muted(),
         ));
     }
 }
@@ -381,7 +381,7 @@ impl Details {
 /// What can be done to the item: click its pieces, run it again, take it
 /// out of the bar or put it in, or remove it.
 fn item_menu(row: &StatusItemRow, listed: bool, ctx: &Ctx) -> Vec<Entry> {
-    let theme = ctx.theme;
+    let styles = ctx.styles;
     let send = |act: StatusItemAct, what: String| Act::Send {
         action: Action::StatusItem {
             file: row.file.clone(),
@@ -401,18 +401,18 @@ fn item_menu(row: &StatusItemRow, listed: bool, ctx: &Ctx) -> Vec<Entry> {
     if let Some(picture) = row.picture.as_ref().filter(|_| runs) {
         for (id, said) in super::items::clickable(picture) {
             out.push(
-                Entry::text(format!("Click “{said}”"), theme.text())
+                Entry::text(format!("Click “{said}”"), styles.text())
                     .act(send(StatusItemAct::Click { id }, format!("Clicked {said}"))),
             );
         }
     }
-    out.push(Entry::text("Restart it", theme.text()).act(send(
+    out.push(Entry::text("Restart it", styles.text()).act(send(
         StatusItemAct::Restart {},
         format!("Restarted {}", row.name()),
     )));
     if listed {
         out.push(
-            Entry::text("Take it out of the bar", theme.text()).act(arrange(
+            Entry::text("Take it out of the bar", styles.text()).act(arrange(
                 BarMove::Hide {},
                 format!("{} is out of the bar", row.name()),
             )),
@@ -423,20 +423,22 @@ fn item_menu(row: &StatusItemRow, listed: bool, ctx: &Ctx) -> Vec<Entry> {
                 BarSide::Right => "right",
             };
             out.push(
-                Entry::text(format!("Move it to the {name} end"), theme.text()).act(arrange(
+                Entry::text(format!("Move it to the {name} end"), styles.text()).act(arrange(
                     BarMove::To { side, before: None },
                     format!("Moved {}", row.name()),
                 )),
             );
         }
     } else {
-        out.push(Entry::text("Show it in the bar", theme.text()).act(arrange(
-            BarMove::Show { side: None },
-            format!("{} is in the bar", row.name()),
-        )));
+        out.push(
+            Entry::text("Show it in the bar", styles.text()).act(arrange(
+                BarMove::Show { side: None },
+                format!("{} is in the bar", row.name()),
+            )),
+        );
     }
     out.push(
-        Entry::text(format!("Copy its path, {}", row.path), theme.text()).act(Act::Copy {
+        Entry::text(format!("Copy its path, {}", row.path), styles.text()).act(Act::Copy {
             text: row.path.clone(),
             what: format!("the path of {}", row.name()),
         }),
@@ -444,7 +446,7 @@ fn item_menu(row: &StatusItemRow, listed: bool, ctx: &Ctx) -> Vec<Entry> {
     out.push(
         Entry::text(
             "Remove it (moves its program to the trash)",
-            theme.fg(theme.scheme.fail),
+            styles.fg(styles.colors.fail),
         )
         .act(send(
             StatusItemAct::Remove {},

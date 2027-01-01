@@ -117,7 +117,7 @@ pub struct Finding {
     /// Local edit target, bound to this run even while previous results remain visible.
     pub config_path: Option<std::path::PathBuf>,
     /// The file beside the config the finding is about instead, relative to
-    /// it: a theme's.
+    /// it.
     pub file: Option<String>,
     safe: SafeFinding,
 }

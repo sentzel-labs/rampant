@@ -19,17 +19,16 @@ use std::path::{Path, PathBuf};
 pub(crate) use self::status_bar::bar_unwritable;
 pub use self::status_bar::with_status_bar;
 use crate::yaml::{self, Entry, Kind, Node};
-use crate::{Parsed, Source, ThemeId, Themes, expand_home};
+use crate::{Parsed, Source, expand_home};
 
 /// `text` with the setting `key`, a fixed key's dotted path, set to
 /// `value`, or taken out of the file with `None`, which leaves it to its
 /// default. The edit is read back to check that the file then says what
-/// it said before with only that key changed. `themes` are the user's own.
+/// it said before with only that key changed.
 pub fn with_setting(
     text: &str,
     channel: &str,
     home: &Path,
-    themes: &[ThemeId],
     key: &str,
     value: Option<&str>,
 ) -> Result<String, String> {
@@ -44,11 +43,7 @@ pub fn with_setting(
         return Err(format!("{key} isn't a setting rampant writes"));
     };
     let path: Vec<&str> = key.split('.').collect();
-    let themes = Themes {
-        themes: themes.to_vec(),
-        ..Themes::default()
-    };
-    let before = crate::parse_with_themes(text, channel, home, themes);
+    let before = crate::parse(text, channel, home);
     if before.source(key) == Source::Channel {
         return Err(format!(
             "{key} is set elsewhere in the file, under channels.{channel}"
@@ -1133,7 +1128,7 @@ mod tests {
             let home = Path::new("/home/u");
             let text = "ui: # appearance\n  project_icons: true\n";
             assert_eq!(
-                with_setting(text, "stable", home, &[], "ui.project_icons", None).unwrap(),
+                with_setting(text, "stable", home, "ui.project_icons", None).unwrap(),
                 "ui: # appearance\n"
             );
         }
@@ -1144,7 +1139,7 @@ mod tests {
         {
             let home = Path::new("/home/u");
             let with =
-                |text: &str, value| with_setting(text, "stable", home, &[], "agents.order", value);
+                |text: &str, value| with_setting(text, "stable", home, "agents.order", value);
             assert_eq!(
                 with("", Some("[codex, claude]")).unwrap(),
                 "agents:\n  order: [codex, claude]\n"
@@ -1165,9 +1160,7 @@ mod tests {
             assert!(with("agents:\n  order:\n    - claude\n", Some("[pi]")).is_err());
             assert!(with("agents:\n  order: [claude,\n    pi]\n", Some("[pi]")).is_err());
             // A list isn't a scalar setting's value.
-            assert!(
-                with_setting("", "stable", home, &[], "ui.project_icons", Some("[14]")).is_err()
-            );
+            assert!(with_setting("", "stable", home, "ui.project_icons", Some("[14]")).is_err());
         }
         {
             let home = Path::new("/home/u");
@@ -1191,8 +1184,7 @@ mod tests {
     #[test]
     fn a_setting_is_checked_written_and_reset() {
         let home = Path::new("/home/u");
-        let with =
-            |text: &str, key: &str, value| with_setting(text, "stable", home, &[], key, value);
+        let with = |text: &str, key: &str, value| with_setting(text, "stable", home, key, value);
         let text = "ui:\n  project_icons: true # big\n";
         assert_eq!(
             with(text, "ui.project_icons", Some("false")).unwrap(),
@@ -1203,7 +1195,7 @@ mod tests {
             "ui:\n  project_icons: true # big\nagents:\n  idle_stop: off\n"
         );
         assert_eq!(with(text, "ui.project_icons", None).unwrap(), "");
-        assert_eq!(with(text, "ui.theme", None).unwrap(), text);
+        assert_eq!(with(text, "agents.idle_stop", None).unwrap(), text);
         // A wrong value in the file can be replaced or taken out.
         let wrong = "ui:\n  project_icons: huge\n  theme: system\n";
         assert_eq!(
@@ -1243,7 +1235,6 @@ mod tests {
             (size.value.as_str(), size.source, size.line, size.lock),
             ("false", Source::File, Some(1), Some(Lock::Form))
         );
-        assert_eq!(row("ui.theme").lock, Some(Lock::Form));
         assert_eq!(row("agents.idle_stop").lock, Some(Lock::Form));
         let auto = row("agents.auto_continue");
         assert_eq!(
@@ -1284,7 +1275,7 @@ mod tests {
         let home = Path::new("/home/u");
         let with = |text: &str| {
             let key = "agents.default_mode.claude";
-            with_setting(text, "stable", home, &[], key, Some("bypassPermissions"))
+            with_setting(text, "stable", home, key, Some("bypassPermissions"))
         };
         let ok = with("agents:\n  idle_stop: 1h\n");
         assert_eq!(
@@ -1311,8 +1302,7 @@ mod tests {
     #[test]
     fn an_edit_that_changes_anything_else_is_refused() {
         let home = Path::new("/home/u");
-        let with =
-            |text: &str, key: &str, value| with_setting(text, "stable", home, &[], key, value);
+        let with = |text: &str, key: &str, value| with_setting(text, "stable", home, key, value);
         let size = |text: &str, value| with(text, "ui.project_icons", value);
         let form = "ui.project_icons is written in a form rampant doesn't edit";
         // Another channel's block scalar, which the settings in force

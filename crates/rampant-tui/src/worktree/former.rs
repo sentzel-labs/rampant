@@ -46,11 +46,11 @@ impl Source for Former {
     }
 
     fn entries(&self, ctx: &Ctx) -> Vec<Entry> {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let Some(f) = former::find(ctx.sidebar, &self.worktree) else {
             return vec![Entry::text(
                 "The project lists this checkout again.",
-                theme.muted(),
+                styles.muted(),
             )];
         };
         let can_act = ctx.sync.state().can_act();
@@ -58,11 +58,11 @@ impl Source for Former {
         let copy = former::notice_copy(f, &options, None);
         let name = (f.branch.clone()).unwrap_or_else(|| basename(&f.path));
         let mut out = vec![
-            Entry::text(copy.title, theme.strong()),
-            Entry::text(rampant_view::paths::tilde(&f.path), theme.muted()),
+            Entry::text(copy.title, styles.strong()),
+            Entry::text(rampant_view::paths::tilde(&f.path), styles.muted()),
         ];
         for line in crate::attention::wrap(&copy.detail, crate::attention::WIDTH) {
-            out.push(Entry::text(line, theme.text()));
+            out.push(Entry::text(line, styles.text()));
         }
         out.push(Entry::blank());
         // Bringing the checkout back is the way on, so it comes first.
@@ -73,19 +73,19 @@ impl Source for Former {
                     let question = former::notice_copy(f, &options, Some(option)).detail;
                     let mut entries: Vec<Entry> =
                         (crate::attention::wrap(&question, crate::attention::WIDTH).into_iter())
-                            .map(|l| Entry::text(l, theme.text()))
+                            .map(|l| Entry::text(l, styles.text()))
                             .collect();
                     entries.push(Entry::blank());
                     entries.push(
-                        Entry::text(option.confirm_label(), theme.accent())
+                        Entry::text(option.confirm_label(), styles.accent())
                             .act(Act::Pick(pick(option, &name))),
                     );
                     Act::Choose(copy.title.to_owned(), entries)
                 }
             };
-            out.push(Entry::text(option.label(f), theme.accent()).act(act));
+            out.push(Entry::text(option.label(f), styles.accent()).act(act));
         }
-        out.push(Entry::text("Copy path", theme.text()).act(Act::Copy {
+        out.push(Entry::text("Copy path", styles.text()).act(Act::Copy {
             text: f.path.clone(),
             what: "the path".to_owned(),
         }));

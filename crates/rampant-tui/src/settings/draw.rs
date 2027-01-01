@@ -1,7 +1,7 @@
 //! Drawing the settings page: the sections at the left, the section's
 //! rows at the right, the keys that change them at the bottom.
 
-use rampant_model::config::{Setting, Source, ThemeId};
+use rampant_model::config::{Setting, Source};
 use rampant_protocol::{AppConfig, RootStatus};
 use rampant_view::settings::{Control, Row};
 use ratatui::buffer::Buffer;
@@ -12,7 +12,7 @@ use ratatui::widgets::{Block, Borders, Paragraph, Widget};
 
 use super::edit::Edit;
 use super::{Section, Settings, away, config, sections, setting};
-use crate::theme::Theme;
+use crate::style::Styles;
 use crate::views::Ctx;
 
 /// The sections' column, at most.
@@ -41,15 +41,15 @@ fn areas(area: Rect) -> (Rect, Rect, Rect, Rect) {
 }
 
 pub fn render(page: &Settings, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-    let theme = ctx.theme;
+    let styles = ctx.styles;
     let (nav, rule, rest, hints) = areas(area);
     let nav_lines: Vec<Line> = sections()
         .into_iter()
         .map(|s| {
             let style = if s == page.section {
-                theme.strong().patch(theme.selected(ctx.focused))
+                styles.strong().patch(styles.selected(ctx.focused))
             } else {
-                theme.text()
+                styles.text()
             };
             let mark = if s == page.section { "›" } else { " " };
             Line::from(Span::styled(format!("{mark} {}", s.title()), style))
@@ -58,7 +58,7 @@ pub fn render(page: &Settings, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
     Paragraph::new(nav_lines).render(nav, buf);
     Block::new()
         .borders(Borders::LEFT)
-        .border_style(theme.border())
+        .border_style(styles.border())
         .render(rule, buf);
     let content = Rect {
         x: rest.x + 1,
@@ -89,8 +89,8 @@ pub fn render(page: &Settings, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
     };
     let mut spans = vec![Span::raw(" ")];
     for (key, what) in keys {
-        spans.push(Span::styled(format!(" {key} "), theme.key()));
-        spans.push(Span::styled(format!(" {what}  "), theme.muted()));
+        spans.push(Span::styled(format!(" {key} "), styles.key()));
+        spans.push(Span::styled(format!(" {what}  "), styles.muted()));
     }
     Paragraph::new(Line::from(spans)).render(hints, buf);
 }
@@ -142,25 +142,27 @@ fn scroll(page: &Settings, built: &Page, height: u16) -> usize {
 /// The registered servers, each with how it is, and adding one; returns
 /// the index of the next stop. Enter on one opens its menu.
 fn servers(ctx: &Ctx, at: usize, mut index: usize, width: usize, out: &mut Page) -> usize {
-    let theme = ctx.theme;
+    let styles = ctx.styles;
     out.lines.push(Line::default());
     out.lines
-        .push(Line::from(Span::styled("Servers", theme.strong())));
+        .push(Line::from(Span::styled("Servers", styles.strong())));
     let servers = ctx.env.hosts.servers();
     if servers.is_empty() {
-        out.lines
-            .push(Line::from(Span::styled("  No servers yet.", theme.faint())));
+        out.lines.push(Line::from(Span::styled(
+            "  No servers yet.",
+            styles.faint(),
+        )));
     }
     for info in servers {
         out.stops.push(out.lines.len());
         let selected = index == at;
         let h = info.health();
         let mut spans = vec![
-            Span::styled(mark(selected), theme.accent()),
-            Span::styled(info.name().to_owned(), theme.text()),
+            Span::styled(mark(selected), styles.accent()),
+            Span::styled(info.name().to_owned(), styles.text()),
             Span::raw("  "),
-            Span::styled(h.label, h.tone.style(theme)),
-            Span::styled(format!("  {}", info.record.destination), theme.faint()),
+            Span::styled(h.label, h.tone.style(styles)),
+            Span::styled(format!("  {}", info.record.destination), styles.faint()),
         ];
         let pending = info.record.pending_launches.len();
         if pending > 0 {
@@ -169,22 +171,22 @@ fn servers(ctx: &Ctx, at: usize, mut index: usize, width: usize, out: &mut Page)
                     "  · {} waiting",
                     rampant_view::fmt::plural(pending, "launch", "launches")
                 ),
-                crate::status::Tone::Busy.style(theme),
+                crate::status::Tone::Busy.style(styles),
             ));
         }
         if info.outdated {
             spans.push(Span::styled(
                 "  · an update is ready for it",
-                crate::status::Tone::Busy.style(theme),
+                crate::status::Tone::Busy.style(styles),
             ));
         }
         out.lines
-            .push(styled_line(theme, spans, selected, ctx.focused));
+            .push(styled_line(styles, spans, selected, ctx.focused));
         if let (true, Some(detail)) = (selected, h.detail) {
             for line in wrap(&detail, width.saturating_sub(4)) {
                 out.lines.push(Line::from(Span::styled(
                     format!("    {line}"),
-                    theme.faint(),
+                    styles.faint(),
                 )));
             }
         }
@@ -193,10 +195,10 @@ fn servers(ctx: &Ctx, at: usize, mut index: usize, width: usize, out: &mut Page)
     out.stops.push(out.lines.len());
     let selected = index == at;
     out.lines.push(styled_line(
-        theme,
+        styles,
         vec![
-            Span::styled(mark(selected), theme.accent()),
-            Span::styled("+ Add a server…", theme.accent()),
+            Span::styled(mark(selected), styles.accent()),
+            Span::styled("+ Add a server…", styles.accent()),
         ],
         selected,
         ctx.focused,
@@ -226,7 +228,7 @@ pub fn wrap(text: &str, width: usize) -> Vec<String> {
 }
 
 fn build(page: &Settings, ctx: &Ctx, width: u16) -> Page {
-    let theme = ctx.theme;
+    let styles = ctx.styles;
     let width = usize::from(width);
     let mut out = Page {
         lines: Vec::new(),
@@ -247,13 +249,13 @@ fn build(page: &Settings, ctx: &Ctx, width: u16) -> Page {
         about
     };
     if !about.is_empty() {
-        plain(&mut out, about, theme.muted(), "");
+        plain(&mut out, about, styles.muted(), "");
     }
     let Some(config) = config(ctx) else {
         out.lines.push(Line::default());
         out.lines.push(Line::from(Span::styled(
             "Waiting for rampantd to send the settings…",
-            theme.muted(),
+            styles.muted(),
         )));
         return out;
     };
@@ -261,13 +263,13 @@ fn build(page: &Settings, ctx: &Ctx, width: u16) -> Page {
         Some(super::Away::Daemon) => plain(
             &mut out,
             "rampantd isn't connected, so settings are read-only.",
-            crate::status::Tone::Bad.style(theme),
+            crate::status::Tone::Bad.style(styles),
             "",
         ),
         Some(super::Away::File) => plain(
             &mut out,
             "The config file doesn't read, so nothing in it applies and the settings read before stay in force, read-only here until it reads. d shows why.",
-            crate::status::Tone::Bad.style(theme),
+            crate::status::Tone::Bad.style(styles),
             "",
         ),
         None if !config.diagnostics.is_empty() => {
@@ -276,7 +278,7 @@ fn build(page: &Settings, ctx: &Ctx, width: u16) -> Page {
             plain(
                 &mut out,
                 &format!("The config file has {n} {noun}: d shows them."),
-                crate::status::Tone::Busy.style(theme),
+                crate::status::Tone::Busy.style(styles),
                 "",
             );
         }
@@ -293,7 +295,7 @@ fn build(page: &Settings, ctx: &Ctx, width: u16) -> Page {
         out.lines.push(Line::default());
         if let Some(title) = group.title {
             out.lines
-                .push(Line::from(Span::styled(title.to_owned(), theme.strong())));
+                .push(Line::from(Span::styled(title.to_owned(), styles.strong())));
         }
         for row in shown {
             out.stops.push(out.lines.len());
@@ -305,21 +307,21 @@ fn build(page: &Settings, ctx: &Ctx, width: u16) -> Page {
     if section == Section::Projects {
         out.lines.push(Line::default());
         out.lines
-            .push(Line::from(Span::styled("Project roots", theme.strong())));
+            .push(Line::from(Span::styled("Project roots", styles.strong())));
         if let Some(why) = &page.roots.failed {
             plain(
                 &mut out,
                 &format!("Can't list them: {why}"),
-                theme.faint(),
+                styles.faint(),
                 "  ",
             );
         } else if page.roots.listed.is_none() {
             out.lines
-                .push(Line::from(Span::styled("  Scanning…", theme.faint())));
+                .push(Line::from(Span::styled("  Scanning…", styles.faint())));
         } else if page.roots.listed.as_ref().is_some_and(Vec::is_empty) {
             out.lines.push(Line::from(Span::styled(
                 "  No project roots. Projects you open still stay listed.",
-                theme.faint(),
+                styles.faint(),
             )));
         }
         for root in page.roots.listed.iter().flatten() {
@@ -327,36 +329,36 @@ fn build(page: &Settings, ctx: &Ctx, width: u16) -> Page {
             let selected = index == at;
             let (tone, status) = match &root.status {
                 RootStatus::Scanned { count } => (
-                    theme.faint(),
+                    styles.faint(),
                     format!("{count} repositor{}", if *count == 1 { "y" } else { "ies" }),
                 ),
                 RootStatus::Missing {} => {
-                    (crate::status::Tone::Bad.style(theme), "not found".into())
+                    (crate::status::Tone::Bad.style(styles), "not found".into())
                 }
                 RootStatus::Unreadable { message } => (
-                    crate::status::Tone::Bad.style(theme),
+                    crate::status::Tone::Bad.style(styles),
                     format!("can't be read: {message}"),
                 ),
             };
             let mut spans = vec![
-                Span::styled(mark(selected), theme.accent()),
-                Span::styled(rampant_view::paths::tilde(&root.path), theme.text()),
+                Span::styled(mark(selected), styles.accent()),
+                Span::styled(rampant_view::paths::tilde(&root.path), styles.text()),
                 Span::raw("  "),
                 Span::styled(status, tone),
             ];
             if let Some(profile) = &root.of_profile {
                 spans.push(Span::styled(
                     format!("  · {} profile", rampant_view::fmt::capitalised(profile)),
-                    theme.faint(),
+                    styles.faint(),
                 ));
             }
             out.lines
-                .push(styled_line(theme, spans, selected, ctx.focused));
+                .push(styled_line(styles, spans, selected, ctx.focused));
             if selected && page.roots.confirming.as_deref() == Some(root.path.as_str()) {
                 plain(
                     &mut out,
                     "Stop listing repositories in it? Projects you've opened from it stay, and no files are touched. Enter again removes it, Esc keeps it.",
-                    crate::status::Tone::Busy.style(theme),
+                    crate::status::Tone::Busy.style(styles),
                     "    ",
                 );
             }
@@ -365,10 +367,10 @@ fn build(page: &Settings, ctx: &Ctx, width: u16) -> Page {
         out.stops.push(out.lines.len());
         let selected = index == at;
         out.lines.push(styled_line(
-            theme,
+            styles,
             vec![
-                Span::styled(mark(selected), theme.accent()),
-                Span::styled("+ Add project root…", theme.accent()),
+                Span::styled(mark(selected), styles.accent()),
+                Span::styled("+ Add project root…", styles.accent()),
             ],
             selected,
             ctx.focused,
@@ -389,24 +391,24 @@ fn build(page: &Settings, ctx: &Ctx, width: u16) -> Page {
             _ => "In force",
         };
         out.lines.push(Line::from(vec![
-            Span::styled(heading, theme.strong()),
-            Span::styled("  edited in the file: Enter opens it", theme.faint()),
+            Span::styled(heading, styles.strong()),
+            Span::styled("  edited in the file: Enter opens it", styles.faint()),
         ]));
         for s in listed {
             out.stops.push(out.lines.len());
             let selected = index == at;
-            let (value, style) = shown_value(page, theme, s, None);
+            let (value, style) = shown_value(page, styles, s, None);
             let mut spans = vec![
-                Span::styled(mark(selected), theme.accent()),
-                Span::styled(s.key.clone(), theme.text()),
-                Span::styled(": ", theme.faint()),
+                Span::styled(mark(selected), styles.accent()),
+                Span::styled(s.key.clone(), styles.text()),
+                Span::styled(": ", styles.faint()),
                 Span::styled(value, style),
             ];
             if let Some(line) = s.line {
-                spans.push(Span::styled(format!("  · line {line}"), theme.faint()));
+                spans.push(Span::styled(format!("  · line {line}"), styles.faint()));
             }
             out.lines
-                .push(styled_line(theme, spans, selected, ctx.focused));
+                .push(styled_line(styles, spans, selected, ctx.focused));
             index += 1;
         }
     }
@@ -414,7 +416,7 @@ fn build(page: &Settings, ctx: &Ctx, width: u16) -> Page {
         out.lines.push(Line::default());
         out.lines.push(Line::from(Span::styled(
             "Nothing here is set. o opens the config file.",
-            theme.faint(),
+            styles.faint(),
         )));
     }
     out
@@ -425,14 +427,14 @@ fn mark(selected: bool) -> &'static str {
 }
 
 fn styled_line(
-    theme: &Theme,
+    styles: &Styles,
     spans: Vec<Span<'static>>,
     selected: bool,
     focused: bool,
 ) -> Line<'static> {
     let line = Line::from(spans);
     if selected {
-        line.style(theme.selected(focused))
+        line.style(styles.selected(focused))
     } else {
         line
     }
@@ -449,29 +451,29 @@ fn row_lines(
     width: usize,
     out: &mut Page,
 ) {
-    let theme = ctx.theme;
+    let styles = ctx.styles;
     let s = setting(config, row.key);
     let locked = page.locked(ctx, config, row.key);
     let (value, style) = match s {
-        Some(s) => shown_value(page, theme, s, Some(row)),
-        None => ("—".to_owned(), theme.faint()),
+        Some(s) => shown_value(page, styles, s, Some(row)),
+        None => ("—".to_owned(), styles.faint()),
     };
     // A label longer than the column pushes its value along.
     let label = row.label.to_owned();
     let pad = LABEL.saturating_sub(label.chars().count()).max(2);
     let mut spans = vec![
-        Span::styled(mark(selected), theme.accent()),
-        Span::styled(label, theme.text()),
+        Span::styled(mark(selected), styles.accent()),
+        Span::styled(label, styles.text()),
         Span::raw(" ".repeat(pad)),
         Span::styled(value, style),
     ];
     if page.is_pending(row.key) {
-        spans.push(Span::styled("  saving…", theme.faint()));
+        spans.push(Span::styled("  saving…", styles.faint()));
     } else if locked.is_some() {
-        spans.push(Span::styled("  read-only", theme.faint()));
+        spans.push(Span::styled("  read-only", styles.faint()));
     }
     out.lines
-        .push(styled_line(theme, spans, selected, ctx.focused));
+        .push(styled_line(styles, spans, selected, ctx.focused));
     if !selected {
         return;
     }
@@ -488,11 +490,11 @@ fn row_lines(
                 let chosen = i == *at;
                 let line = Line::from(vec![
                     Span::raw(indent),
-                    Span::styled(if chosen { "● " } else { "○ " }, theme.accent()),
-                    Span::styled(label.clone(), theme.text()),
+                    Span::styled(if chosen { "● " } else { "○ " }, styles.accent()),
+                    Span::styled(label.clone(), styles.text()),
                 ]);
                 out.lines.push(if chosen {
-                    line.style(theme.selected(true))
+                    line.style(styles.selected(true))
                 } else {
                     line
                 });
@@ -503,13 +505,13 @@ fn row_lines(
             let area = Rect::new(0, 0, width as u16, 1);
             let (column, _) = input.cursor_at(&prompt, area);
             out.field = Some((out.lines.len(), column));
-            let mut line = vec![Span::styled(prompt, theme.accent())];
-            line.push(Span::styled(input.text().to_owned(), theme.strong()));
+            let mut line = vec![Span::styled(prompt, styles.accent())];
+            line.push(Span::styled(input.text().to_owned(), styles.strong()));
             out.lines.push(Line::from(line));
         }
         _ => {}
     }
-    wrapped(row.about, theme.muted(), out);
+    wrapped(row.about, styles.muted(), out);
     let mut facts = vec![row.key.to_owned()];
     match s {
         Some(s) if s.source == Source::File => facts.push(match s.line {
@@ -517,18 +519,17 @@ fn row_lines(
             None => "set in the file".to_owned(),
         }),
         Some(s) if s.source == Source::Channel => facts.push("set by this channel's entry".into()),
-        Some(s) if s.source == Source::Ghostty => facts.push("from Ghostty's config".into()),
         Some(_) => facts.push("default".into()),
         None => {}
     }
-    wrapped(&facts.join(" · "), theme.faint(), out);
+    wrapped(&facts.join(" · "), styles.faint(), out);
     if let Some(why) = locked {
-        wrapped(why, theme.faint(), out);
+        wrapped(why, styles.faint(), out);
     }
     if let Some(refused) = page.refused().filter(|r| r.key == row.key) {
         wrapped(
             &format!("Rampant couldn't write it: {}", refused.why),
-            crate::status::Tone::Bad.style(theme),
+            crate::status::Tone::Bad.style(styles),
             out,
         );
     }
@@ -538,7 +539,7 @@ fn row_lines(
 /// default in words while unset.
 fn shown_value(
     page: &Settings,
-    theme: &Theme,
+    styles: &Styles,
     s: &Setting,
     row: Option<&'static Row>,
 ) -> (String, Style) {
@@ -548,11 +549,11 @@ fn shown_value(
         None => s.value.clone(),
     };
     let style = if pending.is_some() {
-        theme.accent()
+        styles.accent()
     } else if s.unset || s.source == Source::Default {
-        theme.muted()
+        styles.muted()
     } else {
-        theme.strong()
+        styles.strong()
     };
     let label = match row.map(|r| r.control) {
         Some(Control::Toggle { on, .. }) if value == on => "On".to_owned(),
@@ -563,10 +564,6 @@ fn shown_value(
         Some(Control::Sound) => (super::edit::sounds().into_iter())
             .find(|(v, _)| *v == value)
             .map_or(value, |(_, l)| l),
-        Some(Control::Theme | Control::ThemeId(_)) => match value.as_str() {
-            "system" => "System".to_owned(),
-            v => ThemeId::parse(v).map_or_else(|| v.to_owned(), |id| id.label().to_owned()),
-        },
         _ => value,
     };
     (label, style)

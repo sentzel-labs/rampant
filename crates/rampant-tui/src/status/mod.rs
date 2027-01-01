@@ -38,7 +38,7 @@ use rampant_view::sidebar::traversal::Key;
 use rampant_view::sidebar::{StatusGlyph, agent_status};
 
 use crate::app::App;
-use crate::theme::Theme;
+use crate::style::Styles;
 
 /// How a status reads: its colour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,13 +50,13 @@ pub enum Tone {
 }
 
 impl Tone {
-    pub fn style(self, theme: &Theme) -> ratatui::style::Style {
-        let s = theme.scheme;
+    pub fn style(self, styles: &Styles) -> ratatui::style::Style {
+        let s = styles.colors;
         match self {
-            Self::Good => theme.fg(s.done),
-            Self::Busy => theme.fg(s.wait),
-            Self::Bad => theme.fg(s.fail),
-            Self::Plain => theme.fg(s.soft),
+            Self::Good => styles.fg(s.done),
+            Self::Busy => styles.fg(s.wait),
+            Self::Bad => styles.fg(s.fail),
+            Self::Plain => styles.fg(s.soft),
         }
     }
 }
@@ -247,7 +247,7 @@ fn joined_width(parts: &[bar::Part]) -> usize {
 
 /// `parts` with gaps between, as many as fit in `room` from the first,
 /// those that say something is wrong kept first.
-fn join(parts: Vec<bar::Part>, room: usize, theme: &Theme) -> Vec<Span<'static>> {
+fn join(parts: Vec<bar::Part>, room: usize, styles: &Styles) -> Vec<Span<'static>> {
     let mut parts = parts;
     while joined_width(&parts) > room && !parts.is_empty() {
         // The last that isn't trouble goes first; then the last.
@@ -265,7 +265,7 @@ fn join(parts: Vec<bar::Part>, room: usize, theme: &Theme) -> Vec<Span<'static>>
     let mut spans = Vec::new();
     for (i, part) in parts.into_iter().enumerate() {
         if i > 0 {
-            spans.push(Span::styled(GAP, theme.faint()));
+            spans.push(Span::styled(GAP, styles.faint()));
         }
         spans.extend(part.spans);
     }
@@ -274,51 +274,51 @@ fn join(parts: Vec<bar::Part>, room: usize, theme: &Theme) -> Vec<Span<'static>>
 
 /// The keys to remember, at the right.
 fn hints(app: &App) -> Vec<Span<'static>> {
-    let theme = &app.theme;
+    let styles = &app.styles;
     let keymap = &app.keymap;
     let mut right = Vec::new();
     if app.focus == crate::app::Focus::Sidebar && app.sidebar_shown && app.overlay.is_none() {
-        right.push(Span::styled(" s ", theme.key()));
-        right.push(Span::styled(" status  ", theme.muted()));
+        right.push(Span::styled(" s ", styles.key()));
+        right.push(Span::styled(" status  ", styles.muted()));
     }
     if keymap.prefix_key.is_some() {
         right.push(Span::styled(
             format!(" {} ? ", keymap.prefix_label()),
-            theme.key(),
+            styles.key(),
         ));
-        right.push(Span::styled(" keys  ", theme.muted()));
+        right.push(Span::styled(" keys  ", styles.muted()));
     }
-    right.push(Span::styled(" q ", theme.key()));
-    right.push(Span::styled(" quit ", theme.muted()));
+    right.push(Span::styled(" q ", styles.key()));
+    right.push(Span::styled(" quit ", styles.muted()));
     right
 }
 
 /// What the armed prefix waits for, else the message, if either shows.
 fn lead(app: &App) -> Option<Vec<Span<'static>>> {
-    let theme = &app.theme;
+    let styles = &app.styles;
     let keymap = &app.keymap;
     let mut lead = Vec::new();
     if app.prefix.is_armed() {
         match app.prefix.leader() {
             Some(leader) => {
                 let (title, entries, escape) = card::after_leader(keymap, leader);
-                lead.push(Span::styled(title, theme.accent()));
+                lead.push(Span::styled(title, styles.accent()));
                 for (keys, text) in entries {
                     lead.push(Span::raw("  "));
-                    lead.push(Span::styled(format!(" {} ", keys.join(" ")), theme.key()));
-                    lead.push(Span::styled(format!(" {text}"), theme.text()));
+                    lead.push(Span::styled(format!(" {} ", keys.join(" ")), styles.key()));
+                    lead.push(Span::styled(format!(" {text}"), styles.text()));
                 }
                 lead.push(Span::raw("  "));
-                lead.push(Span::styled(" Esc ", theme.key()));
-                lead.push(Span::styled(format!(" {escape}"), theme.muted()));
+                lead.push(Span::styled(" Esc ", styles.key()));
+                lead.push(Span::styled(format!(" {escape}"), styles.muted()));
             }
             None => {
                 let prefix = keymap.prefix_label();
-                lead.push(Span::styled(format!("{prefix} …"), theme.accent()));
+                lead.push(Span::styled(format!("{prefix} …"), styles.accent()));
                 if let Some(key) = card::card_key(keymap).filter(|_| !app.prefix.card_open()) {
                     lead.push(Span::raw("  "));
-                    lead.push(Span::styled(format!(" {key} "), theme.key()));
-                    lead.push(Span::styled(" every key", theme.muted()));
+                    lead.push(Span::styled(format!(" {key} "), styles.key()));
+                    lead.push(Span::styled(" every key", styles.muted()));
                 }
             }
         }
@@ -327,7 +327,7 @@ fn lead(app: &App) -> Option<Vec<Span<'static>>> {
     let message = app.messages.current()?;
     lead.push(Span::styled(
         message.text.clone(),
-        message.tone.style(theme),
+        message.tone.style(styles),
     ));
     Some(lead)
 }
@@ -358,8 +358,8 @@ fn line(area: Rect, left: Vec<Span<'static>>, right: Vec<Span<'static>>, buf: &m
 /// config's `status_bar.left` and `.right`, the keys to remember, and the
 /// message or what the armed prefix waits for.
 pub fn render(app: &App, area: Rect, buf: &mut Buffer) {
-    let theme = &app.theme;
-    buf.set_style(area, theme.bar());
+    let styles = &app.styles;
+    buf.set_style(area, styles.bar());
     if area.height == 0 {
         return;
     }
@@ -384,13 +384,13 @@ pub fn render(app: &App, area: Rect, buf: &mut Buffer) {
         .areas(Rect { height: 2, ..area });
         let conn = left.first().is_some_and(is_conn).then(|| left.remove(0));
         let right_width = joined_width(&right);
-        let left = join(left, width.saturating_sub(right_width + 2), theme);
-        let right = join(right, width.saturating_sub(line_width(&left) + 2), theme);
+        let left = join(left, width.saturating_sub(right_width + 2), styles);
+        let right = join(right, width.saturating_sub(line_width(&left) + 2), styles);
         line(top, left, right, buf);
         let mut spans = conn.map(|p| p.spans).unwrap_or_default();
         if let Some(lead) = lead {
             if !spans.is_empty() {
-                spans.push(Span::styled("  │  ", theme.faint()));
+                spans.push(Span::styled("  │  ", styles.faint()));
             }
             spans.extend(lead);
         }
@@ -404,7 +404,7 @@ pub fn render(app: &App, area: Rect, buf: &mut Buffer) {
         let conn = left.first().is_some_and(is_conn).then(|| left.remove(0));
         let mut spans = conn.map(|p| p.spans).unwrap_or_default();
         if !spans.is_empty() {
-            spans.push(Span::styled("  │  ", theme.faint()));
+            spans.push(Span::styled("  │  ", styles.faint()));
         }
         spans.extend(lead);
         let hints = if armed { Vec::new() } else { hints(app) };
@@ -414,8 +414,8 @@ pub fn render(app: &App, area: Rect, buf: &mut Buffer) {
     // The left first, then as much of the right as fits beside it.
     let hints = hints(app);
     let room = width.saturating_sub(line_width(&hints) + 2);
-    let left = join(left, room, theme);
-    let mut right = join(right, room.saturating_sub(line_width(&left) + 5), theme);
+    let left = join(left, room, styles);
+    let mut right = join(right, room.saturating_sub(line_width(&left) + 5), styles);
     if !right.is_empty() {
         right.push(Span::raw("   "));
     }

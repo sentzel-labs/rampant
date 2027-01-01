@@ -232,14 +232,14 @@ impl View for Viewer {
     }
 
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let mut head = Vec::new();
         if let Some((w, h)) = self.picture.size() {
-            head.push(Span::styled(format!(" {w}×{h}"), theme.muted()));
+            head.push(Span::styled(format!(" {w}×{h}"), styles.muted()));
         }
         head.push(Span::styled(
             "  o opens it · c copies it · y copies its path · Esc closes",
-            theme.faint(),
+            styles.faint(),
         ));
         Paragraph::new(Line::from(head)).render(Rect { height: 1, ..area }, buf);
         let body = Rect {
@@ -247,7 +247,7 @@ impl View for Viewer {
             height: area.height.saturating_sub(1),
             ..area
         };
-        self.picture.render(body, buf, theme.muted());
+        self.picture.render(body, buf, styles.muted());
     }
 
     fn key(&mut self, ctx: &Ctx, key: &Key, out: &mut Out) -> bool {

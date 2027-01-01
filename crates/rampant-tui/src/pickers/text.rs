@@ -286,10 +286,10 @@ impl View for TextSearch {
                 let first = hit.line.saturating_sub(rows / 3).max(1);
                 let end = (first - 1 + rows).min(lines.len());
                 let shown = lines.get(first - 1..end).unwrap_or_default();
-                render_lines(ctx.theme, shown, first, Some(hit.line), area, buf);
+                render_lines(ctx.styles, shown, first, Some(hit.line), area, buf);
             }
         };
-        self.list.render(ctx.theme, area, buf, Some(&preview));
+        self.list.render(ctx.styles, area, buf, Some(&preview));
     }
 
     fn cursor(&self, _: &Ctx, area: Rect) -> Option<(u16, u16)> {

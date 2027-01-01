@@ -171,8 +171,8 @@ impl Controls {
 
     /// The row's text: what it is, and the keys it takes.
     fn line(&self, ctx: &Ctx, row: &Row, width: usize) -> Line<'static> {
-        let theme = ctx.theme;
-        let s = theme.scheme;
+        let styles = ctx.styles;
+        let s = styles.colors;
         let now = rampant_view::sidebar::now_ms();
         let live = self.live(ctx);
         let mut spans: Vec<Span<'static>> = Vec::new();
@@ -180,18 +180,18 @@ impl Controls {
         match row {
             Row::Goal => {
                 let goal = live.and_then(|l| l.state.goal.as_ref());
-                spans.push(Span::styled("Goal  ", theme.muted()));
+                spans.push(Span::styled("Goal  ", styles.muted()));
                 match (&self.goal, goal) {
                     (Some(field), _) => {
-                        spans.push(Span::styled(field.text.clone(), theme.text()));
+                        spans.push(Span::styled(field.text.clone(), styles.text()));
                         keys.push(("enter", "set"));
                         keys.push(("esc", "cancel"));
                     }
                     (None, Some(goal)) => {
-                        spans.push(Span::styled(goal.objective.clone(), theme.text()));
+                        spans.push(Span::styled(goal.objective.clone(), styles.text()));
                         spans.push(Span::styled(
                             format!(" · {}", goal_word(goal.status)),
-                            theme.faint(),
+                            styles.faint(),
                         ));
                         keys.push(("enter", "change"));
                         match goal.status {
@@ -202,7 +202,7 @@ impl Controls {
                         keys.push(("x", "clear"));
                     }
                     (None, None) => {
-                        spans.push(Span::styled("none", theme.faint()));
+                        spans.push(Span::styled("none", styles.faint()));
                         keys.push(("enter", "set one"));
                     }
                 }
@@ -223,16 +223,16 @@ impl Controls {
                     ),
                     HeartbeatCadence::Cron { cron } => ("Heartbeat  ", format!(" · {cron}")),
                 };
-                spans.push(Span::styled(word, theme.muted()));
+                spans.push(Span::styled(word, styles.muted()));
                 spans.push(Span::styled(
                     rampant_model::one_line(&what).to_string(),
-                    theme.text(),
+                    styles.text(),
                 ));
-                spans.push(Span::styled(when, theme.faint()));
+                spans.push(Span::styled(when, styles.faint()));
                 if let Some(next) = h.next_ms {
                     let at = rampant_view::fmt::clock(next, now);
                     if !at.is_empty() {
-                        spans.push(Span::styled(format!(" · next {at}"), theme.faint()));
+                        spans.push(Span::styled(format!(" · next {at}"), styles.faint()));
                     }
                 }
                 keys.push(("x", "remove"));
@@ -241,13 +241,13 @@ impl Controls {
                 let Some(w) = live.and_then(|l| l.watches.iter().find(|w| w.id == *id)) else {
                     return Line::default();
                 };
-                spans.push(Span::styled("Watch  ", theme.muted()));
-                spans.push(Span::styled(w.title.clone(), theme.text()));
+                spans.push(Span::styled("Watch  ", styles.muted()));
+                spans.push(Span::styled(w.title.clone(), styles.text()));
                 match &w.state {
                     WatchState::Paused { reason, .. } => {
                         spans.push(Span::styled(
                             format!(" · paused: {}", reason.text()),
-                            theme.fg(s.wait),
+                            styles.fg(s.wait),
                         ));
                         keys.push(("p", "resume"));
                     }
@@ -259,13 +259,13 @@ impl Controls {
                 let Some(m) = live.and_then(|l| l.mcp.iter().find(|m| m.key == *key)) else {
                     return Line::default();
                 };
-                spans.push(Span::styled("MCP  ", theme.muted()));
-                spans.push(Span::styled(m.key.name.clone(), theme.text()));
+                spans.push(Span::styled("MCP  ", styles.muted()));
+                spans.push(Span::styled(m.key.name.clone(), styles.text()));
                 if let Some(env) = &m.key.environment {
-                    spans.push(Span::styled(format!(" ({env})"), theme.faint()));
+                    spans.push(Span::styled(format!(" ({env})"), styles.faint()));
                 }
                 let (word, tone) = mcp_word(m);
-                spans.push(Span::styled(format!(" · {word}"), theme.fg(tone(s))));
+                spans.push(Span::styled(format!(" · {word}"), styles.fg(tone(&s))));
                 if signs_in(m) {
                     keys.push(("enter", "sign in"));
                 }
@@ -275,8 +275,8 @@ impl Controls {
                 let Some(live) = live else {
                     return Line::default();
                 };
-                spans.push(Span::styled("Speed  ", theme.muted()));
-                spans.push(Span::styled(speed_name(self, live), theme.text()));
+                spans.push(Span::styled("Speed  ", styles.muted()));
+                spans.push(Span::styled(speed_name(self, live), styles.text()));
                 if self.confirm == Some(Row::Speed) {
                     let next = next_speed(self, live).map(|(_, name)| name);
                     spans.push(Span::styled(
@@ -284,19 +284,22 @@ impl Controls {
                             " · {} costs more: Enter again to use it",
                             next.unwrap_or_default()
                         ),
-                        theme.fg(s.wait),
+                        styles.fg(s.wait),
                     ));
                 }
                 keys.push(("enter", "next speed"));
             }
             Row::DefaultMode => {
                 let mode = self.mode(ctx).map_or("", |m| m.label());
-                spans.push(Span::styled("Mode  ", theme.muted()));
-                spans.push(Span::styled(format!("{mode}, for this chat"), theme.text()));
+                spans.push(Span::styled("Mode  ", styles.muted()));
+                spans.push(Span::styled(
+                    format!("{mode}, for this chat"),
+                    styles.text(),
+                ));
                 keys.push(("enter", "make it the default"));
             }
             Row::Context => {
-                spans.push(Span::styled("Context  ", theme.muted()));
+                spans.push(Span::styled("Context  ", styles.muted()));
                 let harness = self.harness(ctx);
                 let said = live
                     .and_then(|l| super::context::figures(l, harness))
@@ -311,33 +314,33 @@ impl Controls {
                     });
                 spans.push(Span::styled(
                     said.unwrap_or_else(|| "what this chat used".into()),
-                    theme.text(),
+                    styles.text(),
                 ));
                 keys.push(("enter", "details"));
             }
             Row::DeleteSideChat => {
-                spans.push(Span::styled("Side chat  ", theme.muted()));
+                spans.push(Span::styled("Side chat  ", styles.muted()));
                 match self.confirm == Some(Row::DeleteSideChat) {
                     true => spans.push(Span::styled(
                         "Enter again deletes it for good",
-                        theme.fg(s.wait),
+                        styles.fg(s.wait),
                     )),
-                    false => spans.push(Span::styled("this chat", theme.text())),
+                    false => spans.push(Span::styled("this chat", styles.text())),
                 }
                 keys.push(("enter", "delete"));
             }
         }
         let mut right: Vec<Span<'static>> = Vec::new();
         for (key, what) in keys {
-            right.push(Span::styled(format!("  {key}"), theme.key()));
-            right.push(Span::styled(format!(" {what}"), theme.faint()));
+            right.push(Span::styled(format!("  {key}"), styles.key()));
+            right.push(Span::styled(format!(" {what}"), styles.faint()));
         }
         let right_w: usize = right.iter().map(Span::width).sum();
         let left_w: usize = spans.iter().map(Span::width).sum();
         let room = width.saturating_sub(right_w + 2);
         if left_w > room {
             let text: String = spans.iter().map(|s| s.content.as_ref()).collect();
-            spans = vec![Span::styled(ellipsis(&text, room), theme.text())];
+            spans = vec![Span::styled(ellipsis(&text, room), styles.text())];
         }
         let left_w: usize = spans.iter().map(Span::width).sum();
         let mut line = vec![Span::raw(" ")];
@@ -454,7 +457,7 @@ fn signs_in(m: &McpServer) -> bool {
     m.status == McpStatus::NeedsSignIn && m.can_sign_in
 }
 
-type Tone_ = fn(&rampant_theme::ColorScheme) -> rampant_theme::Rgba;
+type Tone_ = fn(&crate::style::Colors) -> ratatui::style::Color;
 
 fn mcp_word(m: &McpServer) -> (&'static str, Tone_) {
     match m.status {
@@ -517,7 +520,7 @@ impl View for Controls {
     }
 
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let rows = self.rows(ctx);
         let width = area.width as usize;
         if rows.is_empty() {
@@ -528,7 +531,7 @@ impl View for Controls {
             buf.set_line(
                 area.x,
                 area.y,
-                &Line::from(Span::styled(text, theme.faint())),
+                &Line::from(Span::styled(text, styles.faint())),
                 area.width,
             );
         }
@@ -540,10 +543,10 @@ impl View for Controls {
             }
             buf.set_line(area.x, y, &self.line(ctx, row, width), area.width);
             if i == selected {
-                buf.set_style(Rect::new(area.x, y, area.width, 1), theme.selected(true));
+                buf.set_style(Rect::new(area.x, y, area.width, 1), styles.selected(true));
             }
         }
-        let foot = Line::from(Span::styled(" ↑↓ choose · Esc closes", theme.faint()));
+        let foot = Line::from(Span::styled(" ↑↓ choose · Esc closes", styles.faint()));
         buf.set_line(area.x, area.bottom().saturating_sub(1), &foot, area.width);
     }
 

@@ -22,8 +22,7 @@
 //!   [`pickers`]: the window chooser, the project pickers, the file
 //!   pickers and the search of past sessions, all made of
 //!   [`pickers::list::FuzzyList`].
-//! - [`theme`]: the configured colours as the terminal's; [`themes`]: the
-//!   theme picker and the terminal's background.
+//! - [`style`]: each role the UI draws as the terminal's own colours.
 //! - [`settings`]: the settings page; [`diagnostics`]: the checks of the
 //!   installation, support info and the files a bug report needs;
 //!   [`updates`]: Rampant updating itself, and starting again as the new
@@ -70,12 +69,11 @@ pub mod settings;
 pub mod shell;
 pub mod sidebar;
 pub mod status;
+pub mod style;
 pub mod sync;
 pub mod tasks;
 pub mod term;
 pub mod terminal;
-pub mod theme;
-pub mod themes;
 pub mod ui;
 pub mod updates;
 pub mod usage;

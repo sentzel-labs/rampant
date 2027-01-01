@@ -300,9 +300,6 @@ pub const COMMAND_NAMES: &[&str] = &[
     "show-processes",
     "open-port",
     "stop-process",
-    "select-theme",
-    "next-theme",
-    "previous-theme",
     "maximise-changes",
     "new-worktree",
     "open-branch",
@@ -511,7 +508,6 @@ pub const DEFAULT_PREFIX: &[(&str, &str)] = &[
     ("ctrl-w", "clean-up-worktrees"),
     ("ctrl-m", "merge-and-remove-worktree"),
     (":", "command-palette"),
-    ("t", "select-theme"),
 ];
 
 /// Linux reserves these chords even in a terminal, but for the

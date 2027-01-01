@@ -12,7 +12,7 @@ use rampant_protocol::{StatusItemRow, StatusItemState};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::Span;
 
-use crate::theme::Theme;
+use crate::style::Styles;
 
 /// How wide a cell is, in the points an item's lengths are given in.
 pub const POINTS_PER_CELL: f32 = 7.;
@@ -23,7 +23,7 @@ const METER_CELLS: usize = 5;
 const SPARKS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
 const EIGHTHS: [char; 8] = ['▏', '▎', '▍', '▌', '▋', '▊', '▉', '█'];
 
-/// Where a piece is drawn, which decides what the theme's background is.
+/// Where a piece is drawn, which decides what its background is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {
     Bar,
@@ -31,27 +31,27 @@ pub enum Place {
 }
 
 /// What `row` shows in the bar: its picture's bar, or that it broke.
-pub fn bar(row: &StatusItemRow, theme: &Theme) -> Vec<Span<'static>> {
+pub fn bar(row: &StatusItemRow, styles: &Styles) -> Vec<Span<'static>> {
     let mut out = Vec::new();
     if let StatusItemState::Failed { .. } = row.state {
         out.push(Span::styled(
             format!("⚠ {}", row.name()),
-            theme.fg(theme.scheme.fail),
+            styles.fg(styles.colors.fail),
         ));
         return out;
     }
     if let Some(picture) = &row.picture {
-        pieces(&picture.bar, Place::Bar, theme, &mut out);
+        pieces(&picture.bar, Place::Bar, styles, &mut out);
     }
     out
 }
 
 /// The lines of `picture`'s card, each piece on its own.
-pub fn card(picture: &Picture, theme: &Theme) -> Vec<Vec<Span<'static>>> {
+pub fn card(picture: &Picture, styles: &Styles) -> Vec<Vec<Span<'static>>> {
     (picture.card.iter())
         .map(|piece| {
             let mut line = Vec::new();
-            one(piece, Place::Card, theme, &mut line);
+            one(piece, Place::Card, styles, &mut line);
             line
         })
         .collect()
@@ -96,23 +96,23 @@ fn text_of(piece: &Piece) -> Option<String> {
     }
 }
 
-fn pieces(pieces: &[Piece], place: Place, theme: &Theme, out: &mut Vec<Span<'static>>) {
+fn pieces(pieces: &[Piece], place: Place, styles: &Styles, out: &mut Vec<Span<'static>>) {
     for (i, piece) in pieces.iter().enumerate() {
         if i > 0 {
             out.push(Span::raw(" "));
         }
-        one(piece, place, theme, out);
+        one(piece, place, styles, out);
     }
 }
 
-fn one(piece: &Piece, place: Place, theme: &Theme, out: &mut Vec<Span<'static>>) {
-    let paint = piece.color.map(|p| color(p.color, place, theme));
+fn one(piece: &Piece, place: Place, styles: &Styles, out: &mut Vec<Span<'static>>) {
+    let paint = piece.color.map(|p| color(p.color, place, styles));
     let style = |quiet: Style| paint.map_or(quiet, |c| Style::default().fg(c));
     match &piece.shape {
         Shape::Text {
             text, bold, width, ..
         } => {
-            let mut style = style(theme.text());
+            let mut style = style(styles.text());
             if *bold {
                 style = style.add_modifier(Modifier::BOLD);
             }
@@ -124,8 +124,10 @@ fn one(piece: &Piece, place: Place, theme: &Theme, out: &mut Vec<Span<'static>>)
             }
             out.push(Span::styled(text, style));
         }
-        Shape::Icon { .. } | Shape::Svg { .. } => out.push(Span::styled("◆", style(theme.muted()))),
-        Shape::Dot { .. } => out.push(Span::styled("●", style(theme.muted()))),
+        Shape::Icon { .. } | Shape::Svg { .. } => {
+            out.push(Span::styled("◆", style(styles.muted())))
+        }
+        Shape::Dot { .. } => out.push(Span::styled("●", style(styles.muted()))),
         Shape::Graph {
             points,
             min,
@@ -136,16 +138,16 @@ fn one(piece: &Piece, place: Place, theme: &Theme, out: &mut Vec<Span<'static>>)
             let n = width.map_or(GRAPH_CELLS, cells).max(1);
             out.push(Span::styled(
                 sparkline(points, *min, *max, n),
-                style(theme.muted()),
+                style(styles.muted()),
             ));
         }
         Shape::Meter { value, width, .. } => {
             let n = width.map_or(METER_CELLS, cells).max(1);
             let (filled, rest) = meter(*value, n);
-            out.push(Span::styled(filled, style(theme.muted())));
-            out.push(Span::styled(rest, theme.faint()));
+            out.push(Span::styled(filled, style(styles.muted())));
+            out.push(Span::styled(rest, styles.faint()));
         }
-        Shape::Ring { value, .. } => out.push(Span::styled(ring(*value), style(theme.muted()))),
+        Shape::Ring { value, .. } => out.push(Span::styled(ring(*value), style(styles.muted()))),
         Shape::Cells { cells, rows, .. } => {
             let per_row = cells.len().div_ceil((*rows).max(1) as usize).max(1);
             for (i, cell) in cells.iter().enumerate() {
@@ -155,18 +157,18 @@ fn one(piece: &Piece, place: Place, theme: &Theme, out: &mut Vec<Span<'static>>)
                 match cell {
                     Some(c) => out.push(Span::styled(
                         "■",
-                        Style::default().fg(color(*c, place, theme)),
+                        Style::default().fg(color(*c, place, styles)),
                     )),
-                    None => out.push(Span::styled("□", theme.faint())),
+                    None => out.push(Span::styled("□", styles.faint())),
                 }
             }
         }
         Shape::Row { pieces: inner, .. } | Shape::Column { pieces: inner, .. } => {
-            pieces(inner, place, theme, out);
+            pieces(inner, place, styles, out);
         }
         Shape::Stack { pieces: inner } => {
             if let Some(first) = inner.first() {
-                one(first, place, theme, out);
+                one(first, place, styles, out);
             }
         }
     }
@@ -223,10 +225,11 @@ pub fn ring(value: f32) -> &'static str {
     }
 }
 
-/// An item's colour on the theme, mixed into the background at its
-/// strength.
-fn color(c: ItemColor, place: Place, theme: &Theme) -> Color {
-    let s = theme.scheme;
+/// An item's colour as the terminal's: a colour the item names as its
+/// own is drawn as the nearest ANSI one, and one at under half strength
+/// as faint.
+fn color(c: ItemColor, place: Place, styles: &Styles) -> Color {
+    let s = styles.colors;
     let solid = match c.hue {
         Hue::Theme(name) => match name {
             ThemeColor::Background => match place {
@@ -245,25 +248,9 @@ fn color(c: ItemColor, place: Place, theme: &Theme) -> Color {
             ThemeColor::Purple => s.merged,
             ThemeColor::Claude => s.claude,
         },
-        Hue::Own(rgb) => rampant_theme::Rgba {
-            r: ((rgb >> 16) & 0xff) as f32 / 255.,
-            g: ((rgb >> 8) & 0xff) as f32 / 255.,
-            b: (rgb & 0xff) as f32 / 255.,
-            a: 1.,
-        },
+        Hue::Own(rgb) => crate::style::hex(rgb),
     };
-    let back = match place {
-        Place::Bar => s.panel,
-        Place::Card => s.panel2,
-    };
-    let p = f32::from(c.percent.min(100)) / 100.;
-    let mix = |a: f32, b: f32| a * p + b * (1. - p);
-    theme.color(rampant_theme::Rgba {
-        r: mix(solid.r, back.r),
-        g: mix(solid.g, back.g),
-        b: mix(solid.b, back.b),
-        a: 1.,
-    })
+    if c.percent < 50 { s.faint } else { solid }
 }
 
 #[cfg(test)]
@@ -293,26 +280,26 @@ mod tests {
 
     #[test]
     fn a_picture_s_bar_reads_as_text() {
-        let theme = Theme::default();
+        let styles = Styles::default();
         let p = picture(
             r#"{"bar": [{"dot": "green"}, "cachy", {"graph": [0, 50, 100], "max": 100}, {"meter": 0.5}, {"ring": 0.75}, "81%"]}"#,
         );
         let shown = text(&bar(
             &row(Some(p), StatusItemState::Running { since_ms: 0 }),
-            &theme,
+            &styles,
         ));
         assert_eq!(shown, "● cachy ▁▅█ ██▌░░ ◕ 81%");
     }
 
     #[test]
     fn a_broken_item_says_so_by_its_name() {
-        let theme = Theme::default();
+        let styles = Styles::default();
         let failed = StatusItemState::Failed {
             error: "exited with 1".into(),
             stderr: None,
             again_ms: None,
         };
-        assert_eq!(text(&bar(&row(None, failed), &theme)), "⚠ cachy");
+        assert_eq!(text(&bar(&row(None, failed), &styles)), "⚠ cachy");
     }
 
     #[test]

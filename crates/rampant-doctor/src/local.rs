@@ -297,8 +297,7 @@ pub(super) fn config_at(
             ),
         ];
     }
-    let themes = rampant_config::themes::read(&path, &[]);
-    let parsed = rampant_config::parse_with_themes(&text, paths.channel.as_str(), &home, themes);
+    let parsed = rampant_config::parse(&text, paths.channel.as_str(), &home);
     let mut rows = vec![
         if parsed.config.is_none() {
             row(

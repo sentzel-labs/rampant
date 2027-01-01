@@ -121,7 +121,7 @@ impl View for Dispatch {
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
         Paragraph::new(Line::from(Span::styled(
             format!(" {}", self.said),
-            ctx.theme.muted(),
+            ctx.styles.muted(),
         )))
         .render(area, buf);
     }

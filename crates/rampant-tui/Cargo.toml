@@ -32,7 +32,6 @@ rampant-remote = { path = "../rampant-remote" }
 rampant-shim-protocol = { path = "../rampant-shim-protocol" }
 rampant-terminal-model = { path = "../rampant-terminal-model" }
 rampant-text = { path = "../rampant-text" }
-rampant-theme = { path = "../rampant-theme" }
 # Checking for, downloading and installing releases.
 rampant-update = { path = "../rampant-update" }
 rampant-view = { path = "../rampant-view" }

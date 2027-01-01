@@ -1749,7 +1749,7 @@ impl Composer {
         if area.height == 0 || area.width == 0 {
             return;
         }
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let (rows, attachments) = self.heads(ctx);
         let tray_h = tray::height(&rows, self.tray.is_some());
         self.tray_height.set(tray_h);
@@ -1761,12 +1761,12 @@ impl Composer {
             r
         };
         let tray_area = take(&mut y, tray_h);
-        tray::render(theme, &rows, self.tray, tray_area, buf);
+        tray::render(styles, &rows, self.tray, tray_area, buf);
         let rule = take(&mut y, 1);
         self.render_rule(ctx, rule, buf);
         if attachments {
             let row = take(&mut y, 1);
-            self.render_attachments(theme, row, buf);
+            self.render_attachments(styles, row, buf);
         }
         let footer_h = u16::from(area.bottom() > y);
         let text_h = area.bottom().saturating_sub(y + footer_h);
@@ -1774,7 +1774,7 @@ impl Composer {
         self.render_text(ctx, text_area, buf);
         let footer = take(&mut y, footer_h);
         self.settings(ctx)
-            .render(theme, &self.hint(ctx), footer, buf);
+            .render(styles, &self.hint(ctx), footer, buf);
     }
 
     /// The rule over the text, naming what the composer writes and what
@@ -1783,23 +1783,23 @@ impl Composer {
         if area.height == 0 {
             return;
         }
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let facts = self.facts(ctx);
-        let mut spans = vec![Span::styled("─", theme.border())];
+        let mut spans = vec![Span::styled("─", styles.border())];
         let mut tell = |text: String, style: Style| {
             spans.push(Span::styled(format!(" {text} "), style));
         };
         if self.edit.is_some() {
             tell(
                 "Editing a queued prompt · Esc cancels".into(),
-                theme.accent(),
+                styles.accent(),
             );
         }
         if self.machine().conflict().is_some() {
-            tell("The draft changed elsewhere".into(), theme.strong());
+            tell("The draft changed elsewhere".into(), styles.strong());
         }
         if let Some(why) = self.machine().error() {
-            tell(format!("Not saved: {why}"), theme.strong());
+            tell(format!("Not saved: {why}"), styles.strong());
         }
         if let Some((why, fix)) = facts.as_ref().and_then(Facts::unavailable) {
             let signed_out = matches!(
@@ -1811,40 +1811,40 @@ impl Composer {
                 false if fix.is_empty() => why,
                 false => format!("{why} · {fix}"),
             };
-            tell(text, theme.strong());
+            tell(text, styles.strong());
         }
         if let Some(arriving) = self.arriving_shown() {
-            tell(arriving, theme.muted());
+            tell(arriving, styles.muted());
         }
         if let Some(limit) = usage_limit(self.live(ctx), facts.as_ref()) {
             let now = rampant_view::sidebar::now_ms();
             let style = match limit.needs_you {
-                true => theme.fg(theme.scheme.wait),
-                false => theme.fg(theme.scheme.soft),
+                true => styles.fg(styles.colors.wait),
+                false => styles.fg(styles.colors.soft),
             };
             tell(limit.sentence(now), style);
         }
         if let Some(notice) = &self.notice {
-            tell(notice.clone(), theme.text());
+            tell(notice.clone(), styles.text());
         }
         let used: usize = spans.iter().map(Span::width).sum();
         let rest = usize::from(area.width).saturating_sub(used);
-        spans.push(Span::styled("─".repeat(rest), theme.border()));
+        spans.push(Span::styled("─".repeat(rest), styles.border()));
         Paragraph::new(Line::from(spans)).render(area, buf);
     }
 
-    fn render_attachments(&self, theme: &crate::theme::Theme, area: Rect, buf: &mut Buffer) {
+    fn render_attachments(&self, styles: &crate::style::Styles, area: Rect, buf: &mut Buffer) {
         let mut spans = vec![Span::raw("  ")];
         for (i, a) in self.machine().attachments().iter().enumerate() {
             let style = match self.picked == Some(i) {
-                true => theme.key().add_modifier(Modifier::REVERSED),
-                false => theme.key(),
+                true => styles.key().add_modifier(Modifier::REVERSED),
+                false => styles.key(),
             };
             spans.push(Span::styled(format!(" {} ", intake::label(a)), style));
             spans.push(Span::raw(" "));
         }
         if self.picked.is_some() {
-            spans.push(Span::styled("⌫ removes · ←→ pick", theme.faint()));
+            spans.push(Span::styled("⌫ removes · ←→ pick", styles.faint()));
         }
         Paragraph::new(Line::from(spans)).render(area, buf);
     }
@@ -1853,13 +1853,13 @@ impl Composer {
         if area.height == 0 {
             return;
         }
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         buf.set_stringn(
             area.x,
             area.y,
             PROMPT,
             usize::from(area.width),
-            theme.accent(),
+            styles.accent(),
         );
         let text_area = Rect {
             x: area.x + PROMPT.chars().count() as u16,
@@ -1870,7 +1870,7 @@ impl Composer {
         let mut paints: Vec<Paint> = (self.editor.chips().iter())
             .map(|r| Paint {
                 range: r.clone(),
-                style: theme.accent().add_modifier(Modifier::UNDERLINED),
+                style: styles.accent().add_modifier(Modifier::UNDERLINED),
             })
             .collect();
         if self.edit.is_none() {
@@ -1889,7 +1889,7 @@ impl Composer {
                 if known {
                     paints.push(Paint {
                         range: token.range,
-                        style: theme.accent().add_modifier(Modifier::BOLD),
+                        style: styles.accent().add_modifier(Modifier::BOLD),
                     });
                 }
             }
@@ -1898,9 +1898,9 @@ impl Composer {
         self.editor.render(
             text_area,
             buf,
-            theme.text(),
+            styles.text(),
             &paints,
-            (&placeholder, theme.faint()),
+            (&placeholder, styles.faint()),
         );
     }
 
@@ -1975,9 +1975,9 @@ impl Composer {
     /// `area_above`, the area over the composer.
     pub fn popup(&self, ctx: &Ctx, area_above: Rect, buf: &mut Buffer) {
         if let Some(picker) = &self.picker {
-            picker.render(ctx.theme, area_above, buf);
+            picker.render(ctx.styles, area_above, buf);
         } else if self.menu.showing() {
-            self.menu.render(ctx.theme, area_above, buf);
+            self.menu.render(ctx.styles, area_above, buf);
         }
     }
 }

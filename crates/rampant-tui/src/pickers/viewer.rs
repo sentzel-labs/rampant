@@ -99,18 +99,18 @@ impl View for FileView {
     }
 
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         self.height.set(usize::from(area.height));
         let lines = match &self.text {
             Text::Lines(lines) => lines,
             Text::Binary => {
                 let text = format!(" {} is binary", self.path.display());
-                Paragraph::new(Span::styled(text, theme.muted())).render(area, buf);
+                Paragraph::new(Span::styled(text, styles.muted())).render(area, buf);
                 return;
             }
             Text::Unreadable(why) => {
                 let text = format!(" Can't read {}: {why}", self.path.display());
-                Paragraph::new(Span::styled(text, theme.muted())).render(area, buf);
+                Paragraph::new(Span::styled(text, styles.muted())).render(area, buf);
                 return;
             }
         };
@@ -121,8 +121,12 @@ impl View for FileView {
             .map(|(i, text)| {
                 let n = i + 1;
                 let here = Some(n) == self.at;
-                let number = if here { theme.accent() } else { theme.faint() };
-                let body = if here { theme.strong() } else { theme.text() };
+                let number = if here {
+                    styles.accent()
+                } else {
+                    styles.faint()
+                };
+                let body = if here { styles.strong() } else { styles.text() };
                 Line::from(vec![
                     Span::styled(format!("{n:>width$} "), number),
                     Span::styled(text.clone(), body),

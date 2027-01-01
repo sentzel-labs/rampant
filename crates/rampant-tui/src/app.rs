@@ -25,8 +25,9 @@ use crate::keys::{self, Local, Prefix, Resolved};
 use crate::shell::{Panes, Shell};
 use crate::sidebar::{Item, Sidebar};
 use crate::status::{Messages, Tone};
+use crate::style::Styles;
 use crate::sync::{APP_TOPICS, Sync};
-use crate::theme::{self, Depth, Theme};
+use crate::terminal::colors::Depth;
 use crate::views::{Ctx, Env, Home, Key, Out, Ui, View};
 
 /// How often a spinner in view turns.
@@ -112,7 +113,8 @@ pub enum Focus {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Setup {
     pub depth: Depth,
-    /// The terminal's background is light, for `ui.theme: system`.
+    /// The terminal's background is light, which terminal panes tell
+    /// their programs.
     pub light: bool,
 }
 
@@ -123,7 +125,7 @@ pub struct App {
     /// The registered servers and what each one's rampantd sent.
     pub hosts: crate::remote::Hosts,
     pub sidebar: Sidebar,
-    pub theme: Theme,
+    pub styles: Styles,
     pub keymap: Keymap,
     pub prefix: Prefix,
     pub messages: Messages,
@@ -151,13 +153,9 @@ pub struct App {
     pub notifier: crate::notify::Notifier,
     /// What the status bar keeps between draws.
     pub status: crate::status::Status,
-    /// A theme shown over the configured one: the picker's, or one being
-    /// written.
-    pub themes: crate::themes::Held,
     /// What is handed to other programs: pages, links ([`crate::external`]).
     pub external: crate::external::State,
-    setup: Setup,
-    /// The config the keymap and theme were made from.
+    /// The config the keymap was made from.
     config: Option<AppConfig>,
     exit: Option<Exit>,
     dirty: bool,
@@ -172,7 +170,7 @@ impl App {
             sync: Sync::default(),
             hosts: Default::default(),
             sidebar: Sidebar::default(),
-            theme: Theme::new(theme::configured(None, setup.light), setup.depth),
+            styles: Styles::default(),
             keymap: Keymap::default(),
             prefix: Prefix::default(),
             messages: Messages::default(),
@@ -189,14 +187,13 @@ impl App {
             palette: Default::default(),
             notifier: Default::default(),
             status: Default::default(),
-            themes: Default::default(),
             external: Default::default(),
-            setup,
             config: None,
             exit: None,
             dirty: true,
         };
         app.env.light = setup.light;
+        app.env.depth = setup.depth;
         let effects = (APP_TOPICS.iter().chain(&crate::status::TOPICS))
             .filter_map(|t| app.sync.hold(t.clone()))
             .collect();
@@ -266,7 +263,7 @@ impl App {
             env: &self.env,
             sync: &self.sync,
             sidebar: &self.sidebar.model,
-            theme: &self.theme,
+            styles: &self.styles,
             keymap: &self.keymap,
             hosts: &self.hosts,
             focused,
@@ -394,9 +391,6 @@ impl App {
             {
                 continue;
             }
-            if self.themes.acked(*id, result) {
-                self.apply_theme();
-            }
             self.each_view(now, &mut out, |view, ctx, out| {
                 view.acked(ctx, *id, result, out)
             });
@@ -520,7 +514,7 @@ impl App {
         }
     }
 
-    /// Makes the keymap and the theme of the config rampantd sent, when it
+    /// Makes the keymap of the config rampantd sent, when it
     /// changed.
     fn apply_config(&mut self) {
         let config = self.sync.workspace().and_then(|w| w.config.as_ref());
@@ -528,28 +522,9 @@ impl App {
             return;
         }
         self.keymap = config.map_or_else(Keymap::default, |c| Keymap::new(&c.interaction));
-        self.themes
-            .configured(theme::configured(config, self.setup.light));
         self.config = config.cloned();
-        self.apply_theme();
         self.prefix.disarm();
         self.dirty = true;
-    }
-
-    /// Draws with the theme shown over the configured one, else the
-    /// configured one.
-    fn apply_theme(&mut self) {
-        let configured = theme::configured(self.config.as_ref(), self.setup.light);
-        let id = self.themes.shown().unwrap_or(configured);
-        if id != self.theme.id() {
-            self.theme = Theme::new(id, self.setup.depth);
-            self.dirty = true;
-        }
-    }
-
-    /// Whether the terminal's background is light, for `ui.theme: system`.
-    pub fn light(&self) -> bool {
-        self.setup.light
     }
 
     /// The popups the config defines, for the card.
@@ -730,9 +705,6 @@ impl App {
     }
 
     fn set_overlay(&mut self, view: Option<Box<dyn View>>, out: &mut Out) {
-        // A theme the overlay showed goes with it.
-        self.themes.apply(crate::themes::Preview::Restore);
-        self.apply_theme();
         let topics = view.as_ref().map(|v| v.topics()).unwrap_or_default();
         for topic in &topics {
             out.effects.extend(self.sync.hold(topic.clone()));
@@ -850,10 +822,6 @@ impl App {
                     }
                     Ui::Banners(on) => crate::attention::set_banners(self, on, now, out),
                     Ui::Remote(request) => crate::remote::request(self, request, now, out),
-                    Ui::Theme(preview) => {
-                        self.themes.apply(preview);
-                        self.apply_theme();
-                    }
                     Ui::Quit => self.exit = Some(Exit::Quit),
                     Ui::Relaunch => self.exit = Some(Exit::Relaunch),
                 }
@@ -1091,8 +1059,6 @@ pub(crate) mod tests {
         app.subscribed(Topic::Workspace {}, TopicHandle(2));
         let mut config = crate::testing::app_config();
         config.interaction.keys.prefix_key = Some("ctrl-b".into());
-        config.theme =
-            rampant_model::config::ThemeSetting::Fixed(rampant_model::config::ThemeId::Nord);
         let now = Instant::now();
         for event in connect(
             TopicHandle(1),
@@ -1105,7 +1071,6 @@ pub(crate) mod tests {
         }
         app.flush(now);
         assert_eq!(app.keymap.prefix_key.as_deref(), Some("ctrl-b"));
-        assert_eq!(app.theme.id(), rampant_model::config::ThemeId::Nord);
         app.update(ctrl('b'), now);
         assert!(app.prefix.is_armed());
     }

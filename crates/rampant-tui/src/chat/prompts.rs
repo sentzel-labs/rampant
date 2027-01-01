@@ -18,7 +18,7 @@ use super::Data;
 use super::timeline::Timeline;
 use super::timeline::lines::ellipsis;
 use crate::keys::is;
-use crate::theme::Theme;
+use crate::style::Styles;
 use crate::views::{Key, Out};
 
 /// The most rows the list takes of the transcript.
@@ -96,8 +96,8 @@ impl PromptList {
     }
 
     /// Every prompt, oldest first, those matching the filter.
-    pub fn entries(&self, data: &Data, timeline: &Timeline, theme: &Theme) -> Vec<Entry> {
-        let shown = timeline.rows_in_view(data, theme);
+    pub fn entries(&self, data: &Data, timeline: &Timeline, styles: &Styles) -> Vec<Entry> {
+        let shown = timeline.rows_in_view(data, styles);
         let shown: Vec<&ItemId> = (shown.iter())
             .filter_map(|ix| match &timeline.rows[*ix].key {
                 RowKey::Item(ScopeId::Main {}, id) => Some(id),
@@ -137,9 +137,9 @@ impl PromptList {
             .min(n.saturating_sub(1))
     }
 
-    pub fn key(&mut self, data: &Data, timeline: &Timeline, theme: &Theme, key: &Key) -> Picked {
+    pub fn key(&mut self, data: &Data, timeline: &Timeline, styles: &Styles, key: &Key) -> Picked {
         let p = key.pressed;
-        let entries = self.entries(data, timeline, theme);
+        let entries = self.entries(data, timeline, styles);
         let n = entries.len();
         let at = self.selected(n);
         let page = usize::from(MOST.saturating_sub(2)).max(1);
@@ -173,7 +173,7 @@ impl PromptList {
         &self,
         data: &Data,
         timeline: &Timeline,
-        theme: &Theme,
+        styles: &Styles,
         x: u16,
         y: u16,
     ) -> Option<Picked> {
@@ -182,7 +182,7 @@ impl PromptList {
         if !rows.contains(pos) {
             return None;
         }
-        let entries = self.entries(data, timeline, theme);
+        let entries = self.entries(data, timeline, styles);
         let at = first + usize::from(y - rows.y);
         Some(entries.get(at).cloned().map_or(Picked::Stay, Picked::Go))
     }
@@ -192,14 +192,14 @@ impl PromptList {
         &self,
         data: &Data,
         timeline: &Timeline,
-        theme: &Theme,
+        styles: &Styles,
         area: Rect,
         buf: &mut Buffer,
     ) -> Rect {
-        let entries = self.entries(data, timeline, theme);
+        let entries = self.entries(data, timeline, styles);
         let height = (entries.len() as u16 + 2).clamp(3, MOST).min(area.height);
         let rect = Rect::new(area.x, area.bottom() - height, area.width, height);
-        buf.set_style(rect, theme.panel());
+        buf.set_style(rect, styles.panel());
         let width = usize::from(area.width);
         let count = match &self.earlier {
             None => format!("{} so far, asking for the rest…", entries.len()),
@@ -207,11 +207,11 @@ impl PromptList {
             Some(Ok(_)) => format!("{}", entries.len()),
         };
         let head = Line::from(vec![
-            Span::styled(" Prompts ", theme.key()),
-            Span::styled(format!(" {}", self.filter), theme.strong()),
-            Span::styled("▏", theme.accent()),
-            Span::styled(format!(" {count} "), theme.muted()),
-            Span::styled(" ↑↓ ↵ goes  ● in view  Esc closes", theme.faint()),
+            Span::styled(" Prompts ", styles.key()),
+            Span::styled(format!(" {}", self.filter), styles.strong()),
+            Span::styled("▏", styles.accent()),
+            Span::styled(format!(" {count} "), styles.muted()),
+            Span::styled(" ↑↓ ↵ goes  ● in view  Esc closes", styles.faint()),
         ]);
         buf.set_line(rect.x, rect.y, &head, rect.width);
         let rows = height.saturating_sub(1);
@@ -231,13 +231,13 @@ impl PromptList {
             let text = e.text.lines().next().unwrap_or_default();
             let room = width.saturating_sub(when.chars().count() + 6);
             let style = match n == at {
-                true => theme.selected(true),
-                false => theme.text(),
+                true => styles.selected(true),
+                false => styles.text(),
             };
             let line = Line::from(vec![
-                Span::styled(format!(" {mark} "), theme.accent()),
+                Span::styled(format!(" {mark} "), styles.accent()),
                 Span::styled(ellipsis(text, room), style),
-                Span::styled(format!("  {when}"), theme.faint()),
+                Span::styled(format!("  {when}"), styles.faint()),
             ]);
             buf.set_line(list.x, y, &line, list.width);
         }
@@ -246,7 +246,7 @@ impl PromptList {
                 true => " No prompts yet",
                 false => " No prompt matches",
             };
-            buf.set_string(list.x, list.y, text, theme.muted());
+            buf.set_string(list.x, list.y, text, styles.muted());
         }
         rect
     }

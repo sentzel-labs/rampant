@@ -145,16 +145,16 @@ impl ChatView {
         if let Some(row) = self.timeline.rows.get(ix) {
             self.timeline.cursor = Some(row.key.clone());
         }
-        self.timeline.reveal(&data, ctx.theme, ix, out);
+        self.timeline.reveal(&data, ctx.styles, ix, out);
         if query.is_empty() {
             // A prompt gone to shows at the top.
             self.timeline.scroll = super::timeline::Scroll::At {
                 key: self.timeline.rows[ix].key.clone(),
                 line: 0,
             };
-            self.timeline.settle(&data, ctx.theme);
+            self.timeline.settle(&data, ctx.styles);
         } else {
-            self.timeline.find_from(&data, ctx.theme, &query, ix, out);
+            self.timeline.find_from(&data, ctx.styles, &query, ix, out);
         }
         drop(data);
         self.seek = None;

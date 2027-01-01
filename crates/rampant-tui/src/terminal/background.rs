@@ -1,5 +1,5 @@
-//! Whether the terminal's background is light, for `ui.theme: system`:
-//! asked of the terminal with OSC 11, which most terminals answer with
+//! Whether the terminal's background is light, which terminal panes tell
+//! a program that asks for their colours: asked of the terminal with OSC 11, which most terminals answer with
 //! their background colour (`ESC ] 11 ; rgb:RRRR/GGGG/BBBB BEL`). A
 //! Primary Device Attributes query follows it, which every terminal
 //! answers, so one that doesn't know OSC 11 doesn't keep the TUI waiting.
@@ -71,6 +71,17 @@ fn attributes_answered(answer: &[u8]) -> bool {
     answer[at + 3..].contains(&b'c')
 }
 
+/// Whether `COLORFGBG` (`fg;bg`, as rxvt, Konsole and iTerm2 set it)
+/// names a light background: white or light grey. Dark when it says
+/// nothing.
+pub fn light_background(var: impl Fn(&str) -> Option<String>) -> bool {
+    let Some(value) = var("COLORFGBG") else {
+        return false;
+    };
+    let bg = value.rsplit(';').next().unwrap_or_default();
+    matches!(bg, "7" | "15")
+}
+
 /// The colour in an OSC 11 answer, each channel from 0 to 1.
 pub fn parse(answer: &[u8]) -> Option<[f32; 3]> {
     let text = String::from_utf8_lossy(answer);
@@ -110,6 +121,14 @@ mod tests {
         let short = parse(b"\x1b]11;rgb:f/f/e\x07").unwrap();
         assert!(light(&short));
         assert!(parse(b"\x1b]11;rgba:0000/0000/0000/ffff\x07").is_some());
+    }
+
+    #[test]
+    fn colorfgbg_names_a_light_background() {
+        let env = |value: &'static str| move |_: &str| Some(value.to_owned());
+        assert!(light_background(env("0;15")));
+        assert!(!light_background(env("15;0")));
+        assert!(!light_background(|_: &str| None));
     }
 
     #[test]

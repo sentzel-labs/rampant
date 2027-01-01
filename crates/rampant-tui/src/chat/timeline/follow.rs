@@ -20,7 +20,7 @@ use unicode_width::UnicodeWidthStr;
 
 use super::lines::Lines;
 use super::{Data, Scroll, Slice, Timeline};
-use crate::theme::Theme;
+use crate::style::Styles;
 
 /// The pills drawn, where, for the mouse.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -92,8 +92,8 @@ impl Timeline {
     }
 
     /// The rows in view, as last drawn.
-    pub fn rows_in_view(&self, data: &Data, theme: &Theme) -> Vec<usize> {
-        let scene = self.scene(data, theme);
+    pub fn rows_in_view(&self, data: &Data, styles: &Styles) -> Vec<usize> {
+        let scene = self.scene(data, styles);
         (self.layout(&scene, self.height.get().max(1)).iter())
             .map(|s| s.ix)
             .collect()
@@ -105,7 +105,7 @@ impl Timeline {
     }
 
     /// Goes up to the "New" mark.
-    pub fn to_new(&mut self, data: &Data, theme: &Theme) -> bool {
+    pub fn to_new(&mut self, data: &Data, styles: &Styles) -> bool {
         let Some(ix) = self.away_row else {
             return false;
         };
@@ -114,7 +114,7 @@ impl Timeline {
             line: 0,
         };
         self.new_seen.set(true);
-        self.settle_scroll(data, theme);
+        self.settle_scroll(data, styles);
         true
     }
 
@@ -135,7 +135,7 @@ impl Timeline {
     pub(super) fn pills(
         &self,
         data: &Data,
-        theme: &Theme,
+        styles: &Styles,
         area: Rect,
         new_above: bool,
         buf: &mut Buffer,
@@ -143,58 +143,58 @@ impl Timeline {
         let mut pills = Pills::default();
         if new_above && area.height > 1 {
             let spans = vec![
-                Span::styled(" ↑ ", theme.accent()),
-                Span::styled("New messages ", theme.strong()),
-                Span::styled("n ", theme.key()),
+                Span::styled(" ↑ ", styles.accent()),
+                Span::styled("New messages ", styles.strong()),
+                Span::styled("n ", styles.key()),
             ];
-            pills.new = Some(pill(spans, area, area.y, theme, buf));
+            pills.new = Some(pill(spans, area, area.y, styles, buf));
         }
         if matches!(self.scroll, Scroll::At { .. }) && area.height > 2 {
             let asked = data.live.is_some_and(|l| !l.state.open_requests.is_empty());
-            let s = theme.scheme;
+            let s = styles.colors;
             let spans = match (asked, self.new_below()) {
                 (true, _) => vec![
-                    Span::styled(" ? ", theme.fg(s.wait)),
-                    Span::styled("Question waiting", theme.strong()),
-                    Span::styled(" · Jump ", theme.fg(s.wait)),
+                    Span::styled(" ? ", styles.fg(s.wait)),
+                    Span::styled("Question waiting", styles.strong()),
+                    Span::styled(" · Jump ", styles.fg(s.wait)),
                 ],
                 (false, 0) => vec![
-                    Span::styled(" ↓ ", theme.muted()),
-                    Span::styled("Jump to bottom ", theme.strong()),
+                    Span::styled(" ↓ ", styles.muted()),
+                    Span::styled("Jump to bottom ", styles.strong()),
                 ],
                 (false, n) => vec![
-                    Span::styled(" ↓ ", theme.accent()),
-                    Span::styled(format!("{n} new"), theme.strong()),
-                    Span::styled(" · Jump to bottom ", theme.muted()),
+                    Span::styled(" ↓ ", styles.accent()),
+                    Span::styled(format!("{n} new"), styles.strong()),
+                    Span::styled(" · Jump to bottom ", styles.muted()),
                 ],
             };
             let y = area.y + area.height - 1;
-            pills.jump = Some(pill(spans, area, y, theme, buf));
+            pills.jump = Some(pill(spans, area, y, styles, buf));
         }
         self.pills.set(pills);
     }
 }
 
 /// `spans` centred on line `y` of `area`, on the panel; where it went.
-fn pill(spans: Vec<Span<'static>>, area: Rect, y: u16, theme: &Theme, buf: &mut Buffer) -> Rect {
+fn pill(spans: Vec<Span<'static>>, area: Rect, y: u16, styles: &Styles, buf: &mut Buffer) -> Rect {
     let width = (spans.iter().map(|s| s.content.width()).sum::<usize>() as u16).min(area.width);
     let x = area.x + (area.width - width) / 2;
     let rect = Rect::new(x, y, width, 1);
-    buf.set_style(rect, theme.panel());
+    buf.set_style(rect, styles.panel());
     buf.set_line(x, y, &Line::from(spans), width);
     rect
 }
 
 /// `lines` under a "New" rule across `width`.
-pub fn with_rule(lines: Lines, theme: &Theme, width: usize) -> Lines {
+pub fn with_rule(lines: Lines, styles: &Styles, width: usize) -> Lines {
     let label = " New ";
     let side = width.saturating_sub(label.width()) / 2;
     let rule = Line::from(vec![
-        Span::styled("─".repeat(side), theme.accent()),
-        Span::styled(label, theme.accent()),
+        Span::styled("─".repeat(side), styles.accent()),
+        Span::styled(label, styles.accent()),
         Span::styled(
             "─".repeat(width.saturating_sub(side + label.width())),
-            theme.accent(),
+            styles.accent(),
         ),
     ]);
     let mut out = Lines::new(width);

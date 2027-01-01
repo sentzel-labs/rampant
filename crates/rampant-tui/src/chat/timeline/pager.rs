@@ -84,7 +84,7 @@ impl View for Pager {
     }
 
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let height = area.height.saturating_sub(1) as usize;
         self.height.set(height.max(1));
         // Numbered, as the desktop's output view: the numbers as wide as
@@ -94,8 +94,8 @@ impl View for Pager {
             let y = area.y + n as u16;
             let number = format!("{:>digits$} ", self.top + n + 1);
             let line = Line::from(vec![
-                Span::styled(number, theme.faint()),
-                Span::styled(line.clone(), theme.text()),
+                Span::styled(number, styles.faint()),
+                Span::styled(line.clone(), styles.text()),
             ]);
             buf.set_line(area.x, y, &line, area.width);
         }
@@ -109,8 +109,8 @@ impl View for Pager {
             format!("{} lines", self.lines.len())
         };
         let foot = Line::from(vec![
-            Span::styled(format!(" {state} "), theme.muted()),
-            Span::styled(" ↑↓ scroll  y copies  Esc closes", theme.faint()),
+            Span::styled(format!(" {state} "), styles.muted()),
+            Span::styled(" ↑↓ scroll  y copies  Esc closes", styles.faint()),
         ]);
         buf.set_line(
             area.x,

@@ -5,19 +5,18 @@
 
 use markup::highlight::Token;
 use markup::{Alignment, Block, Span as MdSpan};
-use rampant_theme::{Rgba, SyntaxScheme};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::Span;
 use unicode_width::UnicodeWidthStr;
 
 use super::cites::Linker;
 use super::lines::{Lines, Piece, ellipsis};
-use crate::theme::Theme;
+use crate::style::Styles;
 
-/// Draws markdown in `theme`.
+/// Draws markdown in `styles`.
 #[derive(Clone, Copy)]
 pub struct Md<'a> {
-    pub theme: &'a Theme,
+    pub styles: &'a Styles,
     /// The style of body text, which the rest of the inline styles go on.
     pub base: Style,
     /// Links the files and commits the text names, in a reply.
@@ -25,10 +24,10 @@ pub struct Md<'a> {
 }
 
 impl<'a> Md<'a> {
-    pub fn new(theme: &'a Theme) -> Self {
+    pub fn new(styles: &'a Styles) -> Self {
         Self {
-            theme,
-            base: theme.text(),
+            styles,
+            base: styles.text(),
             cites: None,
         }
     }
@@ -72,7 +71,7 @@ impl<'a> Md<'a> {
             None => marker,
         };
         let mut first = prefix.to_vec();
-        first.push(Span::styled(marker.clone(), self.theme.muted()));
+        first.push(Span::styled(marker.clone(), self.styles.muted()));
         let mut rest = prefix.to_vec();
         rest.push(Span::raw(" ".repeat(marker.width())));
         for (n, block) in item.blocks.iter().enumerate() {
@@ -84,7 +83,7 @@ impl<'a> Md<'a> {
                 Block::Paragraph(spans) => {
                     let pieces = self.pieces(spans, self.base);
                     let pieces = if item.task == Some(true) {
-                        dim(pieces, self.theme)
+                        dim(pieces, self.styles)
                     } else {
                         pieces
                     };
@@ -105,18 +104,18 @@ impl<'a> Md<'a> {
     }
 
     pub fn block(&self, block: &Block, out: &mut Lines, prefix: &[Span<'static>]) {
-        let theme = self.theme;
+        let styles = self.styles;
         match block {
             Block::Paragraph(spans) => {
                 out.wrap(&self.pieces(spans, self.base), prefix, prefix);
             }
             Block::Heading { level, spans } => {
-                let mut style = self.base.patch(theme.strong());
+                let mut style = self.base.patch(styles.strong());
                 if *level <= 1 {
                     style = style.add_modifier(Modifier::UNDERLINED);
                 }
                 if *level >= 4 {
-                    style = theme.muted().add_modifier(Modifier::BOLD);
+                    style = styles.muted().add_modifier(Modifier::BOLD);
                 }
                 out.wrap(&self.pieces(spans, style), prefix, prefix);
             }
@@ -130,21 +129,21 @@ impl<'a> Md<'a> {
             }
             Block::Quote { blocks, .. } => {
                 let mut inner = prefix.to_vec();
-                inner.push(Span::styled("│ ", theme.border()));
+                inner.push(Span::styled("│ ", styles.border()));
                 let md = Self {
-                    base: theme.muted(),
+                    base: styles.muted(),
                     ..*self
                 };
                 md.blocks(blocks, out, &inner);
             }
             Block::Alert { kind, blocks } => {
-                let color = alert_color(theme, *kind);
+                let color = crate::style::alert(*kind);
                 let mut inner = prefix.to_vec();
-                inner.push(Span::styled("│ ", theme.fg(color)));
+                inner.push(Span::styled("│ ", styles.fg(color)));
                 let mut head = inner.clone();
                 head.push(Span::styled(
                     kind.label().to_owned(),
-                    theme.fg(color).add_modifier(Modifier::BOLD),
+                    styles.fg(color).add_modifier(Modifier::BOLD),
                 ));
                 out.line(head);
                 self.blocks(blocks, out, &inner);
@@ -159,10 +158,10 @@ impl<'a> Md<'a> {
             Block::Rule => {
                 let room = out.width.saturating_sub(super::lines::spans_width(prefix));
                 let mut spans = prefix.to_vec();
-                spans.push(Span::styled("─".repeat(room), theme.border()));
+                spans.push(Span::styled("─".repeat(room), styles.border()));
                 out.line(spans);
             }
-            Block::Html(html) => out.verbatim(html.trim_end(), theme.muted(), prefix),
+            Block::Html(html) => out.verbatim(html.trim_end(), styles.muted(), prefix),
             Block::Aligned { block, .. } => self.block(block, out, prefix),
             Block::Details {
                 open,
@@ -171,7 +170,7 @@ impl<'a> Md<'a> {
             } => {
                 let mark = if *open { "▾ " } else { "▸ " };
                 let mut first = prefix.to_vec();
-                first.push(Span::styled(mark, theme.muted()));
+                first.push(Span::styled(mark, styles.muted()));
                 let mut rest = prefix.to_vec();
                 rest.push(Span::raw("  "));
                 out.wrap(&self.pieces(summary, self.base), &first, &rest);
@@ -202,7 +201,7 @@ impl<'a> Md<'a> {
 
     /// Inline `spans` as pieces on `base`.
     pub fn pieces(&self, spans: &[MdSpan], base: Style) -> Vec<Piece> {
-        let theme = self.theme;
+        let styles = self.styles;
         spans
             .iter()
             .flat_map(|span| {
@@ -218,12 +217,10 @@ impl<'a> Md<'a> {
                     style = style.add_modifier(Modifier::CROSSED_OUT);
                 }
                 if s.code {
-                    style = style
-                        .fg(theme.color(theme.scheme.strong))
-                        .bg(theme.color(theme.scheme.well));
+                    style = style.patch(styles.well()).fg(styles.colors.strong);
                 }
                 if s.kbd {
-                    style = theme.key();
+                    style = styles.key();
                 }
                 if let Some(image) = &span.image {
                     let alt = if span.text.trim().is_empty() {
@@ -235,12 +232,12 @@ impl<'a> Md<'a> {
                     // viewer, or the browser ([`crate::external::picture`]).
                     return vec![Piece::link(
                         format!("[image {alt}]"),
-                        theme.faint().add_modifier(Modifier::UNDERLINED),
+                        styles.faint().add_modifier(Modifier::UNDERLINED),
                         image.clone(),
                     )];
                 }
                 let linked = style
-                    .fg(theme.color(theme.scheme.accent))
+                    .fg(styles.colors.accent)
                     .add_modifier(Modifier::UNDERLINED);
                 match (&span.link, self.cites) {
                     (Some(url), _) => vec![Piece::link(span.text.clone(), linked, url.clone())],
@@ -265,14 +262,12 @@ impl<'a> Md<'a> {
         out: &mut Lines,
         prefix: &[Span<'static>],
     ) {
-        let theme = self.theme;
-        let well = Style::new()
-            .bg(theme.color(theme.scheme.well))
-            .fg(theme.color(theme.scheme.text));
+        let styles = self.styles;
+        let well = styles.well().fg(styles.colors.text);
         let label = filename.or(lang).filter(|l| !l.is_empty());
         if let Some(label) = label {
             let mut head = prefix.to_vec();
-            head.push(Span::styled(format!(" {label} "), theme.faint()));
+            head.push(Span::styled(format!(" {label} "), styles.faint()));
             out.line(head);
         }
         let tokens = lang
@@ -313,7 +308,7 @@ impl<'a> Md<'a> {
                             push(&text[pos..from], well, &mut spans);
                         }
                         let to = range.end.min(end);
-                        let style = well.fg(theme.color(token_color(&theme.scheme.syntax, *token)));
+                        let style = well.fg(crate::style::token(*token));
                         let style = match token {
                             Token::Bold | Token::Heading | Token::RegexpEscape => {
                                 style.add_modifier(Modifier::BOLD)
@@ -341,7 +336,7 @@ impl<'a> Md<'a> {
     /// A table in box drawing, its columns as wide as their cells up to an
     /// even share of the width; a cell that doesn't fit is cut.
     fn table(&self, table: &markup::Table, out: &mut Lines, prefix: &[Span<'static>]) {
-        let theme = self.theme;
+        let styles = self.styles;
         let cols = table.alignments.len().max(table.header.len());
         if cols == 0 {
             return;
@@ -387,7 +382,7 @@ impl<'a> Md<'a> {
             }
             widths[widest] -= 1;
         }
-        let border = theme.border();
+        let border = styles.border();
         let rule = |left: &str, mid: &str, right: &str| {
             let mut spans = prefix.to_vec();
             let mut s = left.to_owned();
@@ -428,68 +423,14 @@ impl<'a> Md<'a> {
     }
 }
 
-fn dim(pieces: Vec<Piece>, theme: &Theme) -> Vec<Piece> {
+fn dim(pieces: Vec<Piece>, styles: &Styles) -> Vec<Piece> {
     pieces
         .into_iter()
         .map(|p| Piece {
-            style: p.style.patch(theme.muted()),
+            style: p.style.patch(styles.muted()),
             ..p
         })
         .collect()
-}
-
-fn alert_color(theme: &Theme, kind: markup::AlertKind) -> Rgba {
-    let m = &theme.scheme.markup;
-    match kind {
-        markup::AlertKind::Note => m.alert_note,
-        markup::AlertKind::Tip => m.alert_tip,
-        markup::AlertKind::Important => m.alert_important,
-        markup::AlertKind::Warning => m.alert_warning,
-        markup::AlertKind::Caution => m.alert_caution,
-    }
-}
-
-/// The colour of `token` in `syntax`.
-pub fn token_color(syntax: &SyntaxScheme, token: Token) -> Rgba {
-    match token {
-        Token::Comment => syntax.comment,
-        Token::Keyword => syntax.keyword,
-        Token::Import => syntax.import,
-        Token::Return => syntax.return_,
-        Token::Declaration => syntax.declaration,
-        Token::FunctionKeyword => syntax.function_keyword,
-        Token::Operator => syntax.operator,
-        Token::Punctuation => syntax.punctuation,
-        Token::TagPunctuation => syntax.tag_punctuation,
-        Token::String => syntax.string,
-        Token::Escape => syntax.escape,
-        Token::Regexp | Token::RegexpEscape => syntax.regexp,
-        Token::Number => syntax.number,
-        Token::Boolean => syntax.boolean,
-        Token::Constant => syntax.constant,
-        Token::Type => syntax.ty,
-        Token::BuiltinType => syntax.builtin_type,
-        Token::Function => syntax.function,
-        Token::BuiltinFunction => syntax.builtin_function,
-        Token::Macro => syntax.macro_,
-        Token::Identifier => syntax.identifier,
-        Token::Variable => syntax.variable,
-        Token::BuiltinVariable => syntax.builtin_variable,
-        Token::Parameter => syntax.parameter,
-        Token::Property => syntax.property,
-        Token::Key => syntax.key,
-        Token::Tag => syntax.tag,
-        Token::Attribute => syntax.attribute,
-        Token::Annotation => syntax.annotation,
-        Token::Heading | Token::Bold => syntax.heading,
-        Token::ListMarker => syntax.list_marker,
-        Token::Italic => syntax.identifier,
-        Token::Inserted => syntax.inserted,
-        Token::Deleted => syntax.deleted,
-        Token::Changed => syntax.changed,
-        Token::DiffRange => syntax.diff_range,
-        Token::Invalid => syntax.invalid,
-    }
 }
 
 /// Plain `text` in `style`, the files and commits it names linked in
@@ -519,10 +460,10 @@ mod tests {
     use crate::chat::timeline::lines::text_of;
 
     fn draw(markdown: &str, width: usize) -> Vec<String> {
-        let theme = Theme::default();
+        let styles = Styles::default();
         let doc = markup::github::parse_reply(markdown);
         let mut out = Lines::new(width);
-        Md::new(&theme).blocks(&doc.blocks, &mut out, &[]);
+        Md::new(&styles).blocks(&doc.blocks, &mut out, &[]);
         out.lines.iter().map(text_of).collect()
     }
 
@@ -582,11 +523,11 @@ mod tests {
 
     #[test]
     fn code_sits_on_the_well_and_links_are_noted() {
-        let theme = Theme::default();
+        let styles = Styles::default();
         let doc =
             markup::github::parse_reply("```rust\nfn main() {}\n```\n\n[docs](https://d.test)");
         let mut out = Lines::new(30);
-        Md::new(&theme).blocks(&doc.blocks, &mut out, &[]);
+        Md::new(&styles).blocks(&doc.blocks, &mut out, &[]);
         let text: Vec<String> = out.lines.iter().map(text_of).collect();
         assert_eq!(text[0].trim(), "rust");
         assert!(text[1].starts_with(" fn main() {}"), "{text:?}");

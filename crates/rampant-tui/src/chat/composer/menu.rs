@@ -22,7 +22,7 @@ use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Clear, Paragraph, Widget};
 
-use crate::theme::Theme;
+use crate::style::Styles;
 
 /// The most rows the menu shows before it scrolls.
 pub const ROWS: usize = 8;
@@ -253,14 +253,14 @@ impl Menu {
     }
 
     /// Draws the menu at the bottom of `area`, above the composer.
-    pub fn render(&self, theme: &Theme, area: Rect, buf: &mut Buffer) {
+    pub fn render(&self, styles: &Styles, area: Rect, buf: &mut Buffer) {
         let height = self.height().min(area.height);
         if height == 0 || area.width < 4 {
             return;
         }
         let area = Rect::new(area.x, area.bottom() - height, area.width, height);
         Clear.render(area, buf);
-        buf.set_style(area, theme.panel());
+        buf.set_style(area, styles.panel());
         let title = match self.kind() {
             Some(Kind::Command) => "Commands",
             Some(Kind::Mention) => "Files, chats and worktrees",
@@ -269,8 +269,8 @@ impl Menu {
         };
         let hint = "↑↓ move · Tab/Enter choose · Esc close";
         let line = Line::from(vec![
-            Span::styled(format!(" {title} "), theme.strong()),
-            Span::styled(hint, theme.faint()),
+            Span::styled(format!(" {title} "), styles.strong()),
+            Span::styled(hint, styles.faint()),
         ]);
         Paragraph::new(line).render(Rect { height: 1, ..area }, buf);
         let lines = self.lines();
@@ -284,7 +284,7 @@ impl Menu {
                 area.y + 1,
                 empty,
                 usize::from(area.width),
-                theme.muted(),
+                styles.muted(),
             );
             return;
         }
@@ -298,19 +298,19 @@ impl Menu {
         for (y, (i, name, about)) in lines.iter().skip(first).take(shown).enumerate() {
             let row = Rect::new(area.x, area.y + 1 + y as u16, area.width, 1);
             let line = match i {
-                None => Line::from(Span::styled(format!(" {name}"), theme.muted())),
+                None => Line::from(Span::styled(format!(" {name}"), styles.muted())),
                 Some(i) => {
                     let lit = Some(*i) == chosen || (*i == self.selected && self.moved);
                     let mut spans = vec![
-                        Span::styled(if lit { "› " } else { "  " }, theme.accent()),
-                        Span::styled(name.clone(), theme.text()),
+                        Span::styled(if lit { "› " } else { "  " }, styles.accent()),
+                        Span::styled(name.clone(), styles.text()),
                     ];
                     if !about.is_empty() {
-                        spans.push(Span::styled(format!("  {about}"), theme.faint()));
+                        spans.push(Span::styled(format!("  {about}"), styles.faint()));
                     }
                     let line = Line::from(spans);
                     if lit {
-                        line.style(theme.selected(true))
+                        line.style(styles.selected(true))
                     } else {
                         line
                     }

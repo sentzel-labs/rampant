@@ -363,7 +363,7 @@ impl View for Diagnostics {
     }
 
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let [head, list, hints] = Layout::vertical([
             Constraint::Length(2),
             Constraint::Min(0),
@@ -403,14 +403,14 @@ impl View for Diagnostics {
             Filter::All => "every check",
         };
         Paragraph::new(vec![
-            Line::from(Span::styled(format!(" {status}"), tone.style(theme))),
-            Line::from(Span::styled(format!(" Showing {shows}"), theme.faint())),
+            Line::from(Span::styled(format!(" {status}"), tone.style(styles))),
+            Line::from(Span::styled(format!(" Showing {shows}"), styles.faint())),
         ])
         .render(head, buf);
         if self.mode == Mode::SupportInfo {
             Paragraph::new(Line::from(Span::styled(
                 " Support info is copied once the checks end: the version, the channel, the OS and the report, without paths, profile names or raw errors.",
-                theme.muted(),
+                styles.muted(),
             )))
             .wrap(ratatui::widgets::Wrap { trim: true })
             .render(list, buf);
@@ -423,7 +423,7 @@ impl View for Diagnostics {
         if rows.is_empty() && !running {
             lines.push(Line::from(Span::styled(
                 " Nothing to look at. Tab shows every check.",
-                theme.faint(),
+                styles.faint(),
             )));
         }
         let width = usize::from(list.width).saturating_sub(6);
@@ -432,7 +432,7 @@ impl View for Diagnostics {
                 section = Some(f.section);
                 lines.push(Line::from(Span::styled(
                     format!(" {}", f.section.title()),
-                    theme.strong(),
+                    styles.strong(),
                 )));
             }
             let (mark, tone) = glyph(f.severity);
@@ -441,14 +441,14 @@ impl View for Diagnostics {
                 cursor_line = lines.len();
             }
             let line = Line::from(vec![
-                Span::styled(if selected { " › " } else { "   " }, theme.accent()),
-                Span::styled(mark, tone.style(theme)),
+                Span::styled(if selected { " › " } else { "   " }, styles.accent()),
+                Span::styled(mark, tone.style(styles)),
                 Span::raw(" "),
-                Span::styled(f.label.clone(), theme.text()),
-                Span::styled(format!("  {}", f.value), theme.muted()),
+                Span::styled(f.label.clone(), styles.text()),
+                Span::styled(format!("  {}", f.value), styles.muted()),
             ]);
             lines.push(if selected {
-                line.style(theme.selected(true))
+                line.style(styles.selected(true))
             } else {
                 line
             });
@@ -461,13 +461,13 @@ impl View for Diagnostics {
                 }
             };
             if let Some(effect) = f.effect {
-                more(effect, theme.text(), &mut lines);
+                more(effect, styles.text(), &mut lines);
             }
             for e in &f.evidence {
-                more(e, theme.faint(), &mut lines);
+                more(e, styles.faint(), &mut lines);
             }
             if let Some(remedy) = f.remedy {
-                more(remedy, theme.muted(), &mut lines);
+                more(remedy, styles.muted(), &mut lines);
             }
             if let Some(action) = f.action {
                 let label = match action {
@@ -486,8 +486,8 @@ impl View for Diagnostics {
                 };
                 lines.push(Line::from(vec![
                     Span::raw("      "),
-                    Span::styled(" Enter ", theme.key()),
-                    Span::styled(format!(" {label}"), theme.accent()),
+                    Span::styled(" Enter ", styles.key()),
+                    Span::styled(format!(" {label}"), styles.accent()),
                 ]));
             }
         }
@@ -506,8 +506,8 @@ impl View for Diagnostics {
             ("o", "config file"),
             ("Esc", "close"),
         ] {
-            spans.push(Span::styled(format!(" {key} "), theme.key()));
-            spans.push(Span::styled(format!(" {what}  "), theme.muted()));
+            spans.push(Span::styled(format!(" {key} "), styles.key()));
+            spans.push(Span::styled(format!(" {what}  "), styles.muted()));
         }
         Paragraph::new(Line::from(spans)).render(hints, buf);
     }

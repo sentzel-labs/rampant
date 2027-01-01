@@ -63,13 +63,13 @@ impl View for ToolImage {
         if let Some(viewer) = &self.shown {
             return viewer.render(ctx, area, buf);
         }
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let line = match &self.failed {
             Some(why) => Line::from(vec![
-                Span::styled(format!(" Couldn't load the image: {why}"), theme.muted()),
-                Span::styled("  Esc closes", theme.faint()),
+                Span::styled(format!(" Couldn't load the image: {why}"), styles.muted()),
+                Span::styled("  Esc closes", styles.faint()),
             ]),
-            None => Line::from(Span::styled(" Loading the image…", theme.faint())),
+            None => Line::from(Span::styled(" Loading the image…", styles.faint())),
         };
         buf.set_line(area.x, area.y, &line, area.width);
     }

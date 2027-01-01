@@ -231,17 +231,17 @@ impl View for Prompt {
     }
 
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         self.input.render(
             "› ",
             "rampant://session/… or rampant://open?path=…",
-            theme,
+            styles,
             Rect { height: 1, ..area },
             buf,
         );
         let help = Line::from(Span::styled(
             " Paste a link, then Enter. Esc closes.",
-            theme.faint(),
+            styles.faint(),
         ));
         let below = Rect {
             y: area.y + 2,
@@ -306,31 +306,31 @@ impl View for OpenFolder {
     }
 
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let what = match &self.checked.checkout {
             Some(_) => "A link asks to open the repository holding",
             None => "A link asks to open the folder",
         };
         let mut lines = vec![
             Line::default(),
-            Line::from(Span::styled(format!(" {what}"), theme.text())),
-            Line::from(Span::styled(format!(" {}", self.shown()), theme.strong())),
+            Line::from(Span::styled(format!(" {what}"), styles.text())),
+            Line::from(Span::styled(format!(" {}", self.shown()), styles.strong())),
             Line::default(),
             Line::from(Span::styled(
                 " Rampant doesn't know it yet: opening it adds it as a project.",
-                theme.muted(),
+                styles.muted(),
             )),
             Line::default(),
         ];
         lines.push(match self.sent {
-            Some(_) => Line::from(Span::styled(" Opening…", theme.faint())),
+            Some(_) => Line::from(Span::styled(" Opening…", styles.faint())),
             None => Line::from(vec![
                 Span::raw(" "),
-                Span::styled(" Enter ", theme.key()),
-                Span::styled(" Open", theme.text()),
+                Span::styled(" Enter ", styles.key()),
+                Span::styled(" Open", styles.text()),
                 Span::raw("   "),
-                Span::styled(" Esc ", theme.key()),
-                Span::styled(" Cancel", theme.text()),
+                Span::styled(" Esc ", styles.key()),
+                Span::styled(" Cancel", styles.text()),
             ]),
         });
         Paragraph::new(lines)

@@ -28,8 +28,8 @@ pub fn render(app: &App, frame: &mut Frame) {
 /// one.
 pub fn draw(app: &App, area: Rect, buf: &mut Buffer) -> Option<(u16, u16)> {
     let now = Instant::now();
-    let theme = &app.theme;
-    buf.set_style(area, theme.base());
+    let styles = &app.styles;
+    buf.set_style(area, styles.base());
     let rows = crate::status::height(app, area.width, area.height);
     let [body, footer] =
         Layout::vertical([Constraint::Min(1), Constraint::Length(rows)]).areas(area);
@@ -42,10 +42,10 @@ pub fn draw(app: &App, area: Rect, buf: &mut Buffer) -> Option<(u16, u16)> {
         ])
         .areas(body);
         let focused = app.focus == Focus::Sidebar && app.overlay.is_none();
-        crate::sidebar::render(&app.sidebar, theme, focused, side, buf);
+        crate::sidebar::render(&app.sidebar, styles, focused, side, buf);
         Block::new()
             .borders(Borders::LEFT)
-            .border_style(theme.border())
+            .border_style(styles.border())
             .render(rule, buf);
         main
     } else {
@@ -57,7 +57,7 @@ pub fn draw(app: &App, area: Rect, buf: &mut Buffer) -> Option<(u16, u16)> {
         env: &app.env,
         sync: &app.sync,
         sidebar: &app.sidebar.model,
-        theme,
+        styles,
         keymap: &app.keymap,
         hosts: &app.hosts,
         focused,
@@ -90,9 +90,9 @@ pub fn draw(app: &App, area: Rect, buf: &mut Buffer) -> Option<(u16, u16)> {
         }
         _ => {
             let title_style = if focused {
-                theme.strong()
+                styles.strong()
             } else {
-                theme.muted()
+                styles.muted()
             };
             Paragraph::new(Line::from(vec![
                 Span::raw(" "),
@@ -117,11 +117,11 @@ pub fn draw(app: &App, area: Rect, buf: &mut Buffer) -> Option<(u16, u16)> {
         Clear.render(rect, buf);
         let block = Block::new()
             .borders(Borders::ALL)
-            .border_style(theme.border())
-            .style(theme.panel())
+            .border_style(styles.border())
+            .style(styles.panel())
             .title(Span::styled(
                 format!(" {} ", overlay.title(&ctx)),
-                theme.strong(),
+                styles.strong(),
             ));
         let inner = block.inner(rect);
         block.render(rect, buf);

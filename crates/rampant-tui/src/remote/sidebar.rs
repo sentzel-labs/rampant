@@ -28,7 +28,7 @@ use crate::app::App;
 use crate::keys::is;
 use crate::sidebar::{Row, RowKey, RowKind};
 use crate::status::Tone;
-use crate::theme::Theme;
+use crate::style::Styles;
 use crate::views::{Out, Ui};
 
 /// What a row of the servers' stands for.
@@ -205,7 +205,7 @@ fn row(id: RowId, depth: u16, kind: RowKind) -> Row {
 /// What a servers' row says on the left, and right-aligned.
 pub fn spans<'a>(
     kind: &'a Kind,
-    theme: &Theme,
+    styles: &Styles,
     left: &mut Vec<Span<'a>>,
     right: &mut Vec<Span<'a>>,
 ) {
@@ -222,12 +222,12 @@ pub fn spans<'a>(
                 Some(true) => "▸ ",
                 Some(false) => "▾ ",
             };
-            left.push(Span::styled(fold, theme.faint()));
-            left.push(Span::styled(format!("⌂ {name}"), theme.strong()));
+            left.push(Span::styled(fold, styles.faint()));
+            left.push(Span::styled(format!("⌂ {name}"), styles.strong()));
             if *ports > 0 {
-                right.push(Span::styled(format!("⇄{ports} "), theme.faint()));
+                right.push(Span::styled(format!("⇄{ports} "), styles.faint()));
             }
-            right.push(Span::styled(*health, tone.style(theme)));
+            right.push(Span::styled(*health, tone.style(styles)));
         }
         Kind::Launch {
             label,
@@ -236,17 +236,17 @@ pub fn spans<'a>(
             in_flight,
         } => {
             let glyph = if *in_flight { "◌ " } else { "• " };
-            left.push(Span::styled(glyph, tone.style(theme)));
-            left.push(Span::styled(label.as_str(), theme.text()));
+            left.push(Span::styled(glyph, tone.style(styles)));
+            left.push(Span::styled(label.as_str(), styles.text()));
             if let Some(detail) = detail {
-                left.push(Span::styled(format!("  {detail}"), theme.faint()));
+                left.push(Span::styled(format!("  {detail}"), styles.faint()));
             }
         }
         Kind::Away { headline } => {
-            left.push(Span::styled("While away: ", theme.muted()));
-            left.push(Span::styled(headline.as_str(), theme.text()));
+            left.push(Span::styled("While away: ", styles.muted()));
+            left.push(Span::styled(headline.as_str(), styles.text()));
         }
-        Kind::Note(text) => left.push(Span::styled(text.as_str(), theme.muted())),
+        Kind::Note(text) => left.push(Span::styled(text.as_str(), styles.muted())),
     }
 }
 

@@ -72,17 +72,17 @@ impl View for Menu {
     }
 
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let lines: Vec<Line> = (self.entries.iter().enumerate())
             .map(|(i, e)| {
                 let style = match (&e.disabled, i == self.cursor) {
-                    (Some(_), _) => theme.faint(),
-                    (None, true) => theme.selected(true).patch(theme.strong()),
-                    (None, false) => theme.text(),
+                    (Some(_), _) => styles.faint(),
+                    (None, true) => styles.selected(true).patch(styles.strong()),
+                    (None, false) => styles.text(),
                 };
                 let mut spans = vec![Span::styled(format!(" {} ", e.label), style)];
                 if let Some(why) = &e.disabled {
-                    spans.push(Span::styled(format!(" {why}"), theme.faint()));
+                    spans.push(Span::styled(format!(" {why}"), styles.faint()));
                 }
                 Line::from(spans)
             })

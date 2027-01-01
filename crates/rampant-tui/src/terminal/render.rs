@@ -5,7 +5,7 @@
 
 use std::ops::Range;
 
-use rampant_shim_protocol::{Cell, Color, Rgb, Screen, Width};
+use rampant_shim_protocol::{Cell, Color, Screen, Width};
 use rampant_terminal_model::selection::Selection;
 use rampant_terminal_model::viewport::{LineId, Scrollback};
 use ratatui::buffer::Buffer;
@@ -19,16 +19,15 @@ use super::colors::Palette;
 pub struct Mark {
     pub line: LineId,
     pub cols: Range<usize>,
-    pub bg: Rgb,
-    pub fg: Option<Rgb>,
+    pub style: Style,
 }
 
 pub struct Paint<'a> {
     pub screen: &'a Screen,
     pub scroll: &'a Scrollback,
     pub palette: Palette<'a>,
+    /// Drawn reversed.
     pub selection: Option<&'a Selection>,
-    pub selection_bg: Rgb,
     /// Find's matches and the copy cursor, painted last.
     pub marks: &'a [Mark],
 }
@@ -58,14 +57,11 @@ impl Paint<'_> {
                 let cell = &row.cells[x];
                 let mut style = self.style(cell);
                 if selected.as_ref().is_some_and(|r| r.contains(&x)) {
-                    style = style.bg(self.palette.draw_rgb(self.selection_bg));
+                    style = style.add_modifier(Modifier::REVERSED);
                 }
                 for mark in self.marks {
                     if mark.line == line && mark.cols.contains(&x) {
-                        style = style.bg(self.palette.draw_rgb(mark.bg));
-                        if let Some(fg) = mark.fg {
-                            style = style.fg(self.palette.draw_rgb(fg));
-                        }
+                        style = style.patch(mark.style);
                     }
                 }
                 let at = (area.x + x as u16, area.y + y);
@@ -93,22 +89,18 @@ impl Paint<'_> {
     /// A cell's colours and attributes.
     fn style(&self, cell: &Cell) -> Style {
         let flag = |f: u16| cell.flags & f != 0;
-        let (mut fg, mut bg) = (cell.fg, cell.bg);
-        if flag(Cell::FLAG_INVERSE) {
-            std::mem::swap(&mut fg, &mut bg);
-        }
-        let bg = self.palette.draw(bg);
-        let fg = if flag(Cell::FLAG_HIDDEN) {
-            bg
-        } else {
-            self.palette.draw(fg)
-        };
-        let mut style = Style::new().fg(fg).bg(bg);
+        // Inverse and hidden are left to the terminal, as the default
+        // colours are its own and can't be swapped or matched here.
+        let mut style = Style::new()
+            .fg(self.palette.draw(cell.fg))
+            .bg(self.palette.draw(cell.bg));
         for (bit, modifier) in [
             (Cell::FLAG_BOLD, Modifier::BOLD),
             (Cell::FLAG_DIM, Modifier::DIM),
             (Cell::FLAG_ITALIC, Modifier::ITALIC),
             (Cell::FLAG_STRIKEOUT, Modifier::CROSSED_OUT),
+            (Cell::FLAG_INVERSE, Modifier::REVERSED),
+            (Cell::FLAG_HIDDEN, Modifier::HIDDEN),
         ] {
             if flag(bit) {
                 style = style.add_modifier(modifier);
@@ -133,11 +125,11 @@ impl Paint<'_> {
 pub(crate) mod tests {
     use std::collections::BTreeMap;
 
+    use super::super::colors::Depth;
     use super::*;
-    use crate::theme::Depth;
-    use rampant_model::config::ThemeId;
     use rampant_shim_protocol::{Cursor, CursorShape, DefaultColors, Frame, NamedColor, Row};
     use rampant_terminal_model::selection::Point;
+    use ratatui::style::Color as Tui;
 
     pub fn cell(text: &str) -> Cell {
         Cell {
@@ -200,7 +192,6 @@ pub(crate) mod tests {
     }
 
     fn paint(screen: &Screen, area: Rect, selection: Option<&Selection>, marks: &[Mark]) -> Buffer {
-        let scheme = &rampant_theme::get(ThemeId::Default).terminal;
         let scroll = Scrollback::default();
         let changed = BTreeMap::new();
         let mut buf = Buffer::empty(area);
@@ -208,13 +199,11 @@ pub(crate) mod tests {
             screen,
             scroll: &scroll,
             palette: Palette {
-                scheme,
                 depth: Depth::TrueColor,
                 changed: &changed,
                 defaults: DefaultColors::default(),
             },
             selection,
-            selection_bg: Rgb { r: 1, g: 2, b: 3 },
             marks,
         }
         .render(area, &mut buf);
@@ -228,13 +217,8 @@ pub(crate) mod tests {
             .collect()
     }
 
-    fn rgb(c: [u8; 3]) -> ratatui::style::Color {
-        ratatui::style::Color::Rgb(c[0], c[1], c[2])
-    }
-
     #[test]
-    fn rows_are_drawn_in_the_theme_s_colours() {
-        let scheme = &rampant_theme::get(ThemeId::Default).terminal;
+    fn rows_are_drawn_in_the_host_terminal_s_colours() {
         let mut r = row("hi");
         r.cells[1].fg = Color::Indexed(1);
         r.cells[1].flags = Cell::FLAG_BOLD | Cell::FLAG_UNDERLINE;
@@ -243,28 +227,27 @@ pub(crate) mod tests {
         let buf = paint(&s, Rect::new(0, 0, 5, 3), None, &[]);
         assert_eq!(text(&buf), ["hi   ", "yo   ", "     "]);
         let h = &buf[(0, 0)];
-        assert_eq!(h.fg, rgb(scheme.foreground));
-        assert_eq!(h.bg, rgb(scheme.background));
+        assert_eq!(h.fg, Tui::Reset);
+        assert_eq!(h.bg, Tui::Reset);
         let i = &buf[(1, 0)];
-        assert_eq!(i.fg, rgb(scheme.ansi[1]));
+        assert_eq!(i.fg, Tui::Indexed(1));
         assert!(i.modifier.contains(Modifier::BOLD | Modifier::UNDERLINED));
-        assert_eq!(i.underline_color, rgb(scheme.ansi[2]));
+        assert_eq!(i.underline_color, Tui::Indexed(2));
         // Past the screen, the terminal's background.
-        assert_eq!(buf[(4, 2)].bg, rgb(scheme.background));
+        assert_eq!(buf[(4, 2)].bg, Tui::Reset);
     }
 
     #[test]
-    fn inverse_swaps_and_hidden_hides() {
-        let scheme = &rampant_theme::get(ThemeId::Default).terminal;
+    fn inverse_and_hidden_are_left_to_the_terminal() {
         let mut r = row("ab");
         r.cells[0].flags = Cell::FLAG_INVERSE;
         r.cells[1].flags = Cell::FLAG_HIDDEN;
         r.cells[1].bg = Color::Named(NamedColor::Cursor);
         let s = screen(2, vec![r]);
         let buf = paint(&s, Rect::new(0, 0, 2, 1), None, &[]);
-        assert_eq!(buf[(0, 0)].fg, rgb(scheme.background));
-        assert_eq!(buf[(0, 0)].bg, rgb(scheme.foreground));
-        assert_eq!(buf[(1, 0)].fg, buf[(1, 0)].bg);
+        assert!(buf[(0, 0)].modifier.contains(Modifier::REVERSED));
+        assert_eq!(buf[(0, 0)].fg, Tui::Reset);
+        assert!(buf[(1, 0)].modifier.contains(Modifier::HIDDEN));
     }
 
     #[test]
@@ -311,15 +294,14 @@ pub(crate) mod tests {
         let mark = Mark {
             line: LineId::Primary(1),
             cols: 3..4,
-            bg: Rgb { r: 9, g: 9, b: 9 },
-            fg: None,
+            style: Style::new().bg(Tui::Yellow),
         };
         let buf = paint(&s, Rect::new(0, 0, 4, 2), Some(&selection), &[mark]);
-        let sel = ratatui::style::Color::Rgb(1, 2, 3);
-        let bgs: Vec<_> = (0..4).map(|x| buf[(x, 0)].bg == sel).collect();
-        assert_eq!(bgs, [false, false, true, true]);
-        assert_eq!(buf[(0, 1)].bg, sel);
-        assert_ne!(buf[(1, 1)].bg, sel);
-        assert_eq!(buf[(3, 1)].bg, ratatui::style::Color::Rgb(9, 9, 9));
+        let sel = |x, y| buf[(x, y)].modifier.contains(Modifier::REVERSED);
+        let selected: Vec<_> = (0..4).map(|x| sel(x, 0)).collect();
+        assert_eq!(selected, [false, false, true, true]);
+        assert!(sel(0, 1));
+        assert!(!sel(1, 1));
+        assert_eq!(buf[(3, 1)].bg, Tui::Yellow);
     }
 }

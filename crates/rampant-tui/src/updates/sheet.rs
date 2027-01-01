@@ -13,7 +13,7 @@ use semver::Version;
 use super::{Check, Mode, Phase, Updates};
 use crate::keys::is;
 use crate::status::Tone;
-use crate::theme::Theme;
+use crate::style::Styles;
 use crate::views::{Ctx, Key, Out, Ui, View};
 
 pub struct Sheet {
@@ -58,19 +58,19 @@ pub fn long_date(date: &str) -> String {
 }
 
 /// The notes of `releases`, as lines.
-fn notes(theme: &Theme, releases: &[ReleaseNotes], width: usize) -> Vec<Line<'static>> {
+fn notes(styles: &Styles, releases: &[ReleaseNotes], width: usize) -> Vec<Line<'static>> {
     let mut lines = Vec::new();
     for release in releases {
         lines.push(Line::default());
         let date = release.date.as_deref().map(long_date).unwrap_or_default();
         lines.push(Line::from(vec![
-            Span::styled(format!(" {}", release.version), theme.strong()),
-            Span::styled(format!("  {date}"), theme.faint()),
+            Span::styled(format!(" {}", release.version), styles.strong()),
+            Span::styled(format!("  {date}"), styles.faint()),
         ]));
         for group in &release.groups {
             lines.push(Line::from(Span::styled(
                 format!("  {}", group.kind.label()),
-                theme.accent(),
+                styles.accent(),
             )));
             for entry in &group.entries {
                 for (i, l) in crate::settings::wrap(entry, width.saturating_sub(6))
@@ -78,7 +78,10 @@ fn notes(theme: &Theme, releases: &[ReleaseNotes], width: usize) -> Vec<Line<'st
                     .enumerate()
                 {
                     let lead = if i == 0 { "   • " } else { "     " };
-                    lines.push(Line::from(Span::styled(format!("{lead}{l}"), theme.text())));
+                    lines.push(Line::from(Span::styled(
+                        format!("{lead}{l}"),
+                        styles.text(),
+                    )));
                 }
             }
         }
@@ -89,7 +92,7 @@ fn notes(theme: &Theme, releases: &[ReleaseNotes], width: usize) -> Vec<Line<'st
 /// What the sheet says of the update: its lines and the keys it takes.
 fn update_lines(
     u: &Updates,
-    theme: &Theme,
+    styles: &Styles,
     width: usize,
 ) -> (Vec<Line<'static>>, Vec<(&'static str, &'static str)>) {
     let mut lines = Vec::new();
@@ -105,12 +108,12 @@ fn update_lines(
         say(
             &mut lines,
             format!("Rampant {short} is installed and rampantd runs it."),
-            theme.strong(),
+            styles.strong(),
         );
         say(
             &mut lines,
             "Restart the TUI to run it too.".into(),
-            theme.muted(),
+            styles.muted(),
         );
         keys.push(("Enter", "restart"));
         keys.push(("Esc", "later"));
@@ -120,7 +123,7 @@ fn update_lines(
     let offer = u.offer();
     match (&check, &offer) {
         (Check::Running { .. }, None) => {
-            say(&mut lines, "Checking for updates…".into(), theme.muted());
+            say(&mut lines, "Checking for updates…".into(), styles.muted());
         }
         (Check::Failed { message, network }, None) => {
             let head = if *network {
@@ -128,33 +131,33 @@ fn update_lines(
             } else {
                 "The check for updates failed."
             };
-            say(&mut lines, head.into(), Tone::Bad.style(theme));
-            say(&mut lines, message.clone(), theme.muted());
+            say(&mut lines, head.into(), Tone::Bad.style(styles));
+            say(&mut lines, message.clone(), styles.muted());
             keys.push(("r", "try again"));
         }
         (_, None) if u.source_build() => {
             say(
                 &mut lines,
                 format!("This is Rampant {current}, built from source."),
-                theme.strong(),
+                styles.strong(),
             );
             if let Some(why) = u.not_updatable() {
-                say(&mut lines, why, theme.muted());
+                say(&mut lines, why, styles.muted());
             }
         }
         (_, None) => {
             say(
                 &mut lines,
                 format!("Rampant {current} is the latest version."),
-                theme.strong(),
+                styles.strong(),
             );
         }
         (_, Some(offer)) => {
             let version = offer.version().to_string();
             let date = long_date(&offer.manifest.date);
             lines.push(Line::from(vec![
-                Span::styled(format!(" Rampant {version}"), theme.strong()),
-                Span::styled(format!("  {date} · you have {current}"), theme.faint()),
+                Span::styled(format!(" Rampant {version}"), styles.strong()),
+                Span::styled(format!("  {date} · you have {current}"), styles.faint()),
             ]));
             let (text, tone) = match u.phase() {
                 Phase::Idle => (String::new(), Tone::Plain),
@@ -191,12 +194,12 @@ fn update_lines(
                 ),
             };
             if !text.is_empty() {
-                say(&mut lines, text, tone.style(theme));
+                say(&mut lines, text, tone.style(styles));
             }
             if let Some(page) = u.release_page() {
-                say(&mut lines, page, theme.faint());
+                say(&mut lines, page, styles.faint());
             }
-            lines.extend(notes(theme, &offer.notes(), width));
+            lines.extend(notes(styles, &offer.notes(), width));
             if u.can_restart() {
                 keys.push(("Enter", "restart to update"));
             }
@@ -224,11 +227,11 @@ impl View for Sheet {
     }
 
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let u = &ctx.env.updates;
         let width = usize::from(area.width);
         let (lines, keys) = match &self.mode {
-            Mode::Update => update_lines(u, theme, width),
+            Mode::Update => update_lines(u, styles, width),
             Mode::WhatsNew { from } => {
                 let current = u.current();
                 let after = from.clone().unwrap_or_else(|| Version::new(0, 0, 0));
@@ -240,14 +243,14 @@ impl View for Sheet {
                 let mut lines = vec![
                     Line::from(Span::styled(
                         format!(" What's new in Rampant {current}"),
-                        theme.strong(),
+                        styles.strong(),
                     )),
                     Line::from(Span::styled(
                         format!(" {sub} · {}", u.changelog_page()),
-                        theme.faint(),
+                        styles.faint(),
                     )),
                 ];
-                lines.extend(notes(theme, &releases, width));
+                lines.extend(notes(styles, &releases, width));
                 (lines, vec![("↑↓", "scroll"), ("Esc", "done")])
             }
         };
@@ -257,8 +260,8 @@ impl View for Sheet {
         Paragraph::new(lines.into_iter().skip(top).collect::<Vec<_>>()).render(body, buf);
         let mut spans = vec![Span::raw(" ")];
         for (key, what) in keys {
-            spans.push(Span::styled(format!(" {key} "), theme.key()));
-            spans.push(Span::styled(format!(" {what}  "), theme.muted()));
+            spans.push(Span::styled(format!(" {key} "), styles.key()));
+            spans.push(Span::styled(format!(" {what}  "), styles.muted()));
         }
         Paragraph::new(Line::from(spans)).render(hints, buf);
     }

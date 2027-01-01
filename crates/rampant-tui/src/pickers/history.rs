@@ -202,14 +202,14 @@ impl View for History {
     }
 
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let preview = |e: &Entry<usize>, area: Rect, buf: &mut Buffer| {
             let Some(hit) = self.hits.get(e.value) else {
                 return;
             };
-            let mut lines = vec![Line::from(Span::styled(e.text.clone(), theme.strong()))];
+            let mut lines = vec![Line::from(Span::styled(e.text.clone(), styles.strong()))];
             if let Some(cwd) = &hit.cwd {
-                lines.push(Line::from(Span::styled(self.place(cwd), theme.muted())));
+                lines.push(Line::from(Span::styled(self.place(cwd), styles.muted())));
             }
             if let Some(counts) = hit.counts {
                 lines.push(Line::from(Span::styled(
@@ -217,20 +217,20 @@ impl View for History {
                         "{} prompts · {} replies · {} tool calls",
                         counts.prompts, counts.replies, counts.tool_calls
                     ),
-                    theme.faint(),
+                    styles.faint(),
                 )));
             }
             if let Some(snippet) = &hit.snippet {
                 lines.push(Line::default());
                 let who = if snippet.user { "You" } else { "Agent" };
-                lines.push(Line::from(Span::styled(who, theme.accent())));
+                lines.push(Line::from(Span::styled(who, styles.accent())));
                 let at = chars_in(&snippet.text, &snippet.matches);
                 let spans: Vec<Span> = (snippet.text.chars().enumerate())
                     .map(|(i, c)| {
                         let style = if at.contains(&i) {
-                            theme.strong()
+                            styles.strong()
                         } else {
-                            theme.text()
+                            styles.text()
                         };
                         Span::styled(c.to_string(), style)
                     })
@@ -241,21 +241,21 @@ impl View for History {
                 lines.push(Line::default());
                 lines.push(Line::from(Span::styled(
                     format!("Doesn't have: {}", hit.missing.join(" ")),
-                    theme.faint(),
+                    styles.faint(),
                 )));
             }
             if !hit.resume_command.is_empty() {
                 lines.push(Line::default());
                 lines.push(Line::from(Span::styled(
                     hit.resume_command.clone(),
-                    theme.faint(),
+                    styles.faint(),
                 )));
             }
             Paragraph::new(lines)
                 .wrap(Wrap { trim: false })
                 .render(area, buf);
         };
-        self.list.render(theme, area, buf, Some(&preview));
+        self.list.render(styles, area, buf, Some(&preview));
     }
 
     fn cursor(&self, _: &Ctx, area: Rect) -> Option<(u16, u16)> {

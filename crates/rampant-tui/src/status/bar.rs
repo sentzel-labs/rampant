@@ -14,7 +14,7 @@ use ratatui::text::Span;
 
 use super::{Counts, Tone, connection};
 use crate::app::App;
-use crate::theme::Theme;
+use crate::style::Styles;
 
 /// What the bar shows; what the updater says is text.
 pub type State = BarState<String>;
@@ -144,15 +144,15 @@ impl Part {
 /// The parts at the bar's left and its right, each from its left, with
 /// nothing for those that show nothing now.
 pub fn parts(app: &App, state: &State) -> [Vec<Part>; 2] {
-    let theme = &app.theme;
+    let styles = &app.styles;
     state.slots().map(|side| {
         (side.into_iter())
             .filter_map(|slot| {
                 let spans = match &slot {
-                    Slot::Own(own) => own_spans(app, state, *own, theme)?,
+                    Slot::Own(own) => own_spans(app, state, *own, styles)?,
                     Slot::Item(file) => {
                         let row = items(app)?.get(file)?;
-                        Some(super::items::bar(row, theme)).filter(|s| !s.is_empty())?
+                        Some(super::items::bar(row, styles)).filter(|s| !s.is_empty())?
                     }
                 };
                 Some(Part { spans, slot })
@@ -161,19 +161,19 @@ pub fn parts(app: &App, state: &State) -> [Vec<Part>; 2] {
     })
 }
 
-fn own_spans(app: &App, state: &State, own: Own, theme: &Theme) -> Option<Vec<Span<'static>>> {
+fn own_spans(app: &App, state: &State, own: Own, styles: &Styles) -> Option<Vec<Span<'static>>> {
     // The TUI has no launch screen to say how the connection is.
     if own == Own::Part(BarPart::Connection) {
         return Some(connection_spans(
             app,
             state.conn,
             state.channel.clone(),
-            theme,
+            styles,
         ));
     }
     // The branch shows with the pull request's part, whether there is one.
     if own == Own::Part(BarPart::PullRequest) {
-        return branch(app, state.pr.as_ref(), theme);
+        return branch(app, state.pr.as_ref(), styles);
     }
     let shown = state.shown(own)?;
     Some(match shown {
@@ -183,18 +183,18 @@ fn own_spans(app: &App, state: &State, own: Own, theme: &Theme) -> Option<Vec<Sp
             let mut spans = Vec::new();
             for (i, (tone, text)) in counts.text().into_iter().enumerate() {
                 if i > 0 {
-                    spans.push(Span::styled(" · ", theme.faint()));
+                    spans.push(Span::styled(" · ", styles.faint()));
                 }
-                spans.push(Span::styled(text, tone.style(theme)));
+                spans.push(Span::styled(text, tone.style(styles)));
             }
             spans
         }
-        Shown::Memory(item, _) => memory_spans(app, &item, theme),
+        Shown::Memory(item, _) => memory_spans(app, &item, styles),
         Shown::PullRequest(_) => return None,
-        Shown::NoSkill(_) => vec![Span::styled("⚠ No Rampant skill", Tone::Busy.style(theme))],
-        Shown::DiskFull => vec![Span::styled("⚠ Disk full", Tone::Bad.style(theme))],
-        Shown::Update(text) => vec![Span::styled(format!("↑ {text}"), theme.accent())],
-        Shown::Usage(meters, style) => usage_spans(&meters, style, theme),
+        Shown::NoSkill(_) => vec![Span::styled("⚠ No Rampant skill", Tone::Busy.style(styles))],
+        Shown::DiskFull => vec![Span::styled("⚠ Disk full", Tone::Bad.style(styles))],
+        Shown::Update(text) => vec![Span::styled(format!("↑ {text}"), styles.accent())],
+        Shown::Usage(meters, style) => usage_spans(&meters, style, styles),
     })
 }
 
@@ -204,7 +204,7 @@ fn connection_spans(
     app: &App,
     conn: Conn,
     channel: Option<String>,
-    theme: &Theme,
+    styles: &Styles,
 ) -> Vec<Span<'static>> {
     let said = connection(app.sync.state());
     let (dot, tone) = match conn {
@@ -224,26 +224,26 @@ fn connection_spans(
         _ => said.text,
     };
     let mut spans = vec![
-        Span::styled(dot, tone.style(theme)),
+        Span::styled(dot, tone.style(styles)),
         Span::raw(" "),
-        Span::styled(text, tone.style(theme)),
+        Span::styled(text, tone.style(styles)),
     ];
     if let (_, Some(note)) = conn.label() {
-        spans.push(Span::styled(format!(" · {note}"), theme.faint()));
+        spans.push(Span::styled(format!(" · {note}"), styles.faint()));
     }
     if let Some(channel) = channel {
-        spans.push(Span::styled(format!(" [{channel}]"), theme.muted()));
+        spans.push(Span::styled(format!(" [{channel}]"), styles.muted()));
     }
     spans
 }
 
 /// What Rampant's processes use, and how many run away.
-fn memory_spans(app: &App, item: &StatusItem, theme: &Theme) -> Vec<Span<'static>> {
+fn memory_spans(app: &App, item: &StatusItem, styles: &Styles) -> Vec<Span<'static>> {
     let pressure = jobs(&app.sync).is_some_and(under_pressure);
     let style = if pressure {
-        Tone::Bad.style(theme)
+        Tone::Bad.style(styles)
     } else {
-        theme.muted()
+        styles.muted()
     };
     let mut spans = vec![Span::styled(format!("mem {}", item.total), style)];
     let runaways = jobs(&app.sync).map_or(0, |s| {
@@ -256,7 +256,7 @@ fn memory_spans(app: &App, item: &StatusItem, theme: &Theme) -> Vec<Span<'static
             1 => "1 runaway".to_owned(),
             n => format!("{n} runaways"),
         };
-        spans.push(Span::styled(format!(" ⚠ {what}"), Tone::Busy.style(theme)));
+        spans.push(Span::styled(format!(" ⚠ {what}"), Tone::Busy.style(styles)));
     }
     spans
 }
@@ -266,62 +266,62 @@ fn memory_spans(app: &App, item: &StatusItem, theme: &Theme) -> Vec<Span<'static
 fn branch(
     app: &App,
     pr: Option<&rampant_protocol::PullRequest>,
-    theme: &Theme,
+    styles: &Styles,
 ) -> Option<Vec<Span<'static>>> {
     let worktree = app.selected_worktree()?;
     let (_, group) = app.sidebar.model.worktree(&worktree)?;
-    let mut spans = vec![Span::styled(format!("⎇ {}", group.label), theme.muted())];
+    let mut spans = vec![Span::styled(format!("⎇ {}", group.label), styles.muted())];
     if let Some(pr) = pr {
         spans.push(Span::raw(" "));
-        spans.extend(pr_spans(pr, theme));
+        spans.extend(pr_spans(pr, styles));
     }
     Some(spans)
 }
 
 /// A pull request's badge: its number in its state's colour, its checks
 /// and review.
-pub fn pr_spans(pr: &rampant_protocol::PullRequest, theme: &Theme) -> Vec<Span<'static>> {
-    let s = theme.scheme;
+pub fn pr_spans(pr: &rampant_protocol::PullRequest, styles: &Styles) -> Vec<Span<'static>> {
+    let s = styles.colors;
     let state = match pr.state {
-        PrState::Open => theme.fg(s.run),
-        PrState::Draft => theme.fg(s.draft),
-        PrState::Merged => theme.fg(s.merged),
-        PrState::Closed => theme.fg(s.fail),
+        PrState::Open => styles.fg(s.run),
+        PrState::Draft => styles.fg(s.draft),
+        PrState::Merged => styles.fg(s.merged),
+        PrState::Closed => styles.fg(s.fail),
     };
     let mut spans = vec![Span::styled(format!("#{}", pr.number), state)];
     if let Some(checks) = pr.checks {
-        let (glyph, style) = checks_glyph(checks, theme);
+        let (glyph, style) = checks_glyph(checks, styles);
         spans.push(Span::styled(format!(" {glyph}"), style));
     }
     match pr.review {
-        Some(Review::Approved) => spans.push(Span::styled(" approved", theme.fg(s.run))),
+        Some(Review::Approved) => spans.push(Span::styled(" approved", styles.fg(s.run))),
         Some(Review::ChangesRequested) => {
-            spans.push(Span::styled(" changes asked", theme.fg(s.wait)))
+            spans.push(Span::styled(" changes asked", styles.fg(s.wait)))
         }
         _ => {}
     }
     if pr.mergeable == Some(false) && pr.state == PrState::Open {
-        spans.push(Span::styled(" conflicts", theme.fg(s.fail)));
+        spans.push(Span::styled(" conflicts", styles.fg(s.fail)));
     }
     spans
 }
 
-pub fn checks_glyph(checks: Checks, theme: &Theme) -> (&'static str, Style) {
-    let s = theme.scheme;
+pub fn checks_glyph(checks: Checks, styles: &Styles) -> (&'static str, Style) {
+    let s = styles.colors;
     match checks {
-        Checks::Passing => ("✓", theme.fg(s.run)),
-        Checks::Failing => ("✗", theme.fg(s.fail)),
-        Checks::Pending => ("●", theme.fg(s.wait)),
+        Checks::Passing => ("✓", styles.fg(s.run)),
+        Checks::Failing => ("✗", styles.fg(s.fail)),
+        Checks::Pending => ("●", styles.fg(s.wait)),
     }
 }
 
 /// A pace's colour.
-pub fn pace_style(pace: Pace, theme: &Theme) -> Style {
-    let s = theme.scheme;
+pub fn pace_style(pace: Pace, styles: &Styles) -> Style {
+    let s = styles.colors;
     match pace {
-        Pace::Within => theme.fg(s.text2),
-        Pace::Ahead => theme.fg(s.wait),
-        Pace::Near => theme.fg(s.fail),
+        Pace::Within => styles.fg(s.text2),
+        Pace::Ahead => styles.fg(s.wait),
+        Pace::Near => styles.fg(s.fail),
     }
 }
 
@@ -336,7 +336,7 @@ fn column(level: &Level) -> char {
 
 /// Each provider's plan: its name, then an upright bar per span
 /// (`columns`) or its percentage (`stacked`).
-fn usage_spans(meters: &[Meter], style: UsageMeters, theme: &Theme) -> Vec<Span<'static>> {
+fn usage_spans(meters: &[Meter], style: UsageMeters, styles: &Styles) -> Vec<Span<'static>> {
     let mut spans = Vec::new();
     for (i, meter) in meters.iter().enumerate() {
         if i > 0 {
@@ -344,14 +344,14 @@ fn usage_spans(meters: &[Meter], style: UsageMeters, theme: &Theme) -> Vec<Span<
         }
         spans.push(Span::styled(
             format!("{} ", meter.harness.short_name()),
-            theme.muted(),
+            styles.muted(),
         ));
         match style {
             UsageMeters::Columns => {
                 for level in &meter.levels {
                     spans.push(Span::styled(
                         column(level).to_string(),
-                        pace_style(level.tone, theme),
+                        pace_style(level.tone, styles),
                     ));
                 }
             }
@@ -362,7 +362,7 @@ fn usage_spans(meters: &[Meter], style: UsageMeters, theme: &Theme) -> Vec<Span<
                     .map_or((meter.used_pct, meter.tone), |l| (l.used_pct, l.tone));
                 spans.push(Span::styled(
                     format!("{}%", shown.0),
-                    pace_style(shown.1, theme),
+                    pace_style(shown.1, styles),
                 ));
             }
         }

@@ -299,7 +299,7 @@ impl View for Progress {
         let Some(op) = row(ctx, self.op) else {
             let lines = [(Kind::Muted, "It ended.".to_owned())];
             return sheet::draw(
-                ctx.theme,
+                ctx.styles,
                 &lines,
                 &[sheet::button("Esc", "Close")],
                 area,
@@ -312,7 +312,7 @@ impl View for Progress {
         }
         let mut keys: Vec<Button> = buttons(op).into_iter().map(|(b, _)| b).collect();
         keys.push(sheet::button("Esc", "Hide"));
-        sheet::draw(ctx.theme, &lines, &keys, area, buf);
+        sheet::draw(ctx.styles, &lines, &keys, area, buf);
     }
 
     fn key(&mut self, ctx: &Ctx, key: &Key, out: &mut Out) -> bool {

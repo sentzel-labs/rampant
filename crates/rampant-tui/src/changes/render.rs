@@ -24,7 +24,7 @@ use super::keys::LISTED;
 use super::rows::Patch;
 use super::whole::Mark;
 use super::{Area, Bar, ChangesView, Listing};
-use crate::theme::Theme;
+use crate::style::Styles;
 use crate::views::Ctx;
 
 /// Narrower than this, the panel shows one area at a time.
@@ -126,7 +126,7 @@ pub(super) fn render(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer
     if area.height < 3 || area.width < 10 {
         return;
     }
-    let theme = ctx.theme;
+    let styles = ctx.styles;
     let parts = parts(view, area);
     if view.held_back() {
         let label = (ctx.sidebar.worktree(&view.worktree))
@@ -138,7 +138,7 @@ pub(super) fn render(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer
         };
         Paragraph::new(Line::from(Span::styled(
             format!(" Reading the changes of {label}…"),
-            ctx.theme.faint(),
+            ctx.styles.faint(),
         )))
         .render(line, buf);
         return;
@@ -153,12 +153,12 @@ pub(super) fn render(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer
     if let Some(rule) = parts.rule {
         Block::new()
             .borders(Borders::LEFT)
-            .border_style(theme.border())
+            .border_style(styles.border())
             .render(rule, buf);
     }
     if let Some(mut rect) = parts.diff {
         if let Some(note) = view.departure_note().filter(|_| rect.height > 2) {
-            Paragraph::new(Line::from(Span::styled(format!(" {note}"), theme.muted())))
+            Paragraph::new(Line::from(Span::styled(format!(" {note}"), styles.muted())))
                 .render(Rect { height: 1, ..rect }, buf);
             rect.y += 1;
             rect.height -= 1;
@@ -177,7 +177,7 @@ pub(super) fn render(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer
         super::tray::render(view, ctx, at, area, buf);
     }
     if view.keys_open {
-        keys_sheet(theme, area, buf);
+        keys_sheet(styles, area, buf);
     }
 }
 
@@ -222,11 +222,11 @@ fn scope_name(view: &ChangesView) -> String {
 }
 
 fn header(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-    let theme = ctx.theme;
-    let s = theme.scheme;
+    let styles = ctx.styles;
+    let s = styles.colors;
     let mut spans = vec![
         Span::raw(" "),
-        Span::styled(scope_name(view), theme.strong()),
+        Span::styled(scope_name(view), styles.strong()),
     ];
     if let Listing::Ready(changes) = &view.listing {
         let (added, removed) = (changes.files.iter())
@@ -234,34 +234,34 @@ fn header(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
             .fold((0, 0), |(a, d), (x, y)| (a + x, d + y));
         spans.push(Span::styled(
             format!("  {}", plural(changes.files.len(), "file", "files")),
-            theme.muted(),
+            styles.muted(),
         ));
-        spans.push(Span::styled(format!("  +{added}"), theme.fg(s.diff_added)));
+        spans.push(Span::styled(format!("  +{added}"), styles.fg(s.diff_added)));
         spans.push(Span::styled(
             format!(" −{removed}"),
-            theme.fg(s.diff_removed),
+            styles.fg(s.diff_removed),
         ));
     }
     if let Some(doing) = view.under_way() {
-        spans.push(Span::styled(format!("  {doing}…"), theme.fg(s.wait)));
+        spans.push(Span::styled(format!("  {doing}…"), styles.fg(s.wait)));
     }
     let mut right = Vec::new();
     if !view.comments.is_empty() {
         right.push(Span::styled(
             plural(view.comments.len(), "comment", "comments"),
-            theme.accent(),
+            styles.accent(),
         ));
         let unplaced = view.unplaced();
         if unplaced > 0 {
             right.push(Span::styled(
                 format!(" ({unplaced} not here)"),
-                theme.faint(),
+                styles.faint(),
             ));
         }
         right.push(Span::raw(" "));
     }
     if let Some(to) = view.comments_go(ctx) {
-        right.push(Span::styled(format!("→ {} ", to.name()), theme.muted()));
+        right.push(Span::styled(format!("→ {} ", to.name()), styles.muted()));
     }
     let width: usize = right.iter().map(Span::width).sum();
     Paragraph::new(Line::from(spans)).render(area, buf);
@@ -359,13 +359,13 @@ fn lit(shown: &Shown, row: TimelineRow) -> bool {
 }
 
 fn timeline(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-    let theme = ctx.theme;
+    let styles = ctx.styles;
     let Some(shown) = view.shown_history() else {
         let text = match &view.history_error {
             Some(why) => format!(" The commits can't be read: {why}"),
             None => " Reading the commits…".into(),
         };
-        Paragraph::new(Span::styled(text, theme.muted())).render(area, buf);
+        Paragraph::new(Span::styled(text, styles.muted())).render(area, buf);
         return;
     };
     let rows = shown.rows();
@@ -384,19 +384,19 @@ fn timeline(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
             TimelineRow::Base
             | TimelineRow::Unlisted(_)
             | TimelineRow::NewUnlisted(_)
-            | TimelineRow::Before => theme.muted(),
-            TimelineRow::New(_) | TimelineRow::Earlier(_) => theme.faint(),
-            _ if shown.scope_of(*row).is_none() => theme.faint(),
-            _ if on => theme.strong(),
-            _ => theme.text(),
+            | TimelineRow::Before => styles.muted(),
+            TimelineRow::New(_) | TimelineRow::Earlier(_) => styles.faint(),
+            _ if shown.scope_of(*row).is_none() => styles.faint(),
+            _ if on => styles.strong(),
+            _ => styles.text(),
         };
         let mark = match on {
-            true => Span::styled("▌", theme.accent()),
+            true => Span::styled("▌", styles.accent()),
             false => Span::raw(" "),
         };
         let mut spans = vec![mark, Span::styled(text, style)];
         if let Some(detail) = detail {
-            spans.push(Span::styled(format!("  {detail}"), theme.faint()));
+            spans.push(Span::styled(format!("  {detail}"), styles.faint()));
         }
         let line_area = Rect {
             y,
@@ -405,25 +405,25 @@ fn timeline(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
         };
         let mut paragraph = Paragraph::new(Line::from(spans));
         if Some(*row) == cursor {
-            paragraph = paragraph.style(theme.selected(keyed));
+            paragraph = paragraph.style(styles.selected(keyed));
         }
         paragraph.render(line_area, buf);
     }
 }
 
 /// The colour of a file's status letter.
-fn status_style(theme: &Theme, status: char) -> Style {
-    let s = theme.scheme;
+fn status_style(styles: &Styles, status: char) -> Style {
+    let s = styles.colors;
     match status {
-        'A' | 'C' => theme.fg(s.diff_added),
-        'D' => theme.fg(s.diff_removed),
-        'R' | 'T' => theme.accent(),
-        _ => theme.fg(s.wait),
+        'A' | 'C' => styles.fg(s.diff_added),
+        'D' => styles.fg(s.diff_removed),
+        'R' | 'T' => styles.accent(),
+        _ => styles.fg(s.wait),
     }
 }
 
 fn tree(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-    let theme = ctx.theme;
+    let styles = ctx.styles;
     let message = match &view.listing {
         Listing::Loading => Some(" Reading the changes…".to_owned()),
         Listing::Failed(why) => Some(format!(" {why}")),
@@ -434,7 +434,7 @@ fn tree(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
         Listing::Ready(_) => None,
     };
     if let Some(message) = message {
-        Paragraph::new(Span::styled(message, theme.muted())).render(area, buf);
+        Paragraph::new(Span::styled(message, styles.muted())).render(area, buf);
         return;
     }
     let visible = view.visible();
@@ -453,8 +453,8 @@ fn tree(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
                 };
                 vec![
                     Span::raw(format!(" {indent}")),
-                    Span::styled(fold, theme.faint()),
-                    Span::styled(format!("{name}/"), theme.muted()),
+                    Span::styled(fold, styles.faint()),
+                    Span::styled(format!("{name}/"), styles.muted()),
                 ]
             }
             TreeRow::File { .. } => {
@@ -468,36 +468,36 @@ fn tree(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
                     Span::raw(format!(" {indent}")),
                     Span::styled(
                         format!("{} ", file.status),
-                        status_style(theme, file.status),
+                        status_style(styles, file.status),
                     ),
                     Span::styled(
                         name,
                         match selected {
-                            true => theme.strong(),
-                            false => theme.text(),
+                            true => styles.strong(),
+                            false => styles.text(),
                         },
                     ),
                 ];
                 if let Some((a, d)) = file.lines {
                     spans.push(Span::styled(
                         format!(" +{a}"),
-                        theme.fg(theme.scheme.diff_added),
+                        styles.fg(styles.colors.diff_added),
                     ));
                     spans.push(Span::styled(
                         format!(" −{d}"),
-                        theme.fg(theme.scheme.diff_removed),
+                        styles.fg(styles.colors.diff_removed),
                     ));
                 }
                 let n = view.comments.iter().filter(|c| c.path == file.path).count();
                 if n > 0 {
-                    spans.push(Span::styled(format!(" ✎{n}"), theme.accent()));
+                    spans.push(Span::styled(format!(" ✎{n}"), styles.accent()));
                 }
                 spans
             }
         };
         let mut paragraph = Paragraph::new(Line::from(spans));
         if i == view.tree_at {
-            paragraph = paragraph.style(theme.selected(keyed));
+            paragraph = paragraph.style(styles.selected(keyed));
         }
         paragraph.render(
             Rect {
@@ -603,23 +603,23 @@ impl Drawing<'_> {
 
     /// The style and sign of a line.
     fn sign(&self, sign: Sign) -> (char, Style) {
-        let (theme, s) = (self.ctx.theme, self.ctx.theme.scheme);
+        let (styles, s) = (self.ctx.styles, self.ctx.styles.colors);
         match sign {
-            Sign::Added => ('+', theme.fg(s.diff_added)),
-            Sign::Removed => ('-', theme.fg(s.diff_removed)),
-            Sign::Same => (' ', theme.text()),
+            Sign::Added => ('+', styles.fg(s.diff_added)),
+            Sign::Removed => ('-', styles.fg(s.diff_removed)),
+            Sign::Same => (' ', styles.text()),
         }
     }
 
     /// The mark left of row `row` of the file at `f`: in the range being
     /// marked, or under a comment.
     fn gutter(&self, f: usize, row: usize) -> Span<'static> {
-        let theme = self.ctx.theme;
+        let styles = self.ctx.styles;
         match (self.view.commented(f, row), self.picked) {
             (_, Some((g, a, b))) if g == f && (a..=b).contains(&row) => {
-                Span::styled("┃", theme.accent())
+                Span::styled("┃", styles.accent())
             }
-            (true, _) => Span::styled("▌", theme.accent()),
+            (true, _) => Span::styled("▌", styles.accent()),
             _ => Span::raw(" "),
         }
     }
@@ -627,7 +627,7 @@ impl Drawing<'_> {
     /// A line of a file, unified: the gutter, both numbers, the sign and
     /// the text, wrapped or scrolled.
     fn row_lines(&self, f: usize, row: usize, rows: &super::rows::Rows) -> Vec<Line<'static>> {
-        let theme = self.ctx.theme;
+        let styles = self.ctx.styles;
         let width = self.numbers(f);
         let Some(Row::Line {
             sign,
@@ -641,7 +641,7 @@ impl Drawing<'_> {
         let (mark, style) = self.sign(*sign);
         let head = vec![
             self.gutter(f, row),
-            Span::styled(format!("{} {} ", num(*old), num(*new)), theme.faint()),
+            Span::styled(format!("{} {} ", num(*old), num(*new)), styles.faint()),
             Span::styled(format!("{mark} "), style),
         ];
         let text = rows.text(row).unwrap_or("");
@@ -678,7 +678,7 @@ impl Drawing<'_> {
         rows: &super::rows::Rows,
         indent: usize,
     ) -> Line<'static> {
-        let theme = self.ctx.theme;
+        let styles = self.ctx.styles;
         let within = match self.view.patch(f) {
             Some(Patch::Ready { within, .. }) => Some(within),
             _ => None,
@@ -695,15 +695,15 @@ impl Drawing<'_> {
             _ => String::new(),
         };
         Line::from(vec![
-            Span::styled(format!(" {}⋯{name}", " ".repeat(indent)), theme.faint()),
-            Span::styled(hidden, theme.faint()),
+            Span::styled(format!(" {}⋯{name}", " ".repeat(indent)), styles.faint()),
+            Span::styled(hidden, styles.faint()),
         ])
     }
 
     /// A pair of rows side by side: the old line left, the new right,
     /// each wrapped or cut to its half.
     fn pair_lines(&self, f: usize, k: usize, rows: &super::rows::Rows) -> Vec<Line<'static>> {
-        let theme = self.ctx.theme;
+        let styles = self.ctx.styles;
         let Some(pair) = self.view.pairs_of(f).get(k).copied() else {
             return vec![Line::default()];
         };
@@ -720,7 +720,7 @@ impl Drawing<'_> {
         // A side's lines: its number and sign, then its text in pieces.
         let side = |row: Option<usize>, old: bool| -> Vec<Vec<Span<'static>>> {
             let Some(row) = row else {
-                return vec![vec![Span::styled(" ".repeat(half), theme.faint())]];
+                return vec![vec![Span::styled(" ".repeat(half), styles.faint())]];
             };
             let Some(Row::Line { sign, at, .. }) = rows.rows().get(row) else {
                 return vec![Vec::new()];
@@ -737,7 +737,7 @@ impl Drawing<'_> {
                 .map(|(i, piece)| {
                     let mut spans = match i {
                         0 => vec![
-                            Span::styled(format!("{num} "), theme.faint()),
+                            Span::styled(format!("{num} "), styles.faint()),
                             Span::styled(format!("{mark} "), style),
                         ],
                         _ => vec![Span::raw(" ".repeat(lead))],
@@ -760,7 +760,7 @@ impl Drawing<'_> {
                     _ => Span::raw(" "),
                 }];
                 spans.extend(left.get(i).cloned().unwrap_or_else(blank));
-                spans.push(Span::styled("│", theme.faint()));
+                spans.push(Span::styled("│", styles.faint()));
                 spans.extend(right.get(i).cloned().unwrap_or_default());
                 Line::from(spans)
             })
@@ -769,15 +769,15 @@ impl Drawing<'_> {
 
     /// The lines `item` is drawn as.
     fn lines(&self, item: Item) -> Vec<Line<'static>> {
-        let (view, theme) = (self.view, self.ctx.theme);
-        let s = theme.scheme;
+        let (view, styles) = (self.view, self.ctx.styles);
+        let s = styles.colors;
         let find = self.find;
         let indent = |f: usize| " ".repeat(self.numbers(f) * 2 + 1);
         let one = |line: Line<'static>| vec![line];
         match item {
             Item::About => one(Line::from(Span::styled(
                 format!(" {}", view.about().unwrap_or_default()),
-                theme.accent(),
+                styles.accent(),
             ))),
             Item::Nothing => one(Line::from(Span::styled(
                 match &view.listing {
@@ -787,7 +787,7 @@ impl Drawing<'_> {
                         }),
                     _ => String::new(),
                 },
-                theme.muted(),
+                styles.muted(),
             ))),
             Item::Header(f) => {
                 let Some(file) = view.files().get(f) else {
@@ -795,18 +795,18 @@ impl Drawing<'_> {
                 };
                 let mut spans = vec![Span::styled(
                     format!(" {} ", file.status),
-                    status_style(theme, file.status),
+                    status_style(styles, file.status),
                 )];
-                spans.extend(with_hits(file.path.clone(), theme.strong(), find));
+                spans.extend(with_hits(file.path.clone(), styles.strong(), find));
                 if let Some(old) = &file.old_path {
-                    spans.push(Span::styled(format!("  (was {old})"), theme.muted()));
+                    spans.push(Span::styled(format!("  (was {old})"), styles.muted()));
                 }
                 if let Some((a, d)) = file.lines {
-                    spans.push(Span::styled(format!("  +{a}"), theme.fg(s.diff_added)));
-                    spans.push(Span::styled(format!(" −{d}"), theme.fg(s.diff_removed)));
+                    spans.push(Span::styled(format!("  +{a}"), styles.fg(s.diff_added)));
+                    spans.push(Span::styled(format!(" −{d}"), styles.fg(s.diff_removed)));
                 }
                 if view.patch(f).is_some_and(|p| !p.is_current()) {
-                    spans.push(Span::styled("  reading again…", theme.faint()));
+                    spans.push(Span::styled("  reading again…", styles.faint()));
                 }
                 one(Line::from(spans))
             }
@@ -817,18 +817,18 @@ impl Drawing<'_> {
                 };
                 one(Line::from(Span::styled(
                     format!("   {text}"),
-                    theme.muted(),
+                    styles.muted(),
                 )))
             }
             Item::Whitespace(_) => one(Line::from(Span::styled(
                 "   Only its whitespace changed, and whitespace changes are hidden.",
-                theme.muted(),
+                styles.muted(),
             ))),
             Item::Hunk(f, k) => {
                 let name = view.hunks_of(f).map(|s| s.name(k)).unwrap_or_default();
                 one(Line::from(vec![
-                    Span::styled(format!(" {}─ {name}", indent(f)), theme.faint()),
-                    Span::styled("  Enter discards this part", theme.faint()),
+                    Span::styled(format!(" {}─ {name}", indent(f)), styles.faint()),
+                    Span::styled("  Enter discards this part", styles.faint()),
                 ]))
             }
             Item::Row(f, row) => match view.patch(f).and_then(Patch::rows) {
@@ -841,8 +841,8 @@ impl Drawing<'_> {
             },
             Item::Card(f, id) => {
                 let text = view.comment(id).map_or(String::new(), |c| c.text.clone());
-                let mut spans = vec![Span::styled(format!(" {}▎ ", indent(f)), theme.accent())];
-                spans.extend(with_hits(text, theme.text(), find));
+                let mut spans = vec![Span::styled(format!(" {}▎ ", indent(f)), styles.accent())];
+                spans.extend(with_hits(text, styles.text(), find));
                 one(Line::from(spans))
             }
             Item::Draft(f) => {
@@ -852,11 +852,11 @@ impl Drawing<'_> {
                     .map_or("", |d| d.input.text())
                     .to_owned();
                 let shown = match text.is_empty() {
-                    true => Span::styled("Write the comment below", theme.faint()),
-                    false => Span::styled(text, theme.text()),
+                    true => Span::styled("Write the comment below", styles.faint()),
+                    false => Span::styled(text, styles.text()),
                 };
                 one(Line::from(vec![
-                    Span::styled(format!(" {}✎ ", indent(f)), theme.accent()),
+                    Span::styled(format!(" {}✎ ", indent(f)), styles.accent()),
                     shown,
                 ]))
             }
@@ -867,7 +867,7 @@ impl Drawing<'_> {
 
 /// The items of the diff drawn as lines, a wrapped one over several.
 fn diff(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-    let theme = ctx.theme;
+    let styles = ctx.styles;
     view.width.set(area.width);
     let items = view.items();
     if items.is_empty() {
@@ -876,7 +876,7 @@ fn diff(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
             Listing::Failed(why) => format!(" {why}"),
             Listing::Ready(_) => String::new(),
         };
-        Paragraph::new(Span::styled(text, theme.muted())).render(area, buf);
+        Paragraph::new(Span::styled(text, styles.muted())).render(area, buf);
         return;
     }
     let height = usize::from(area.height);
@@ -918,7 +918,7 @@ fn diff(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
             }
             let mut paragraph = Paragraph::new(line);
             if i == at {
-                paragraph = paragraph.style(theme.selected(keyed));
+                paragraph = paragraph.style(styles.selected(keyed));
             }
             paragraph.render(
                 Rect {
@@ -935,21 +935,21 @@ fn diff(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
 
 /// The file whole, its lines numbered and marked.
 fn whole(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-    let theme = ctx.theme;
-    let s = theme.scheme;
+    let styles = ctx.styles;
+    let s = styles.colors;
     let Some(viewing) = &view.viewing else {
         return;
     };
     let mut head = vec![
-        Span::styled(format!(" {}", viewing.path), theme.strong()),
-        Span::styled("  whole · o or Esc goes back to the diff", theme.faint()),
+        Span::styled(format!(" {}", viewing.path), styles.strong()),
+        Span::styled("  whole · o or Esc goes back to the diff", styles.faint()),
     ];
     if viewing.picture {
-        head.push(Span::styled(" · Enter opens it outside", theme.faint()));
+        head.push(Span::styled(" · Enter opens it outside", styles.faint()));
     }
     match viewing.rendered.as_ref().map(|r| r.shown) {
-        Some(true) => head.push(Span::styled(" · r source", theme.faint())),
-        Some(false) => head.push(Span::styled(" · r rendered", theme.faint())),
+        Some(true) => head.push(Span::styled(" · r source", styles.faint())),
+        Some(false) => head.push(Span::styled(" · r rendered", styles.faint())),
         None => {}
     }
     let head = Line::from(head);
@@ -965,7 +965,7 @@ fn whole(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
             width: body.width.saturating_sub(2),
             ..body
         };
-        let drawn = rendered.lines(theme, page.width);
+        let drawn = rendered.lines(styles, page.width);
         let height = usize::from(page.height);
         let top = rendered.top.get().min(drawn.0.len().saturating_sub(1));
         let shown: Vec<Line> = (drawn.0.iter()).skip(top).take(height).cloned().collect();
@@ -975,18 +975,18 @@ fn whole(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
     let lines = match &viewing.text {
         _ if viewing.picture => {
             let picture = (viewing.image).get_or_init(|| ctx.env.pictures.load(&viewing.full));
-            picture.render(body, buf, theme.muted());
+            picture.render(body, buf, styles.muted());
             return;
         }
         crate::pickers::viewer::Text::Lines(lines) => lines,
         crate::pickers::viewer::Text::Binary => {
             let text = format!(" {} is binary", viewing.path);
-            Paragraph::new(Span::styled(text, theme.muted())).render(body, buf);
+            Paragraph::new(Span::styled(text, styles.muted())).render(body, buf);
             return;
         }
         crate::pickers::viewer::Text::Unreadable(why) => {
             let text = format!(" Can't read {}: {why}", viewing.path);
-            Paragraph::new(Span::styled(text, theme.muted())).render(body, buf);
+            Paragraph::new(Span::styled(text, styles.muted())).render(body, buf);
             return;
         }
     };
@@ -1003,25 +1003,25 @@ fn whole(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
         let y = body.y + (i - top) as u16;
         let number = (i + 1) as u32;
         let mark = match viewing.marks.get(&number) {
-            Some(Mark::Added) => Span::styled("▌", theme.fg(s.diff_added)),
-            Some(Mark::After) => Span::styled("▔", theme.fg(s.diff_removed)),
+            Some(Mark::Added) => Span::styled("▌", styles.fg(s.diff_added)),
+            Some(Mark::After) => Span::styled("▔", styles.fg(s.diff_removed)),
             None => Span::raw(" "),
         };
         let style = match viewing.part(i) {
-            Some(Part::Label(_) | Part::End) => theme.strong(),
-            Some(Part::Line(Version::Head)) => theme.fg(s.diff_removed),
-            Some(Part::Line(Version::Commit)) => theme.fg(s.diff_added),
-            Some(Part::Line(Version::Before)) => theme.muted(),
-            None => theme.text(),
+            Some(Part::Label(_) | Part::End) => styles.strong(),
+            Some(Part::Line(Version::Head)) => styles.fg(s.diff_removed),
+            Some(Part::Line(Version::Commit)) => styles.fg(s.diff_added),
+            Some(Part::Line(Version::Before)) => styles.muted(),
+            None => styles.text(),
         };
         let mut spans = vec![
             mark,
-            Span::styled(format!("{number:>width$} "), theme.faint()),
+            Span::styled(format!("{number:>width$} "), styles.faint()),
         ];
         spans.extend(with_hits(visible_text(text, view.scroll_x), style, find));
         let mut paragraph = Paragraph::new(Line::from(spans));
         if i == at {
-            paragraph = paragraph.style(theme.selected(ctx.focused));
+            paragraph = paragraph.style(styles.selected(ctx.focused));
         }
         paragraph.render(
             Rect {
@@ -1035,25 +1035,25 @@ fn whole(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
 }
 
 fn bar(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-    let theme = ctx.theme;
+    let styles = ctx.styles;
     match &view.bar {
         Some(Bar::Confirm(question, _)) => {
             let line = Line::from(vec![
-                Span::styled(format!(" {question}"), theme.strong()),
-                Span::styled("  y yes · n no", theme.muted()),
+                Span::styled(format!(" {question}"), styles.strong()),
+                Span::styled("  y yes · n no", styles.muted()),
             ]);
             Paragraph::new(line).render(area, buf);
             return;
         }
         Some(Bar::Naming(input)) => {
-            input.render(NAMING, "a new branch at this commit", theme, area, buf);
+            input.render(NAMING, "a new branch at this commit", styles, area, buf);
             return;
         }
         None => {}
     }
     if let Some(draft) = &view.draft {
         let hint = "Enter saves · ⌃Enter sends it · Esc drops it";
-        input_with_hint(&draft.input, COMMENT, hint, theme, area, buf);
+        input_with_hint(&draft.input, COMMENT, hint, styles, area, buf);
         return;
     }
     if let Some(find) = &view.find {
@@ -1064,7 +1064,7 @@ fn bar(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
             }
             _ => "Enter next · Esc".to_owned(),
         };
-        input_with_hint(&find.input, find.prompt(), &hint, theme, area, buf);
+        input_with_hint(&find.input, find.prompt(), &hint, styles, area, buf);
         return;
     }
     let hint = match (view.viewing.is_some(), view.area()) {
@@ -1075,7 +1075,7 @@ fn bar(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
             "Enter comment · v mark · { } hunks · S send · o file · m actions · ? keys"
         }
     };
-    Paragraph::new(Span::styled(format!(" {hint}"), theme.faint())).render(area, buf);
+    Paragraph::new(Span::styled(format!(" {hint}"), styles.faint())).render(area, buf);
 }
 
 /// `input` after `prompt`, with `hint` at the right where there is room.
@@ -1083,7 +1083,7 @@ fn input_with_hint(
     input: &crate::pickers::input::Input,
     prompt: &str,
     hint: &str,
-    theme: &Theme,
+    styles: &Styles,
     area: Rect,
     buf: &mut Buffer,
 ) {
@@ -1096,14 +1096,14 @@ fn input_with_hint(
         },
         false => area,
     };
-    input.render(prompt, "", theme, field, buf);
+    input.render(prompt, "", styles, field, buf);
     if wide {
         let at = Rect {
             x: area.right() - hint_width,
             width: hint_width,
             ..area
         };
-        Paragraph::new(Span::styled(format!(" {hint}"), theme.faint())).render(at, buf);
+        Paragraph::new(Span::styled(format!(" {hint}"), styles.faint())).render(at, buf);
     }
 }
 
@@ -1120,7 +1120,7 @@ pub(super) fn boxed(area: Rect, width: u16, height: u16) -> Rect {
 }
 
 fn menu(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-    let theme = ctx.theme;
+    let styles = ctx.styles;
     let offers = view.offers(ctx);
     let at = view.menu.unwrap_or(0).min(offers.len().saturating_sub(1));
     let widest = (offers.iter())
@@ -1131,25 +1131,25 @@ fn menu(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
     Clear.render(rect, buf);
     let block = Block::bordered()
         .title(" What can be done ")
-        .border_style(theme.border())
-        .style(theme.panel());
+        .border_style(styles.border())
+        .style(styles.panel());
     let inner = block.inner(rect);
     block.render(rect, buf);
     for (i, offer) in offers.iter().enumerate().take(usize::from(inner.height)) {
         let style = match offer.blocked {
-            Some(_) => theme.faint(),
-            None => theme.text(),
+            Some(_) => styles.faint(),
+            None => styles.text(),
         };
         let mut spans = vec![
-            Span::styled(format!(" {:<2} ", offer.key), theme.muted()),
+            Span::styled(format!(" {:<2} ", offer.key), styles.muted()),
             Span::styled(offer.label.clone(), style),
         ];
         if let Some(why) = &offer.blocked {
-            spans.push(Span::styled(format!(" · {why}"), theme.faint()));
+            spans.push(Span::styled(format!(" · {why}"), styles.faint()));
         }
         let mut paragraph = Paragraph::new(Line::from(spans));
         if i == at {
-            paragraph = paragraph.style(theme.selected(true));
+            paragraph = paragraph.style(styles.selected(true));
         }
         paragraph.render(
             Rect {
@@ -1162,7 +1162,7 @@ fn menu(view: &ChangesView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
     }
 }
 
-fn keys_sheet(theme: &Theme, area: Rect, buf: &mut Buffer) {
+fn keys_sheet(styles: &Styles, area: Rect, buf: &mut Buffer) {
     let width = LISTED
         .iter()
         .map(|(k, w)| k.chars().count() + w.len() + 6)
@@ -1172,18 +1172,18 @@ fn keys_sheet(theme: &Theme, area: Rect, buf: &mut Buffer) {
     Clear.render(rect, buf);
     let block = Block::bordered()
         .title(" The changes' keys ")
-        .border_style(theme.border())
-        .style(theme.panel());
+        .border_style(styles.border())
+        .style(styles.panel());
     let inner = block.inner(rect);
     block.render(rect, buf);
     let mut lines: Vec<Line> = (LISTED.iter())
         .map(|(keys, what)| {
             Line::from(vec![
-                Span::styled(format!(" {keys:<11}"), theme.key()),
-                Span::styled(format!(" {what}"), theme.text()),
+                Span::styled(format!(" {keys:<11}"), styles.key()),
+                Span::styled(format!(" {what}"), styles.text()),
             ])
         })
         .collect();
-    lines.push(Line::from(Span::styled(" Any key closes", theme.faint())));
+    lines.push(Line::from(Span::styled(" Any key closes", styles.faint())));
     Paragraph::new(lines).render(inner, buf);
 }

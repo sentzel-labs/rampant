@@ -1190,13 +1190,13 @@ impl View for HistoryView {
     }
 
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let (list, preview) = self.areas(area);
-        self.list.render(theme, list, buf, None);
+        self.list.render(styles, list, buf, None);
         if let Some(side) = preview {
             let block = Block::new()
                 .borders(Borders::LEFT)
-                .border_style(theme.border());
+                .border_style(styles.border());
             let inner = block.inner(side);
             block.render(side, buf);
             let inner = Rect {
@@ -1217,15 +1217,15 @@ impl View for HistoryView {
                     ..inner
                 };
                 let focused = ctx.focused && self.part == Part::Preview;
-                self.preview.render(theme, focused, body, buf);
+                self.preview.render(styles, focused, body, buf);
             }
         }
         if let Some(menu) = &self.menu {
             match menu {
-                Menu::Row(p) => p.render(theme, area, buf),
-                Menu::Filters(p) => p.render(theme, area, buf),
-                Menu::Confirm(p) => p.render(theme, area, buf),
-                Menu::Missing(p) => p.render(theme, area, buf),
+                Menu::Row(p) => p.render(styles, area, buf),
+                Menu::Filters(p) => p.render(styles, area, buf),
+                Menu::Confirm(p) => p.render(styles, area, buf),
+                Menu::Missing(p) => p.render(styles, area, buf),
             }
         }
     }
@@ -1252,7 +1252,7 @@ impl View for HistoryView {
                 let p = key.pressed;
                 let width = self.preview_width.get();
                 let mut inner = Out::default();
-                let took = self.preview.key(ctx.theme, width, key, &mut inner);
+                let took = self.preview.key(ctx.styles, width, key, &mut inner);
                 self.pass_preview(inner, out);
                 if took {
                     return true;
@@ -1378,33 +1378,33 @@ impl View for HistoryView {
 /// The lines over the preview: the session's title, where it ran, what it
 /// holds and what the query found missing.
 fn head_lines(view: &HistoryView, hit: &HistoryHit, ctx: &Ctx) -> Vec<Line<'static>> {
-    let theme = ctx.theme;
+    let styles = ctx.styles;
     let title = match hit.title.trim() {
         "" => UNTITLED.to_owned(),
         t => t.to_owned(),
     };
-    let mut lines = vec![Line::from(Span::styled(title, theme.strong()))];
+    let mut lines = vec![Line::from(Span::styled(title, styles.strong()))];
     let mut about = vec![hit.harness.display_name().to_owned()];
     about.extend(hit.cwd.as_deref().map(|c| view.place(c)));
     about.push(rampant_view::fmt::clock(hit.last_ms, now_ms()));
-    lines.push(Line::from(Span::styled(about.join(" · "), theme.muted())));
+    lines.push(Line::from(Span::styled(about.join(" · "), styles.muted())));
     if let Some(counts) = hit.counts {
         lines.push(Line::from(Span::styled(
             format!(
                 "{} prompts · {} replies · {} tool calls",
                 counts.prompts, counts.replies, counts.tool_calls
             ),
-            theme.faint(),
+            styles.faint(),
         )));
     }
     if !hit.missing.is_empty() {
         lines.push(Line::from(Span::styled(
             format!("Doesn't have: {}", hit.missing.join(" ")),
-            theme.faint(),
+            styles.faint(),
         )));
     }
     let keys = "↵ continue · ⌃O actions · ⌃T filters · Tab read";
-    lines.push(Line::from(Span::styled(keys, theme.faint())));
+    lines.push(Line::from(Span::styled(keys, styles.faint())));
     lines.push(Line::default());
     lines
 }

@@ -27,14 +27,14 @@ fn copy(url: &str, what: &str) -> Act {
 
 /// The lines of `pr`'s card.
 pub fn lines(pr: &PullRequest, ctx: &Ctx) -> Vec<Entry> {
-    let theme = ctx.theme;
-    let s = theme.scheme;
+    let styles = ctx.styles;
+    let s = styles.colors;
     let mut out = Vec::new();
-    let mut head = pr_spans(pr, theme);
+    let mut head = pr_spans(pr, styles);
     if let Some(title) = &pr.title {
         head.push(ratatui::text::Span::styled(
             format!("  {title}"),
-            theme.strong(),
+            styles.strong(),
         ));
     }
     out.push(Entry::spans(head));
@@ -54,14 +54,14 @@ pub fn lines(pr: &PullRequest, ctx: &Ctx) -> Vec<Entry> {
     if let Some(branch) = &pr.head_branch {
         place.push_str(&format!(" from {branch}"));
     }
-    out.push(Entry::text(place, theme.muted()));
+    out.push(Entry::text(place, styles.muted()));
     if pr.state == PrState::Open || pr.state == PrState::Draft {
         let (text, color) = match pr.mergeable {
             Some(true) => ("Merges without conflicts", s.run),
             Some(false) => ("Has conflicts with its base", s.fail),
             None => ("GitHub is still working out whether it merges", s.faint),
         };
-        out.push(Entry::text(text, theme.fg(color)));
+        out.push(Entry::text(text, styles.fg(color)));
     }
     out.push(Entry::blank());
     out.push(Entry::heading("Checks", ctx));
@@ -80,10 +80,10 @@ pub fn lines(pr: &PullRequest, ctx: &Ctx) -> Vec<Entry> {
             if said.is_empty() {
                 said.push("None listed".into());
             }
-            out.push(Entry::text(said.join(", "), theme.text()));
+            out.push(Entry::text(said.join(", "), styles.text()));
         }
         (None, Some(checks)) => {
-            let (glyph, style) = checks_glyph(checks, theme);
+            let (glyph, style) = checks_glyph(checks, styles);
             let said = match checks {
                 Checks::Passing => "All passing",
                 Checks::Failing => "Some failing",
@@ -91,13 +91,13 @@ pub fn lines(pr: &PullRequest, ctx: &Ctx) -> Vec<Entry> {
             };
             out.push(Entry::text(format!("{glyph} {said}"), style));
         }
-        (None, None) => out.push(Entry::text("No checks", theme.faint())),
+        (None, None) => out.push(Entry::text("No checks", styles.faint())),
     }
     for check in &pr.check_runs {
-        let (glyph, style) = checks_glyph(check.state, theme);
+        let (glyph, style) = checks_glyph(check.state, styles);
         let entry = Entry::spans(vec![
             ratatui::text::Span::styled(format!("{glyph} "), style),
-            ratatui::text::Span::styled(check.name.clone(), theme.text()),
+            ratatui::text::Span::styled(check.name.clone(), styles.text()),
         ]);
         out.push(match &check.url {
             Some(url) => entry.act(copy(url, &format!("the link to {}", check.name))),
@@ -108,11 +108,11 @@ pub fn lines(pr: &PullRequest, ctx: &Ctx) -> Vec<Entry> {
         out.push(Entry::blank());
         out.push(Entry::heading("Review", ctx));
         match pr.review {
-            Some(Review::Approved) => out.push(Entry::text("Approved", theme.fg(s.run))),
+            Some(Review::Approved) => out.push(Entry::text("Approved", styles.fg(s.run))),
             Some(Review::ChangesRequested) => {
-                out.push(Entry::text("Changes requested", theme.fg(s.wait)))
+                out.push(Entry::text("Changes requested", styles.fg(s.wait)))
             }
-            Some(Review::Required) => out.push(Entry::text("Review required", theme.muted())),
+            Some(Review::Required) => out.push(Entry::text("Review required", styles.muted())),
             None => {}
         }
         for reviewer in &pr.reviewers {
@@ -123,13 +123,13 @@ pub fn lines(pr: &PullRequest, ctx: &Ctx) -> Vec<Entry> {
             };
             out.push(Entry::text(
                 format!("{} {said}", reviewer.name),
-                theme.text(),
+                styles.text(),
             ));
         }
     }
     out.push(Entry::blank());
     out.push(
-        Entry::text("Copy the pull request's link", theme.accent())
+        Entry::text("Copy the pull request's link", styles.accent())
             .act(copy(&pr.url, "the pull request's link")),
     );
     out
@@ -148,7 +148,7 @@ impl Source for PrCard {
             Some(pr) => lines(pr, ctx),
             None => vec![Entry::text(
                 "This worktree has no pull request.",
-                ctx.theme.muted(),
+                ctx.styles.muted(),
             )],
         }
     }

@@ -23,7 +23,7 @@ use crate::chat::timeline::markdown::Md;
 use crate::chat::timeline::{notice, tool};
 use crate::keys::is;
 use crate::pickers::input::{Edit, Input};
-use crate::theme::Theme;
+use crate::style::Styles;
 use crate::views::{Key, Out};
 
 /// Messages asked for at a time, tool calls among them.
@@ -234,20 +234,20 @@ impl Preview {
 
     /// The messages laid out to `width`, kept until they or the width
     /// change.
-    fn laid(&self, theme: &Theme, width: u16) -> Rc<Laid> {
+    fn laid(&self, styles: &Styles, width: u16) -> Rc<Laid> {
         if let Some(laid) = self.laid.borrow().as_ref().filter(|l| l.width == width) {
             return laid.clone();
         }
-        let laid = Rc::new(self.lay_out(theme, width));
+        let laid = Rc::new(self.lay_out(styles, width));
         *self.laid.borrow_mut() = Some(laid.clone());
         laid
     }
 
-    fn lay_out(&self, theme: &Theme, width: u16) -> Laid {
+    fn lay_out(&self, styles: &Styles, width: u16) -> Laid {
         let mut out = Lines::new(width.into());
         let mut starts = Vec::new();
-        let md = Md::new(theme);
-        let bar = [Span::styled("│ ", theme.accent())];
+        let md = Md::new(styles);
+        let bar = [Span::styled("│ ", styles.accent())];
         for row in shown(&self.messages) {
             let first = match &row {
                 Shown::Message(at) => &self.messages[*at],
@@ -257,16 +257,16 @@ impl Preview {
             match row {
                 Shown::Calls(r) => {
                     let line = calls_line(&self.messages[r], &self.dirs);
-                    out.line(vec![Span::styled(format!("  ⚙ {line}"), theme.faint())]);
+                    out.line(vec![Span::styled(format!("  ⚙ {line}"), styles.faint())]);
                 }
                 Shown::Message(at) => {
                     let m = &self.messages[at];
                     if let Some(n) = &m.notice {
                         let (text, _) = notice::text(n, ItemStatus::Complete);
-                        out.line(vec![Span::styled(format!("  — {text} —"), theme.faint())]);
+                        out.line(vec![Span::styled(format!("  — {text} —"), styles.faint())]);
                     } else if m.user {
                         out.blank();
-                        out.text(&m.text, theme.strong(), &bar);
+                        out.text(&m.text, styles.strong(), &bar);
                     } else {
                         out.blank();
                         let doc = markup::github::parse_reply(&m.text);
@@ -320,7 +320,7 @@ impl Preview {
         }
     }
 
-    pub fn render(&self, theme: &Theme, focused: bool, area: Rect, buf: &mut Buffer) {
+    pub fn render(&self, styles: &Styles, focused: bool, area: Rect, buf: &mut Buffer) {
         if area.height == 0 || area.width == 0 {
             return;
         }
@@ -330,7 +330,7 @@ impl Preview {
             ..area
         };
         let say = |text: &str, buf: &mut Buffer| {
-            Paragraph::new(Span::styled(format!(" {text}"), theme.muted())).render(body, buf);
+            Paragraph::new(Span::styled(format!(" {text}"), styles.muted())).render(body, buf);
         };
         if let Some(error) = &self.error {
             return say(error, buf);
@@ -344,7 +344,7 @@ impl Preview {
         if self.messages.is_empty() {
             return say("No messages", buf);
         }
-        let laid = self.laid(theme, body.width);
+        let laid = self.laid(styles, body.width);
         let height = usize::from(body.height);
         self.height.set(height);
         let top = self.top_of(&laid, height);
@@ -359,14 +359,14 @@ impl Preview {
                     true => "Loading earlier messages…",
                     false => "↑ earlier messages",
                 };
-                buf.set_string(at.x, y, format!(" {more}"), theme.faint());
+                buf.set_string(at.x, y, format!(" {more}"), styles.faint());
                 continue;
             }
             Paragraph::new(line.clone()).render(at, buf);
             if Some(n) == current {
-                buf.set_style(at, theme.selected(focused));
+                buf.set_style(at, styles.selected(focused));
             } else if matches.contains(&n) {
-                buf.set_style(at, theme.accent().add_modifier(Modifier::BOLD));
+                buf.set_style(at, styles.accent().add_modifier(Modifier::BOLD));
             }
         }
         if let Some(finding) = &self.finding {
@@ -379,8 +379,8 @@ impl Preview {
             };
             let text = format!("/{}", finding.input.text());
             Paragraph::new(Line::from(vec![
-                Span::styled(text, theme.text()),
-                Span::styled(format!("  {count}"), theme.faint()),
+                Span::styled(text, styles.text()),
+                Span::styled(format!("  {count}"), styles.faint()),
             ]))
             .render(bar, buf);
         }
@@ -394,8 +394,8 @@ impl Preview {
     }
 
     /// Scrolls by `lines`, asking for earlier messages at the top.
-    pub fn scroll(&mut self, theme: &Theme, width: u16, lines: isize, out: &mut Out) {
-        let laid = self.laid(theme, width);
+    pub fn scroll(&mut self, styles: &Styles, width: u16, lines: isize, out: &mut Out) {
+        let laid = self.laid(styles, width);
         let height = self.height.get().max(1);
         let end = laid.lines.len().saturating_sub(height);
         let top = self.top_of(&laid, height) as isize;
@@ -407,8 +407,8 @@ impl Preview {
     }
 
     /// Steps to the next match, or the one before.
-    fn find_step(&mut self, theme: &Theme, width: u16, forward: bool) {
-        let laid = self.laid(theme, width);
+    fn find_step(&mut self, styles: &Styles, width: u16, forward: bool) {
+        let laid = self.laid(styles, width);
         let matches = self.matches(&laid);
         let Some(finding) = &mut self.finding else {
             return;
@@ -427,8 +427,8 @@ impl Preview {
     }
 
     /// Goes to the first match from the top of what shows.
-    fn find_first(&mut self, theme: &Theme, width: u16) {
-        let laid = self.laid(theme, width);
+    fn find_first(&mut self, styles: &Styles, width: u16) {
+        let laid = self.laid(styles, width);
         let matches = self.matches(&laid);
         let height = self.height.get().max(1);
         let top = self.top_of(&laid, height);
@@ -443,17 +443,17 @@ impl Preview {
 
     /// A key while the preview has the keyboard, in `width` columns.
     /// Returns whether it took it.
-    pub fn key(&mut self, theme: &Theme, width: u16, key: &Key, out: &mut Out) -> bool {
+    pub fn key(&mut self, styles: &Styles, width: u16, key: &Key, out: &mut Out) -> bool {
         let p = key.pressed;
         if let Some(finding) = self.finding.as_mut().filter(|f| f.typing) {
             if is(p, "escape") {
                 self.finding = None;
             } else if is(p, "enter") {
                 finding.typing = false;
-                self.find_first(theme, width);
+                self.find_first(styles, width);
             } else {
                 match finding.input.key(p) {
-                    Edit::Changed => self.find_first(theme, width),
+                    Edit::Changed => self.find_first(styles, width),
                     Edit::Moved => {}
                     Edit::Ignored => return false,
                 }
@@ -462,13 +462,13 @@ impl Preview {
         }
         let page = self.height.get().max(2) as isize - 1;
         if is(p, "up") || is(p, "k") {
-            self.scroll(theme, width, -1, out);
+            self.scroll(styles, width, -1, out);
         } else if is(p, "down") || is(p, "j") {
-            self.scroll(theme, width, 1, out);
+            self.scroll(styles, width, 1, out);
         } else if is(p, "pageup") || is(p, "ctrl-b") {
-            self.scroll(theme, width, -page, out);
+            self.scroll(styles, width, -page, out);
         } else if is(p, "pagedown") || is(p, "space") {
-            self.scroll(theme, width, page, out);
+            self.scroll(styles, width, page, out);
         } else if is(p, "home") || is(p, "g") {
             self.top.set(Some(0));
             self.ask_earlier(out);
@@ -480,9 +480,9 @@ impl Preview {
                 ..Finding::default()
             });
         } else if is(p, "n") && self.finding.is_some() {
-            self.find_step(theme, width, true);
+            self.find_step(styles, width, true);
         } else if is(p, "shift-n") && self.finding.is_some() {
-            self.find_step(theme, width, false);
+            self.find_step(styles, width, false);
         } else if is(p, "escape") && self.finding.is_some() {
             self.finding = None;
         } else {

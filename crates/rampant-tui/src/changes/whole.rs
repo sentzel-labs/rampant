@@ -78,13 +78,13 @@ impl Rendered {
     }
 
     /// The lines at `width`, drawn once for it.
-    pub fn lines(&self, theme: &crate::theme::Theme, width: u16) -> Drawn {
+    pub fn lines(&self, styles: &crate::style::Styles, width: u16) -> Drawn {
         if let Some((w, drawn)) = &*self.drawn.borrow()
             && *w == width
         {
             return drawn.clone();
         }
-        let md = crate::chat::timeline::markdown::Md::new(theme);
+        let md = crate::chat::timeline::markdown::Md::new(styles);
         let mut out = crate::chat::timeline::lines::Lines::new(usize::from(width));
         let mut from = Vec::new();
         for (n, (line, block)) in self.blocks.iter().enumerate() {

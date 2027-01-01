@@ -102,18 +102,18 @@ impl View for Prompt {
     }
 
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let mut lines = vec![Line::from(vec![
-            Span::styled(" › ", theme.accent()),
-            Span::styled(self.text.clone(), theme.text()),
+            Span::styled(" › ", styles.accent()),
+            Span::styled(self.text.clone(), styles.text()),
         ])];
         lines.push(Line::default());
         let hint = match (self.preview(), self.text.is_empty()) {
-            (Some(words), _) => Span::styled(format!(" {words}"), theme.muted()),
-            (None, true) => Span::styled(" Enter saves · Esc cancels", theme.faint()),
+            (Some(words), _) => Span::styled(format!(" {words}"), styles.muted()),
+            (None, true) => Span::styled(" Enter saves · Esc cancels", styles.faint()),
             (None, false) => match self.reading() {
-                Err(why) => Span::styled(format!(" {why}"), theme.fg(theme.scheme.wait)),
-                Ok(_) => Span::styled(" Enter saves · Esc cancels", theme.faint()),
+                Err(why) => Span::styled(format!(" {why}"), styles.fg(styles.colors.wait)),
+                Ok(_) => Span::styled(" Enter saves · Esc cancels", styles.faint()),
             },
         };
         lines.push(Line::from(hint));

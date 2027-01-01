@@ -347,18 +347,18 @@ impl View for Moving {
             height: area.height.saturating_sub(foot),
             ..area
         };
-        self.list.render(ctx.theme, list, buf, None);
+        self.list.render(ctx.styles, list, buf, None);
         let waits = matches!(&self.options, Some(Ok(o)) if o.waits);
         let enter = match waits {
             true => "move when this turn ends",
             false => "move",
         };
         let mut shown: Vec<ratatui::text::Line> = (lines.into_iter())
-            .map(|l| ratatui::text::Line::styled(format!(" {l}"), ctx.theme.muted()))
+            .map(|l| ratatui::text::Line::styled(format!(" {l}"), ctx.styles.muted()))
             .collect();
         shown.push(ratatui::text::Line::styled(
             format!(" ↑↓ choose · Enter {enter} · Esc close"),
-            ctx.theme.faint(),
+            ctx.styles.faint(),
         ));
         let at = Rect::new(area.x, area.bottom().saturating_sub(foot), area.width, foot);
         ratatui::widgets::Widget::render(ratatui::widgets::Paragraph::new(shown), at, buf);

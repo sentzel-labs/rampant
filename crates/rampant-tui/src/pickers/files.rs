@@ -18,7 +18,7 @@ use ratatui::widgets::{Paragraph, Widget};
 
 use super::list::{Entry, Filter, FuzzyList, Outcome, ranked};
 use super::viewer::{FileView, Text};
-use crate::theme::Theme;
+use crate::style::Styles;
 use crate::views::{Ctx, Key, Out, Ui, View};
 
 /// The most files listed after matching.
@@ -64,7 +64,7 @@ pub fn head(path: &Path, rows: usize) -> Vec<String> {
 
 /// Draws `lines` from line `first` (from 1), numbered, `mark` bold.
 pub fn render_lines(
-    theme: &Theme,
+    styles: &Styles,
     lines: &[String],
     first: usize,
     mark: Option<usize>,
@@ -79,11 +79,19 @@ pub fn render_lines(
             Line::from(vec![
                 Span::styled(
                     format!("{n:>width$} "),
-                    if here { theme.accent() } else { theme.faint() },
+                    if here {
+                        styles.accent()
+                    } else {
+                        styles.faint()
+                    },
                 ),
                 Span::styled(
                     text.clone(),
-                    if here { theme.strong() } else { theme.muted() },
+                    if here {
+                        styles.strong()
+                    } else {
+                        styles.muted()
+                    },
                 ),
             ])
         })
@@ -225,7 +233,7 @@ impl View for FilePicker {
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
         if self.server.is_some() {
             // The server's files aren't here to preview.
-            return self.list.render(ctx.theme, area, buf, None);
+            return self.list.render(ctx.styles, area, buf, None);
         }
         let preview = |e: &Entry<String>, area: Rect, buf: &mut Buffer| {
             let mut cached = self.preview.borrow_mut();
@@ -236,10 +244,10 @@ impl View for FilePicker {
             if let Some((_, lines)) = cached.as_ref() {
                 let rows = usize::from(area.height);
                 let shown = &lines[..lines.len().min(rows)];
-                render_lines(ctx.theme, shown, 1, None, area, buf);
+                render_lines(ctx.styles, shown, 1, None, area, buf);
             }
         };
-        self.list.render(ctx.theme, area, buf, Some(&preview));
+        self.list.render(ctx.styles, area, buf, Some(&preview));
     }
 
     fn cursor(&self, _: &Ctx, area: Rect) -> Option<(u16, u16)> {

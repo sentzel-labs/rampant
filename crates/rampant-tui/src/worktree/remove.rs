@@ -695,7 +695,7 @@ impl View for Remove {
         if let Some(error) = &self.error {
             lines.push((Kind::Bad, error.clone()));
         }
-        sheet::draw(ctx.theme, &lines, &keys, area, buf);
+        sheet::draw(ctx.styles, &lines, &keys, area, buf);
     }
 
     fn key(&mut self, ctx: &Ctx, key: &Key, out: &mut Out) -> bool {

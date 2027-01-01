@@ -161,29 +161,6 @@ pub struct AppConfig {
     /// `editor`, what opens a worktree or a file and where it runs.
     #[serde(default, skip_serializing_if = "is_default_editor")]
     pub editor: rampant_model::config::Editor,
-    /// The themes of the user's theme files, which the next three can name.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub custom_themes: Vec<rampant_model::config::ThemeId>,
-    /// `ui.theme`, the UI's colour theme or `system` to follow the OS.
-    #[serde(
-        default,
-        skip_serializing_if = "rampant_model::config::ThemeSetting::is_default"
-    )]
-    pub theme: rampant_model::config::ThemeSetting,
-    /// `ui.light_theme`, the theme used when `ui.theme` is `system`
-    /// and the OS appearance is light.
-    #[serde(
-        default = "default_light_theme",
-        skip_serializing_if = "is_default_light_theme"
-    )]
-    pub light_theme: rampant_model::config::ThemeId,
-    /// `ui.dark_theme`, the theme used when `ui.theme` is `system`
-    /// and the OS appearance is dark.
-    #[serde(
-        default = "default_dark_theme",
-        skip_serializing_if = "is_default_dark_theme"
-    )]
-    pub dark_theme: rampant_model::config::ThemeId,
     /// `terminal.cursor_blink`, whether a focused terminal's cursor blinks
     /// when its program hasn't asked for a blinking one.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -214,10 +191,6 @@ pub struct AppConfig {
         skip_serializing_if = "is_project_icon_size"
     )]
     pub project_icon_size: u8,
-    /// The terminal colours `terminal.theme: ghostty` read from Ghostty's
-    /// config; `None` while terminals take the UI's theme's.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ghostty: Option<Box<rampant_model::config::GhosttyTerminal>>,
     /// `keys`, `popups`, `popup_sizes`, `terminal.popup_size` and
     /// `terminal.popup_scope`.
     pub interaction: Box<Interaction>,
@@ -417,22 +390,6 @@ pub struct PageCursor {
     pub before: TimelinePos,
 }
 
-fn default_light_theme() -> rampant_model::config::ThemeId {
-    rampant_model::config::DEFAULT_LIGHT_THEME
-}
-
-fn is_default_light_theme(theme: &rampant_model::config::ThemeId) -> bool {
-    *theme == default_light_theme()
-}
-
-fn default_dark_theme() -> rampant_model::config::ThemeId {
-    rampant_model::config::DEFAULT_DARK_THEME
-}
-
-fn is_default_dark_theme(theme: &rampant_model::config::ThemeId) -> bool {
-    *theme == default_dark_theme()
-}
-
 fn project_icon_size() -> u8 {
     rampant_model::config::DEFAULT_PROJECT_ICON_SIZE
 }
@@ -455,8 +412,6 @@ fn is_default_editor(editor: &rampant_model::config::Editor) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use rampant_model::config::{ThemeId, ThemeSetting};
-
     use super::*;
     use rampant_model::Harness;
 
@@ -464,17 +419,12 @@ mod tests {
         AppConfig {
             path: "/c.yaml".into(),
             editor: Default::default(),
-            custom_themes: Vec::new(),
-            theme: ThemeSetting::default(),
-            light_theme: rampant_model::config::DEFAULT_LIGHT_THEME,
-            dark_theme: rampant_model::config::DEFAULT_DARK_THEME,
             cursor_blink: false,
             copy_on_select: true,
             status_bar: Default::default(),
             usage_meters: Default::default(),
             project_icons: true,
             project_icon_size: project_icon_size(),
-            ghostty: None,
             interaction: Default::default(),
             idle_stop_secs: None,
             outside_processes: Default::default(),
@@ -518,42 +468,13 @@ mod tests {
     }
 
     #[test]
-    fn app_config_theme_fields_omit_defaults_and_round_trip() {
-        let default = sample_app_config();
-        let value = serde_json::to_value(&default).unwrap();
-        let obj = value.as_object().unwrap();
-        assert!(!obj.contains_key("theme"), "{value}");
-        assert!(!obj.contains_key("light_theme"), "{value}");
-        assert!(!obj.contains_key("dark_theme"), "{value}");
-
-        // Backward-compatible deserialization when all theme fields are omitted.
+    fn an_older_daemon_s_theme_fields_are_ignored() {
+        let mut value = serde_json::to_value(sample_app_config()).unwrap();
+        let obj = value.as_object_mut().unwrap();
+        obj.insert("theme".into(), "System".into());
+        obj.insert("light_theme".into(), "CatppuccinLatte".into());
+        obj.insert("custom_themes".into(), serde_json::json!([]));
         let decoded: AppConfig = serde_json::from_value(value).unwrap();
-        assert_eq!(decoded, default);
-        assert_eq!(decoded.theme, ThemeSetting::Fixed(ThemeId::Default));
-        assert_eq!(decoded.light_theme, ThemeId::CatppuccinLatte);
-        assert_eq!(decoded.dark_theme, ThemeId::Default);
-
-        // Non-default values serialize and round-trip cleanly.
-        let custom = AppConfig {
-            theme: ThemeSetting::System,
-            light_theme: ThemeId::Default,
-            dark_theme: ThemeId::CatppuccinMocha,
-            ..sample_app_config()
-        };
-        let value = serde_json::to_value(&custom).unwrap();
-        let obj = value.as_object().unwrap();
-        assert!(obj.contains_key("theme"), "{value}");
-        assert!(obj.contains_key("light_theme"), "{value}");
-        assert!(obj.contains_key("dark_theme"), "{value}");
-        let decoded: AppConfig = serde_json::from_value(value).unwrap();
-        assert_eq!(decoded, custom);
-
-        let fixed = AppConfig {
-            theme: ThemeSetting::Fixed(ThemeId::CatppuccinFrappe),
-            ..sample_app_config()
-        };
-        let encoded = serde_json::to_string(&fixed).unwrap();
-        let decoded: AppConfig = serde_json::from_str(&encoded).unwrap();
-        assert_eq!(decoded, fixed);
+        assert_eq!(decoded, sample_app_config());
     }
 }

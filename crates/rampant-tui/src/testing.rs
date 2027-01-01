@@ -134,19 +134,14 @@ pub fn workspace(order: &[&str]) -> WorkspaceView {
 
 pub fn app_config() -> AppConfig {
     AppConfig {
-        custom_themes: Vec::new(),
         path: "/tmp/config.yaml".to_owned(),
         editor: Default::default(),
-        theme: Default::default(),
-        light_theme: rampant_model::config::DEFAULT_LIGHT_THEME,
-        dark_theme: rampant_model::config::DEFAULT_DARK_THEME,
         cursor_blink: false,
         copy_on_select: true,
         status_bar: Default::default(),
         usage_meters: Default::default(),
         project_icons: true,
         project_icon_size: 16,
-        ghostty: None,
         interaction: Box::default(),
         idle_stop_secs: None,
         outside_processes: Default::default(),

@@ -27,16 +27,12 @@
 //!   the value from below it; the others apply. An unknown key is a
 //!   warning. Each comes with its line ([`Diagnostic`]).
 //!
-//! The user's colour themes are files of their own, in `themes/` beside
-//! this one ([`themes`]).
-//!
 //! Durations are written like `7d`, `10m`, `30s` or `1h 30m`, and paths
 //! may start with `~/`. The keys are [`Config`]'s fields, grouped as
 //! written.
 
 mod edit;
 mod editor;
-pub mod ghostty;
 mod hidden;
 pub mod instructions;
 pub use rampant_model::config::keys;
@@ -45,7 +41,6 @@ pub use yaml::{flat_mapping as yaml_flat_mapping, within_diagnostic_limits};
 mod profiles;
 mod sections;
 mod show;
-pub mod themes;
 use crate::sections::Table;
 mod yaml;
 
@@ -74,15 +69,12 @@ pub use crate::profiles::{
     Capabilities, IMPLICIT as IMPLICIT_PROFILE, Profile, RuleOfTwo, Secrets, default_profile,
     profile_ids,
 };
-pub use crate::themes::Themes;
 pub mod worktree;
 use crate::yaml::{Entry, Kind, Node};
 pub use rampant_model::config::{
-    BannerScope, BarEntry, BarLayout, BarMove, BarPart, BarSide, CustomColors, CustomTerminal,
-    CustomTheme, Diagnostic, GhosttyTerminal, GithubAction, GithubLevel, Lock, NotificationSound,
-    NotificationSounds, OutsideProcesses, PopupScope, Rgb, SYNTAX_ROLES, Script, Setting, Severity,
-    SidebarSort, SoundPlatform, Source, TerminalColors, TerminalThemeSetting, ThemeId,
-    ThemeSetting, UsageMeters,
+    BannerScope, BarEntry, BarLayout, BarMove, BarPart, BarSide, Diagnostic, GithubAction,
+    GithubLevel, Lock, NotificationSound, NotificationSounds, OutsideProcesses, PopupScope, Script,
+    Setting, Severity, SidebarSort, SoundPlatform, Source, UsageMeters,
 };
 
 /// Names the config file instead of the default location.
@@ -165,17 +157,6 @@ pub struct Terminal {
     /// A program can still ask for a blinking cursor when it is off, as
     /// shells and editors do through DECSCUSR. Default false.
     pub cursor_blink: bool,
-    /// `terminal.theme`: where terminals take their colours from, `app`
-    /// (the UI theme's) or `ghostty`. With `ghostty`, a file load reads
-    /// the user's Ghostty config ([`ghostty`]) into [`Terminal::ghostty`]
-    /// and gives `terminal.cursor_blink` Ghostty's `cursor-style-blink`
-    /// (on unless `false`) unless rampant's file sets it. Without a
-    /// Ghostty config terminals keep Rampant's theme colours, with a
-    /// warning. Default `app`.
-    pub theme: TerminalThemeSetting,
-    /// The colours and sources `terminal.theme: ghostty` found; `None`
-    /// otherwise, or without a Ghostty config.
-    pub ghostty: Option<Box<GhosttyTerminal>>,
     /// `terminal.remain_on_exit`: a terminal whose process exits by itself
     /// keeps its pane, showing how it ended, with ↵ to open a new shell
     /// there. Default `false`: its pane closes, and its tab with its last
@@ -242,19 +223,6 @@ impl Worktree {
 /// `ui`: the UI's look.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ui {
-    /// The themes of the user's theme files ([`themes`]), which the next
-    /// three can name too. Not a key.
-    pub custom_themes: Vec<ThemeId>,
-    /// `ui.theme`: the UI's colour theme: a built-in theme name, or `system`
-    /// to follow the OS appearance using `ui.light_theme` and `ui.dark_theme`.
-    /// Default `default`.
-    pub theme: ThemeSetting,
-    /// `ui.light_theme`: the built-in theme used when `ui.theme` is `system`
-    /// and the OS appearance is light. Default `catppuccin-latte`.
-    pub light_theme: ThemeId,
-    /// `ui.dark_theme`: the built-in theme used when `ui.theme` is `system`
-    /// and the OS appearance is dark. Default `default`.
-    pub dark_theme: ThemeId,
     /// `ui.project_icons`: whether projects have icons beside their names in
     /// the sidebar. Without them each folds by its chevron, whatever
     /// `sidebar.hide_project_chevrons` says. Default `true`.
@@ -665,8 +633,6 @@ impl History {
 }
 
 impl Ui {
-    pub const DEFAULT_LIGHT_THEME: ThemeId = rampant_model::config::DEFAULT_LIGHT_THEME;
-    pub const DEFAULT_DARK_THEME: ThemeId = rampant_model::config::DEFAULT_DARK_THEME;
     pub const DEFAULT_PROJECT_ICON_SIZE: u8 = rampant_model::config::DEFAULT_PROJECT_ICON_SIZE;
     /// The side of the slot the sidebar's other leading glyphs have.
     pub const MIN_PROJECT_ICON_SIZE: u8 = 14;
@@ -688,8 +654,6 @@ impl Default for Config {
                 shell_integration: true,
                 scrollback: None,
                 cursor_blink: false,
-                theme: TerminalThemeSetting::default(),
-                ghostty: None,
                 remain_on_exit: false,
                 copy_on_select: true,
                 popup_size: SizeSpec::Preset(POPUP_SHELL_PRESET.to_owned()),
@@ -706,10 +670,6 @@ impl Default for Config {
                 remove_on_merge: Vec::new(),
             },
             ui: Ui {
-                custom_themes: Vec::new(),
-                theme: ThemeSetting::default(),
-                light_theme: Ui::DEFAULT_LIGHT_THEME,
-                dark_theme: Ui::DEFAULT_DARK_THEME,
                 project_icons: true,
                 project_icon_size: Ui::DEFAULT_PROJECT_ICON_SIZE,
             },
@@ -758,10 +718,6 @@ pub struct Parsed {
     /// section, in a flow mapping or as a quoted scalar.
     pub unwritable: BTreeSet<&'static str>,
     pub diagnostics: Vec<Diagnostic>,
-    /// Other files whose change changes what this reading gives: the
-    /// Ghostty config and theme files `terminal.theme: ghostty` reads or
-    /// would read, the directory of the user's themes and the files in it.
-    pub watch: Vec<PathBuf>,
 }
 
 impl Parsed {
@@ -776,7 +732,6 @@ impl Parsed {
             channel_sections: BTreeMap::new(),
             unwritable: BTreeSet::new(),
             diagnostics: Vec::new(),
-            watch: Vec::new(),
         }
     }
 
@@ -790,7 +745,6 @@ impl Parsed {
             channel_sections: BTreeMap::new(),
             unwritable: BTreeSet::new(),
             diagnostics: vec![diagnostic],
-            watch: Vec::new(),
         }
     }
 
@@ -828,28 +782,8 @@ pub fn path_from_process() -> Option<PathBuf> {
     Some(path(|name| std::env::var_os(name), Path::new(&home)))
 }
 
-/// Reads the file for `channel`, following the user's Ghostty config when
-/// it says so.
+/// Reads the file for `channel`.
 pub fn load(path: &Path, channel: &str, home: &Path) -> Parsed {
-    reload(path, channel, home, &[])
-}
-
-/// [`load`] after an earlier reading gave the user's `themes`: a theme file
-/// that no longer reads keeps its theme from them.
-pub fn reload(path: &Path, channel: &str, home: &Path, themes: &[ThemeId]) -> Parsed {
-    let xdg = config_home(std::env::var_os("XDG_CONFIG_HOME"), home);
-    let env = ghostty::Env::from_process(home, &xdg);
-    let themes = themes::read(path, themes);
-    load_with_env(path, channel, home, &env, themes)
-}
-
-fn load_with_env(
-    path: &Path,
-    channel: &str,
-    home: &Path,
-    env: &ghostty::Env,
-    themes: Themes,
-) -> Parsed {
     let text = match fs::read_to_string(path) {
         Ok(text) => text,
         Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
@@ -857,27 +791,15 @@ fn load_with_env(
             return Parsed::broken(Diagnostic::error(None, None, format!("cannot read: {e}")));
         }
     };
-    parse_inner(&text, channel, home, Some(env), themes)
+    parse(&text, channel, home)
 }
 
 /// Reads `text` for `channel`; `home` is what `~` stands for.
 pub fn parse(text: &str, channel: &str, home: &Path) -> Parsed {
-    parse_inner(text, channel, home, None, Themes::default())
+    parse_inner(text, channel, home)
 }
 
-/// [`parse`] with the user's theme files as read, whose problems join the
-/// text's.
-pub fn parse_with_themes(text: &str, channel: &str, home: &Path, themes: Themes) -> Parsed {
-    parse_inner(text, channel, home, None, themes)
-}
-
-fn parse_inner(
-    text: &str,
-    channel: &str,
-    home: &Path,
-    env: Option<&ghostty::Env>,
-    themes: Themes,
-) -> Parsed {
+fn parse_inner(text: &str, channel: &str, home: &Path) -> Parsed {
     let (root, more) = match yaml::parse(text) {
         Ok(parsed) => parsed,
         Err(e) => return Parsed::broken(Diagnostic::error(e.line, None, e.message)),
@@ -910,7 +832,6 @@ fn parse_inner(
         profile_lines: Default::default(),
         home,
     };
-    merge.config.ui.custom_themes = themes.themes;
     if more {
         merge.diagnostics.push(Diagnostic {
             severity: Severity::Warning,
@@ -927,18 +848,9 @@ fn parse_inner(
     merge.resolve_github_actions();
     merge.check_bindings();
     merge.check_status_bar();
-    let follow = merge.config.terminal.theme == TerminalThemeSetting::Ghostty;
-    let ghostty = env.and_then(ghostty::read);
-    let mut watch = match env {
-        Some(env) if follow => merge.follow_ghostty(env, ghostty.as_ref()),
-        _ => Vec::new(),
-    };
     merge.check_profiles();
-    watch.extend(themes.watch);
-    // Errors first, then by line, as the banner lists them; a theme's file
-    // before the config, whose use of that theme can be wrong because of it.
+    // Errors first, then by line, as the banner lists them.
     merge.diagnostics.sort_by_key(|d| d.line);
-    merge.diagnostics.splice(0..0, themes.diagnostics);
     merge
         .diagnostics
         .sort_by_key(|d| d.severity != Severity::Error);
@@ -967,11 +879,20 @@ fn parse_inner(
         channel_sections: merge.channel_sections,
         unwritable,
         diagnostics: merge.diagnostics,
-        watch,
     }
 }
 
 const CHANNELS: &str = "channels";
+
+/// Keys that no longer do anything, which a file may still set: read
+/// without a word. The UI draws in the terminal's own colours, so the
+/// theme keys went with the themes.
+const REMOVED_KEYS: &[&str] = &[
+    "ui.theme",
+    "ui.light_theme",
+    "ui.dark_theme",
+    "terminal.theme",
+];
 
 type Setter = fn(&mut Config, &Node, &Path) -> Result<(), String>;
 type Getter = fn(&Config) -> Option<String>;
@@ -1189,20 +1110,6 @@ const KEYS: &[Key] = &[
         default: "",
     },
     Key {
-        path: "terminal.theme",
-        set: |c, n, _| {
-            let text = scalar(n, "app or ghostty")?;
-            c.terminal.theme = match text.trim() {
-                "app" => TerminalThemeSetting::App,
-                "ghostty" => TerminalThemeSetting::Ghostty,
-                _ => return Err(format!("expected app or ghostty, not {text:?}")),
-            };
-            Ok(())
-        },
-        get: |c| Some(c.terminal.theme.as_str().to_owned()),
-        default: "",
-    },
-    Key {
         path: "terminal.remain_on_exit",
         set: |c, n, _| {
             c.terminal.remain_on_exit = boolean(n)?;
@@ -1277,33 +1184,6 @@ const KEYS: &[Key] = &[
             Ok(())
         },
         get: |c| Some(format!("[{}]", c.worktree.remove_on_merge.join(", "))),
-        default: "",
-    },
-    Key {
-        path: "ui.theme",
-        set: |c, n, _| {
-            c.ui.theme = theme_setting(n, &c.ui.custom_themes)?;
-            Ok(())
-        },
-        get: |c| Some(c.ui.theme.as_str().to_owned()),
-        default: "",
-    },
-    Key {
-        path: "ui.light_theme",
-        set: |c, n, _| {
-            c.ui.light_theme = theme_id(n, &c.ui.custom_themes)?;
-            Ok(())
-        },
-        get: |c| Some(c.ui.light_theme.as_str().to_owned()),
-        default: "",
-    },
-    Key {
-        path: "ui.dark_theme",
-        set: |c, n, _| {
-            c.ui.dark_theme = theme_id(n, &c.ui.custom_themes)?;
-            Ok(())
-        },
-        get: |c| Some(c.ui.dark_theme.as_str().to_owned()),
         default: "",
     },
     Key {
@@ -1877,7 +1757,7 @@ impl Merge<'_> {
             }
             let group = format!("{path}.");
             if !KEYS.iter().any(|k| k.path.starts_with(&group)) {
-                if Harness::is_removed_setting(&path) {
+                if Harness::is_removed_setting(&path) || REMOVED_KEYS.contains(&path.as_str()) {
                     continue;
                 }
                 let message = if worktree::has(&path) {
@@ -2087,50 +1967,6 @@ fn lines(node: &Node) -> Result<usize, String> {
     text.trim()
         .parse()
         .map_err(|_| format!("expected a number of lines, not {text:?}"))
-}
-
-fn join_or(names: &[&str]) -> String {
-    match names.split_last() {
-        Some((last, rest)) if !rest.is_empty() => format!("{} or {last}", rest.join(", ")),
-        Some((only, _)) => (*only).to_owned(),
-        None => String::new(),
-    }
-}
-
-fn theme_setting(node: &Node, custom: &[ThemeId]) -> Result<ThemeSetting, String> {
-    let Kind::Scalar { text, .. } = &node.kind else {
-        return Err(format!(
-            "expected a theme's name or system, not {}",
-            node.kind_name()
-        ));
-    };
-    ThemeSetting::find(text.trim(), custom)
-        .ok_or_else(|| unknown_theme("a theme's name or system", text, custom))
-}
-
-fn theme_id(node: &Node, custom: &[ThemeId]) -> Result<ThemeId, String> {
-    let Kind::Scalar { text, .. } = &node.kind else {
-        return Err(format!("expected a theme's name, not {}", node.kind_name()));
-    };
-    ThemeId::find(text.trim(), custom).ok_or_else(|| unknown_theme("a theme's name", text, custom))
-}
-
-/// Says that `text` names no theme, and which it may be meant to.
-fn unknown_theme(expected: &str, text: &str, custom: &[ThemeId]) -> String {
-    let name = text.trim().to_lowercase().replace([' ', '_'], "-");
-    let names = || (ThemeId::ALL.iter().chain(custom)).map(ThemeId::as_str);
-    // A family's name, such as `gruvbox`, means one of its themes.
-    let mut near: Vec<_> = names()
-        .filter(|n| !name.is_empty() && n.starts_with(&name))
-        .collect();
-    if near.is_empty() {
-        near.extend(rampant_model::config::nearest(&name, names()));
-    }
-    let hint = match near.is_empty() || near.len() > 6 {
-        true => "Select theme… in the command palette lists them".to_owned(),
-        false => format!("did you mean {}?", join_or(&near)),
-    };
-    format!("expected {expected}, not {text:?}; {hint}")
 }
 
 /// A whole number from `min` to `max`.

@@ -695,24 +695,6 @@ pub const SPECS: &[Spec] = &[
         Group::App,
         "kill job command runaway memory cpu end",
     ),
-    spec(
-        "select-theme",
-        "Select theme…",
-        Group::View,
-        "colour color scheme appearance dark light preview try",
-    ),
-    spec(
-        "next-theme",
-        "Next theme",
-        Group::View,
-        "colour color scheme appearance cycle",
-    ),
-    spec(
-        "previous-theme",
-        "Previous theme",
-        Group::View,
-        "colour color scheme appearance cycle",
-    ),
     toggle(
         "toggle-focus",
         "Focus on this project",

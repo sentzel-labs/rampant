@@ -121,7 +121,8 @@
             {
               "key": "terminal.cursor_blink",
               "value": "true",
-              "source": "Ghostty"
+              "source": "File",
+              "line": 2
             },
             {
               "key": "agents.idle_stop",

@@ -13,7 +13,7 @@ use ratatui::widgets::{Paragraph, Widget, Wrap};
 use super::list::{Entry, Filter, FuzzyList, Outcome};
 use super::path::{Paths, fetch_error, is_path};
 use crate::status::Tone;
-use crate::theme::Theme;
+use crate::style::Styles;
 use crate::views::{Ctx, Key, Out, Ui, View};
 
 /// A path previewed, the fetch's ID once sent, and its answer.
@@ -85,24 +85,24 @@ impl AddRoot {
         });
     }
 
-    fn render_preview(&self, theme: &Theme, area: Rect, buf: &mut Buffer) {
+    fn render_preview(&self, styles: &Styles, area: Rect, buf: &mut Buffer) {
         let Some((path, _, answer)) = &self.preview else {
             return;
         };
         let mut lines = vec![Line::from(Span::styled(
             self.paths.shorten(path),
-            theme.strong(),
+            styles.strong(),
         ))];
         match answer {
-            None => lines.push(Line::from(Span::styled("Looking…", theme.muted()))),
+            None => lines.push(Line::from(Span::styled("Looking…", styles.muted()))),
             Some(Ok(RootPreview::Found { repos })) if !repos.is_empty() => {
                 lines.push(Line::from(Span::styled(
                     "Adding it lists these repositories:",
-                    theme.muted(),
+                    styles.muted(),
                 )));
                 lines.extend(repos.iter().map(|r| Line::from(format!("  {r}"))));
             }
-            Some(answer) => lines.push(Line::from(Span::styled(summary(answer), theme.muted()))),
+            Some(answer) => lines.push(Line::from(Span::styled(summary(answer), styles.muted()))),
         }
         Paragraph::new(lines)
             .wrap(Wrap { trim: false })
@@ -133,9 +133,9 @@ impl View for AddRoot {
 
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
         let preview = |_: &Entry<String>, area: Rect, buf: &mut Buffer| {
-            self.render_preview(ctx.theme, area, buf)
+            self.render_preview(ctx.styles, area, buf)
         };
-        self.list.render(ctx.theme, area, buf, Some(&preview));
+        self.list.render(ctx.styles, area, buf, Some(&preview));
     }
 
     fn cursor(&self, _: &Ctx, area: Rect) -> Option<(u16, u16)> {

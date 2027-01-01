@@ -27,7 +27,7 @@ pub fn run(app: &mut App, cmd: Cmd, out: &mut Out) -> bool {
     if crate::worktree::command(app, cmd, out) {
         return true;
     }
-    // Settings, themes, diagnostics, support and updates.
+    // Settings, diagnostics, support and updates.
     if crate::settings::commands::run(app, cmd, out) {
         return true;
     }
@@ -275,9 +275,6 @@ mod tests {
         "show-processes",
         "open-port",
         "stop-process",
-        "select-theme",
-        "next-theme",
-        "previous-theme",
         "maximise-changes",
         "new-worktree",
         "open-branch",

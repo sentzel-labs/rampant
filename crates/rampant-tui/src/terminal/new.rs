@@ -138,7 +138,7 @@ impl View for NewShell {
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
         Paragraph::new(vec![
             Line::default(),
-            Line::from(Span::styled("  Starting a shell…", ctx.theme.muted())),
+            Line::from(Span::styled("  Starting a shell…", ctx.styles.muted())),
         ])
         .render(area, buf);
     }

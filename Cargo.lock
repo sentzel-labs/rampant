@@ -2914,7 +2914,6 @@ version = "0.1.11"
 dependencies = [
  "glob",
  "humantime",
- "libc",
  "rampant-core",
  "rampant-model",
  "saphyr-parser",
@@ -3282,13 +3281,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "rampant-theme"
-version = "0.1.11"
-dependencies = [
- "rampant-config",
-]
-
-[[package]]
 name = "rampant-tui"
 version = "0.1.11"
 dependencies = [
@@ -3312,7 +3304,6 @@ dependencies = [
  "rampant-shim-protocol",
  "rampant-terminal-model",
  "rampant-text",
- "rampant-theme",
  "rampant-update",
  "rampant-view",
  "rampant-worktree",

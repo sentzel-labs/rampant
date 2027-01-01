@@ -35,7 +35,7 @@ pub fn run(app: &mut App, name: &str) -> Vec<crate::app::Effect> {
 pub struct Parts {
     pub sync: crate::sync::Sync,
     pub sidebar: crate::sidebar::SidebarModel,
-    pub theme: crate::theme::Theme,
+    pub styles: crate::style::Styles,
     pub keymap: rampant_keymap::Keymap,
     pub env: crate::views::Env,
 }
@@ -45,7 +45,7 @@ impl Default for Parts {
         Self {
             sync: Default::default(),
             sidebar: Default::default(),
-            theme: crate::pickers::list::tests::theme(),
+            styles: crate::pickers::list::tests::styles(),
             keymap: Default::default(),
             env: Default::default(),
         }
@@ -57,7 +57,7 @@ impl Parts {
         crate::views::Ctx {
             sync: &self.sync,
             sidebar: &self.sidebar,
-            theme: &self.theme,
+            styles: &self.styles,
             keymap: &self.keymap,
             env: &self.env,
             hosts: crate::remote::Hosts::none(),

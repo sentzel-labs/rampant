@@ -35,8 +35,8 @@ use crate::app::Effect;
 use crate::event::Waker;
 use crate::sidebar::{Item, SidebarModel};
 use crate::status::Tone;
+use crate::style::Styles;
 use crate::sync::Sync;
-use crate::theme::Theme;
 
 pub use home::Home;
 pub use placeholder::Placeholder;
@@ -53,8 +53,11 @@ pub struct Env {
     pub hosts: crate::remote::Listing,
     /// Rampant updating itself: what the update sheet and the footer show.
     pub updates: crate::updates::Updates,
-    /// Whether the terminal's background is light, for `ui.theme: system`.
+    /// Whether the terminal's background is light, which terminal panes
+    /// tell their programs.
     pub light: bool,
+    /// How many colours the terminal draws, for terminal panes' own.
+    pub depth: crate::terminal::colors::Depth,
     /// How the terminal draws pictures ([`crate::external::picture`]).
     pub pictures: crate::external::picture::Pictures,
     /// What views hand each other: terminal texts for chats, popup results
@@ -71,7 +74,7 @@ pub struct Ctx<'a> {
     pub env: &'a Env,
     pub sync: &'a Sync,
     pub sidebar: &'a SidebarModel,
-    pub theme: &'a Theme,
+    pub styles: &'a Styles,
     pub keymap: &'a Keymap,
     /// The registered servers, whose views read a server's [`Sync`] in
     /// place of [`Self::sync`] ([`crate::remote::OnServer`]).
@@ -122,8 +125,6 @@ pub enum Ui {
     Banners(bool),
     /// Asks the registry of servers for a change ([`crate::remote`]).
     Remote(crate::remote::Request),
-    /// Shows a theme over the configured one, or the configured one again.
-    Theme(crate::themes::Preview),
     /// Ends the TUI.
     Quit,
     /// Ends the TUI to start it again from disk, as a newer build.

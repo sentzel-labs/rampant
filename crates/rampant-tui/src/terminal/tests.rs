@@ -22,7 +22,7 @@ fn ctx(app: &App) -> Ctx<'_> {
         env: &app.env,
         sync: &app.sync,
         sidebar: &app.sidebar.model,
-        theme: &app.theme,
+        styles: &app.styles,
         keymap: &app.keymap,
         hosts: &app.hosts,
         focused: true,
@@ -296,8 +296,8 @@ fn find_types_its_query_and_marks_the_matches() {
     let plain = buf[(0, 0)].bg;
     assert_ne!(buf[(4, 0)].bg, plain);
     assert_ne!(
-        buf[(0, 1)].bg,
-        buf[(4, 0)].bg,
+        buf[(0, 1)].modifier,
+        buf[(4, 0)].modifier,
         "the current match stands out"
     );
     let bar: String = (0..50).map(|x| buf[(x, 2)].symbol()).collect();

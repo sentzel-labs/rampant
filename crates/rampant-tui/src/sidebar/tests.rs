@@ -199,13 +199,10 @@ fn the_sidebar_draws_status_glyphs_numbers_and_the_shown_line() {
         worktree: None,
         selection: Some(Selection::Agent(sid(1))),
     });
-    let theme = crate::theme::Theme::new(
-        rampant_model::config::ThemeId::default(),
-        crate::theme::Depth::default(),
-    );
+    let styles = crate::style::Styles::default();
     let area = ratatui::layout::Rect::new(0, 0, 34, 9);
     let mut buf = ratatui::buffer::Buffer::empty(area);
-    render(&s, &theme, true, area, &mut buf);
+    render(&s, &styles, true, area, &mut buf);
     let text: Vec<String> = (0..9)
         .map(|y| (0..34).map(|x| buf[(x, y)].symbol()).collect())
         .collect();
@@ -221,13 +218,10 @@ fn the_sidebar_draws_status_glyphs_numbers_and_the_shown_line() {
 }
 
 fn drawn(s: &Sidebar, width: u16, height: u16) -> Vec<String> {
-    let theme = crate::theme::Theme::new(
-        rampant_model::config::ThemeId::default(),
-        crate::theme::Depth::default(),
-    );
+    let styles = crate::style::Styles::default();
     let area = ratatui::layout::Rect::new(0, 0, width, height);
     let mut buf = ratatui::buffer::Buffer::empty(area);
-    render(s, &theme, true, area, &mut buf);
+    render(s, &styles, true, area, &mut buf);
     (0..height)
         .map(|y| (0..width).map(|x| buf[(x, y)].symbol()).collect())
         .collect()

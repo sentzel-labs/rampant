@@ -3,7 +3,6 @@
 //! series, what each series used, and the chats.
 
 use chrono::{DateTime, Datelike as _, Local};
-use rampant_theme::Rgba;
 use rampant_view::usage::figures::{Chat, Figures, Of, Opens, Series, Split, Sum, counted};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -12,7 +11,7 @@ use ratatui::text::{Line as TLine, Span};
 use ratatui::widgets::{Paragraph, Widget};
 
 use super::{Bar, Drawn, Line, Range, UsageView, cost_amount, ktok};
-use crate::theme::Theme;
+use crate::style::Styles;
 use crate::views::Ctx;
 
 /// The chart's rows of bars.
@@ -65,8 +64,8 @@ fn period(drawn: &Drawn) -> Option<String> {
 }
 
 /// The colour of the `n`th series.
-fn color(theme: &Theme, of: &Of, n: usize) -> Rgba {
-    let s = theme.scheme;
+fn color(styles: &Styles, of: &Of, n: usize) -> ratatui::style::Color {
+    let s = styles.colors;
     if *of == Of::Rest {
         return s.faint;
     }
@@ -81,9 +80,9 @@ fn split_label(split: Split) -> &'static str {
     }
 }
 
-/// What a figure takes from the theme.
+/// What a figure takes from the styles.
 struct Page<'a> {
-    theme: &'a Theme,
+    styles: &'a Styles,
     width: usize,
     lines: Vec<TLine<'static>>,
     /// The line of the selected chat.
@@ -105,9 +104,9 @@ impl Page<'_> {
 }
 
 pub fn render(view: &UsageView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-    let theme = ctx.theme;
+    let styles = ctx.styles;
     let mut page = Page {
-        theme,
+        styles,
         width: usize::from(area.width),
         lines: Vec::new(),
         selected: None,
@@ -117,8 +116,8 @@ pub fn render(view: &UsageView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
     page.blank();
     match &view.drawn {
         None => match &view.error {
-            Some(e) => page.text(format!(" Can't tell what was used: {e}"), theme.muted()),
-            None => page.text(" Adding up what was used…", theme.muted()),
+            Some(e) => page.text(format!(" Can't tell what was used: {e}"), styles.muted()),
+            None => page.text(" Adding up what was used…", styles.muted()),
         },
         Some(drawn) => content(view, drawn, &mut page),
     }
@@ -142,7 +141,7 @@ pub fn render(view: &UsageView, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
 }
 
 fn tabs(view: &UsageView, ctx: &Ctx, page: &mut Page) {
-    let theme = page.theme;
+    let styles = page.styles;
     let mut spans = vec![Span::raw(" ")];
     let tabs: Vec<Option<rampant_model::Harness>> = (view.tabs(ctx).into_iter().map(Some))
         .chain([None])
@@ -150,24 +149,24 @@ fn tabs(view: &UsageView, ctx: &Ctx, page: &mut Page) {
     for tab in tabs {
         let name = tab.map_or("All agents", |h| h.display_name());
         let style = match tab == view.tab {
-            true => theme.selected(true).patch(theme.strong()),
-            false => theme.muted(),
+            true => styles.selected(true).patch(styles.strong()),
+            false => styles.muted(),
         };
         spans.push(Span::styled(format!(" {name} "), style));
         spans.push(Span::raw(" "));
     }
-    spans.push(Span::styled(" ← →", theme.faint()));
+    spans.push(Span::styled(" ← →", styles.faint()));
     page.push(spans);
 }
 
 fn toolbar(view: &UsageView, page: &mut Page) {
-    let theme = page.theme;
+    let styles = page.styles;
     let mut spans = vec![Span::styled(
         format!(" {}", view.range.label()),
-        theme.strong(),
+        styles.strong(),
     )];
     if let Some(period) = view.drawn.as_ref().and_then(period) {
-        spans.push(Span::styled(format!(" · {period}"), theme.muted()));
+        spans.push(Span::styled(format!(" · {period}"), styles.muted()));
     }
     let workers = match view.workers_with_lead {
         true => "with lead",
@@ -178,13 +177,13 @@ fn toolbar(view: &UsageView, page: &mut Page) {
             "  r range · s by {} · w workers {workers}",
             split_label(view.split)
         ),
-        theme.faint(),
+        styles.faint(),
     ));
     page.push(spans);
 }
 
 fn content(view: &UsageView, drawn: &Drawn, page: &mut Page) {
-    let theme = page.theme;
+    let styles = page.styles;
     let report = &drawn.report;
     let figures = &drawn.figures;
     if let Some(reading) = report.reading {
@@ -193,16 +192,19 @@ fn content(view: &UsageView, drawn: &Drawn, page: &mut Page) {
                 " Still reading older sessions ({} of {}), so the figures grow.",
                 reading.done, reading.total
             ),
-            theme.faint(),
+            styles.faint(),
         );
     }
     if let Some(e) = &view.error {
-        page.text(format!(" Can't tell what was used now: {e}"), theme.faint());
+        page.text(
+            format!(" Can't tell what was used now: {e}"),
+            styles.faint(),
+        );
     }
     if report.nothing {
         page.text(
             " No session has used anything yet, as far as is known.",
-            theme.muted(),
+            styles.muted(),
         );
         return;
     }
@@ -213,36 +215,36 @@ fn content(view: &UsageView, drawn: &Drawn, page: &mut Page) {
             .map(|t| t.format("%a %-d %b %-H:%M").to_string())
             .unwrap_or_default();
         let fill = match limit.used_pct {
-            90.. => theme.fg(theme.scheme.fail),
-            70.. => theme.fg(theme.scheme.wait),
-            _ => theme.accent(),
+            90.. => styles.fg(styles.colors.fail),
+            70.. => styles.fg(styles.colors.wait),
+            _ => styles.accent(),
         };
         page.push(vec![
-            Span::styled(" Weekly limit  ", theme.text()),
+            Span::styled(" Weekly limit  ", styles.text()),
             Span::styled("█".repeat(used), fill),
-            Span::styled("░".repeat(cells - used), theme.faint()),
-            Span::styled(format!("  {}% used", limit.used_pct), theme.strong()),
-            Span::styled(format!(" · resets {resets}"), theme.muted()),
+            Span::styled("░".repeat(cells - used), styles.faint()),
+            Span::styled(format!("  {}% used", limit.used_pct), styles.strong()),
+            Span::styled(format!(" · resets {resets}"), styles.muted()),
         ]);
     }
     let total = &figures.total;
     let mut spans = vec![
-        Span::styled(" Tokens in ", theme.muted()),
-        Span::styled(ktok(total.input + total.cached), theme.strong()),
+        Span::styled(" Tokens in ", styles.muted()),
+        Span::styled(ktok(total.input + total.cached), styles.strong()),
     ];
     if total.cached > 0 {
-        spans.push(Span::styled(" · cached ", theme.muted()));
-        spans.push(Span::styled(ktok(total.cached), theme.text()));
+        spans.push(Span::styled(" · cached ", styles.muted()));
+        spans.push(Span::styled(ktok(total.cached), styles.text()));
     }
-    spans.push(Span::styled(" · out ", theme.muted()));
-    spans.push(Span::styled(ktok(total.output), theme.strong()));
-    spans.push(Span::styled(" · cost ", theme.muted()));
-    spans.push(Span::styled(dollars(total), theme.strong()));
+    spans.push(Span::styled(" · out ", styles.muted()));
+    spans.push(Span::styled(ktok(total.output), styles.strong()));
+    spans.push(Span::styled(" · cost ", styles.muted()));
+    spans.push(Span::styled(dollars(total), styles.strong()));
     page.push(spans);
     if total.cost.is_some() {
         page.text(
             " Cost is the agents' estimate at API prices, not what a subscription charges.",
-            theme.faint(),
+            styles.faint(),
         );
     }
     page.blank();
@@ -255,7 +257,7 @@ fn content(view: &UsageView, drawn: &Drawn, page: &mut Page) {
 
 /// The bars, a column of cells each, stacked in the series' colours.
 fn chart(drawn: &Drawn, page: &mut Page) {
-    let theme = page.theme;
+    let styles = page.styles;
     let figures = &drawn.figures;
     let n = drawn.report.days.len();
     if n == 0 || figures.series.is_empty() {
@@ -293,7 +295,7 @@ fn chart(drawn: &Drawn, page: &mut Page) {
         }
     };
     let colors: Vec<Style> = (figures.series.iter().enumerate())
-        .map(|(i, s)| theme.fg(color(theme, &s.of, i)))
+        .map(|(i, s)| styles.fg(color(styles, &s.of, i)))
         .collect();
     for row in (0..CHART).rev() {
         let label = match row {
@@ -301,7 +303,7 @@ fn chart(drawn: &Drawn, page: &mut Page) {
             0 => "0".to_owned(),
             _ => String::new(),
         };
-        let mut spans = vec![Span::styled(format!("{label:>axis$} "), theme.faint())];
+        let mut spans = vec![Span::styled(format!("{label:>axis$} "), styles.faint())];
         for stack in &stacks[first..] {
             let lo = row * 8;
             let mut acc = 0;
@@ -325,7 +327,7 @@ fn chart(drawn: &Drawn, page: &mut Page) {
                     [" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"][h].to_owned()
                 }
             };
-            let style = cell.map_or(theme.faint(), |(s, _)| colors[s]);
+            let style = cell.map_or(styles.faint(), |(s, _)| colors[s]);
             spans.push(Span::styled(glyph.repeat(bar_w), style));
             spans.push(Span::raw(" ".repeat(gap)));
         }
@@ -358,13 +360,13 @@ fn chart(drawn: &Drawn, page: &mut Page) {
             names.push_str(&" ".repeat(bar_w + gap));
         }
     }
-    page.text(names, theme.faint());
+    page.text(names, styles.faint());
 }
 
 fn breakdown(drawn: &Drawn, page: &mut Page) {
-    let theme = page.theme;
+    let styles = page.styles;
     let figures = &drawn.figures;
-    page.text(format!(" By {}", split_label(drawn.split)), theme.accent());
+    page.text(format!(" By {}", split_label(drawn.split)), styles.accent());
     let name_w = (figures.series.iter())
         .map(|s| s.name.chars().count())
         .max()
@@ -373,20 +375,23 @@ fn breakdown(drawn: &Drawn, page: &mut Page) {
     for (i, s) in figures.series.iter().enumerate() {
         let name: String = s.name.chars().take(name_w).collect();
         let mut spans = vec![
-            Span::styled(" ■ ", theme.fg(color(theme, &s.of, i))),
-            Span::styled(format!("{name:<name_w$}"), theme.text()),
-            Span::styled(format!("  {:>6}", ktok(s.sum.new_tokens())), theme.strong()),
-            Span::styled(format!("  {:>9}", dollars(&s.sum)), theme.text()),
+            Span::styled(" ■ ", styles.fg(color(styles, &s.of, i))),
+            Span::styled(format!("{name:<name_w$}"), styles.text()),
+            Span::styled(
+                format!("  {:>6}", ktok(s.sum.new_tokens())),
+                styles.strong(),
+            ),
+            Span::styled(format!("  {:>9}", dollars(&s.sum)), styles.text()),
         ];
         if figures.split_limit {
             spans.push(Span::styled(
                 format!("  {:>6} of the limit", points(s.sum.limit.unwrap_or(0.))),
-                theme.muted(),
+                styles.muted(),
             ));
         }
         spans.push(Span::styled(
             format!("  {}", series_chats(s)),
-            theme.faint(),
+            styles.faint(),
         ));
         page.push(spans);
     }
@@ -401,11 +406,11 @@ fn series_chats(s: &Series) -> String {
 }
 
 fn chats(view: &UsageView, figures: &Figures, page: &mut Page) {
-    let theme = page.theme;
+    let styles = page.styles;
     let n: usize = figures.chats.iter().map(|l| l.chat.count).sum();
-    page.text(format!(" Chats · {}", counted(n, "chat")), theme.accent());
+    page.text(format!(" Chats · {}", counted(n, "chat")), styles.accent());
     if figures.chats.is_empty() {
-        page.text("   None used anything in this range.", theme.muted());
+        page.text("   None used anything in this range.", styles.muted());
         return;
     }
     let lines = view.lines();
@@ -432,18 +437,18 @@ fn chats(view: &UsageView, figures: &Figures, page: &mut Page) {
                     (n, false) => format!(" ▸ {}", counted(n, "worker")),
                     (n, true) => format!(" ▾ {}", counted(n, "worker")),
                 };
-                chat_row(theme, &led.chat, &led.sum, &tag, "")
+                chat_row(styles, &led.chat, &led.sum, &tag, "")
             }
             Line::Own(key) => match find(key) {
                 Some(chat) => {
                     let mut own = chat.clone();
                     own.title = "itself".into();
-                    chat_row(theme, &own, &chat.sum, "", "    ")
+                    chat_row(styles, &own, &chat.sum, "", "    ")
                 }
                 None => continue,
             },
             Line::Worker(_, key) => match find(key) {
-                Some(chat) => chat_row(theme, chat, &chat.sum, "", "    ↳ "),
+                Some(chat) => chat_row(styles, chat, &chat.sum, "", "    ↳ "),
                 None => continue,
             },
             Line::MoreWorkers(lead) => {
@@ -451,36 +456,42 @@ fn chats(view: &UsageView, figures: &Figures, page: &mut Page) {
                 let more = led.map_or(0, |l| l.workers.len().saturating_sub(super::WORKERS));
                 vec![Span::styled(
                     format!("    + {} more", counted(more, "worker")),
-                    theme.muted(),
+                    styles.muted(),
                 )]
             }
-            Line::MoreChats => vec![Span::styled("  + Show more chats", theme.muted())],
+            Line::MoreChats => vec![Span::styled("  + Show more chats", styles.muted())],
         };
-        let mut spans = vec![Span::styled(mark, theme.accent())];
+        let mut spans = vec![Span::styled(mark, styles.accent())];
         spans.extend(row);
         let at = page.lines.len();
         page.push(spans);
         if selected {
             let line = std::mem::take(&mut page.lines[at]);
-            page.lines[at] = line.patch_style(theme.selected(true));
+            page.lines[at] = line.patch_style(styles.selected(true));
         }
     }
-    page.text("   ↑ ↓ choose · ↵ open · Space workers", theme.faint());
+    page.text("   ↑ ↓ choose · ↵ open · Space workers", styles.faint());
 }
 
-fn chat_row(theme: &Theme, chat: &Chat, sum: &Sum, tag: &str, indent: &str) -> Vec<Span<'static>> {
+fn chat_row(
+    styles: &Styles,
+    chat: &Chat,
+    sum: &Sum,
+    tag: &str,
+    indent: &str,
+) -> Vec<Span<'static>> {
     let style = match chat.opens {
-        Opens::Yes => theme.text(),
-        _ => theme.muted(),
+        Opens::Yes => styles.text(),
+        _ => styles.muted(),
     };
     let title: String = chat.title.chars().take(48).collect();
     let mut about = vec![chat.project.clone(), chat.harness.short_name().to_owned()];
     about.retain(|s| !s.is_empty());
     vec![
         Span::styled(format!("{indent}{title}"), style),
-        Span::styled(tag.to_owned(), theme.faint()),
-        Span::styled(format!("  {}", about.join(" · ")), theme.faint()),
-        Span::styled(format!("  {}", ktok(sum.new_tokens())), theme.strong()),
-        Span::styled(format!(" · {}", dollars(sum)), theme.muted()),
+        Span::styled(tag.to_owned(), styles.faint()),
+        Span::styled(format!("  {}", about.join(" · ")), styles.faint()),
+        Span::styled(format!("  {}", ktok(sum.new_tokens())), styles.strong()),
+        Span::styled(format!(" · {}", dollars(sum)), styles.muted()),
     ]
 }

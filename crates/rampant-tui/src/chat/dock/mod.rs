@@ -47,7 +47,7 @@ use super::timeline::markdown::Md;
 use crate::app::Effect;
 use crate::keys::is;
 use crate::status::Tone;
-use crate::theme::Theme;
+use crate::style::Styles;
 use crate::views::{Key, Out};
 
 /// How long a request's card has shown before the keys answer it, so a
@@ -1238,7 +1238,7 @@ impl Dock {
     pub fn lines(
         &self,
         data: &Data,
-        theme: &Theme,
+        styles: &Styles,
         width: usize,
         focused: bool,
     ) -> (Lines, Option<(usize, usize)>) {
@@ -1257,10 +1257,10 @@ impl Dock {
             *self.drawn.borrow_mut() = keyed.map(|id| (id, data.now));
         }
         match card {
-            Card::Secret => self.secret_lines(theme, &mut out, &mut field_at),
-            Card::Request(open) => self.request_lines(data, theme, open, &mut out, &mut field_at),
-            Card::Async(q) => self.async_lines(theme, q, &mut out, &mut field_at),
-            Card::Worker(ix) => self.workers.lines(*ix, data, theme, &mut out),
+            Card::Secret => self.secret_lines(styles, &mut out, &mut field_at),
+            Card::Request(open) => self.request_lines(data, styles, open, &mut out, &mut field_at),
+            Card::Async(q) => self.async_lines(styles, q, &mut out, &mut field_at),
+            Card::Worker(ix) => self.workers.lines(*ix, data, styles, &mut out),
         }
         if cards.len() > 1 {
             let others = cards.len() - 1;
@@ -1271,49 +1271,49 @@ impl Dock {
                     selected + 1,
                     cards.len()
                 ),
-                theme.faint(),
+                styles.faint(),
             )]);
         }
         if !focused && self.picking(data) && !self.typing() {
             out.line(vec![Span::styled(
                 "Esc, then the digits pick".to_owned(),
-                theme.faint(),
+                styles.faint(),
             )]);
         }
         (out, field_at)
     }
 
-    fn head(out: &mut Lines, _: &Theme, glyph: &str, tone: Style, title: Vec<Span<'static>>) {
+    fn head(out: &mut Lines, _: &Styles, glyph: &str, tone: Style, title: Vec<Span<'static>>) {
         let mut spans = vec![Span::styled(format!("{glyph} "), tone)];
         spans.extend(title);
         out.line(spans);
     }
 
-    fn keys(out: &mut Lines, theme: &Theme, keys: &[(&str, &str)]) {
+    fn keys(out: &mut Lines, styles: &Styles, keys: &[(&str, &str)]) {
         let mut spans = Vec::new();
         for (n, (key, label)) in keys.iter().enumerate() {
             if n > 0 {
-                spans.push(Span::styled("  ", theme.faint()));
+                spans.push(Span::styled("  ", styles.faint()));
             }
-            spans.push(Span::styled(format!(" {key} "), theme.key()));
-            spans.push(Span::styled(format!(" {label}"), theme.text()));
+            spans.push(Span::styled(format!(" {key} "), styles.key()));
+            spans.push(Span::styled(format!(" {label}"), styles.text()));
         }
         out.line(spans);
     }
 
-    fn well(out: &mut Lines, theme: &Theme, text: &str, shell: bool) {
-        let well = Style::new().bg(theme.color(theme.scheme.well));
+    fn well(out: &mut Lines, styles: &Styles, text: &str, shell: bool) {
+        let well = styles.well();
         let all: Vec<&str> = text.lines().collect();
         for (n, line) in all.iter().take(WELL_LINES).enumerate() {
             let prefix = if shell && n == 0 { "$ " } else { "  " };
-            let style = well.patch(theme.text());
-            let lead = vec![Span::styled(prefix.to_owned(), well.patch(theme.faint()))];
+            let style = well.patch(styles.text());
+            let lead = vec![Span::styled(prefix.to_owned(), well.patch(styles.faint()))];
             out.verbatim(line, style, &lead);
         }
         if all.len() > WELL_LINES {
             out.line(vec![Span::styled(
                 format!("  … {} more lines", all.len() - WELL_LINES),
-                theme.faint(),
+                styles.faint(),
             )]);
         }
     }
@@ -1321,15 +1321,15 @@ impl Dock {
     fn field_line(
         &self,
         out: &mut Lines,
-        theme: &Theme,
+        styles: &Styles,
         label: &str,
         field_at: &mut Option<(usize, usize)>,
     ) {
         let width = label.chars().count() + 1;
         let shown = self.field.shown();
         out.line(vec![
-            Span::styled(format!("{label} "), theme.muted()),
-            Span::styled(shown, theme.strong()),
+            Span::styled(format!("{label} "), styles.muted()),
+            Span::styled(shown, styles.strong()),
         ]);
         *field_at = Some((out.len() - 1, width));
     }
@@ -1337,13 +1337,13 @@ impl Dock {
     fn request_lines(
         &self,
         data: &Data,
-        theme: &Theme,
+        styles: &Styles,
         open: &OpenRequest,
         out: &mut Lines,
         field_at: &mut Option<(usize, usize)>,
     ) {
-        let s = theme.scheme;
-        let wait = theme.fg(s.wait);
+        let s = styles.colors;
+        let wait = styles.fg(s.wait);
         let busy = self.answer_taken(data, &open.id);
         let unsupported = Self::unsupported(data);
         match &open.req {
@@ -1358,16 +1358,16 @@ impl Dock {
                 if plan {
                     Self::head(
                         out,
-                        theme,
+                        styles,
                         "◆",
                         wait,
-                        vec![Span::styled("Proposed plan".to_owned(), theme.strong())],
+                        vec![Span::styled("Proposed plan".to_owned(), styles.strong())],
                     );
                     if let Some(source) = input["plan"].as_str().filter(|s| !s.trim().is_empty()) {
                         let doc = markup::github::parse_reply(source);
-                        Md::new(theme).blocks(&doc.blocks, out, &[Span::raw("  ")]);
+                        Md::new(styles).blocks(&doc.blocks, out, &[Span::raw("  ")]);
                     }
-                    review_fields(out, theme, input, true);
+                    review_fields(out, styles, input, true);
                 } else {
                     let (verb, text) = if mcp.is_some() && (input.is_object() || input.is_null()) {
                         (GENERIC_VERB, None)
@@ -1383,43 +1383,43 @@ impl Dock {
                     let tool_name = mcp.clone().unwrap_or_else(|| tool.clone());
                     let title = match &who {
                         None => vec![
-                            Span::styled("Allow ".to_owned(), theme.strong()),
-                            Span::styled(tool_name, theme.accent()),
-                            Span::styled(format!(" {verb}"), theme.strong()),
+                            Span::styled("Allow ".to_owned(), styles.strong()),
+                            Span::styled(tool_name, styles.accent()),
+                            Span::styled(format!(" {verb}"), styles.strong()),
                         ],
                         Some(who) if verb == GENERIC_VERB => vec![
-                            Span::styled("Allow ".to_owned(), theme.strong()),
+                            Span::styled("Allow ".to_owned(), styles.strong()),
                             Span::styled(who.clone(), wait),
-                            Span::styled(" to run ".to_owned(), theme.strong()),
-                            Span::styled(tool_name, theme.accent()),
-                            Span::styled("?".to_owned(), theme.strong()),
+                            Span::styled(" to run ".to_owned(), styles.strong()),
+                            Span::styled(tool_name, styles.accent()),
+                            Span::styled("?".to_owned(), styles.strong()),
                         ],
                         Some(who) => vec![
-                            Span::styled("Allow ".to_owned(), theme.strong()),
+                            Span::styled("Allow ".to_owned(), styles.strong()),
                             Span::styled(who.clone(), wait),
-                            Span::styled(format!(" {verb}"), theme.strong()),
+                            Span::styled(format!(" {verb}"), styles.strong()),
                         ],
                     };
-                    Self::head(out, theme, "◆", wait, title);
+                    Self::head(out, styles, "◆", wait, title);
                     match text {
-                        Some((shell, text)) => Self::well(out, theme, &text, shell),
-                        None => review_fields(out, theme, input, false),
+                        Some((shell, text)) => Self::well(out, styles, &text, shell),
+                        None => review_fields(out, styles, input, false),
                     }
                 }
                 if busy {
-                    out.line(vec![Span::styled("Sending…".to_owned(), theme.muted())]);
+                    out.line(vec![Span::styled("Sending…".to_owned(), styles.muted())]);
                     return;
                 }
                 if let Some(Typing::Feedback(r)) = &self.typing
                     && *r == open.id
                 {
-                    self.field_line(out, theme, "Feedback:", field_at);
+                    self.field_line(out, styles, "Feedback:", field_at);
                     let send = if plan {
                         "Keep planning"
                     } else {
                         "Deny with feedback"
                     };
-                    Self::keys(out, theme, &[("↵", send), ("Esc", "Cancel")]);
+                    Self::keys(out, styles, &[("↵", send), ("Esc", "Cancel")]);
                     return;
                 }
                 let always = always_label(&open.req);
@@ -1457,21 +1457,21 @@ impl Dock {
                     keys.push(("c", "Copy plan".into()));
                 }
                 let refs: Vec<(&str, &str)> = keys.iter().map(|(k, l)| (*k, l.as_str())).collect();
-                Self::keys(out, theme, &refs);
+                Self::keys(out, styles, &refs);
                 if lone {
                     let note = "No always-allow here".to_owned();
-                    out.line(vec![Span::styled(note, theme.faint())]);
+                    out.line(vec![Span::styled(note, styles.faint())]);
                 }
                 if unsupported {
                     out.line(vec![Span::styled(
                         "The agent also asked something Rampant can't show. Deny that first."
                             .to_owned(),
-                        theme.faint(),
+                        styles.faint(),
                     )]);
                 }
             }
             Request::Question { questions } => {
-                let ask = theme.fg(s.ask);
+                let ask = styles.fg(s.ask);
                 let picks = self.picks.get(&open.id);
                 let form = self.forms.get(&open.id);
                 let target = pick_target(questions, picks, form);
@@ -1486,8 +1486,8 @@ impl Dock {
                         };
                         let heading = asked_heading(&q.question);
                         out.line(vec![
-                            Span::styled(format!("  {mark} "), theme.muted()),
-                            Span::styled(heading, theme.muted()),
+                            Span::styled(format!("  {mark} "), styles.muted()),
+                            Span::styled(heading, styles.muted()),
                         ]);
                         continue;
                     }
@@ -1496,16 +1496,16 @@ impl Dock {
                         title.push(Span::styled(format!("[{h}] "), ask));
                     }
                     let (heading, detail) = asked_parts(&q.question);
-                    title.push(Span::styled(heading, theme.strong()));
+                    title.push(Span::styled(heading, styles.strong()));
                     if q.multi_select {
-                        title.push(Span::styled("  Pick any".to_owned(), theme.muted()));
+                        title.push(Span::styled("  Pick any".to_owned(), styles.muted()));
                     }
-                    Self::head(out, theme, "?", ask, title);
+                    Self::head(out, styles, "?", ask, title);
                     match detail {
                         Some(Value::Object(m)) => {
-                            review_fields(out, theme, &Value::Object(m), false)
+                            review_fields(out, styles, &Value::Object(m), false)
                         }
-                        Some(Value::String(text)) => Self::well(out, theme, &text, false),
+                        Some(Value::String(text)) => Self::well(out, styles, &text, false),
                         _ => {}
                     }
                     let picked = picks.and_then(|p| p.get(qi));
@@ -1519,21 +1519,21 @@ impl Dock {
                         };
                         let cursor = qi == target && oi == self.option;
                         let style = if cursor {
-                            theme.selected(true)
+                            styles.selected(true)
                         } else {
-                            theme.text()
+                            styles.text()
                         };
                         let mut spans = vec![
                             Span::styled(
                                 if cursor { "› " } else { "  " }.to_owned(),
-                                theme.accent(),
+                                styles.accent(),
                             ),
-                            Span::styled(format!("{} ", oi + 1), theme.key()),
-                            Span::styled(format!("{mark} "), theme.muted()),
+                            Span::styled(format!("{} ", oi + 1), styles.key()),
+                            Span::styled(format!("{mark} "), styles.muted()),
                             Span::styled(o.label.clone(), style),
                         ];
                         if let Some(d) = &o.description {
-                            spans.push(Span::styled(format!(" — {d}"), theme.muted()));
+                            spans.push(Span::styled(format!(" — {d}"), styles.muted()));
                         }
                         out.line(spans);
                     }
@@ -1544,7 +1544,7 @@ impl Dock {
                             && *r == open.id
                             && *at == qi
                         {
-                            self.field_line(out, theme, &format!("  {n} ✎"), field_at);
+                            self.field_line(out, styles, &format!("  {n} ✎"), field_at);
                         } else {
                             let own = form
                                 .and_then(|f| f.own.get(qi))
@@ -1554,16 +1554,16 @@ impl Dock {
                             out.line(vec![
                                 Span::styled(
                                     if cursor { "› " } else { "  " }.to_owned(),
-                                    theme.accent(),
+                                    styles.accent(),
                                 ),
-                                Span::styled(format!("{n} "), theme.key()),
-                                Span::styled("✎ ".to_owned(), theme.muted()),
+                                Span::styled(format!("{n} "), styles.key()),
+                                Span::styled("✎ ".to_owned(), styles.muted()),
                                 Span::styled(
                                     label,
                                     if cursor {
-                                        theme.selected(true)
+                                        styles.selected(true)
                                     } else {
-                                        theme.muted()
+                                        styles.muted()
                                     },
                                 ),
                             ]);
@@ -1571,7 +1571,7 @@ impl Dock {
                     }
                 }
                 if busy {
-                    out.line(vec![Span::styled("Sending…".to_owned(), theme.muted())]);
+                    out.line(vec![Span::styled("Sending…".to_owned(), styles.muted())]);
                     return;
                 }
                 let single = questions.len() == 1 && !questions[0].multi_select;
@@ -1588,38 +1588,38 @@ impl Dock {
                     keys.push(("↵", if complete { "Answer" } else { "Next" }));
                 }
                 keys.push(("n", "Deny"));
-                Self::keys(out, theme, &keys);
+                Self::keys(out, styles, &keys);
             }
             Request::Unsupported { subtype, .. } => {
                 Self::head(
                     out,
-                    theme,
+                    styles,
                     "◆",
                     wait,
                     vec![Span::styled(
                         "The agent asked something Rampant can't show".to_owned(),
-                        theme.strong(),
+                        styles.strong(),
                     )],
                 );
                 out.text(
                     &format!("The agent asked something Rampant can't show ({subtype}). Deny it, or interrupt the turn."),
-                    theme.text(),
+                    styles.text(),
                     &[Span::raw("  ")],
                 );
-                Self::keys(out, theme, &[("n", "Deny"), ("i", "Interrupt")]);
+                Self::keys(out, styles, &[("n", "Deny"), ("i", "Interrupt")]);
             }
-            Request::Interactive {} => self.interaction_lines(theme, open, out, field_at),
+            Request::Interactive {} => self.interaction_lines(styles, open, out, field_at),
         }
     }
 
     fn interaction_lines(
         &self,
-        theme: &Theme,
+        styles: &Styles,
         open: &OpenRequest,
         out: &mut Lines,
         field_at: &mut Option<(usize, usize)>,
     ) {
-        let wait = theme.fg(theme.scheme.wait);
+        let wait = styles.fg(styles.colors.wait);
         let card = self.interactions.get(&open.id);
         let Some(prompt) = card.and_then(|c| c.prompt.as_ref()) else {
             let says = match card {
@@ -1629,35 +1629,35 @@ impl Dock {
             };
             Self::head(
                 out,
-                theme,
+                styles,
                 "◆",
                 wait,
-                vec![Span::styled("Private request".to_owned(), theme.strong())],
+                vec![Span::styled("Private request".to_owned(), styles.strong())],
             );
-            out.line(vec![Span::styled(format!("  {says}"), theme.muted())]);
+            out.line(vec![Span::styled(format!("  {says}"), styles.muted())]);
             if card.is_some_and(|c| c.failed) {
-                Self::keys(out, theme, &[("r", "Retry")]);
+                Self::keys(out, styles, &[("r", "Retry")]);
             }
             return;
         };
         let card = card.expect("a prompt is a card's");
         Self::head(
             out,
-            theme,
+            styles,
             "◆",
             wait,
-            vec![Span::styled(prompt.title.clone(), theme.strong())],
+            vec![Span::styled(prompt.title.clone(), styles.strong())],
         );
         if card.failed {
             out.line(vec![Span::styled(
                 "  Request unavailable. Try again.".to_owned(),
-                theme.fg(theme.scheme.fail),
+                styles.fg(styles.colors.fail),
             )]);
         }
         if !prompt.message.is_empty() {
-            out.text(&prompt.message, theme.text(), &[Span::raw("  ")]);
+            out.text(&prompt.message, styles.text(), &[Span::raw("  ")]);
         }
-        review_fields(out, theme, &prompt.detail, false);
+        review_fields(out, styles, &prompt.detail, false);
         let decline = display_key("ctrl-d");
         let cancel = display_key("ctrl-x");
         match &prompt.kind {
@@ -1673,7 +1673,7 @@ impl Dock {
                     );
                     let typing = matches!(&self.typing, Some(Typing::Input(r, at)) if *r == open.id && *at == ix);
                     if typing {
-                        self.field_line(out, theme, &label, field_at);
+                        self.field_line(out, styles, &label, field_at);
                     } else {
                         let value = match input {
                             Input::Text(t) => t.clone(),
@@ -1688,16 +1688,16 @@ impl Dock {
                             Span::styled(
                                 format!("{label} "),
                                 if cursor {
-                                    theme.accent()
+                                    styles.accent()
                                 } else {
-                                    theme.muted()
+                                    styles.muted()
                                 },
                             ),
-                            Span::styled(value, theme.text()),
+                            Span::styled(value, styles.text()),
                         ]);
                     }
                     if !field.description.is_empty() {
-                        out.text(&field.description, theme.faint(), &[Span::raw("    ")]);
+                        out.text(&field.description, styles.faint(), &[Span::raw("    ")]);
                     }
                 }
                 let label = if fields.is_empty() {
@@ -1707,19 +1707,19 @@ impl Dock {
                 };
                 Self::keys(
                     out,
-                    theme,
+                    styles,
                     &[("↵", label), (&decline, "Decline"), (&cancel, "Cancel")],
                 );
             }
             Kind::Browser => Self::keys(
                 out,
-                theme,
+                styles,
                 &[("o", "Open in browser"), ("d", "Decline"), ("c", "Cancel")],
             ),
-            Kind::Tool => Self::keys(out, theme, &[("y", "Allow once"), ("n", "Deny")]),
+            Kind::Tool => Self::keys(out, styles, &[("y", "Allow once"), ("n", "Deny")]),
             Kind::Permissions => Self::keys(
                 out,
-                theme,
+                styles,
                 &[
                     ("y", "Allow for this turn"),
                     ("a", rampant_model::ALLOW_FOR_SESSION),
@@ -1732,85 +1732,90 @@ impl Dock {
                     .map(|(d, (_, label))| (d.as_str(), label.as_str()))
                     .collect();
                 keys.push(("c", "Cancel"));
-                Self::keys(out, theme, &keys);
+                Self::keys(out, styles, &keys);
             }
-            Kind::Invalid => Self::keys(out, theme, &[("c", "Cancel")]),
+            Kind::Invalid => Self::keys(out, styles, &[("c", "Cancel")]),
         }
     }
 
-    fn secret_lines(&self, theme: &Theme, out: &mut Lines, field_at: &mut Option<(usize, usize)>) {
-        let ask = theme.fg(theme.scheme.ask);
+    fn secret_lines(
+        &self,
+        styles: &Styles,
+        out: &mut Lines,
+        field_at: &mut Option<(usize, usize)>,
+    ) {
+        let ask = styles.fg(styles.colors.ask);
         let Some(s) = &self.secret else {
             return;
         };
         Self::head(
             out,
-            theme,
+            styles,
             "◆",
             ask,
-            vec![Span::styled("Secret requested".to_owned(), theme.strong())],
+            vec![Span::styled("Secret requested".to_owned(), styles.strong())],
         );
         if s.failed {
             out.line(vec![Span::styled(
                 "  Request unavailable. A fresh request may be needed.".to_owned(),
-                theme.muted(),
+                styles.muted(),
             )]);
             return;
         }
         let Some(label) = &s.label else {
-            out.line(vec![Span::styled("  Loading…".to_owned(), theme.muted())]);
+            out.line(vec![Span::styled("  Loading…".to_owned(), styles.muted())]);
             return;
         };
         out.line(vec![Span::styled(
             format!("  {}", label.name),
-            theme.accent(),
+            styles.accent(),
         )]);
-        out.text(&label.purpose, theme.text(), &[Span::raw("  ")]);
-        out.text(SECRET_WARNING, theme.faint(), &[Span::raw("  ")]);
+        out.text(&label.purpose, styles.text(), &[Span::raw("  ")]);
+        out.text(SECRET_WARNING, styles.faint(), &[Span::raw("  ")]);
         if self.typing == Some(Typing::Secret) {
-            self.field_line(out, theme, "  Value:", field_at);
+            self.field_line(out, styles, "  Value:", field_at);
         } else {
             out.line(vec![Span::styled(
                 "  Value: (type it here)".to_owned(),
-                theme.faint(),
+                styles.faint(),
             )]);
         }
         let decline = display_key("ctrl-d");
-        Self::keys(out, theme, &[("↵", "Provide"), (&decline, "Decline")]);
+        Self::keys(out, styles, &[("↵", "Provide"), (&decline, "Decline")]);
     }
 
     fn async_lines(
         &self,
-        theme: &Theme,
+        styles: &Styles,
         q: &AsyncQuestion,
         out: &mut Lines,
         field_at: &mut Option<(usize, usize)>,
     ) {
-        let ask = theme.fg(theme.scheme.ask);
+        let ask = styles.fg(styles.colors.ask);
         Self::head(
             out,
-            theme,
+            styles,
             "?",
             ask,
-            vec![Span::styled(q.title.clone(), theme.strong())],
+            vec![Span::styled(q.title.clone(), styles.strong())],
         );
         for (n, o) in q.options.iter().enumerate() {
             out.line(vec![
-                Span::styled(format!("  {} ", n + 1), theme.key()),
-                Span::styled(o.clone(), theme.text()),
+                Span::styled(format!("  {} ", n + 1), styles.key()),
+                Span::styled(o.clone(), styles.text()),
             ]);
         }
         let n = q.options.len() + 1;
         if self.typing == Some(Typing::Async(q.id.clone())) {
-            self.field_line(out, theme, &format!("  {n} ✎"), field_at);
+            self.field_line(out, styles, &format!("  {n} ✎"), field_at);
         } else {
             out.line(vec![
-                Span::styled(format!("  {n} "), theme.key()),
-                Span::styled("✎ Something else…".to_owned(), theme.muted()),
+                Span::styled(format!("  {n} "), styles.key()),
+                Span::styled("✎ Something else…".to_owned(), styles.muted()),
             ]);
         }
         let range = format!("1–{}", n.min(9));
-        Self::keys(out, theme, &[(&range, "answer"), ("↵", "write an answer")]);
+        Self::keys(out, styles, &[(&range, "answer"), ("↵", "write an answer")]);
     }
 
     /// Draws the dock in `area`, its card's end in view, and returns where
@@ -1818,17 +1823,17 @@ impl Dock {
     pub fn render(
         &self,
         data: &Data,
-        theme: &Theme,
+        styles: &Styles,
         focused: bool,
         area: Rect,
         buf: &mut Buffer,
     ) -> Option<(u16, u16)> {
         let (lines, field_at) =
-            self.lines(data, theme, area.width.saturating_sub(2) as usize, focused);
+            self.lines(data, styles, area.width.saturating_sub(2) as usize, focused);
         let rule = if focused {
-            theme.accent()
+            styles.accent()
         } else {
-            theme.border()
+            styles.border()
         };
         buf.set_string(area.x, area.y, "─".repeat(area.width as usize), rule);
         let room = area.height.saturating_sub(1) as usize;
@@ -1842,15 +1847,15 @@ impl Dock {
             {
                 let x = area.x + 1 + col as u16;
                 let r = Rect::new(x, y, area.width.saturating_sub(2 + col as u16), 1);
-                cursor = Some(self.field.render(r, theme.strong(), buf));
+                cursor = Some(self.field.render(r, styles.strong(), buf));
             }
         }
         cursor.filter(|_| focused && self.typing.is_some())
     }
 
     /// The rows the dock wants at `width`.
-    pub fn height(&self, data: &Data, theme: &Theme, width: u16, focused: bool) -> u16 {
-        let (lines, _) = self.lines(data, theme, width.saturating_sub(2) as usize, focused);
+    pub fn height(&self, data: &Data, styles: &Styles, width: u16, focused: bool) -> u16 {
+        let (lines, _) = self.lines(data, styles, width.saturating_sub(2) as usize, focused);
         if lines.is_empty() {
             0
         } else {
@@ -1882,7 +1887,7 @@ fn cycle(field: &FormField, value: Option<&Value>) -> Option<Value> {
 
 /// An approval's input as key and value lines; a plan leaves out its
 /// plan, which shows above.
-fn review_fields(out: &mut Lines, theme: &Theme, input: &Value, plan: bool) {
+fn review_fields(out: &mut Lines, styles: &Styles, input: &Value, plan: bool) {
     let Value::Object(map) = input else {
         return;
     };
@@ -1902,8 +1907,8 @@ fn review_fields(out: &mut Lines, theme: &Theme, input: &Value, plan: bool) {
             v => v.to_string(),
         };
         let pieces = [
-            Piece::new(format!("{label}: "), theme.muted()),
-            Piece::new(shown, theme.text()),
+            Piece::new(format!("{label}: "), styles.muted()),
+            Piece::new(shown, styles.text()),
         ];
         out.wrap(&pieces, &[Span::raw("  ")], &[Span::raw("    ")]);
     }

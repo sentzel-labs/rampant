@@ -442,27 +442,27 @@ impl ChatView {
     }
 
     fn header(&self, ctx: &Ctx, data: &Data) -> Line<'static> {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let agent = ctx.sidebar.agent(self.session);
         let name = rampant_view::sidebar::model::agent_name(agent);
         let mut spans = vec![
-            Span::styled(format!(" {name}"), theme.strong()),
-            Span::styled(format!("  {}", data.harness.display_name()), theme.muted()),
+            Span::styled(format!(" {name}"), styles.strong()),
+            Span::styled(format!("  {}", data.harness.display_name()), styles.muted()),
         ];
         if let Some(live) = data.live {
-            let s = theme.scheme;
+            let s = styles.colors;
             let (word, style) = match &live.state.turn {
                 TurnState::Running { .. } if !live.state.open_requests.is_empty() => {
-                    ("waiting on you", theme.fg(s.wait))
+                    ("waiting on you", styles.fg(s.wait))
                 }
-                TurnState::Running { .. } => ("working", theme.fg(s.run)),
+                TurnState::Running { .. } => ("working", styles.fg(s.run)),
                 // A prompt sent from here, before its turn is told of.
-                TurnState::Idle {} if self.at_work => ("working", theme.fg(s.run)),
-                TurnState::Idle {} => ("idle", theme.faint()),
+                TurnState::Idle {} if self.at_work => ("working", styles.fg(s.run)),
+                TurnState::Idle {} => ("idle", styles.faint()),
             };
             spans.push(Span::styled(format!(" · {word}"), style));
             if let Some(model) = &live.state.model {
-                spans.push(Span::styled(format!(" · {model}"), theme.faint()));
+                spans.push(Span::styled(format!(" · {model}"), styles.faint()));
             }
             // Who works, counting the subagents.
             let lead = rampant_view::subagents::status::lead_name(
@@ -476,9 +476,9 @@ impl ChatView {
                     rampant_view::subagents::status::Tone::Run => s.run,
                     rampant_view::subagents::status::Tone::Wait => s.wait,
                 };
-                spans.push(Span::styled(format!(" · {}", status.text), theme.fg(tone)));
+                spans.push(Span::styled(format!(" · {}", status.text), styles.fg(tone)));
                 if let Some(also) = status.also {
-                    spans.push(Span::styled(format!(", {also}"), theme.faint()));
+                    spans.push(Span::styled(format!(", {also}"), styles.faint()));
                 }
             }
             let todos = &live.state.todos;
@@ -488,7 +488,7 @@ impl ChatView {
                     .count();
                 spans.push(Span::styled(
                     format!(" · tasks {done}/{}", todos.len()),
-                    theme.faint(),
+                    styles.faint(),
                 ));
             }
             // The next wake-up and the heartbeats that repeat; the chat's
@@ -501,44 +501,44 @@ impl ChatView {
                     1 => String::new(),
                     n => format!(" +{}", n - 1),
                 };
-                spans.push(Span::styled(format!(" · ⏰ {at}{more}"), theme.accent()));
+                spans.push(Span::styled(format!(" · ⏰ {at}{more}"), styles.accent()));
             }
             if !repeats.is_empty() {
                 spans.push(Span::styled(
                     format!(" · ↻ {}", repeats.len()),
-                    theme.accent(),
+                    styles.accent(),
                 ));
             }
             let watching = live.watches.len();
             if watching > 0 {
                 spans.push(Span::styled(
                     format!(" · {watching} watching"),
-                    theme.faint(),
+                    styles.faint(),
                 ));
             }
         } else {
             // What the sidebar knows, until `Live` comes: its subagents at
             // work, else its state.
             match agent.and_then(|a| a.crew().status()) {
-                Some(crew) => spans.push(Span::styled(format!(" · {}", crew.text), theme.faint())),
+                Some(crew) => spans.push(Span::styled(format!(" · {}", crew.text), styles.faint())),
                 None => {
                     let (glyph, _) = rampant_view::sidebar::agent_status(agent);
                     let word = match self.at_work {
                         true => "working",
                         false => crate::sidebar::state_word(glyph),
                     };
-                    spans.push(Span::styled(format!(" · {word}"), theme.faint()));
+                    spans.push(Span::styled(format!(" · {word}"), styles.faint()));
                 }
             }
-            spans.push(Span::styled(" · loading…", theme.faint()));
+            spans.push(Span::styled(" · loading…", styles.faint()));
         }
         // The worktree's setup the agent waits on: its step and how far.
         if let Some(op) = ctx.sidebar.setup_of(self.session) {
-            let s = theme.scheme;
+            let s = styles.colors;
             let style = match &op.state {
-                rampant_protocol::WorktreeOpState::Failed { .. } => theme.fg(s.fail),
-                rampant_protocol::WorktreeOpState::Interrupted {} => theme.fg(s.wait),
-                _ => theme.fg(s.run),
+                rampant_protocol::WorktreeOpState::Failed { .. } => styles.fg(s.fail),
+                rampant_protocol::WorktreeOpState::Interrupted {} => styles.fg(s.wait),
+                _ => styles.fg(s.run),
             };
             spans.push(Span::styled(
                 format!(" · {}", crate::worktree::setup::status(op)),
@@ -546,7 +546,7 @@ impl ChatView {
             ));
             let detail = crate::worktree::setup::detail(op, data.now_ms);
             if !detail.is_empty() {
-                spans.push(Span::styled(format!(" · {detail}"), theme.faint()));
+                spans.push(Span::styled(format!(" · {detail}"), styles.faint()));
             }
         }
         Line::from(spans)
@@ -560,7 +560,7 @@ impl ChatView {
         let composer_h = self.composer.height(area.width).min(rest);
         let goal_h = u16::from(goal::shown(data).is_some()).min(rest - composer_h);
         let rest = rest - goal_h;
-        let dock_want = (self.dock).height(data, ctx.theme, area.width, self.part == Part::Dock);
+        let dock_want = (self.dock).height(data, ctx.styles, area.width, self.part == Part::Dock);
         // The transcript keeps a few rows, the docks may take the rest.
         let room = rest.saturating_sub(composer_h).saturating_sub(3);
         let dock_h = dock_want.min(room);
@@ -596,7 +596,7 @@ impl ChatView {
         if self.prompt_list.is_some() {
             return self.prompt_list_key(ctx, key, out);
         }
-        let taken = self.timeline.key(&data, ctx.theme, key, out);
+        let taken = self.timeline.key(&data, ctx.styles, key, out);
         drop(data);
         match taken {
             Some(taken) => self.taken(ctx, taken, out),
@@ -649,7 +649,7 @@ impl ChatView {
                 true
             }
             Taken::Hints => {
-                self.timeline.take_hints(&data, ctx.theme);
+                self.timeline.take_hints(&data, ctx.styles);
                 if !self.timeline.hinting() {
                     out.message(Tone::Plain, "No links in view");
                 }
@@ -678,7 +678,7 @@ impl ChatView {
         let Some(list) = &mut self.prompt_list else {
             return false;
         };
-        let picked = list.key(&data, &self.timeline, ctx.theme, key);
+        let picked = list.key(&data, &self.timeline, ctx.styles, key);
         drop(data);
         self.picked(ctx, picked, out);
         true
@@ -721,9 +721,9 @@ impl ChatView {
             let data = Data::of(ctx, self.session, &self.asked, &self.prompts);
             if is(p, "pageup") {
                 let page = self.timeline.page();
-                self.timeline.scroll_by(&data, ctx.theme, page, out);
+                self.timeline.scroll_by(&data, ctx.styles, page, out);
             } else {
-                self.timeline.step(&data, ctx.theme, -1, out);
+                self.timeline.step(&data, ctx.styles, -1, out);
             }
             return true;
         }
@@ -788,20 +788,20 @@ impl View for ChatView {
         let data = self.data(ctx);
         let [header, timeline, agents, dock, goal_area, composer] = self.areas(ctx, &data, area);
         if goal_area.height > 0 {
-            goal::render(&data, ctx.theme, goal_area, buf);
+            goal::render(&data, ctx.styles, goal_area, buf);
         }
         buf.set_line(header.x, header.y, &self.header(ctx, &data), header.width);
         let focused = ctx.focused;
         let on = |part| focused && self.part == part;
-        (self.timeline).render(&data, ctx.theme, on(Part::Timeline), timeline, buf);
+        (self.timeline).render(&data, ctx.styles, on(Part::Timeline), timeline, buf);
         if let Some(list) = &self.prompt_list {
-            list.render(&data, &self.timeline, ctx.theme, timeline, buf);
+            list.render(&data, &self.timeline, ctx.styles, timeline, buf);
         }
         if agents.height > 0 {
-            (self.agents).render(&data, ctx.theme, on(Part::Agents), agents, buf);
+            (self.agents).render(&data, ctx.styles, on(Part::Agents), agents, buf);
         }
         if dock.height > 0 {
-            (self.dock).render(&data, ctx.theme, on(Part::Dock), dock, buf);
+            (self.dock).render(&data, ctx.styles, on(Part::Dock), dock, buf);
         }
         let composer_ctx = Ctx {
             focused: on(Part::Composer),
@@ -818,7 +818,8 @@ impl View for ChatView {
             Part::Composer => self.composer.cursor(composer),
             Part::Dock => {
                 let mut scratch = Buffer::empty(dock);
-                self.dock.render(&data, ctx.theme, true, dock, &mut scratch)
+                self.dock
+                    .render(&data, ctx.styles, true, dock, &mut scratch)
             }
             Part::Timeline | Part::Agents => None,
         }
@@ -888,7 +889,7 @@ impl View for ChatView {
         if let Some(list) = &self.prompt_list
             && event.kind == MouseEventKind::Down(MouseButton::Left)
         {
-            let picked = list.click(&data, &self.timeline, ctx.theme, event.column, event.row);
+            let picked = list.click(&data, &self.timeline, ctx.styles, event.column, event.row);
             drop(data);
             if let Some(picked) = picked {
                 self.picked(ctx, picked, out);
@@ -899,7 +900,7 @@ impl View for ChatView {
         }
         let copy =
             (ctx.sync.workspace().and_then(|w| w.config.as_ref())).is_none_or(|c| c.copy_on_select);
-        let taken = self.timeline.mouse(&data, ctx.theme, event, copy, out);
+        let taken = self.timeline.mouse(&data, ctx.styles, event, copy, out);
         drop(data);
         let Some(taken) = taken else {
             return false;
@@ -948,7 +949,7 @@ impl View for ChatView {
             Cmd::FindNext | Cmd::FindPrev => {
                 if self.timeline.find.is_some() {
                     let forward = cmd == Cmd::FindNext;
-                    self.timeline.find_step(&data, ctx.theme, forward, out);
+                    self.timeline.find_step(&data, ctx.styles, forward, out);
                 } else {
                     out.message(Tone::Plain, "Nothing to find yet: find opens with /");
                 }
@@ -973,7 +974,7 @@ impl View for ChatView {
                 true
             }
             Cmd::StepMessage { forward } => {
-                self.timeline.step_prompt(&data, ctx.theme, forward, out);
+                self.timeline.step_prompt(&data, ctx.styles, forward, out);
                 drop(data);
                 self.focus(ctx, Part::Timeline, out);
                 true

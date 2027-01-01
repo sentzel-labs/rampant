@@ -791,13 +791,13 @@ impl View for OpenBranch {
             height: area.height.saturating_sub(1),
             ..area
         };
-        self.picker.list.render(ctx.theme, list, buf, None);
+        self.picker.list.render(ctx.styles, list, buf, None);
         if area.height > 1 {
             let row = Rect::new(area.x, area.bottom() - 1, area.width, 1);
             ratatui::widgets::Widget::render(
                 ratatui::widgets::Paragraph::new(ratatui::text::Span::styled(
                     format!(" {}", self.picker.hints()),
-                    ctx.theme.faint(),
+                    ctx.styles.faint(),
                 )),
                 row,
                 buf,

@@ -43,23 +43,23 @@ impl View for Confirm {
     }
 
     fn render(&self, ctx: &Ctx, area: Rect, buf: &mut Buffer) {
-        let theme = ctx.theme;
+        let styles = ctx.styles;
         let mut lines = vec![Line::default()];
         for line in &self.lines {
-            lines.push(Line::from(Span::styled(format!(" {line}"), theme.text())));
+            lines.push(Line::from(Span::styled(format!(" {line}"), styles.text())));
         }
         if let Some(note) = &self.note {
             lines.push(Line::default());
-            lines.push(Line::from(Span::styled(format!(" {note}"), theme.muted())));
+            lines.push(Line::from(Span::styled(format!(" {note}"), styles.muted())));
         }
         lines.push(Line::default());
         lines.push(Line::from(vec![
             Span::raw(" "),
-            Span::styled(" Enter ", theme.key()),
-            Span::styled(format!(" {}", self.label), theme.fg(theme.scheme.fail)),
+            Span::styled(" Enter ", styles.key()),
+            Span::styled(format!(" {}", self.label), styles.fg(styles.colors.fail)),
             Span::raw("   "),
-            Span::styled(" Esc ", theme.key()),
-            Span::styled(" Cancel", theme.muted()),
+            Span::styled(" Esc ", styles.key()),
+            Span::styled(" Cancel", styles.muted()),
         ]));
         Paragraph::new(lines)
             .wrap(Wrap { trim: false })

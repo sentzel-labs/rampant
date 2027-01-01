@@ -44,7 +44,7 @@ use ratatui::widgets::{Block, Borders, Paragraph, Widget};
 
 use super::input::{Edit, Input};
 use crate::keys::is;
-use crate::theme::Theme;
+use crate::style::Styles;
 
 /// An entry of the list.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -431,30 +431,30 @@ impl<T> FuzzyList<T> {
     /// room, the selected entry's preview at the right.
     pub fn render(
         &self,
-        theme: &Theme,
+        styles: &Styles,
         area: Rect,
         buf: &mut Buffer,
         preview: Option<Preview<'_, T>>,
     ) {
         let (query, status, list, side) = self.areas(area, preview.is_some());
         self.input
-            .render(&self.prompt, &self.placeholder, theme, query, buf);
+            .render(&self.prompt, &self.placeholder, styles, query, buf);
         if let (Some(at), Some(text)) = (status, &self.status) {
-            Paragraph::new(Span::styled(format!(" {text}"), theme.muted())).render(at, buf);
+            Paragraph::new(Span::styled(format!(" {text}"), styles.muted())).render(at, buf);
         }
         let rule_y = query.y + 1 + u16::from(status.is_some());
         if rule_y < area.bottom() {
             let rule = Rect::new(area.x, rule_y, area.width, 1);
             Block::new()
                 .borders(Borders::TOP)
-                .border_style(theme.border())
+                .border_style(styles.border())
                 .render(rule, buf);
         }
-        self.render_list(theme, list, buf);
+        self.render_list(styles, list, buf);
         if let (Some(side), Some(draw), Some(entry)) = (side, preview, self.selected_entry()) {
             let block = Block::new()
                 .borders(Borders::LEFT)
-                .border_style(theme.border());
+                .border_style(styles.border());
             let inner = block.inner(side);
             block.render(side, buf);
             let inner = Rect {
@@ -466,12 +466,12 @@ impl<T> FuzzyList<T> {
         }
     }
 
-    fn render_list(&self, theme: &Theme, area: Rect, buf: &mut Buffer) {
+    fn render_list(&self, styles: &Styles, area: Rect, buf: &mut Buffer) {
         if area.height == 0 {
             return;
         }
         if self.is_empty() {
-            Paragraph::new(Span::styled(format!(" {}", self.empty), theme.muted()))
+            Paragraph::new(Span::styled(format!(" {}", self.empty), styles.muted()))
                 .render(area, buf);
             return;
         }
@@ -505,13 +505,13 @@ impl<T> FuzzyList<T> {
             let at = Rect::new(area.x, y, area.width, 1);
             match line {
                 Shown::Header(name) => {
-                    Paragraph::new(Span::styled(format!(" {name}"), theme.accent()))
+                    Paragraph::new(Span::styled(format!(" {name}"), styles.accent()))
                         .render(at, buf);
                 }
                 Shown::Entry { at: index, hits } => {
                     let entry = &self.entries[*index];
                     let selected = scroll + row == line_of_selected;
-                    self.render_entry(theme, entry, hits, selected, typed, at, buf);
+                    self.render_entry(styles, entry, hits, selected, typed, at, buf);
                 }
             }
         }
@@ -520,7 +520,7 @@ impl<T> FuzzyList<T> {
     #[allow(clippy::too_many_arguments)]
     fn render_entry(
         &self,
-        theme: &Theme,
+        styles: &Styles,
         entry: &Entry<T>,
         hits: &[usize],
         selected: bool,
@@ -529,34 +529,34 @@ impl<T> FuzzyList<T> {
         buf: &mut Buffer,
     ) {
         let base = if entry.dim.is_some() {
-            theme.faint()
+            styles.faint()
         } else {
-            theme.text()
+            styles.text()
         };
         let row_style = if selected {
-            theme.selected(true)
+            styles.selected(true)
         } else {
             Style::default()
         };
         buf.set_style(area, row_style);
         let mark = if selected { "›" } else { " " };
-        let mut spans = vec![Span::styled(format!("{mark} "), theme.accent())];
-        let hit = base.patch(theme.accent()).add_modifier(Modifier::BOLD);
+        let mut spans = vec![Span::styled(format!("{mark} "), styles.accent())];
+        let hit = base.patch(styles.accent()).add_modifier(Modifier::BOLD);
         for (i, c) in entry.text.chars().enumerate() {
             let style = if hits.contains(&i) { hit } else { base };
             spans.push(Span::styled(c.to_string(), style));
         }
         if !entry.detail.is_empty() {
-            spans.push(Span::styled(format!("  {}", entry.detail), theme.muted()));
+            spans.push(Span::styled(format!("  {}", entry.detail), styles.muted()));
         }
         // Typed, the group no header names shows as a tag.
         if typed && let Some(group) = &entry.group {
-            spans.push(Span::styled(format!("  {group}"), theme.faint()));
+            spans.push(Span::styled(format!("  {group}"), styles.faint()));
         }
         let right: Vec<Span> = match &entry.dim {
-            Some(why) => vec![Span::styled(format!("{why} "), theme.faint())],
+            Some(why) => vec![Span::styled(format!("{why} "), styles.faint())],
             None => (entry.keys.iter())
-                .flat_map(|k| [Span::styled(k.clone(), theme.key()), Span::raw(" ")])
+                .flat_map(|k| [Span::styled(k.clone(), styles.key()), Span::raw(" ")])
                 .collect(),
         };
         let right_width: usize = right.iter().map(Span::width).sum();
@@ -626,8 +626,7 @@ pub fn highlight(query: &str, text: &str) -> Vec<usize> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::theme::{Depth, Theme};
-    use rampant_model::config::ThemeId;
+    use crate::style::Styles;
 
     pub(crate) fn p(key: &str) -> Pressed {
         let mut pressed = Pressed::parse(key).unwrap();
@@ -664,8 +663,8 @@ pub(crate) mod tests {
         text
     }
 
-    pub(crate) fn theme() -> Theme {
-        Theme::new(ThemeId::default(), Depth::default())
+    pub(crate) fn styles() -> Styles {
+        Styles::default()
     }
 
     fn fruit() -> FuzzyList<u8> {
@@ -779,7 +778,7 @@ pub(crate) mod tests {
             Paragraph::new(format!("about {}", e.text)).render(area, buf);
         };
         let text = draw(70, 9, |area, buf| {
-            list.render(&theme(), area, buf, Some(&preview))
+            list.render(&styles(), area, buf, Some(&preview))
         });
         let lines: Vec<&str> = text.lines().collect();
         assert!(lines[0].starts_with("> Search"), "{text}");
@@ -788,7 +787,7 @@ pub(crate) mod tests {
         assert!(lines[4].contains("› apple"), "{text}");
         assert!(lines[3].contains("│ about apple"), "{text}");
         type_in(&mut list, "soda");
-        let text = draw(70, 9, |area, buf| list.render(&theme(), area, buf, None));
+        let text = draw(70, 9, |area, buf| list.render(&styles(), area, buf, None));
         assert!(text.contains("grape-apple soda  Drinks"), "{text}");
         assert!(text.contains("sold out"), "{text}");
     }
@@ -802,11 +801,11 @@ pub(crate) mod tests {
                 .collect(),
         );
         list.step(30);
-        let text = draw(40, 8, |area, buf| list.render(&theme(), area, buf, None));
+        let text = draw(40, 8, |area, buf| list.render(&styles(), area, buf, None));
         assert!(text.contains("› item 30"), "{text}");
         assert!(!text.contains("item 0\n"), "{text}");
         list.step(-30);
-        let text = draw(40, 8, |area, buf| list.render(&theme(), area, buf, None));
+        let text = draw(40, 8, |area, buf| list.render(&styles(), area, buf, None));
         assert!(text.contains("› item 0"), "{text}");
     }
 
