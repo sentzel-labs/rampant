@@ -60,6 +60,9 @@ impl Recent {
 pub struct State {
     pub sidebar_hidden: bool,
     pub blocked: Vec<(Cmd, String)>,
+    /// The worktree "Evaluate worktree" judges, and its label; `None`
+    /// outside a worktree other than a main checkout.
+    pub worktree: Option<(rampant_protocol::WorktreeRef, String)>,
 }
 
 impl State {
@@ -69,9 +72,16 @@ impl State {
             .filter_map(|spec| Cmd::from_name(spec.name))
             .filter_map(|cmd| Some((cmd, available::blocked(app, cmd)?)))
             .collect();
+        let worktree = app
+            .worktree_target()
+            .filter(|w| (app.sidebar.model.worktree(w)).is_some_and(|(_, group)| !group.main));
         Self {
             sidebar_hidden: !app.sidebar_shown,
             blocked,
+            worktree: worktree.map(|w| {
+                let label = crate::worktree::label(&app.sidebar.model, &w);
+                (w, label)
+            }),
         }
     }
 
@@ -98,6 +108,9 @@ pub enum Run {
     /// The corrections repeated across sessions, looked for again
     /// ([`crate::review`]).
     SuggestRules,
+    /// Starts an independent evaluator of the worktree
+    /// ([`rampant_protocol::Action::EvaluateWorktree`]).
+    Evaluate(rampant_protocol::WorktreeRef, String),
 }
 
 /// A command the palette lists, before it is laid out.
@@ -223,8 +236,23 @@ fn items(keymap: &Keymap, popups: &BTreeMap<String, Popup>, state: &State) -> Ve
         keys: Vec::new(),
         dim: None,
     };
+    let evaluate = Item {
+        name: "evaluate-worktree".to_owned(),
+        title: "Evaluate worktree".to_owned(),
+        group: Group::Worktrees,
+        keywords: "review evaluator grade judge verdict independent agent check change".to_owned(),
+        dim: match &state.worktree {
+            Some(_) => None,
+            None => Some("Not in a worktree with a base.".to_owned()),
+        },
+        run: match &state.worktree {
+            Some((w, label)) => Run::Evaluate(w.clone(), label.clone()),
+            None => Run::Checks,
+        },
+        keys: Vec::new(),
+    };
     (commands
-        .chain([watches, checks, review, suggest_rules])
+        .chain([watches, checks, review, suggest_rules, evaluate])
         .chain(popups)
         .chain(scripts))
     .collect()
@@ -457,6 +485,13 @@ impl View for Palette {
                     Run::Checks => out.ui(Ui::Overlay(Box::new(checks::Checks::new()))),
                     Run::Review => out.ui(Ui::Overlay(crate::review::open())),
                     Run::SuggestRules => out.ui(Ui::Overlay(crate::review::suggest_rules())),
+                    Run::Evaluate(worktree, label) => {
+                        out.message(
+                            crate::status::Tone::Plain,
+                            format!("Starting an evaluator of {label}…"),
+                        );
+                        out.act(rampant_protocol::Action::EvaluateWorktree { worktree });
+                    }
                 }
             }
             Outcome::Complete if self.list.query().trim().is_empty() => {
@@ -586,6 +621,33 @@ mod tests {
             "{:?}",
             palette.list.status
         );
+    }
+
+    #[test]
+    fn evaluate_worktree_runs_in_a_worktree_only() {
+        let item = |state: State| {
+            let p = Palette::new(
+                &Keymap::default(),
+                &BTreeMap::new(),
+                Recent::default(),
+                state,
+            );
+            (p.items.iter())
+                .find(|i| i.name == "evaluate-worktree")
+                .cloned()
+                .unwrap()
+        };
+        assert!(item(State::default()).dim.is_some());
+        let w = rampant_protocol::WorktreeRef {
+            project: rampant_protocol::ProjectId("p".into()),
+            path: "/r__worktrees/one".into(),
+        };
+        let found = item(State {
+            worktree: Some((w.clone(), "one".into())),
+            ..State::default()
+        });
+        assert!(found.dim.is_none());
+        assert_eq!(found.run, Run::Evaluate(w, "one".into()));
     }
 
     #[test]

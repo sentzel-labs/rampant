@@ -49,6 +49,12 @@ pub enum Worktree {
         #[arg(long)]
         post: bool,
     },
+    /// Start an independent evaluator of a worktree's change now: a fresh
+    /// session that judges it from the task, the evidence and the diff,
+    /// without the worker's conversation, as `review` in `.rampant.yaml`
+    /// sets it up (Claude if unset). Prints the evaluator's session; its
+    /// verdict shows in the evidence
+    Evaluate(WorktreeArgs),
     /// Claude's PreToolUse hook: read the tool call on stdin and refuse an
     /// edit of a path the project's `.rampant.yaml` `protected:` names
     #[command(hide = true)]
@@ -1080,6 +1086,21 @@ pub fn run(paths: &ChannelPaths, command: Worktree) -> Result<bool> {
             }
             if post {
                 post_evidence(&evidence, &markdown)?;
+            }
+        }
+        Worktree::Evaluate(args) => {
+            let worktree = act::worktree(paths, args)?;
+            let mut rampantd = Rampantd::connect(paths)?;
+            match rampantd.act(Action::EvaluateWorktree { worktree })? {
+                ActResult::Done {
+                    created: Some(Created::Session { session }),
+                    ..
+                } => println!("{session}"),
+                ActResult::Done { .. } => {}
+                ActResult::Rejected { reason } => {
+                    eprintln!("rampant: not evaluated: {}", refusal(paths, &reason));
+                    return Ok(false);
+                }
             }
         }
         Worktree::ProtectedHook => {
