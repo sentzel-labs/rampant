@@ -1,0 +1,17 @@
+{
+  "description": "Refuses edits to the paths a project's .rampant.yaml protects",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v rampant >/dev/null 2>&1 || exit 0; exec rampant ctl worktree protected-hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

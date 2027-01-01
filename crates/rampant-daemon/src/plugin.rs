@@ -45,6 +45,12 @@ pub const CLAUDE: Bundle = Bundle {
             ".claude-plugin/plugin.json",
             include_str!("../claude-plugin/.claude-plugin/plugin.json"),
         ),
+        // Refuses edits of `.rampant.yaml`'s `protected:` paths before they
+        // happen; the check after each turn catches what the shell writes.
+        (
+            "hooks/hooks.json",
+            include_str!("../claude-plugin/hooks/hooks.json"),
+        ),
         ("skills/rampant/SKILL.md", crate::skill::SKILL_MD),
         (
             "skills/rampant-coordinator/SKILL.md",
@@ -240,6 +246,16 @@ mod tests {
             serde_json::from_slice(&fs::read(root.join(".claude-plugin/plugin.json")).unwrap())
                 .unwrap();
         assert_eq!(manifest["name"], "rampant");
+        let hooks: serde_json::Value =
+            serde_json::from_slice(&fs::read(root.join("hooks/hooks.json")).unwrap()).unwrap();
+        let hook = &hooks["hooks"]["PreToolUse"][0];
+        assert!(hook["matcher"].as_str().unwrap().contains("Write"));
+        assert!(
+            hook["hooks"][0]["command"]
+                .as_str()
+                .unwrap()
+                .contains("rampant ctl worktree protected-hook")
+        );
         let skill = root.join("skills/rampant/SKILL.md");
         let text = fs::read_to_string(&skill).unwrap();
         assert!(
