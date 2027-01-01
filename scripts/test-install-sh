@@ -102,7 +102,7 @@ run() {
   mkdir -p "$home" "$work/tmp"
   set +e
   out="$(env -i PATH="$work/bin:/usr/bin:/bin:/usr/sbin:/sbin" HOME="$home" TMPDIR="$work/tmp" \
-    SHELL=/bin/sh RAMPANT_SYSTEM_BIN_DIRS= RAMPANT_RELEASES_URL="file://$feed" RAMPANT_TEST_LOG="$home/log" "$@" bash <"$installer" 2>&1)"
+    SHELL=/bin/sh RAMPANT_LOGIN_SHELL=/bin/sh RAMPANT_SYSTEM_BIN_DIRS= RAMPANT_RELEASES_URL="file://$feed" RAMPANT_TEST_LOG="$home/log" "$@" bash <"$installer" 2>&1)"
   status=$?
   set -e
 }
@@ -193,37 +193,37 @@ for name in zprofile zlogin zshrc; do
   chmod a-w "$home/store/$name"
 done
 ln -s "$home/store/zprofile" "$home/.zprofile"
-ensure_path "$home" SHELL=/bin/zsh "$ep" path "$home/.local/bin"
+ensure_path "$home" SHELL=/bin/zsh RAMPANT_LOGIN_SHELL=/bin/zsh "$ep" path "$home/.local/bin"
 [[ $status == 0 && "$(cat "$home/store/zprofile")" == "# managed" ]] ||
   fail "ensure-path changed a linked startup file: $out"
 [[ "$(grep -cxF "$path_line" "$home/.zlogin" 2>/dev/null)" == 1 ]] ||
   fail "ensure-path didn't add the line to ~/.zlogin past a linked ~/.zprofile: $out"
 grep -q "open a new terminal" <<<"$out" || fail "ensure-path didn't say to open a new terminal: $out"
-ensure_path "$home" SHELL=/bin/zsh "$ep" path "$home/.local/bin"
+ensure_path "$home" SHELL=/bin/zsh RAMPANT_LOGIN_SHELL=/bin/zsh "$ep" path "$home/.local/bin"
 [[ "$(cat "$home"/.zprofile "$home"/.zlogin | grep -cxF "$path_line")" == 1 ]] ||
   fail "ensure-path added the line twice: $(cat "$home/.zlogin")"
-ensure_path "$home" SHELL=/bin/bash "$ep" path "$home/.local/bin"
+ensure_path "$home" SHELL=/bin/bash RAMPANT_LOGIN_SHELL=/bin/bash "$ep" path "$home/.local/bin"
 [[ "$(grep -cxF "$path_line" "$home/.bash_profile")" == 1 ]] ||
   fail "ensure-path didn't add the line to ~/.bash_profile for bash"
 # No startup file it may change: it says what to run.
 home="$work/ensure-none"
 mkdir -p "$home"
 for name in zprofile zlogin zshrc; do ln -s "$work/ensure/store/$name" "$home/.$name"; done
-ensure_path "$home" SHELL=/bin/zsh "$ep" path "$home/.local/bin" /opt/rampant/rampant
+ensure_path "$home" SHELL=/bin/zsh RAMPANT_LOGIN_SHELL=/bin/zsh "$ep" path "$home/.local/bin" /opt/rampant/rampant
 { grep -q "home.sessionPath" <<<"$out" && grep -q "sudo ln -sfn /opt/rampant/rampant /usr/local/bin/rampant" <<<"$out"; } ||
   fail "ensure-path didn't say what to run: $out"
 [[ -z "$(find "$home" -maxdepth 1 -type f)" ]] || fail "ensure-path wrote a file with none it may change"
 # pick: a writable directory on the login shell's PATH, or none.
 home="$work/pick"
 mkdir -p "$home/bin"
-ensure_path "$home" SHELL=/bin/sh "$ep" pick
+ensure_path "$home" SHELL=/bin/sh RAMPANT_LOGIN_SHELL=/bin/sh "$ep" pick
 [[ $status == 0 && -z "$out" ]] || fail "ensure-path picked a directory off PATH: $out"
 # shellcheck disable=SC2016 # for the login shell
 echo 'export PATH="$HOME/bin:$PATH"' >"$home/.profile"
-ensure_path "$home" SHELL=/bin/sh "$ep" pick
+ensure_path "$home" SHELL=/bin/sh RAMPANT_LOGIN_SHELL=/bin/sh "$ep" pick
 [[ "$out" == "$home/bin" ]] || fail "ensure-path didn't pick ~/bin on the login PATH: $out"
 chmod a-w "$home/bin"
-ensure_path "$home" SHELL=/bin/sh "$ep" pick
+ensure_path "$home" SHELL=/bin/sh RAMPANT_LOGIN_SHELL=/bin/sh "$ep" pick
 chmod u+w "$home/bin"
 [[ -z "$out" ]] || fail "ensure-path picked an unwritable directory: $out"
 

@@ -8,12 +8,26 @@
 set -euo pipefail
 
 # >>> ensure-path (install.sh has a copy; scripts/test-install-sh checks they match)
+# The account's login shell; $SHELL can be another shell (nix develop, sudo).
+login_shell() {
+  local sh="${RAMPANT_LOGIN_SHELL:-}"
+  if [[ -n "$sh" ]]; then :
+  elif command -v dscl >/dev/null 2>&1; then
+    sh="$(dscl . -read "/Users/$(id -un)" UserShell 2>/dev/null | awk '{print $2}')"
+  elif command -v getent >/dev/null 2>&1; then
+    sh="$(getent passwd "$(id -un)" | cut -d: -f7)"
+  fi
+  [[ -n "$sh" && -x "$sh" ]] || sh="${SHELL:-}"
+  printf %s "$sh"
+}
+
 # The login shell's PATH, or this one's when $SHELL isn't installed.
 login_path() {
   local path
+  local lsh; lsh="$(login_shell)"
   # shellcheck disable=SC2016 # the login shell expands it
-  if [[ -n "${SHELL:-}" ]] && command -v "$SHELL" >/dev/null 2>&1 &&
-    path="$("$SHELL" -lc 'printf %s "$PATH"' </dev/null 2>/dev/null)"; then
+  if [[ -n "$lsh" ]] && command -v "$lsh" >/dev/null 2>&1 &&
+    path="$(env -i HOME="$HOME" USER="${USER:-}" LOGNAME="${LOGNAME:-${USER:-}}" SHELL="$lsh" TERM="${TERM:-dumb}" "$lsh" -lc 'printf %s "$PATH"' </dev/null 2>/dev/null)"; then
     printf '%s' "$path"
   else
     printf '%s' "$PATH"
@@ -66,7 +80,7 @@ sudo_link() {
 # store; never twice. With none, it says what to run instead.
 ensure_on_path() {
   local dir=$1 cli=${2:-} shell file line target=""
-  shell="$(basename "${SHELL:-sh}")"
+  shell="$(basename "$(login_shell)")"; [[ -n "$shell" ]] || shell="sh"
   local files=()
   case "$shell" in
     zsh) files=("${ZDOTDIR:-$HOME}/.zprofile" "${ZDOTDIR:-$HOME}/.zlogin" "${ZDOTDIR:-$HOME}/.zshrc") ;;
