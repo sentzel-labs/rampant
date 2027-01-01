@@ -329,6 +329,9 @@ pub enum FetchReq {
     /// new worktree starts without, as nothing in its `.rampant.yaml` or the
     /// config's defaults copies or links them. Only their names are read.
     MissingEnv { project: ProjectId },
+    /// The project's quarantined tests: those that both failed and passed
+    /// on one tree, which no longer fail its checks.
+    Quarantine { project: ProjectId },
     /// The repositories the user may open: the registered projects whose
     /// root is still there, and the git repositories directly under
     /// rampantd's project roots, by path.
@@ -647,6 +650,10 @@ pub enum FetchBody {
     /// checkout, those nearest its root first.
     MissingEnv {
         files: Vec<String>,
+    },
+    /// Answers [`FetchReq::Quarantine`], the latest first.
+    Quarantine {
+        tests: Vec<QuarantinedTest>,
     },
     /// Answers [`FetchReq::GithubInbox`]: those the project's level counts,
     /// the new ones first.
@@ -2325,4 +2332,14 @@ pub enum FetchError {
     Internal {
         message: String,
     },
+}
+
+/// A test in quarantine ([`FetchReq::Quarantine`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QuarantinedTest {
+    /// The check of the ladder it is a test of.
+    pub check: String,
+    pub test: String,
+    /// When it was found flaky.
+    pub since_ms: i64,
 }

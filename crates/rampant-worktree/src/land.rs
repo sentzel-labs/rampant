@@ -52,6 +52,11 @@ pub struct Landed {
 /// the worktree now.
 pub type AtWork<'a> = dyn FnMut() -> Result<bool, String> + 'a;
 
+/// What a merge checks after the `pre_merge` hooks pass, in the worktree
+/// whose path it is given: rampantd's `merge` checks. An error refuses the
+/// merge as a failed hook would.
+pub type Gate<'a> = dyn FnMut(&Path, &mut StepCtx<'_>) -> Result<(), StepError> + 'a;
+
 /// Why [`PreparedLand::execute`] stopped.
 enum Stopped {
     /// The branch needs a rebase, which would be under an agent at work.
@@ -165,6 +170,7 @@ impl PreparedLand {
         ctx: &mut StepCtx<'_>,
         progress: &mut dyn FnMut(Progress<'_>),
         at_work: &mut AtWork<'_>,
+        gate: &mut Gate<'_>,
     ) -> Result<Landed, Stopped> {
         let tools = ctx.tools;
         let Self {
@@ -245,6 +251,7 @@ impl PreparedLand {
             let worked = at_work().map_err(fail)?;
             if !no_verify {
                 pre_merge(&config, project, dir, &branch, &target, ctx, progress)?;
+                gate(dir, ctx)?;
             }
             let after = tip(&branch)?;
             // An agent's commit landed on the branch behind the hooks' back.
@@ -321,7 +328,14 @@ pub fn land(
     ctx: &mut StepCtx<'_>,
 ) -> Result<Landed, StepError> {
     PreparedLand::prepare(ctx.tools, project, request, CheckoutPolicy::AllowUnchecked)?
-        .execute(project, true, ctx, &mut |_| {}, &mut || Ok(false))
+        .execute(
+            project,
+            true,
+            ctx,
+            &mut |_| {},
+            &mut || Ok(false),
+            &mut |_, _| Ok(()),
+        )
         .map_err(|stopped| match stopped {
             Stopped::Failed(e) => e,
             Stopped::AgentAtWork => unreachable!("it may rebase under agents"),
@@ -458,6 +472,28 @@ pub fn merge(
     progress: &mut dyn FnMut(Progress<'_>),
     at_work: &mut AtWork<'_>,
 ) -> Result<Merged, MergeRefused> {
+    merge_gated(
+        project,
+        worktree,
+        options,
+        ctx,
+        progress,
+        at_work,
+        &mut |_, _| Ok(()),
+    )
+}
+
+/// [`merge`], with `gate` asked after the `pre_merge` hooks each time they
+/// pass.
+pub fn merge_gated(
+    project: &Project,
+    worktree: &Worktree,
+    options: &MergeOptions<'_>,
+    ctx: &mut StepCtx<'_>,
+    progress: &mut dyn FnMut(Progress<'_>),
+    at_work: &mut AtWork<'_>,
+    gate: &mut Gate<'_>,
+) -> Result<Merged, MergeRefused> {
     let request = LandRequest {
         worktree,
         into: options.into,
@@ -474,7 +510,8 @@ pub fn merge(
     let dir = &worktree.path;
     let into = prepared.target.clone();
     let stopped_before = stopped_rebase(tools, dir).is_some();
-    let landed = match prepared.execute(project, options.rebase_busy, ctx, progress, at_work) {
+    let landed = match prepared.execute(project, options.rebase_busy, ctx, progress, at_work, gate)
+    {
         Ok(landed) => landed,
         Err(Stopped::AgentAtWork) => return Err(MergeRefused::AgentAtWork { into }),
         Err(Stopped::Failed(e)) => {

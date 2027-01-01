@@ -388,6 +388,11 @@ pub enum AttentionReason {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         message: Option<String>,
     },
+    /// The project's checks failed `rounds` rounds in a row after the
+    /// agent's turns, the last time `check`, and rampantd stopped telling
+    /// the agent: it is the user's to retry or dismiss
+    /// ([`Action::RetryChecks`](crate::Action::RetryChecks)).
+    ChecksNeedYou { check: String, rounds: u32 },
     /// The latest turn completed.
     TurnCompleted {},
 }

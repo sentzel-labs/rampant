@@ -1286,6 +1286,26 @@ pub enum Action {
     /// Optional file copy, repository pairing, staging, import, reservation,
     /// and reverse-return operations.
     Transfer { action: Box<crate::TransferAction> },
+    /// For a session whose check rounds reached the cap
+    /// ([`AttentionReason::ChecksNeedYou`](crate::AttentionReason::ChecksNeedYou)):
+    /// counts its rounds from zero and runs the turn-end checks again, or,
+    /// with `note`, sends the note to the agent first, the checks running
+    /// when that turn ends.
+    RetryChecks {
+        session: SessionId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        note: Option<String>,
+    },
+    /// Counts the session's check rounds from zero without running them,
+    /// until its next turn ends.
+    DismissChecks { session: SessionId },
+    /// Lets the quarantined `test` of check `check` fail the project's
+    /// checks again ([`FetchReq::Quarantine`](crate::FetchReq::Quarantine)).
+    ReleaseQuarantine {
+        project: crate::ProjectId,
+        check: String,
+        test: String,
+    },
 }
 
 /// When a snooze ends by itself.

@@ -598,7 +598,10 @@ mod check_tests {
         assert_eq!(c.ladder.len(), 2);
         assert_eq!(c.ladder[0].on, CheckOn::TurnEnd);
         assert_eq!(c.ladder[1].on, CheckOn::Both);
-        assert_eq!(c.ladder[1].timeout, Some(std::time::Duration::from_secs(300)));
+        assert_eq!(
+            c.ladder[1].timeout,
+            Some(std::time::Duration::from_secs(300))
+        );
         assert_eq!(c.ladder[1].junit.as_deref(), Some("target/junit.xml"));
     }
 

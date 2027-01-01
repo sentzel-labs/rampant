@@ -63,6 +63,9 @@ pub struct Control {
     /// The setup of the new worktree it was made in, once that stopped
     /// short and holds its prompts.
     pub setup_stopped: Option<SetupStopped>,
+    /// The check that failed the session's last round, the rounds failed
+    /// and since when, once they reached the cap ([`crate::checks`]).
+    pub checks_stuck: Option<(String, u32, i64)>,
 }
 
 impl Control {
@@ -379,6 +382,7 @@ pub fn control(db: &Connection, session: &str) -> rusqlite::Result<Control> {
             .prepare_cached(&format!("{UNPROMPTED} AND s.session_id = ?1"))?
             .exists([session])?,
         setup_stopped: setup_stopped(db, session)?,
+        checks_stuck: crate::checks::store::needs_human(db, session)?,
     })
 }
 

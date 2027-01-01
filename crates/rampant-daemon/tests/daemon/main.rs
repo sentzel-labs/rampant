@@ -6,6 +6,7 @@ mod support;
 
 mod archive;
 mod attention;
+mod checks;
 mod ci_targets;
 mod commands;
 mod config;

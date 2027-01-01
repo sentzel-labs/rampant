@@ -132,6 +132,10 @@ fn body(row: &SessionSummary, reason: &AttentionReason, preview: Option<&PeekPre
         AttentionReason::SetupStopped { message: None } => {
             "Setup interrupted: retry it to send its prompts".to_owned()
         }
+        AttentionReason::ChecksNeedYou { check, rounds } => clip(
+            &format!("Checks failed {rounds} rounds in a row, last {check}: needs you"),
+            BODY_CHARS,
+        ),
     }
 }
 

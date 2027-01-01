@@ -30,6 +30,7 @@ pub fn reason(reason: &RampantSource, name: impl FnOnce(SessionId) -> String) ->
         RampantSource::Moved { .. } => "Continued in the new worktree".to_owned(),
         RampantSource::Watch {} => "Watch findings".to_owned(),
         RampantSource::Device {} => "Device control".to_owned(),
+        RampantSource::Checks {} => "Checks".to_owned(),
         RampantSource::Report { session, .. } => format!("Report on {}", name(*session)),
     }
 }

@@ -379,6 +379,25 @@ impl SessionFacts {
                 },
             );
         }
+        if let Some((check, rounds, at_ms)) = &control.checks_stuck {
+            let reason = AttentionReason::ChecksNeedYou {
+                check: check.clone(),
+                rounds: *rounds,
+            };
+            self.causes.insert(
+                0,
+                Cause {
+                    attention: EffectiveAttention {
+                        rank: reason.rank(),
+                        reason,
+                        cause_id: format!("checks:{session}:{at_ms}"),
+                        cause_ms: *at_ms,
+                    },
+                    until_ms: None,
+                    after_limit: false,
+                },
+            );
+        }
         if let (Some(limit), Some(ep)) = (&mut self.limit, &live.rate_limit_rejection) {
             limit.continuable &= control.prompted_ms.is_none_or(|at| at < ep.since_ms)
                 && control.queued.is_empty()
@@ -1617,6 +1636,22 @@ fn handle_fetch(shared: &Arc<Shared>, conn: &Arc<Conn>, req: FetchId, what: Fetc
                 req,
                 Disconnect::Skip,
                 move || crate::metrics::fetch(&job_shared, project.as_ref(), days),
+            );
+        }
+        FetchReq::Quarantine { project } => {
+            let job_shared = shared.clone();
+            submit_fetch(
+                &shared.pools.fetches,
+                conn,
+                req,
+                Disconnect::Skip,
+                move || {
+                    crate::checks::store::quarantined(&job_shared.db(), &project.0)
+                        .map(|tests| FetchBody::Quarantine { tests })
+                        .map_err(|e| FetchError::Internal {
+                            message: e.to_string(),
+                        })
+                },
             );
         }
         FetchReq::MoveOptions { session } => {

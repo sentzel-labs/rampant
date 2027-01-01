@@ -141,6 +141,7 @@ pub fn agent_status(row: Option<&AgentRow>) -> (StatusGlyph, GlyphTone) {
             | AttentionReason::SignedOut {}
             | AttentionReason::SpawnFailed { .. }
             | AttentionReason::RunLost { .. }
+            | AttentionReason::ChecksNeedYou { .. }
             | AttentionReason::SetupStopped { message: Some(_) } => {
                 (StatusGlyph::Failed, GlyphTone::Fail)
             }

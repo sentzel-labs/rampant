@@ -1515,6 +1515,9 @@ fn decide(
         // takes what it calls transactional. Listed, not wild-carded, so a
         // new action must be placed.
         Action::DeleteSideChat { .. }
+        | Action::RetryChecks { .. }
+        | Action::DismissChecks { .. }
+        | Action::ReleaseQuarantine { .. }
         | Action::DeleteHistory { .. }
         | Action::CreateWorktree { .. }
         | Action::MoveSession { .. }

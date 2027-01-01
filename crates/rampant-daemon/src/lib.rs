@@ -36,6 +36,7 @@ pub(crate) mod capabilities;
 pub(crate) mod carry;
 mod changes;
 pub(crate) mod checkpoints;
+mod checks;
 pub mod claude_jsonl;
 pub mod claude_usage;
 mod cleanup;
@@ -620,6 +621,7 @@ impl Daemon {
         disk::spawn(Arc::downgrade(&self.shared));
         idle_stop::spawn(Arc::downgrade(&self.shared));
         auto_continue::spawn(Arc::downgrade(&self.shared));
+        checks::spawn(Arc::downgrade(&self.shared));
         merge_removal::spawn(Arc::downgrade(&self.shared));
         worktree::resume_merged(&self.shared);
         // Wakes sent before this wait in the queue; the thread's first pass

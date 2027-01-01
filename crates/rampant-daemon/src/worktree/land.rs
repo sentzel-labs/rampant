@@ -626,13 +626,17 @@ pub(super) fn merge(
             found_busy = agent_at_work_or_starting(shared, path, from)?;
             Ok(found_busy.is_some())
         };
-        rampant_worktree::land::merge(
+        let mut gate = |dir: &Path, ctx: &mut StepCtx<'_>| {
+            crate::checks::merge_gate(shared, &worktree.project, dir, ctx)
+        };
+        rampant_worktree::land::merge_gated(
             &catalog.project,
             &found,
             options,
             &mut ctx,
             &mut progress,
             &mut at_work,
+            &mut gate,
         )
     });
     refresh(shared, &catalog.project.root);

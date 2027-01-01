@@ -65,8 +65,11 @@ pub(super) fn target(action: &Action) -> ActionTarget {
         | Action::SetHarness { session, .. }
         | Action::SetApprovals { session, .. }
         | Action::SetMode { session, .. }
-        | Action::UndoRewind { session, .. } => ActionTarget::SessionStored(*session),
-        Action::NewSession { .. }
+        | Action::UndoRewind { session, .. }
+        | Action::RetryChecks { session, .. }
+        | Action::DismissChecks { session } => ActionTarget::SessionStored(*session),
+        Action::ReleaseQuarantine { .. }
+        | Action::NewSession { .. }
         | Action::ForkSession { .. }
         | Action::StartSideChat { .. }
         | Action::ReopenSideChat { .. }
@@ -225,6 +228,9 @@ pub(super) fn route(action: &Action) -> Route<'_> {
         Action::LaunchRemote { .. } | Action::CancelLaunch { .. } | Action::Transfer { .. } => {
             Route::Launch
         }
+        Action::RetryChecks { .. }
+        | Action::DismissChecks { .. }
+        | Action::ReleaseQuarantine { .. } => Route::Detached(crate::checks::act),
         Action::Send { .. }
         | Action::AddHeartbeat { .. }
         | Action::RemoveHeartbeat { .. }

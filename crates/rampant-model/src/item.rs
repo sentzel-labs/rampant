@@ -382,6 +382,9 @@ pub enum RampantSource {
     /// The user answered the agent's request for control of its worktree's
     /// device, or the device closed.
     Device {},
+    /// A check of the project's check ladder failed after the agent's
+    /// turn ended: the prompt carries its output.
+    Checks {},
 }
 
 impl PromptSource {
