@@ -164,7 +164,88 @@ pub struct Project {
     /// at once, each its own agent in its own worktree; 0, the default,
     /// leaves the dispatcher off.
     pub ledger_max_running: u32,
+    /// `review`: the independent evaluator of agents' finished work.
+    pub review: Review,
     pub keys: BTreeSet<String>,
+}
+
+/// `review`: an evaluator, a fresh session that judges a worktree's change
+/// from the task, the evidence and the diff alone, after an agent's turn
+/// whose turn-end checks passed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Review {
+    /// `review.evaluator`: `on` or `off` (default).
+    pub evaluator: bool,
+    /// `review.harness`: `claude` (default) or `pi`.
+    pub harness: rampant_model::Harness,
+    /// `review.model`: the evaluator's model, else the harness's default.
+    pub model: Option<String>,
+    /// `review.provider`: Pi's provider for `model`.
+    pub provider: Option<String>,
+    /// `review.feedback`: a rejection's reasons are sent to the agent.
+    pub feedback: bool,
+}
+
+impl Default for Review {
+    fn default() -> Self {
+        Self {
+            evaluator: false,
+            harness: rampant_model::Harness::Claude,
+            model: None,
+            provider: None,
+            feedback: false,
+        }
+    }
+}
+
+/// `review`, a mapping.
+pub(crate) fn review(n: &Node) -> Result<Review, String> {
+    let Kind::Map(fields) = &n.kind else {
+        return Err("expected a mapping with evaluator, harness, model, provider, feedback".into());
+    };
+    let mut out = Review::default();
+    let mut seen = BTreeSet::new();
+    for f in fields {
+        if !seen.insert(f.key.as_str()) {
+            return Err(format!("{}: duplicate key, keep one value", f.key));
+        }
+        if f.value.is_null() {
+            continue;
+        }
+        let key = f.key.as_str();
+        let at = |e: String| format!("{key}: {e}");
+        match key {
+            "evaluator" => {
+                out.evaluator = match &f.value.kind {
+                    Kind::Scalar { text, plain: true } => match text.as_str() {
+                        "on" | "true" => true,
+                        "off" | "false" => false,
+                        _ => return Err(at("use on or off".into())),
+                    },
+                    _ => return Err(at("use on or off".into())),
+                }
+            }
+            "harness" => {
+                out.harness = match nonempty(&f.value).map_err(at)?.as_str() {
+                    "claude" => rampant_model::Harness::Claude,
+                    "pi" => rampant_model::Harness::Pi,
+                    _ => return Err(at("use claude or pi".into())),
+                }
+            }
+            "model" => out.model = Some(nonempty(&f.value).map_err(at)?),
+            "provider" => out.provider = Some(nonempty(&f.value).map_err(at)?),
+            "feedback" => out.feedback = flag(&f.value).map_err(at)?,
+            k => {
+                return Err(format!(
+                    "unknown key {k}, use evaluator, harness, model, provider or feedback"
+                ));
+            }
+        }
+    }
+    if out.provider.is_some() && out.harness != rampant_model::Harness::Pi {
+        return Err("provider: only Pi takes a provider, set harness: pi".into());
+    }
+    Ok(out)
 }
 
 fn string(n: &Node) -> Result<String, String> {
@@ -503,7 +584,9 @@ pub fn parse_project(text: &str, defaults: &Defaults) -> Result<Project, String>
 /// is empty.
 fn settings(parent: &str) -> &'static [&'static str] {
     match parent {
-        "" => &["checks", "ci", "devices", "ledger", "protected", "worktree"],
+        "" => &[
+            "checks", "ci", "devices", "ledger", "protected", "review", "worktree",
+        ],
         "ledger" => &["max_running"],
         "ci" => &["notify_success"],
         "devices" => &["slim", "keep", "probe", "exact_lines"],
@@ -571,6 +654,7 @@ impl Project {
                 _ => {
                     match key.as_str() {
                         "checks" => checks(&f.value).map(|v| self.checks = v),
+                        "review" => review(&f.value).map(|v| self.review = v),
                         "ci.notify_success" => flag(&f.value).map(|v| self.notify_success = v),
                         "devices.slim" => flag(&f.value).map(|v| self.devices.slim = v),
                         "devices.keep" => features(&f.value).map(|v| self.devices.keep = v),
@@ -595,6 +679,42 @@ impl Project {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod review_tests {
+    use super::*;
+
+    fn parse(text: &str) -> Result<Review, String> {
+        parse_project(text, &Defaults::default()).map(|p| p.review)
+    }
+
+    #[test]
+    fn review_is_off_by_default_and_reads_each_key() {
+        assert_eq!(parse("").unwrap(), Review::default());
+        let r = parse(
+            "review:\n  evaluator: on\n  harness: pi\n  model: gpt-5\n  provider: openai\n  feedback: true\n",
+        )
+        .unwrap();
+        assert!(r.evaluator && r.feedback);
+        assert_eq!(r.harness, rampant_model::Harness::Pi);
+        assert_eq!(r.model.as_deref(), Some("gpt-5"));
+        assert_eq!(r.provider.as_deref(), Some("openai"));
+        assert!(!parse("review: { evaluator: off }\n").unwrap().evaluator);
+    }
+
+    #[test]
+    fn bad_review_is_refused() {
+        for bad in [
+            "review: on\n",
+            "review: { evaluator: maybe }\n",
+            "review: { harness: codex }\n",
+            "review: { provider: openai }\n",
+            "review: { grader: on }\n",
+        ] {
+            assert!(parse(bad).is_err(), "{bad}");
+        }
     }
 }
 
