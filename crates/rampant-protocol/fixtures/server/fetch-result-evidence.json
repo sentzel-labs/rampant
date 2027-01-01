@@ -1,0 +1,95 @@
+{
+  "FetchResult": {
+    "req": 15,
+    "body": {
+      "Ok": {
+        "Evidence": {
+          "evidence": {
+            "project": "p-rampant",
+            "worktree": "/Users/me/code/rampant__worktrees/feature",
+            "branch": "feature",
+            "checks": [
+              {
+                "run_id": "01JZ0000000000000000000000",
+                "round_id": "01JZ0000000000000000000001",
+                "check": "test",
+                "trigger": "turn-end",
+                "commit": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+                "exit_code": 101,
+                "outcome": "fail",
+                "started_ms": 1767225600000,
+                "duration_ms": 5400,
+                "passed": 41,
+                "failing": [
+                  "merge::keeps_the_base"
+                ],
+                "quarantined": [
+                  "net::flaky"
+                ],
+                "skipped": 2,
+                "log": "/Users/me/.local/share/rampant/checks/01JZ0000000000000000000000.log"
+              },
+              {
+                "run_id": "01JZ0000000000000000000002",
+                "round_id": "01JZ0000000000000000000003",
+                "check": "test",
+                "trigger": "merge",
+                "outcome": "pass",
+                "started_ms": 1767225700000,
+                "duration_ms": 5100,
+                "passed": 42,
+                "skipped": 0
+              }
+            ],
+            "signals": [
+              {
+                "kind": "test_skipped",
+                "path": "tests/api.rs",
+                "line": 12,
+                "matched": "#[ignore",
+                "text": "#[ignore]"
+              }
+            ],
+            "signals_checked_ms": 1767225690000,
+            "ci": [
+              {
+                "at_ms": 1767225800000,
+                "text": "CI passed on feature"
+              }
+            ],
+            "diff": {
+              "base": "main",
+              "head": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+              "at_ms": 1767225690000,
+              "files": [
+                {
+                  "path": "src/merge.rs",
+                  "added": 30,
+                  "removed": 4
+                }
+              ]
+            },
+            "usage": {
+              "tokens": 120000,
+              "cost_usd": 1.25
+            },
+            "artifacts": [
+              {
+                "kind": "browser-screenshot",
+                "path": "/Users/me/.local/share/rampant/evidence/ab.png",
+                "session": "01JZ0000000000000000000004",
+                "at_ms": 1767225650000
+              }
+            ],
+            "landed": {
+              "into": "main",
+              "head": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+              "commits": 3,
+              "merged_at": 1767225900000
+            }
+          }
+        }
+      }
+    }
+  }
+}

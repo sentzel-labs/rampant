@@ -1,0 +1,13 @@
+{
+  "Fetch": {
+    "req": 15,
+    "what": {
+      "Evidence": {
+        "worktree": {
+          "project": "p-rampant",
+          "path": "/Users/me/code/rampant__worktrees/feature"
+        }
+      }
+    }
+  }
+}

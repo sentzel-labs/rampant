@@ -235,6 +235,9 @@ pub enum FetchReq {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         check: bool,
     },
+    /// `worktree`'s evidence bundle: live while the worktree is there,
+    /// else as its last merge froze it.
+    Evidence { worktree: WorktreeRef },
     /// Whether `session` can move to another worktree, and what moving it
     /// means, for asking the user where to
     /// ([`MoveSession`](crate::Action::MoveSession)).
@@ -591,6 +594,9 @@ pub enum FetchBody {
     },
     WorktreeSignals {
         signals: Vec<crate::WorktreeSignal>,
+    },
+    Evidence {
+        evidence: Box<crate::Evidence>,
     },
     MoveOptions {
         options: MoveOptions,
