@@ -1,4 +1,4 @@
-# <picture><source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg"><img src="assets/logo-light.svg" alt="Rampant" width="224"></picture>
+# <img src="assets/rampant-icon.png" alt="" width="48" align="top"> Rampant
 
 > Agent session manager for Claude Code and Pi
 
