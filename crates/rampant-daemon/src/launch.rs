@@ -313,6 +313,11 @@ pub(crate) fn managed_env(
     for (key, root) in paths.channel_env() {
         env.insert(key.to_owned(), root.to_owned());
     }
+    if let Some(home) = rampant_core::channel::home_override()
+        && let Some(home) = home.to_str()
+    {
+        env.insert(rampant_core::channel::HOME_ENV.to_owned(), home.to_owned());
+    }
     if let Some(worktree) = worktree {
         env.insert(WORKTREE_ENV.to_owned(), worktree.to_owned());
     }

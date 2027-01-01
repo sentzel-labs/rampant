@@ -759,11 +759,19 @@ impl Parsed {
     }
 }
 
-/// The config file: [`CONFIG_ENV`], else under `XDG_CONFIG_HOME` when it
-/// is absolute, else under `~/.config`. `var` reads the environment.
+/// The config file: [`CONFIG_ENV`], else `config.yaml` in the channel home
+/// ([`HOME_ENV`](rampant_core::channel::HOME_ENV)) when it is absolute, else
+/// under `XDG_CONFIG_HOME` when that is, else under `~/.config`. `var`
+/// reads the environment.
 pub fn path(var: impl Fn(&str) -> Option<OsString>, home: &Path) -> PathBuf {
     if let Some(path) = var(CONFIG_ENV).filter(|p| !p.is_empty()) {
         return PathBuf::from(path);
+    }
+    if let Some(dir) = var(rampant_core::channel::HOME_ENV)
+        .map(PathBuf::from)
+        .filter(|dir| dir.is_absolute())
+    {
+        return dir.join("config.yaml");
     }
     config_home(var("XDG_CONFIG_HOME"), home)
         .join("rampant")

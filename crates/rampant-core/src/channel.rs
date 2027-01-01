@@ -19,6 +19,8 @@
 //!
 //! Linux uses XDG data and runtime directories. macOS uses Application
 //! Support and a short private directory under /tmp. See dev/compatibility.md.
+//! [`HOME_ENV`] instead keeps all of a channel's files under one directory,
+//! as `scripts/dev` does under the checkout.
 
 #[cfg(target_os = "linux")]
 mod xdg;
@@ -32,6 +34,23 @@ use std::path::{Component, Path, PathBuf};
 
 /// Environment variable that overrides the build's default channel.
 pub const CHANNEL_ENV: &str = "RAMPANT_CHANNEL";
+
+/// Puts the channel's data, runtime directory and config file under this
+/// absolute directory, in place of the platform's: `data/`, `run/` and
+/// `config.yaml`. rampantd passes it on to every process it starts. For a
+/// run that leaves nothing behind elsewhere, such as `scripts/dev`'s.
+pub const HOME_ENV: &str = "RAMPANT_CHANNEL_HOME";
+
+/// [`HOME_ENV`] when it names an absolute directory.
+pub fn home_override() -> Option<PathBuf> {
+    std::env::var_os(HOME_ENV)
+        .map(PathBuf::from)
+        .filter(|dir| dir.is_absolute())
+}
+
+/// The longest socket name [`ChannelPaths::socket_path`] is given:
+/// `rampantd.<pid>.tmp.sock` with a 10-digit pid.
+const LONGEST_SOCKET_NAME: usize = "rampantd.4294967295.tmp.sock".len();
 
 /// Set by nextest for every test, and so for the processes tests start.
 const TEST_RUN_ENV: &str = "NEXTEST";
@@ -342,6 +361,29 @@ impl ChannelPaths {
         }
     }
 
+    /// The paths of `channel` under `home`, a [`HOME_ENV`] directory. The
+    /// runtime directory is `home/run` when the longest socket in it fits in
+    /// [`SOCKET_PATH_MAX`], otherwise one named by a hash of `home` in the
+    /// usual runtime root, so a deep checkout still gets working sockets.
+    pub fn under(channel: Channel, home: &Path, uid: u32) -> Self {
+        let run = home.join("run");
+        let fits = run.as_os_str().len() + 1 + LONGEST_SOCKET_NAME < SOCKET_PATH_MAX;
+        let runtime_dir = if fits {
+            run
+        } else {
+            let hash = fnv1a32(home.as_os_str().as_encoded_bytes());
+            Path::new(RUNTIME_ROOT)
+                .join(format!("rampant-{uid}"))
+                .join(format!("home-{hash:08x}"))
+        };
+        Self {
+            channel,
+            data_dir: home.join("data"),
+            runtime_dir,
+            uid,
+        }
+    }
+
     /// Persistent channel state lives alongside the database.
     pub fn state_dir(&self) -> &Path {
         &self.data_dir
@@ -370,6 +412,9 @@ impl ChannelPaths {
             && std::env::var_os(TEST_RUN_ENV).is_some()
         {
             return Err(ChannelError::StableInTest);
+        }
+        if let Some(home) = home_override() {
+            return Ok(Self::under(channel, &home, current_uid()));
         }
         let home = std::env::home_dir();
         let home = home.ok_or(ChannelError::NoHome)?;
@@ -806,6 +851,31 @@ mod tests {
                 Err(ChannelError::InvalidSocketName(bad.to_owned()))
             );
         }
+    }
+
+    #[test]
+    fn a_channel_home_holds_everything_with_short_sockets() {
+        let dev = Channel::parse("dev").unwrap();
+        let home = Path::new("/src/rampant/target/dev-home");
+        let paths = ChannelPaths::under(dev.clone(), home, 501);
+        assert_eq!(paths.data_dir, home.join("data"));
+        assert_eq!(paths.runtime_dir, home.join("run"));
+        let deep = PathBuf::from(format!("/{}/target/dev-home", "d".repeat(80)));
+        let paths = ChannelPaths::under(dev, &deep, 501);
+        assert_eq!(paths.data_dir, deep.join("data"));
+        assert!(
+            paths
+                .runtime_dir
+                .to_string_lossy()
+                .starts_with("/tmp/rampant-501/home-")
+        );
+        assert_eq!(
+            paths.runtime_dir,
+            ChannelPaths::under(paths.channel.clone(), &deep, 501).runtime_dir
+        );
+        paths
+            .socket_path(&crate::daemon::temporary_socket(u32::MAX))
+            .unwrap();
     }
 
     #[test]
