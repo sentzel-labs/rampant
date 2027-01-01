@@ -181,6 +181,7 @@ impl Fixture {
             from: None,
             remove: false,
             rebase_busy: false,
+            allow_flagged: false,
         })
     }
 }

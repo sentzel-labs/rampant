@@ -7,7 +7,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "command -v rampant >/dev/null 2>&1 || exit 0; exec rampant ctl worktree protected-hook",
+            "command": "grep -qs '^protected:' \"${CLAUDE_PROJECT_DIR:-.}/.rampant.yaml\" || exit 0; command -v rampant >/dev/null 2>&1 || exit 0; exec rampant ctl worktree protected-hook",
             "timeout": 10
           }
         ]
