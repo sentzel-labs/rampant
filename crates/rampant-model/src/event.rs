@@ -317,7 +317,7 @@ pub enum CanonicalEvent {
         outcome: RunOutcome,
     },
     /// How far the run's opening exchange with an agent that has one
-    /// (such as ACP's `initialize` and `session/new`) has got. Prompts
+    /// (a handshake such as `initialize`) has got. Prompts
     /// can only go to a run whose handshake is [`Handshake::Ready`].
     Handshake {
         stage: Handshake,

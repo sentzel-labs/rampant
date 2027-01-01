@@ -194,7 +194,7 @@ impl Interactions {
         out
     }
 
-    /// Codex can wait for answers before processing turn/interrupt.
+    /// An agent can wait for answers before processing an interrupt.
     /// Keep provider IDs out of the outbox and the durable stdin log.
     pub(crate) fn interrupt(&mut self, payload: &[u8]) -> (Vec<u8>, Vec<u8>) {
         let mut replies = Vec::new();

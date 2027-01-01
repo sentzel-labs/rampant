@@ -264,8 +264,8 @@ pub struct ChildMessage {
 }
 
 /// An objective the agent pursues turn after turn, starting the next
-/// itself, until it reports the objective met or something stops it:
-/// Codex's thread goal.
+/// itself, until it reports the objective met or something stops it. No
+/// harness rampant runs sets one now.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Goal {
     pub objective: String,
@@ -397,8 +397,7 @@ impl ModelOption {
     /// or not ([`canonical_model_id`](crate::canonical_model_id)), with a
     /// `[1m]` window or without; else the
     /// only one whose ID ends in `/` and `id`, a model named without its
-    /// provider, as Pi's settings may; else the only one named `id`, as
-    /// agy's settings name a model.
+    /// provider, as Pi's settings may; else the only one named `id`.
     pub fn find<'a>(models: &'a [Self], id: &str) -> Option<&'a Self> {
         if id.is_empty() {
             return None;
@@ -467,9 +466,8 @@ pub enum CommandSource {
 }
 
 impl AgentCommand {
-    /// How a prompt names it for `harness`: `/name` for a command, and
-    /// for a skill but on Codex, which takes `$name`; `@agent-name` for a
-    /// subagent.
+    /// How a prompt names it for `harness`: `/name` for a command or a
+    /// skill, `@agent-name` for a subagent.
     pub fn invocation(&self, harness: crate::Harness) -> String {
         format!("{}{}", self.kind.prefix(harness), self.name)
     }
@@ -1307,7 +1305,7 @@ pub struct PlanWindow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resets_at_ms: Option<i64>,
     /// The model group this window meters, when a provider splits quota
-    /// across groups (e.g. Antigravity's "Gemini Models").
+    /// across groups.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
 }

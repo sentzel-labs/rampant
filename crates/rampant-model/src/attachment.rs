@@ -23,13 +23,11 @@ pub const MAX_ATTACHMENTS: usize = 20;
 /// an excerpt ([`by_file`]).
 ///
 /// It is the same for every harness, and bound by context rather than by
-/// what they accept: Codex refuses a turn or steer whose texts are over
-/// 1,048,576 characters together, while the others take any length and
-/// fail once the model's window is full. Text sent in full stays in the
-/// context for every later turn. This much is some 25,000 tokens of prose
-/// and 40,000 of logs, an eighth to a fifth of a 200,000-token window, and
-/// fits one even at a token a byte. It also leaves Codex's limit room for
-/// an earlier conversation carried in the same prompt.
+/// what they accept: they take any length and fail once the model's window
+/// is full. Text sent in full stays in the context for every later turn.
+/// This much is some 25,000 tokens of prose and 40,000 of logs, an eighth
+/// to a fifth of a 200,000-token window, and fits one even at a token a
+/// byte.
 pub const INLINE_TEXT: u64 = 100_000;
 
 /// The media types an image attachment may have: those Claude takes.

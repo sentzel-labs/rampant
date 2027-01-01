@@ -351,7 +351,7 @@ pub fn one(state: State) -> Scene {
     Scene { live, rows }
 }
 
-/// One detached subagent, as agy's are, working on call `c2` or settled
+/// One detached subagent working on call `c2` or settled
 /// as `status`, having sent the lead `messages`: its launch never learns
 /// a task, and its call only starts it. What it does is its own work,
 /// which names its task, with six steps on its tape: its task's while it

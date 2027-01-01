@@ -536,8 +536,7 @@ impl HistoryView {
 
     /// What can be done for this machine's session `hit`, whose directory
     /// is gone: look for its worktree's snapshot among a project's removed
-    /// ones, or, for Codex, which resumes anywhere, continue it in another
-    /// worktree.
+    /// ones.
     fn missing_menu(ctx: &Ctx) -> Popup<MissingAct> {
         let model = ctx.sidebar;
         let mut entries: Vec<PopEntry<MissingAct>> = (model.projects.iter())

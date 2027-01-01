@@ -1,7 +1,7 @@
 //! Sessions other tools started, kept out of lists and search.
 //!
-//! A tool that runs a harness for its own ends (consult-llm asking Codex
-//! for a review) leaves a session like any other. Such a tool's log, or
+//! A tool that runs a harness for its own ends (consult-llm asking another
+//! model for a review) leaves a session like any other. Such a tool's log, or
 //! its directory of runs still going, names each session it started
 //! ([`HiddenSource`]); [`Index::sync_hidden`] reads the logs on from where
 //! it left them, as transcripts are read ([`cursor`]), and the directories

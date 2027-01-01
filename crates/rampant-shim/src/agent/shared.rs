@@ -294,7 +294,7 @@ struct Shim {
     /// spool append. A reply or interrupt cannot overtake the opening marker.
     redactor: Mutex<crate::redact::Redactor>,
     /// The child's descendants outside its process group when it was last
-    /// signaled, such as the tool commands agy starts in sessions of
+    /// signaled, such as tool commands started in sessions of
     /// their own: they outlive the child and lose their ancestry with it,
     /// so `finish` ends them by this list.
     strays: Mutex<Vec<sample::Proc>>,

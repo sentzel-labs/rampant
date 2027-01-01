@@ -37,8 +37,8 @@ pub struct ToolQuestion {
 }
 
 /// The questions of a question tool's input, `{"questions": [{"question",
-/// "options", …}]}`, its options labels or `{"label"}`s (agy's
-/// `ask_question`, Claude's `AskUserQuestion`); `None` for other input,
+/// "options", …}]}`, its options labels or `{"label"}`s (Claude's
+/// `AskUserQuestion`); `None` for other input,
 /// including input with more than its questions.
 /// Whether `body` is a call asking the user questions, still waiting
 /// on the answer.
@@ -152,15 +152,14 @@ pub fn input_json(input: &serde_json::Value) -> String {
 mod tests {
     use super::*;
 
-    /// A question tool's questions, for agy's options as labels and
-    /// Claude's as objects.
+    /// A question tool's questions, for options as labels and as objects.
     #[test]
     fn a_question_tool_lists_its_questions_and_options() {
-        let agy = serde_json::json!({"questions": [
+        let plain = serde_json::json!({"questions": [
             {"is_multi_select": false, "options": ["Red", "Blue"], "question": "Red or blue?"},
             {"is_multi_select": true, "options": ["Cats", "Dogs"], "question": "Which pets?"},
         ]});
-        let questions = tool_questions(&agy).unwrap();
+        let questions = tool_questions(&plain).unwrap();
         assert_eq!(questions[1].options, ["Cats", "Dogs"]);
         assert!(questions[1].multi);
         let claude = serde_json::json!({"questions": [{"question": "Ship it?",

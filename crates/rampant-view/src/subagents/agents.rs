@@ -3,7 +3,7 @@
 //!
 //! A subagent is its task ([`TaskId`]). What is known of one is spread
 //! over its launch item, its task in [`LiveState`] and its report item,
-//! or for a detached child (agy's) its work in [`LiveState::children`];
+//! or for a detached child its work in [`LiveState::children`];
 //! [`Subagent`] puts them together, taking each fact from the freshest
 //! source that has it. Any of them may be missing: the launch item may be
 //! on a page of the timeline that isn't loaded, the task gone with its

@@ -164,13 +164,14 @@ pub enum Action {
         /// With `resume`, its agent continues a copy of that session's
         /// conversation, which leaves the session as it is and doesn't
         /// make the rampant session stand for it: Claude's forked at its
-        /// latest reply that waits on no tool, Pi's and agy's whole.
+        /// latest reply that waits on no tool, Pi's whole.
         /// Rejected as `CannotFork` for a harness that can't fork, or a
         /// session its agent no longer has.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         fork: bool,
         /// Its agent asks the user before it runs a tool, for a harness
-        /// that otherwise runs them without asking (agy).
+        /// that otherwise runs them without asking. Neither Claude Code nor
+        /// Pi takes it.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         ask_approvals: bool,
         /// The agent that started this one, as its
@@ -1033,8 +1034,8 @@ pub enum Action {
         harness: Harness,
     },
     /// Sets whether the session's agent asks before running commands and
-    /// edits, from its next turn on. Codex takes it on turn/start and agy
-    /// restarts. Rejected as `Unsupported` for a harness without this choice.
+    /// edits, from its next turn on. Rejected as `Unsupported` for a harness
+    /// without this choice, which is each one rampant runs now.
     SetApprovals {
         session: SessionId,
         mode: rampant_model::ApprovalMode,

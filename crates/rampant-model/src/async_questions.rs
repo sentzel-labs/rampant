@@ -12,7 +12,7 @@ use crate::{AsyncQuestion, Attachment, PendingQuestion};
 pub const START: &str = "<send_user_message_question_reply>";
 const END: &str = "</send_user_message_question_reply>";
 
-/// Match Codex's AnsweredQuestion limits on model-authored framing.
+/// Limits the length of the model-authored framing of a reply.
 pub fn reply(q: &AsyncQuestion, answer: &str) -> String {
     let end = q.title.floor_char_boundary(q.title.len().min(512));
     let title = q.title[..end].replace(['\n', '\r'], " ");

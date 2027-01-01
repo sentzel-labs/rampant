@@ -151,8 +151,7 @@ fn choices<'a>(ids: impl ExactSizeIterator<Item = &'a str>) -> String {
 /// a listed
 /// name loses a `Vendor: ` prefix and a `Claude ` family where what is
 /// left still names a model ("Claude Opus 5.5 (High)" is
-/// "Opus 5.5 (High)"). Anything else shows as it is, such as agy's
-/// "Gemini 4 Neon (High)".
+/// "Opus 5.5 (High)"). Anything else shows as it is.
 pub fn model_short_name(model: &str) -> String {
     if let Some(name) = learned_name(model) {
         return name;

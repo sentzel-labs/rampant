@@ -456,7 +456,7 @@ pub const SPECS: &[Spec] = &[
         "hand-over",
         "Continue in another agent…",
         Group::Agents,
-        "hand over handover switch harness claude codex pi agy opencode session",
+        "hand over handover switch harness claude pi session",
     ),
     toggle(
         "move-to-worktree",
@@ -481,7 +481,7 @@ pub const SPECS: &[Spec] = &[
         "choose-agent",
         "Choose agent…",
         Group::Agents,
-        "switch change harness provider claude codex pi agy opencode antigravity",
+        "switch change harness provider claude pi",
     ),
     spec(
         "choose-effort",

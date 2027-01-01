@@ -288,7 +288,7 @@ fn scalar_value(value: &str) -> Option<(String, Node)> {
     reads.then_some((written, node))
 }
 
-/// `value`, a list of plain scalars such as `[codex, claude]`, written
+/// `value`, a list of plain scalars such as `[pi, claude]`, written
 /// on one line as `[a, b]`, and the node it reads back as.
 fn flow_list(value: &str) -> Option<(String, Node)> {
     let inner = value.trim().strip_prefix('[')?.strip_suffix(']')?;

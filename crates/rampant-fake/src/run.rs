@@ -1,5 +1,4 @@
-//! The process every scripted fake agent (`fake-agy`, `fake-codex`,
-//! `fake-pi`) is: it claims a script, records how it was started, and plays
+//! The process every scripted fake agent (`fake-claude`, `fake-pi`) is: it claims a script, records how it was started, and plays
 //! the script against the client over stdio, with only what the agent's
 //! protocol decides left to its [`Dialect`].
 //!

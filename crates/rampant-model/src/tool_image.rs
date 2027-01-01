@@ -1,9 +1,9 @@
 //! The images a tool call showed the agent.
 //!
-//! Harnesses differ in what they report. Claude Code, Pi and OpenCode send
-//! the image itself in the call's result, as MCP tools do everywhere, so
-//! its bytes are in the run's evidence. Codex and agy name only the file
-//! that a read opened; rampantd copies it before it changes.
+//! Claude Code and Pi send the image itself in the call's result, as MCP
+//! tools do everywhere, so its bytes are in the run's evidence. A tool that
+//! names only the file a read opened leaves rampantd to copy it before it
+//! changes.
 
 use std::path::Path;
 
@@ -88,12 +88,11 @@ impl Encoded<'_> {
 }
 
 /// The images among the content blocks `content`, as MCP
-/// (`data`), Claude's API (`source.data`) and Codex's tools (a data URL)
-/// write them.
+/// (`data`), Claude's API (`source.data`) and a data URL write them.
 pub fn encoded_images(content: &Value) -> Vec<Encoded<'_>> {
     (content.as_array().into_iter().flatten())
         .filter_map(|block| {
-            // ACP wraps each block.
+            // Some wrap each block.
             let block = match block["type"].as_str() {
                 Some("content") => &block["content"],
                 _ => block,

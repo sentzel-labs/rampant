@@ -627,7 +627,7 @@ mod tests {
             resets_at_ms,
             group: Some(group.to_owned()),
         };
-        let agy = [HarnessUsage {
+        let grouped_usage = [HarnessUsage {
             harness: Harness::Pi,
             usage: PlanUsage {
                 at_ms: now,
@@ -650,7 +650,7 @@ mod tests {
             },
             account: None,
         }];
-        let shown = meters(&agy, now);
+        let shown = meters(&grouped_usage, now);
         assert_eq!(shown.len(), 1);
         assert_eq!(shown[0].harness, Harness::Pi);
         assert_eq!((shown[0].used_pct, shown[0].tone), (71, Pace::Within));

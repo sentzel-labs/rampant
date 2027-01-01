@@ -308,7 +308,7 @@ impl Interp {
                         live_tail: None,
                     },
                     _ => ItemBody::Subagent {
-                        // Some name their task, as Codex's do.
+                        // Some name their task.
                         task: (t % 3 == 1).then(|| task_id(t / 3)),
                         description: "d".into(),
                         prompt: "p".into(),
