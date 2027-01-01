@@ -102,7 +102,7 @@ run() {
   mkdir -p "$home" "$work/tmp"
   set +e
   out="$(env -i PATH="$work/bin:/usr/bin:/bin:/usr/sbin:/sbin" HOME="$home" TMPDIR="$work/tmp" \
-    RAMPANT_RELEASES_URL="file://$feed" RAMPANT_TEST_LOG="$home/log" "$@" bash <"$installer" 2>&1)"
+    SHELL=/bin/sh RAMPANT_RELEASES_URL="file://$feed" RAMPANT_TEST_LOG="$home/log" "$@" bash <"$installer" 2>&1)"
   status=$?
   set -e
 }
@@ -123,7 +123,11 @@ run "$home"
 [[ "$(readlink "$home/.local/bin/rampant")" == "$(installed "$home")" ]] ||
   fail "fresh install: the CLI link points at $(readlink "$home/.local/bin/rampant")"
 grep -q "rampant 0.2.0 \(([a-z]*) \)\?is installed" <<<"$out" || fail "fresh install doesn't say it's installed: $out"
-grep -q "isn't on your PATH" <<<"$out" || fail "fresh install gives no PATH hint: $out"
+grep -q "isn't on your PATH: added" <<<"$out" || fail "fresh install didn't add the bin dir to PATH: $out"
+# shellcheck disable=SC2016 # the line as it is written to the file
+path_line='export PATH="$HOME/.local/bin:$PATH"'
+[[ "$(grep -cxF "$path_line" "$home/.profile" 2>/dev/null)" == 1 ]] ||
+  fail "fresh install: ~/.profile doesn't export the bin dir once: $(cat "$home/.profile" 2>/dev/null)"
 [[ -z "$(ls -A "$work/tmp")" ]] || fail "the installer left files in TMPDIR: $(ls -A "$work/tmp")"
 if [[ $platform == macos-aarch64 ]]; then
   [[ -z "$(find "$home/.local/lib" -maxdepth 1 -name '.rampant-install.*')" ]] ||
@@ -163,6 +167,38 @@ else
     grep -q '^rampant ctl upgrade$' "$home/log"; } ||
     fail "rerun didn't reinstall and upgrade rampantd: $(cat "$home/log" 2>/dev/null)"
 fi
+
+[[ "$(grep -cxF "$path_line" "$home/.profile" 2>/dev/null)" == 1 ]] ||
+  fail "rerun added the PATH line again: $(cat "$home/.profile" 2>/dev/null)"
+
+# ensure-path, of which install.sh has a copy: a startup file it can't
+# change, as a home-manager link into the Nix store is, stays as it is.
+ensure_path() {
+  local home=$1
+  shift
+  set +e
+  out="$(env -i PATH=/usr/bin:/bin HOME="$home" "$@" "$here/lib/ensure-path" "$home/.local/bin" 2>&1)"
+  status=$?
+  set -e
+}
+home="$work/ensure"
+mkdir -p "$home/store"
+echo '# managed' >"$home/store/zprofile"
+chmod a-w "$home/store/zprofile"
+ln -s "$home/store/zprofile" "$home/.zprofile"
+ensure_path "$home" SHELL=/bin/zsh
+[[ $status == 0 && "$(cat "$home/store/zprofile")" == "# managed" ]] ||
+  fail "ensure-path changed a linked startup file: $out"
+grep -q "home.sessionPath" <<<"$out" || fail "ensure-path didn't say what to add: $out"
+rm "$home/.zprofile"
+ensure_path "$home" SHELL=/bin/zsh
+ensure_path "$home" SHELL=/bin/zsh
+[[ "$(grep -cxF "$path_line" "$home/.zprofile")" == 1 ]] ||
+  fail "ensure-path didn't add one line to ~/.zprofile: $(cat "$home/.zprofile")"
+[[ -z "$out" ]] || fail "ensure-path said more once the login shell has the dir: $out"
+ensure_path "$home" SHELL=/bin/bash
+[[ "$(grep -cxF "$path_line" "$home/.bash_profile")" == 1 ]] ||
+  fail "ensure-path didn't add the line to ~/.bash_profile for bash"
 
 # A pinned version, with the install and link directories overridden.
 home="$work/pinned"

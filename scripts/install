@@ -10,7 +10,7 @@ usage() {
   fi
   cat <<'USAGE'
 Usage: scripts/install [--channel CHANNEL] [--dest DIR] [--bin-dir DIR]
-                       [--no-build] [--dev]
+                       [--no-build] [--link]
        scripts/install --uninstall [--channel CHANNEL] [--dest DIR]
                        [--bin-dir DIR]
 
@@ -23,10 +23,15 @@ which restarts rampantd as this build (shims keep running), and waits
 until rampantd has recovered; a rampantd serving the channel outside the
 LaunchAgent is replaced by one under it. Running it again is the upgrade.
 
-It links the tree's CLI into the bin directory as `rampant` (stable) or
-`rampant-CHANNEL`, creating the directory, if the name is free or a link to
-an installation of the channel, and prints how to add the directory to
-PATH when it isn't there. `rampant` then opens the terminal UI.
+On the stable channel it links the tree's CLI into the bin directory as
+`rampant`, creating the directory, if the name is free or a link to an
+installation of the channel; another channel's CLI is linked, as
+`rampant-CHANNEL`, only with --link. When the bin directory isn't on a
+login shell's PATH, it adds an export line to the shell's startup file
+(~/.zprofile for zsh, ~/.bash_profile or ~/.profile for bash) if that is a
+writable regular file, once; otherwise it prints what to add. `rampant`
+then opens the terminal UI. (For a development build, use `just dev`,
+which installs nothing.)
 
 --uninstall unloads the channel's LaunchAgent unless it runs another
 installation's rampantd, stops rampantd (shims keep running), removes the
@@ -38,10 +43,8 @@ channel's data (`rampant ctl channel` prints where) stays.
   --dest DIR         default ~/.local/lib
   --bin-dir DIR      default ~/.local/bin
   --no-build         use the binaries already in target/release
-  --dev              build and install the debug binaries instead, each
-                     stamped with its own build time, and mark the tree
-                     so its TUI starts every new build installed over it
-                     (macOS; `scripts/dev` reinstalls on every change)
+  --link             also link a channel other than stable into the bin
+                     directory
 USAGE
 }
 
@@ -56,7 +59,7 @@ dest=""
 bin_dir="$HOME/.local/bin"
 build=true
 uninstall=false
-dev=false
+link_cli=false
 while (($#)); do
   case "$1" in
     --channel | --dest | --bin-dir)
@@ -69,7 +72,7 @@ while (($#)); do
       shift
       ;;
     --no-build) build=false ;;
-    --dev) dev=true ;;
+    --link) link_cli=true ;;
     --uninstall) uninstall=true ;;
     -h | --help) usage; exit 0 ;;
     *) usage >&2; exit 2 ;;
@@ -78,7 +81,6 @@ while (($#)); do
 done
 if [[ $(uname -s) == Linux ]]; then
   if $uninstall && ! $build; then usage >&2; exit 2; fi
-  if $dev; then die "--dev is macOS only for now"; fi
   args=(--channel "$channel" --bin-dir "$bin_dir")
   [[ -z "$dest" ]] || args+=(--dest "$dest")
   if $uninstall; then
@@ -161,13 +163,7 @@ fi
 
 export CARGO_TARGET_DIR="$root/target"
 profile=release
-$dev && profile=debug
-if $build && $dev; then
-  # Each build stamps its own time, so a build of edits not committed yet
-  # is newer than the one before it.
-  env -u RAMPANT_BUILD_SEQ -u RAMPANT_BUILD_ID cargo build --manifest-path "$root/Cargo.toml" --locked \
-    -p rampant -p rampant-daemon -p rampant-shim -p rampant-tui -p rampant-device-shim
-elif $build; then
+if $build; then
   RAMPANT_BUILD_SEQ="${RAMPANT_BUILD_SEQ:-$(git -C "$root" log -1 --format=%ct)}"
   export RAMPANT_BUILD_SEQ
   cargo build --manifest-path "$root/Cargo.toml" --release --locked \
@@ -190,8 +186,6 @@ while IFS= read -r file; do
   install -m644 "$file" "$stage/$name/"
 done < <("$root/scripts/bundle-files" --notice-files)
 echo "$channel" >"$stage/$name/.rampant-channel"
-# Read by rampant-tui (`updates::relaunch::DEV_RELOAD`).
-! $dev || : >"$stage/$name/.rampant-dev-reload"
 python3 -I -c 'import json, sys; print(json.dumps([sys.argv[1]]))' "$link" >"$stage/$name/.rampant-links"
 env -u RAMPANT_CHANNEL "$stage/$name/rampant" --version >/dev/null || die "the new rampant doesn't run"
 if [[ -d "$tree" ]]; then
@@ -216,28 +210,29 @@ grep -E '^(pid|build_id|blocker|blocked_session)=' <<<"$status" | sed 's/^/  /'
 [[ "$(pid_of <<<"$status")" == "$(rampant ctl launch-agent status | pid_of)" ]] ||
   echo "warning: that rampantd isn't the LaunchAgent's; \`rampant ctl restart\` hands it over"
 
-linked=true
-if [[ -L "$link" && "$(readlink "$link")" == "$cli" ]]; then
+linked=false
+[[ "$channel" == stable ]] || $link_cli || {
+  echo "no CLI link for channel $channel (pass --link for $link)"
+}
+if [[ "$channel" != stable ]] && ! $link_cli; then
+  :
+elif [[ -L "$link" && "$(readlink "$link")" == "$cli" ]]; then
   echo "kept $link -> $cli"
+  linked=true
 elif [[ ! -e "$link" && ! -L "$link" ]]; then
   ln -s "$cli" "$link"
   echo "linked $link -> $cli"
+  linked=true
 elif [[ -L "$link" && "$(readlink "$link")" == */"$name/rampant" ]]; then
   # The channel's tree at another destination.
   ln -sfh "$cli" "$link"
   echo "relinked $link -> $cli"
+  linked=true
 else
   echo "skipped the CLI link: $link exists and isn't a link to an installation"
-  linked=false
 fi
 if $linked; then
-  case ":$PATH:" in
-    *":$bin_dir:"* | *":$bin_dir/:"*) ;;
-    *)
-      echo "$bin_dir isn't on PATH; add it to your shell's profile:"
-      echo "  export PATH=$(printf '%q' "$bin_dir"):\"\$PATH\""
-      ;;
-  esac
+  "$root/scripts/lib/ensure-path" "$bin_dir"
 fi
 
 uninstall_cmd=(just uninstall)
@@ -245,6 +240,10 @@ uninstall_cmd=(just uninstall)
 [[ "$dest" == "$HOME/.local/lib" ]] || uninstall_cmd+=(--dest "$dest")
 [[ "$bin_dir" == "$HOME/.local/bin" ]] || uninstall_cmd+=(--bin-dir "$bin_dir")
 echo
-echo "open it:    $name"
+if $linked; then
+  echo "open it:    $name"
+else
+  echo "open it:    $cli"
+fi
 uninstall_line="$(printf '%q ' "${uninstall_cmd[@]}")"
 echo "uninstall:  ${uninstall_line% }"

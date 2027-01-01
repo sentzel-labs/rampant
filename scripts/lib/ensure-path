@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Usage: scripts/lib/ensure-path DIR
+#
+# install.sh has a copy of ensure_on_path, as it runs on its own; keep the
+# two alike (scripts/test-install-sh tests both).
+set -euo pipefail
+
+# Makes sure login shells find $1 on PATH: says so if they do, else appends
+# one export line to the shell's startup file (~/.zprofile for zsh,
+# ~/.bash_profile or ~/.profile for bash, ~/.profile otherwise) when that
+# is a regular file it may write or there is none, never twice; a file it
+# can't change, such as a link into a Nix store, gets an instruction instead.
+ensure_on_path() {
+  local dir=$1 shell file line login_path
+  shell="$(basename "${SHELL:-sh}")"
+  case "$shell" in
+    zsh) file="${ZDOTDIR:-$HOME}/.zprofile" ;;
+    bash)
+      file="$HOME/.bash_profile"
+      [[ -e "$file" || -L "$file" || ! -e "$HOME/.profile" ]] || file="$HOME/.profile"
+      ;;
+    *) file="$HOME/.profile" shell=sh ;;
+  esac
+  if [[ "$dir" == "$HOME/.local/bin" ]]; then
+    # shellcheck disable=SC2016
+    line='export PATH="$HOME/.local/bin:$PATH"'
+  else
+    line="export PATH=\"$dir:\$PATH\""
+  fi
+  # shellcheck disable=SC2016 # the login shell expands it
+  login_path="$("$shell" -lc 'printf %s "$PATH"' </dev/null 2>/dev/null)" || login_path=$PATH
+  if [[ ":$login_path:" == *":$dir:"* || ":$login_path:" == *":$dir/:"* ]]; then
+    return
+  fi
+  if [[ -f "$file" && ! -L "$file" ]] && grep -qxF "$line" "$file"; then
+    echo "$dir is added to PATH in $file; open a new terminal to use it"
+    return
+  fi
+  if [[ -L "$file" || (-e "$file" && (! -f "$file" || ! -w "$file")) ||
+    (! -e "$file" && ! -w "$(dirname "$file")") ]]; then
+    echo "$dir isn't on your PATH, and $file isn't a file rampant may change; add $line to your shell's startup (with home-manager: home.sessionPath = [ \"$dir\" ];)"
+    return
+  fi
+  printf '\n# Added by the rampant installer\n%s\n' "$line" >>"$file"
+  echo "$dir isn't on your PATH: added $line to $file; open a new terminal to use it"
+}
+
+ensure_on_path "$1"
