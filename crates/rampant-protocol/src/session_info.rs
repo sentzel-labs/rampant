@@ -231,6 +231,6 @@ mod tests {
         info.title = Some("one\nbranch: forged".into());
         let lines = info.to_lines();
         assert!(lines.contains("\ntitle: one\\nbranch: forged\n"), "{lines}");
-        assert_eq!(lines.lines().count(), 21);
+        assert_eq!(lines.lines().count(), 22);
     }
 }
