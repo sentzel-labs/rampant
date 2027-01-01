@@ -225,7 +225,7 @@ fn tree(tools: &Tools, dir: &Path) -> (Option<String>, Option<String>) {
         if let Some(index) = index {
             cmd.env("GIT_INDEX_FILE", index);
         }
-        let out = cmd.output().ok()?;
+        let out = rampant_core::spawn::output(&mut cmd).ok()?;
         out.status
             .success()
             .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())

@@ -13,6 +13,7 @@
 //! ([`Ui::Command`]): one the TUI doesn't have yet says so.
 
 pub mod available;
+pub mod checks;
 pub mod keys;
 pub mod specs;
 pub mod watches;
@@ -89,6 +90,9 @@ pub enum Run {
     Popup(String),
     /// Lists the profile's watches ([`watches`]).
     Watches,
+    /// Lists the chats whose checks need you and the quarantined tests
+    /// ([`checks`]).
+    Checks,
 }
 
 /// A command the palette lists, before it is laid out.
@@ -186,7 +190,21 @@ fn items(keymap: &Keymap, popups: &BTreeMap<String, Popup>, state: &State) -> Ve
         keys: Vec::new(),
         dim: None,
     };
-    (commands.chain([watches]).chain(popups).chain(scripts)).collect()
+    let checks = Item {
+        name: "checks".to_owned(),
+        title: "Checks…".to_owned(),
+        group: Group::Agents,
+        keywords: "check ladder rounds needs human retry dismiss flaky quarantine release tests"
+            .to_owned(),
+        run: Run::Checks,
+        keys: Vec::new(),
+        dim: None,
+    };
+    (commands
+        .chain([watches, checks])
+        .chain(popups)
+        .chain(scripts))
+    .collect()
 }
 
 /// How the palette lists the commands while nothing is typed.
@@ -413,6 +431,7 @@ impl View for Palette {
                         out.ui(Ui::Shell(crate::shell::Pick::Popup(name, String::new())))
                     }
                     Run::Watches => out.ui(Ui::Overlay(Box::new(watches::Watches::new()))),
+                    Run::Checks => out.ui(Ui::Overlay(Box::new(checks::Checks::new()))),
                 }
             }
             Outcome::Complete if self.list.query().trim().is_empty() => {

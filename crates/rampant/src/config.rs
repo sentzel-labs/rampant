@@ -229,11 +229,23 @@ fn show(paths: &ChannelPaths, file: &File, project: bool) -> Result<bool> {
             origin = path.display().to_string()
         }
         let devices = selection.project.devices;
+        let checks = selection.project.checks;
         let keep: Vec<_> = devices.keep.into_iter().collect();
         only = vec![(
             "ci.notify_success",
             selection.project.notify_success.to_string(),
         )];
+        only.push((
+            "checks.max_rounds",
+            checks
+                .max_rounds
+                .unwrap_or(config.agents.max_check_rounds)
+                .to_string(),
+        ));
+        if !checks.ladder.is_empty() {
+            let names: Vec<_> = checks.ladder.iter().map(|c| c.name.as_str()).collect();
+            only.push(("checks.ladder", format!("[{}]", names.join(", "))));
+        }
         // While devices are off, only what the project sets.
         only.extend(
             [

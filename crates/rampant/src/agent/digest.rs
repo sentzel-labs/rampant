@@ -126,6 +126,9 @@ fn reason(reason: &AttentionReason, now_ms: i64) -> String {
             format!("worktree setup failed: {}", one_line(m, 60))
         }
         AttentionReason::SetupStopped { message: None } => "worktree setup interrupted".to_owned(),
+        AttentionReason::ChecksNeedYou { check, rounds } => {
+            format!("checks need a human: {check} failed {rounds} rounds")
+        }
         AttentionReason::TurnCompleted {} => "done".to_owned(),
     }
 }
