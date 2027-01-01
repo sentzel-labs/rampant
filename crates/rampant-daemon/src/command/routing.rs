@@ -97,6 +97,7 @@ pub(super) fn target(action: &Action) -> ActionTarget {
         | Action::StopProcesses { .. }
         | Action::StopJob { .. }
         | Action::Device(_)
+        | Action::Task(_)
         | Action::SetUiState { .. }
         | Action::SetDisplayState { .. }
         | Action::KeepSidebarProjects { .. }
@@ -199,6 +200,7 @@ pub(super) fn route(action: &Action) -> Route<'_> {
             crate::stop_job::stop(shared, id, action).map(|()| None)
         }),
         Action::Device(_) => Route::Detached(crate::devices::act),
+        Action::Task(_) => Route::Detached(crate::ledger::act),
         Action::MoveProjectProfile { .. } | Action::AssignPlaceProfile { .. } => {
             Route::Detached(|shared, id, action| {
                 crate::ownership::act(shared, id, action).map(|()| None)

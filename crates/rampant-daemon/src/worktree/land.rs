@@ -605,6 +605,7 @@ pub(super) fn merge(
                 if let Some(why) =
                     crate::signals::merge_refusal(&signals, from.is_some(), allow_flagged)
                 {
+                    crate::ledger::merge_refused(shared, worktree, &why);
                     return check_failed(why, None);
                 }
             }
@@ -668,6 +669,7 @@ pub(super) fn merge(
     if let Ok(merged) = &merged {
         crate::metrics::record(shared, worktree, from, merged);
         crate::evidence::freeze(shared, worktree, merged);
+        crate::ledger::landed();
     }
     match merged {
         Ok(merged) => ActResult::Done {

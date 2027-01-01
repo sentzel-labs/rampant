@@ -739,6 +739,18 @@ pub(crate) fn remove_on_merge(
     rx
 }
 
+/// Runs `action`, a worktree action of rampantd's own with a `name` to make
+/// and no `pr`, as a client's would run: its result comes on the receiver.
+pub(crate) fn act_internal(
+    shared: &Arc<Shared>,
+    action_id: ActionId,
+    action: &Action,
+) -> mpsc::Receiver<ActResult> {
+    let (tx, rx) = mpsc::channel();
+    act_now(shared, &Reply::Internal(tx), action_id, action, None);
+    rx
+}
+
 /// Runs `action`; a removal with `on_merge` is rampantd's own removal on merge
 /// of that merge-removal intent.
 fn act_now(

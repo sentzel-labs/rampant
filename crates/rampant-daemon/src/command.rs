@@ -1542,6 +1542,7 @@ fn decide(
         | Action::StopProcesses { .. }
         | Action::StopJob { .. }
         | Action::Device(_)
+        | Action::Task(_)
         | Action::SetDefaultMode { .. }
         | Action::SetConfig { .. }
         | Action::AddProjectRoot { .. }

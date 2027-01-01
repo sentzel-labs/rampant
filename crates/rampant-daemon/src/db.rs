@@ -74,6 +74,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0056_checks.sql"),
     include_str!("../migrations/0057_worktree_signals.sql"),
     include_str!("../migrations/0058_evidence.sql"),
+    include_str!("../migrations/0059_ledger.sql"),
 ];
 
 #[derive(Debug)]
@@ -317,6 +318,8 @@ mod tests {
                 "landings",
                 "last_picks",
                 "launch_requests",
+                "ledger_deps",
+                "ledger_tasks",
                 "merge_removals",
                 "merged_worktrees",
                 "outbox",

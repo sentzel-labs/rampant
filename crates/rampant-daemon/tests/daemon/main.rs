@@ -19,6 +19,7 @@ mod git_tool;
 mod github_inbox;
 mod jobs;
 mod last_pick;
+mod ledger;
 mod live;
 mod moves;
 mod pi;

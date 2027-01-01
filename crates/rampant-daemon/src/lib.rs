@@ -76,6 +76,7 @@ mod jobs;
 mod last_pick;
 pub mod launch;
 pub mod layout;
+mod ledger;
 mod listing;
 mod live;
 mod mcp;
@@ -627,6 +628,7 @@ impl Daemon {
         idle_stop::spawn(Arc::downgrade(&self.shared));
         auto_continue::spawn(Arc::downgrade(&self.shared));
         checks::spawn(Arc::downgrade(&self.shared));
+        ledger::spawn(Arc::downgrade(&self.shared));
         merge_removal::spawn(Arc::downgrade(&self.shared));
         worktree::resume_merged(&self.shared);
         // Wakes sent before this wait in the queue; the thread's first pass

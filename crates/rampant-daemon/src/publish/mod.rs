@@ -1642,6 +1642,16 @@ fn handle_fetch(shared: &Arc<Shared>, conn: &Arc<Conn>, req: FetchId, what: Fetc
                 move || crate::evidence::fetch(&job_shared, &worktree),
             );
         }
+        FetchReq::Tasks { project } => {
+            let job_shared = shared.clone();
+            submit_fetch(
+                &shared.pools.fetches,
+                conn,
+                req,
+                Disconnect::Skip,
+                move || crate::ledger::fetch(&job_shared, project.as_ref()),
+            );
+        }
         FetchReq::Metrics { project, days } => {
             // Reads git history of each project.
             let job_shared = shared.clone();
