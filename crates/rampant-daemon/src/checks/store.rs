@@ -1,4 +1,4 @@
-//! The check tables of `0055_checks.sql`: runs, their tests, flakes and
+//! The check tables of `0056_checks.sql`: runs, their tests, flakes and
 //! quarantine, and each agent's rounds.
 
 use rusqlite::{Connection, OptionalExtension, params};
@@ -261,7 +261,7 @@ mod tests {
 
     fn db() -> Connection {
         let db = Connection::open_in_memory().unwrap();
-        db.execute_batch(include_str!("../../migrations/0055_checks.sql"))
+        db.execute_batch(include_str!("../../migrations/0056_checks.sql"))
             .unwrap();
         db
     }
