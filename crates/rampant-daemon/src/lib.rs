@@ -79,6 +79,7 @@ mod live;
 mod mcp;
 pub(crate) mod merge;
 mod merge_removal;
+mod metrics;
 mod moves;
 pub mod outbox;
 pub mod ownership;
