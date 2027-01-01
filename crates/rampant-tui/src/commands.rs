@@ -125,13 +125,9 @@ pub fn run(app: &mut App, cmd: Cmd, out: &mut Out) -> bool {
         Cmd::ToggleBrowser
         | Cmd::MaximiseBrowser
         | Cmd::ClearBrowserData
-        | Cmd::AnnotatePage
-        | Cmd::ToggleBrowserNotes
         | Cmd::ToggleDevice
         | Cmd::ChooseDevice
-        | Cmd::CloseDevice
-        | Cmd::LookBackDevice
-        | Cmd::InspectDevice => return crate::external::command(app, cmd, out),
+        | Cmd::CloseDevice => return crate::external::command(app, cmd, out),
         // What a chat or a terminal does, asked where neither has the
         // keyboard.
         Cmd::ApproveRequest | Cmd::DenyRequest => crate::chat::reply_keys::run(app, cmd, out),
@@ -339,13 +335,9 @@ mod tests {
         "reveal-in-finder",
         "recently-removed",
         "close-project",
-        "annotate-page",
-        "toggle-browser-notes",
         "toggle-browser",
         "toggle-device",
         "close-device",
-        "look-back-device",
-        "inspect-device",
         "choose-device",
         "maximise-browser",
         "clear-browser-data",

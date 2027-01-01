@@ -1,5 +1,0 @@
-#!/usr/bin/env bash
-# Soaks rampant on a throwaway channel and checks its invariants; see
-# `scripts/soak --help`.
-set -euo pipefail
-exec python3 -I "$(dirname "${BASH_SOURCE[0]}")/soak.py" "$@"

@@ -223,7 +223,6 @@ const DIRECT_GROUPS: &[(&str, &[Row])] = &[
             .needs(Needs::Panes),
             row(&["toggle-zoom"], &["⌃⌘Z", "⇧⌘↩"], "zoom").needs(Needs::Panes),
             row(&["close-pane"], &["⌘W"], "close pane").needs(Needs::Closes),
-            row(&["annotate-page"], &["⇧⌘M"], "annotate the local page"),
         ],
     ),
     (

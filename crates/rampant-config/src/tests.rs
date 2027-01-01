@@ -1021,6 +1021,15 @@ fn keys_report_lines_and_suggest_commands() {
             ]
         );
     }
+    {
+        // A command the terminal UI dropped is skipped without a word.
+        let parsed =
+            parse("keys:\n  prefix:\n    b: inspect-device\n  direct:\n    cmd-m: annotate-page\n");
+        assert!(rendered(&parsed).is_empty());
+        let keys = parsed.config.unwrap().keys;
+        assert_eq!(keys.line_of(false, "b"), None);
+        assert_eq!(keys.line_of(true, "cmd-m"), None);
+    }
 }
 
 #[test]

@@ -91,7 +91,7 @@ lto = "thin"
 debug = "line-tables-only"
 split-debuginfo = "packed"
 
-# Release, line tables included, for `scripts/bench` and profiling with
+# Release, line tables included, for profiling with
 # `sample` or samply. Without `RAMPANT_CHANNEL`, binaries built with it run on
 # the stable channel, as a release build does.
 [profile.perf]

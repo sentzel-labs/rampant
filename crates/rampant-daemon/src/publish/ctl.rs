@@ -23,8 +23,8 @@ use crate::{Shared, launch, live, now_ms, resume, stop};
 /// request, which it does before it loads anything.
 const OPEN_WAIT: Duration = Duration::from_secs(3);
 /// The connection to the UI closed with a request unanswered.
-const APP_GONE: &str = "the connection to the Rampant app broke before it answered. The command may \
-                        still have run: once the app is back, check the page before you repeat it";
+const APP_GONE: &str = "the connection to Rampant's terminal UI broke before it answered. The command \
+                        may still have run: once it is back, check the page before you repeat it";
 /// How long a browser request waits for the actor to say whose page it is.
 const STORE_WAIT: Duration = Duration::from_secs(10);
 

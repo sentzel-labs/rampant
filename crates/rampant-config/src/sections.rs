@@ -140,6 +140,13 @@ impl Merge<'_> {
             }
             Table::Prefix => keys::parse_sequence(&entry.key).map(|_| ()),
         };
+        // A command the terminal UI dropped: skipped, so old configs load.
+        if table != Table::Composer
+            && let Ok(text) = scalar(&entry.value, "a command")
+            && keys::REMOVED_COMMAND_NAMES.contains(&text.trim())
+        {
+            return;
+        }
         let parsed = key
             .and_then(|()| scalar(&entry.value, "a command"))
             .and_then(|text| {

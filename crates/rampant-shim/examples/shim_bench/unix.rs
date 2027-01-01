@@ -94,7 +94,7 @@ impl Rng {
     }
 }
 
-/// Line `n` of the flood, as `scripts/bench`'s generator prints it.
+/// Line `n` of the flood.
 fn flood_line(n: u64) -> String {
     const COLOURS: [&str; 4] = ["\x1b[32m", "\x1b[33m", "\x1b[36m", "\x1b[35m"];
     format!(
@@ -172,7 +172,7 @@ fn redraw_frame(n: u64) -> String {
 fn chunks(scenario: &str, file: Option<&Path>) -> Vec<(f64, Vec<u8>)> {
     match scenario {
         "flood" => {
-            // Written every 5 ms, like `scripts/bench`'s generator.
+            // Written every 5 ms.
             let mut out = Vec::new();
             let mut n = 0u64;
             let steps = (SECONDS / 0.005) as u64;

@@ -92,21 +92,11 @@ upgrade-test *args:
 update-test *args:
     scripts/update-test "$@"
 
-# Benchmark rampant on a scaled fixture: `just bench run`, then `compare` or
-# `report` its JSON (see `scripts/bench --help`)
-bench *args:
-    scripts/bench "$@"
-
 # Time a one-letter History browse over a heavy user's index; its wall-clock
 # budget is kept out of `just check`, where parallel load skews it
 bench-history:
     scripts/nextest --target-dir target/test -p rampant-history --lib \
       --locked --run-ignored ignored-only --no-capture -E 'test(a_one_letter_browse_answers_within_50_ms)'
-
-# Soak rampant on a throwaway channel: fake agents, floods, kill -9 of rampantd
-# and shims, restarts, with invariant checks (see `scripts/soak --help`)
-soak *args:
-    scripts/soak "$@"
 
 # Lint the GitHub workflows, their scripts with shellcheck
 # (.github/actionlint.yaml holds the ignored findings)

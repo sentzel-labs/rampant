@@ -301,12 +301,6 @@ pub const SPECS: &[Spec] = &[
         "shell kill",
     ),
     spec(
-        "annotate-page",
-        "Annotate the local page",
-        Group::Panes,
-        "browser web page mark area region screenshot capture note comment",
-    ),
-    spec(
         "toggle-browser",
         "Toggle the local page",
         Group::Panes,
@@ -318,18 +312,6 @@ pub const SPECS: &[Spec] = &[
         "Hide device",
         Group::Panes,
         "ios simulator iphone ipad open start phone screen",
-    ),
-    spec(
-        "look-back-device",
-        "Look back on device",
-        Group::Panes,
-        "ios simulator recording timeline replay history crash scrub past",
-    ),
-    spec(
-        "inspect-device",
-        "Inspect device",
-        Group::Panes,
-        "ios simulator element view source code annotate note point pick",
     ),
     spec(
         "close-device",
@@ -355,12 +337,6 @@ pub const SPECS: &[Spec] = &[
         "Clear browser data",
         Group::Panes,
         "local page project cookies logins sign out site storage cache reset",
-    ),
-    spec(
-        "toggle-browser-notes",
-        "Show browser notes",
-        Group::Panes,
-        "browser web page annotate tray notes kept marked areas",
     ),
     spec(
         "toggle-popup",

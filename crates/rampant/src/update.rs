@@ -239,11 +239,11 @@ fn progress_printer() -> impl FnMut(Progress) {
     }
 }
 
-/// Whether an app is connected to the channel's rampantd, which holds the
+/// Whether a terminal UI is connected to the channel's rampantd, which holds the
 /// channel's UI lock for it.
 fn app_connected(paths: &ChannelPaths) -> bool {
     File::open(paths.data_dir.join(UI_LOCK)).is_ok_and(|file| file.try_lock().is_err())
 }
 
-/// rampantd's lock for a connected app (`rampant_daemon::publish::UI_LOCK`).
+/// rampantd's lock for a connected terminal UI (`rampant_daemon::publish::UI_LOCK`).
 const UI_LOCK: &str = "ui.lock";

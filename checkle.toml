@@ -30,10 +30,6 @@ name = "install-sh"
 command = ["scripts/test-install-sh"]
 
 [[check]]
-name = "bench"
-command = ["python3", "-I", "scripts/test-bench"]
-
-[[check]]
 name = "test-procs"
 command = ["scripts/test-test-procs"]
 
@@ -113,7 +109,6 @@ checks = [
   "file-picker",
   "install-sh",
   "claude-cargo-guard",
-  "bench",
   "test-procs",
   "prepare-check",
   "local-check-route",

@@ -52,15 +52,7 @@ pub fn command(app: &mut App, cmd: Cmd, out: &mut Out) -> bool {
             Tone::Plain,
             "Pages open in your browser: clear their site data there",
         ),
-        Cmd::AnnotatePage | Cmd::ToggleBrowserNotes => out.message(
-            Tone::Plain,
-            "There are no page notes: pages open in your browser",
-        ),
         Cmd::ToggleDevice | Cmd::ChooseDevice | Cmd::CloseDevice => device::command(app, cmd, out),
-        Cmd::LookBackDevice | Cmd::InspectDevice => out.message(
-            Tone::Plain,
-            "There is no device look-back or inspector: the device shows in Simulator.app",
-        ),
         _ => return false,
     }
     true

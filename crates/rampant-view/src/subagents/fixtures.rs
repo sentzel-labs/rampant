@@ -257,12 +257,12 @@ pub fn report(n: &str, title: &str, model: Option<&str>, outcome: SubagentOutcom
                 tokens: Some(48_200),
                 files: vec![
                     FileStat {
-                        path: "crates/rampant-app/src/chat/dock.rs".into(),
+                        path: "crates/rampant-tui/src/chat/dock/mod.rs".into(),
                         added: 42,
                         removed: 7,
                     },
                     FileStat {
-                        path: "crates/rampant-app/src/chat/rows.rs".into(),
+                        path: "crates/rampant-tui/src/chat/reading.rs".into(),
                         added: 3,
                         removed: 1,
                     },
@@ -290,7 +290,7 @@ pub fn approval(n: &str) -> OpenRequest {
         },
         req: Request::Approval {
             tool: "Bash".into(),
-            input: serde_json::json!({"command": "cargo test -p rampant-app"}),
+            input: serde_json::json!({"command": "cargo test -p rampant-tui"}),
             item: Some(step_id(n, 13)),
             always: None,
             options: None,

@@ -360,16 +360,21 @@ pub const COMMAND_NAMES: &[&str] = &[
     "reveal-in-finder",
     "recently-removed",
     "close-project",
-    "annotate-page",
-    "toggle-browser-notes",
     "toggle-browser",
     "maximise-browser",
     "clear-browser-data",
     "toggle-device",
     "close-device",
+    "choose-device",
+];
+
+/// Commands the desktop app had and the terminal UI dropped. A binding
+/// naming one is skipped without a word, so older configs still load.
+pub const REMOVED_COMMAND_NAMES: &[&str] = &[
+    "annotate-page",
+    "toggle-browser-notes",
     "look-back-device",
     "inspect-device",
-    "choose-device",
 ];
 
 /// The commands a key of `keys.composer` can name.
@@ -538,7 +543,6 @@ pub const DEFAULT_DIRECT: &[(&str, &str)] = &[
     ("ctrl-shift-w", "close-pane"),
     ("ctrl-shift-b", "toggle-changes"),
     ("ctrl-shift-x", "toggle-sidebar"),
-    (ANNOTATE_PAGE, "annotate-page"),
     ("ctrl-shift-a", "next-attention"),
     ("alt-pageup", "previous-message"),
     ("alt-pagedown", "next-message"),
@@ -625,7 +629,6 @@ pub const DEFAULT_DIRECT: &[(&str, &str)] = &[
     ("cmd-b", "toggle-changes"),
     ("shift-cmd-b", "maximise-changes"),
     ("ctrl-cmd-s", "toggle-sidebar"),
-    (ANNOTATE_PAGE, "annotate-page"),
     ("shift-cmd-a", "next-attention"),
     ("alt-pageup", "previous-message"),
     ("alt-pagedown", "next-message"),
@@ -680,15 +683,6 @@ pub const DEFAULT_DIRECT: &[(&str, &str)] = &[
     ("alt-cmd-8", "line-8"),
     ("alt-cmd-9", "line-9"),
 ];
-
-/// `annotate-page`'s key. Linux desktops keep Super for themselves, and
-/// Super+M quits, maximizes or opens notifications on some, so there it
-/// follows the Linux convention for an app's own keys.
-pub const ANNOTATE_PAGE: &str = if cfg!(target_os = "macos") {
-    "shift-cmd-m"
-} else {
-    "ctrl-shift-m"
-};
 
 /// Keys a terminal or the composer takes for itself; a direct binding
 /// of one hides it.

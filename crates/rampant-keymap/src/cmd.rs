@@ -286,12 +286,6 @@ pub enum Cmd {
     /// Archives and closes what the selected project has live, as its
     /// menu's "Close project" does.
     CloseProject,
-    /// Freezes the local page shown beside the chat to mark an area of
-    /// it, as its toolbar's Annotate does.
-    AnnotatePage,
-    /// Opens the notes kept on the local page beside the chat and gives
-    /// the keyboard to the first.
-    ToggleBrowserNotes,
     /// Opens or hides the local page beside the selected chat, as the
     /// globe in its header does.
     ToggleBrowser,
@@ -305,12 +299,6 @@ pub enum Cmd {
     ToggleDevice,
     /// Shuts the selected worktree's device down.
     CloseDevice,
-    /// Looks back through what happened on the device beside the chat, or
-    /// goes back to what it shows now.
-    LookBackDevice,
-    /// Points at something on the device beside the chat to get the code
-    /// that made it, or goes back to using the device.
-    InspectDevice,
     /// Lists the kinds of devices to open one.
     ChooseDevice,
     /// Runs a configured popup: the call `n` of the keymap.
@@ -477,13 +465,9 @@ impl Cmd {
             "reveal-in-finder" => RevealInFileManager,
             "recently-removed" => RecentlyRemoved,
             "close-project" => CloseProject,
-            "annotate-page" => AnnotatePage,
-            "toggle-browser-notes" => ToggleBrowserNotes,
             "toggle-browser" => ToggleBrowser,
             "toggle-device" => ToggleDevice,
             "close-device" => CloseDevice,
-            "look-back-device" => LookBackDevice,
-            "inspect-device" => InspectDevice,
             "choose-device" => ChooseDevice,
             "maximise-browser" => MaximiseBrowser,
             "clear-browser-data" => ClearBrowserData,
