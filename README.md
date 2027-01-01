@@ -41,6 +41,17 @@ brew install sentzel-labs/rampant/rampant
 curl -fsSL https://raw.githubusercontent.com/sentzel-labs/rampant/main/install.sh | bash
 ```
 
+The installer links `rampant` into a writable directory already on your
+login shell's `PATH` (`~/.local/bin`, `~/bin`, `/opt/homebrew/bin` or
+`/usr/local/bin`). With none, it offers to link it into `/usr/local/bin` with
+`sudo` (`RAMPANT_NO_SUDO=1` skips that; `RAMPANT_BIN_DIR` picks the
+directory). Otherwise it uses `~/.local/bin` and adds one
+`export PATH=…` line to the first startup file of your shell it may change
+(zsh: `.zprofile`, `.zlogin`, `.zshrc`; bash: `.bash_profile`, `.profile`,
+`.bashrc`). It skips links, such as home-manager's into the Nix store. If
+none of them may be changed, it prints what to run instead. It says where
+it linked `rampant` and whether you need a new terminal.
+
 Then run `rampant` in a terminal. It starts `rampantd` if needed and opens
 the terminal UI (`rampant-tui`); `rampant open <dir>` opens a project in it.
 Rampant installs its headless server on Linux machines you add as servers;

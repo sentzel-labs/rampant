@@ -4,7 +4,7 @@
 # Usage: curl -fsSL https://raw.githubusercontent.com/sentzel-labs/rampant/main/install.sh | bash
 #
 # Installs the latest rampant release, its binaries, into ~/.local/lib/rampant
-# on Apple silicon Macs, with the CLI linked as ~/.local/bin/rampant;
+# on Apple silicon Macs, with the CLI linked as `rampant` on your PATH;
 # `rampant` then opens the terminal UI. An installed rampant updates itself;
 # run on an existing installation, this updates it. On a Linux server
 # (x86-64 or arm64) it installs the headless server, rampantd and its
@@ -45,7 +45,7 @@ usage() {
 Usage: curl -fsSL https://raw.githubusercontent.com/sentzel-labs/rampant/main/install.sh | bash
 
 Installs the latest rampant release into ~/.local/lib/rampant on Apple
-silicon Macs, with the CLI linked as ~/.local/bin/rampant. Run `rampant` in
+silicon Macs, with the CLI linked as `rampant` on your PATH. Run `rampant` in
 a terminal to open it. On an existing installation it updates rampant
 instead. Homebrew installs it too: brew install sentzel-labs/rampant/rampant
 
@@ -56,7 +56,14 @@ Environment variables:
   RAMPANT_VERSION       Install this version (0.1.0) rather than the latest
   RAMPANT_CHANNEL       Channel name on Linux (default stable)
   RAMPANT_INSTALL_DIR   The parent of rampant/ (default ~/.local/lib)
-  RAMPANT_BIN_DIR       Where the rampant CLI is linked (default ~/.local/bin)
+  RAMPANT_BIN_DIR       Where the rampant CLI is linked. By default, on macOS,
+                        a writable directory already on your login shell's
+                        PATH (~/.local/bin, ~/bin, /opt/homebrew/bin,
+                        /usr/local/bin), else /usr/local/bin with sudo if
+                        you agree, else ~/.local/bin; on Linux ~/.local/bin.
+                        Outside PATH, an export line goes in your shell's
+                        startup file.
+  RAMPANT_NO_SUDO=1     Don't offer to link with sudo
 USAGE
 }
 
@@ -116,33 +123,106 @@ fetch() {
   log_success "Checksum verified"
 }
 
-# Links the CLI as $bin_dir/rampant, replacing an earlier link but not a file.
+# Links the CLI as $bin_dir/rampant (with sudo when $sudo_link), replacing
+# an earlier link but not a file.
 link_cli() {
   local target=$1 link="$bin_dir/rampant"
-  mkdir -p "$bin_dir"
   if [[ -e "$link" || -L "$link" ]] && [[ ! -L "$link" ]]; then
     log_warning "$link exists and isn't a link; leaving it"
     return
   fi
-  ln -sfn "$target" "$link"
+  if $sudo_link; then
+    sudo_link "$link" "$target" || log_warning "couldn't link $link; run sudo ln -sfn $target $link"
+  else
+    mkdir -p "$bin_dir"
+    ln -sfn "$target" "$link"
+  fi
 }
 
-# A copy of scripts/lib/ensure-path; keep the two alike.
-# Makes sure login shells find $1 on PATH: says so if they do, else appends
-# one export line to the shell's startup file (~/.zprofile for zsh,
-# ~/.bash_profile or ~/.profile for bash, ~/.profile otherwise) when that
-# is a regular file it may write or there is none, never twice; a file it
-# can't change, such as a link into a Nix store, gets an instruction instead.
+# Sets bin_dir, and sudo_link, to where the CLI goes: RAMPANT_BIN_DIR, else
+# a writable directory on the login shell's PATH, else /usr/local/bin with
+# sudo if you agree, else ~/.local/bin.
+choose_bin_dir() {
+  local picked
+  if [[ -n "${RAMPANT_BIN_DIR:-}" ]]; then
+    bin_dir=$RAMPANT_BIN_DIR
+    return
+  fi
+  picked="$(pick_bin_dir)"
+  if [[ -n "$picked" ]]; then
+    bin_dir=$picked
+  elif want_sudo_link; then
+    bin_dir=/usr/local/bin sudo_link=true
+  else
+    bin_dir="$HOME/.local/bin"
+  fi
+}
+
+# >>> ensure-path (install.sh has a copy; scripts/test-install-sh checks they match)
+# The login shell's PATH, or this one's when $SHELL isn't installed.
+login_path() {
+  local path
+  # shellcheck disable=SC2016 # the login shell expands it
+  if [[ -n "${SHELL:-}" ]] && command -v "$SHELL" >/dev/null 2>&1 &&
+    path="$("$SHELL" -lc 'printf %s "$PATH"' </dev/null 2>/dev/null)"; then
+    printf '%s' "$path"
+  else
+    printf '%s' "$PATH"
+  fi
+}
+
+# Whether directory $2 is on PATH-like list $1.
+on_path_list() {
+  [[ ":$1:" == *":$2:"* || ":$1:" == *":$2/:"* ]]
+}
+
+# Prints the first of ~/.local/bin, ~/bin, /opt/homebrew/bin and
+# /usr/local/bin that is on the login shell's PATH and writable (a missing
+# one under $HOME will do if its parent is), or nothing. Tests set
+# RAMPANT_SYSTEM_BIN_DIRS in place of the last two.
+pick_bin_dir() {
+  local path dir
+  path="$(login_path)"
+  # shellcheck disable=SC2086 # a space-separated list
+  for dir in "$HOME/.local/bin" "$HOME/bin" ${RAMPANT_SYSTEM_BIN_DIRS-/opt/homebrew/bin /usr/local/bin}; do
+    on_path_list "$path" "$dir" || continue
+    if [[ -d "$dir" && -w "$dir" ]] ||
+      [[ ! -e "$dir" && ! -L "$dir" && "$dir" == "$HOME"/* && -w "$(dirname "$dir")" ]]; then
+      printf '%s\n' "$dir"
+      return
+    fi
+  done
+}
+
+# Whether to link into /usr/local/bin with sudo: asks, default yes, when
+# there is a terminal and sudo, unless RAMPANT_NO_SUDO=1.
+want_sudo_link() {
+  local answer
+  [[ "${RAMPANT_NO_SUDO:-}" != 1 && -t 1 ]] && command -v sudo >/dev/null 2>&1 &&
+    (: </dev/tty) 2>/dev/null || return 1
+  read -r -p "Link rampant into /usr/local/bin (needs sudo)? [Y/n] " answer </dev/tty || return 1
+  [[ -z "$answer" || "$answer" == [yY]* ]]
+}
+
+# Links $2 as $1 with sudo, creating its directory.
+sudo_link() {
+  sudo mkdir -p "$(dirname "$1")" && sudo ln -sfn "$2" "$1"
+}
+
+# Makes sure login shells find $1, where rampant ($2, the installed CLI) is
+# linked, and says so in one line: appends one export line to the first of
+# the shell's startup files (zsh: .zprofile, .zlogin, .zshrc; bash:
+# .bash_profile, .profile, .bashrc; else .profile) that is a regular file it
+# may write, or absent, skipping links such as home-manager's into the Nix
+# store; never twice. With none, it says what to run instead.
 ensure_on_path() {
-  local dir=$1 shell file line login_path
+  local dir=$1 cli=${2:-} shell file line target=""
   shell="$(basename "${SHELL:-sh}")"
+  local files=()
   case "$shell" in
-    zsh) file="${ZDOTDIR:-$HOME}/.zprofile" ;;
-    bash)
-      file="$HOME/.bash_profile"
-      [[ -e "$file" || -L "$file" || ! -e "$HOME/.profile" ]] || file="$HOME/.profile"
-      ;;
-    *) file="$HOME/.profile" shell=sh ;;
+    zsh) files=("${ZDOTDIR:-$HOME}/.zprofile" "${ZDOTDIR:-$HOME}/.zlogin" "${ZDOTDIR:-$HOME}/.zshrc") ;;
+    bash) files=("$HOME/.bash_profile" "$HOME/.profile" "$HOME/.bashrc") ;;
+    *) files=("$HOME/.profile") ;;
   esac
   if [[ "$dir" == "$HOME/.local/bin" ]]; then
     # shellcheck disable=SC2016
@@ -150,27 +230,37 @@ ensure_on_path() {
   else
     line="export PATH=\"$dir:\$PATH\""
   fi
-  # shellcheck disable=SC2016 # the login shell expands it
-  login_path="$("$shell" -lc 'printf %s "$PATH"' </dev/null 2>/dev/null)" || login_path=$PATH
-  if [[ ":$login_path:" == *":$dir:"* || ":$login_path:" == *":$dir/:"* ]]; then
+  if on_path_list "$(login_path)" "$dir"; then
+    echo "rampant is linked in $dir, on your PATH"
     return
   fi
-  if [[ -f "$file" && ! -L "$file" ]] && grep -qxF "$line" "$file"; then
-    echo "$dir is added to PATH in $file; open a new terminal to use it"
+  for file in "${files[@]}"; do
+    # Added already: a new terminal has it.
+    [[ -f "$file" ]] && grep -qxF "$line" "$file" && return
+  done
+  for file in "${files[@]}"; do
+    if [[ -L "$file" ]]; then continue; fi
+    if [[ -f "$file" && -w "$file" ]] || [[ ! -e "$file" && -w "$(dirname "$file")" ]]; then
+      target=$file
+      break
+    fi
+  done
+  if [[ -z "$target" ]]; then
+    echo "rampant is linked in $dir, which isn't on your PATH, and no startup file (${files[*]}) may be changed; run sudo ln -sfn ${cli:-$dir/rampant} /usr/local/bin/rampant, or with home-manager set home.sessionPath = [ \"$dir\" ];"
     return
   fi
-  if [[ -L "$file" || (-e "$file" && (! -f "$file" || ! -w "$file")) ||
-    (! -e "$file" && ! -w "$(dirname "$file")") ]]; then
-    echo "$dir isn't on your PATH, and $file isn't a file rampant may change; add $line to your shell's startup (with home-manager: home.sessionPath = [ \"$dir\" ];)"
-    return
-  fi
-  printf '\n# Added by the rampant installer\n%s\n' "$line" >>"$file"
-  echo "$dir isn't on your PATH: added $line to $file; open a new terminal to use it"
+  printf '\n# Added by the rampant installer\n%s\n' "$line" >>"$target"
+  echo "rampant is linked in $dir: added $line to $target; open a new terminal to use it"
 }
+# <<< ensure-path
 
 path_hint() {
   local found
-  ensure_on_path "$bin_dir"
+  if $sudo_link; then
+    echo "rampant is linked in $bin_dir, on the default PATH; open a new terminal if rampant isn't found"
+  else
+    ensure_on_path "$bin_dir" "$1"
+  fi
   found="$(command -v rampant 2>/dev/null || true)"
   if [[ -n "$found" && "$found" != "$bin_dir/rampant" ]]; then
     log_warning "rampant on your PATH is $found, not $bin_dir/rampant"
@@ -184,12 +274,22 @@ json_string() {
 }
 
 install_macos() {
-  local dest="${RAMPANT_INSTALL_DIR:-$HOME/.local/lib}" tree cli
-  mkdir -p "$dest" "$bin_dir"
+  local dest="${RAMPANT_INSTALL_DIR:-$HOME/.local/lib}" tree cli recorded=""
+  mkdir -p "$dest"
   dest="$(cd "$dest" && pwd -P)"
-  bin_dir="$(cd "$bin_dir" && pwd -P)"
   tree="$dest/rampant"
   cli="$tree/rampant"
+  # An installation keeps the link it has, unless RAMPANT_BIN_DIR moves it.
+  [[ ! -f "$tree/.rampant-links" ]] ||
+    recorded="$(sed -n 's/^\["\(.*\)"\]$/\1/p' "$tree/.rampant-links")"
+  if [[ -n "$recorded" && -z "${RAMPANT_BIN_DIR:-}" ]]; then
+    bin_dir="$(dirname "$recorded")"
+    [[ -w "$bin_dir" ]] || sudo_link=true
+  else
+    choose_bin_dir
+  fi
+  $sudo_link || mkdir -p "$bin_dir"
+  [[ ! -d "$bin_dir" ]] || bin_dir="$(cd "$bin_dir" && pwd -P)"
   if [[ -e "$tree" || -L "$tree" ]]; then
     # rampant update swaps the tree in place and restarts rampantd into it.
     [[ -x "$cli" && -f "$tree/.rampant-channel" ]] ||
@@ -222,11 +322,13 @@ install_macos() {
     mv "$stage/rampant-macos" "$tree"
     log_success "Installed $tree"
   fi
+  [[ "$recorded" == "$bin_dir/rampant" || ! -d "$tree" ]] ||
+    printf '[%s]\n' "$(json_string "$bin_dir/rampant")" >"$tree/.rampant-links"
   link_cli "$cli"
   echo
   log_success "rampant $("$cli" --version | awk '{ print $2 }') is installed. Open it in a terminal with:"
   echo "  rampant"
-  path_hint
+  path_hint "$cli"
 }
 
 install_linux() {
@@ -255,7 +357,7 @@ install_linux() {
   fi
   echo
   log_success "rampant $("$cli" --version | awk '{ print $2 }') (headless) is installed in $dest/$dir_name."
-  path_hint
+  path_hint "$cli"
 }
 
 main() {
@@ -273,6 +375,8 @@ main() {
   if [[ -n "$version" && ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     die "RAMPANT_VERSION isn't a version like 0.1.0: $version"
   fi
+  # macOS picks its own (choose_bin_dir); Linux's installer records the
+  # directory, so it stays where `install --uninstall` looks by default.
   bin_dir="${RAMPANT_BIN_DIR:-$HOME/.local/bin}"
   local platform
   platform="$(detect_platform)"
@@ -291,6 +395,7 @@ main() {
 
 version=""
 bin_dir=""
+sudo_link=false
 work=""
 stage_dirs=()
 main "$@"

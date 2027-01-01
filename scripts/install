@@ -10,7 +10,7 @@ usage() {
   fi
   cat <<'USAGE'
 Usage: scripts/install [--channel CHANNEL] [--dest DIR] [--bin-dir DIR]
-                       [--no-build] [--link]
+                       [--no-build] [--link] [--no-sudo]
        scripts/install --uninstall [--channel CHANNEL] [--dest DIR]
                        [--bin-dir DIR]
 
@@ -23,28 +23,35 @@ which restarts rampantd as this build (shims keep running), and waits
 until rampantd has recovered; a rampantd serving the channel outside the
 LaunchAgent is replaced by one under it. Running it again is the upgrade.
 
-On the stable channel it links the tree's CLI into the bin directory as
-`rampant`, creating the directory, if the name is free or a link to an
-installation of the channel; another channel's CLI is linked, as
-`rampant-CHANNEL`, only with --link. When the bin directory isn't on a
-login shell's PATH, it adds an export line to the shell's startup file
-(~/.zprofile for zsh, ~/.bash_profile or ~/.profile for bash) if that is a
-writable regular file, once; otherwise it prints what to add. `rampant`
-then opens the terminal UI. (For a development build, use `just dev`,
+On the stable channel it links the tree's CLI as `rampant`, if the name is
+free or a link to an installation of the channel, into a bin directory:
+--bin-dir, else the first writable one on your login shell's PATH of
+~/.local/bin, ~/bin, /opt/homebrew/bin and /usr/local/bin, else
+/usr/local/bin with sudo if you agree (asked on a terminal), else
+~/.local/bin. Another channel's CLI is linked, as `rampant-CHANNEL`, into
+--bin-dir (default ~/.local/bin) only with --link. When the bin directory
+isn't on the login shell's PATH, it adds an export line, once, to the first
+of the shell's startup files (zsh: .zprofile, .zlogin, .zshrc; bash:
+.bash_profile, .profile, .bashrc; else .profile) that is a writable regular
+file or absent; with none it prints what to run. The tree's .rampant-links
+records the link. `rampant` then opens the terminal UI. (For a development build, use `just dev`,
 which installs nothing.)
 
 --uninstall unloads the channel's LaunchAgent unless it runs another
 installation's rampantd, stops rampantd (shims keep running), removes the
-link if it points into the tree and deletes the tree. With the tree gone
+link, wherever .rampant-links recorded it, if it points into the tree, and
+deletes the tree. With the tree gone
 already, it still unloads the LaunchAgent and removes the link. The
 channel's data (`rampant ctl channel` prints where) stays.
 
   --channel CHANNEL  default stable
   --dest DIR         default ~/.local/lib
-  --bin-dir DIR      default ~/.local/bin
+  --bin-dir DIR      link the CLI here (see above)
   --no-build         use the binaries already in target/release
   --link             also link a channel other than stable into the bin
                      directory
+  --no-sudo          don't offer to link into /usr/local/bin with sudo
+                     (or set RAMPANT_NO_SUDO=1)
 USAGE
 }
 
@@ -60,6 +67,7 @@ bin_dir="$HOME/.local/bin"
 build=true
 uninstall=false
 link_cli=false
+bin_dir_given=false
 while (($#)); do
   case "$1" in
     --channel | --dest | --bin-dir)
@@ -67,12 +75,13 @@ while (($#)); do
       case "$1" in
         --channel) channel=$2 ;;
         --dest) dest=$2 ;;
-        --bin-dir) bin_dir=$2 ;;
+        --bin-dir) bin_dir=$2 bin_dir_given=true ;;
       esac
       shift
       ;;
     --no-build) build=false ;;
     --link) link_cli=true ;;
+    --no-sudo) export RAMPANT_NO_SUDO=1 ;;
     --uninstall) uninstall=true ;;
     -h | --help) usage; exit 0 ;;
     *) usage >&2; exit 2 ;;
@@ -102,8 +111,20 @@ else
 fi
 
 if $uninstall && ! $build; then usage >&2; exit 2; fi
+# shellcheck disable=SC1091 # checked on its own
+source "$root/scripts/lib/ensure-path"
+sudo_link=false
 if ! $uninstall; then
-  mkdir -p "$dest" "$bin_dir"
+  if [[ "$channel" == stable ]] && ! $bin_dir_given; then
+    picked="$(pick_bin_dir)"
+    if [[ -n "$picked" ]]; then
+      bin_dir=$picked
+    elif want_sudo_link; then
+      bin_dir=/usr/local/bin sudo_link=true
+    fi
+  fi
+  mkdir -p "$dest"
+  $sudo_link || mkdir -p "$bin_dir"
 fi
 # Absolute, so the link and the LaunchAgent name the tree wherever they
 # are used from.
@@ -149,10 +170,21 @@ if $uninstall; then
     rm -f "$plist"
     echo "unloaded the LaunchAgent of channel $channel"
   fi
-  if [[ -L "$link" && "$(readlink "$link")" == "$cli" ]]; then
-    rm "$link"
-    echo "removed $link"
+  links=("$link")
+  if $present && [[ -f "$tree/.rampant-links" ]]; then
+    while IFS= read -r recorded; do
+      [[ "$recorded" == "$link" ]] || links+=("$recorded")
+    done < <(python3 -I -c 'import json, sys; print(*json.load(open(sys.argv[1])), sep="\n")' "$tree/.rampant-links")
   fi
+  for recorded in "${links[@]}"; do
+    [[ -L "$recorded" && "$(readlink "$recorded")" == "$cli" ]] || continue
+    if [[ -w "$(dirname "$recorded")" ]]; then
+      rm "$recorded"
+    else
+      sudo rm "$recorded"
+    fi
+    echo "removed $recorded"
+  done
   if $present; then
     rm -rf "$tree"
     echo "removed $tree"
@@ -219,26 +251,33 @@ if [[ "$channel" != stable ]] && ! $link_cli; then
 elif [[ -L "$link" && "$(readlink "$link")" == "$cli" ]]; then
   echo "kept $link -> $cli"
   linked=true
+elif [[ ! -e "$link" && ! -L "$link" ]] && $sudo_link; then
+  sudo_link "$link" "$cli" || die "couldn't link $link"
+  echo "linked $link -> $cli"
+  linked=true
 elif [[ ! -e "$link" && ! -L "$link" ]]; then
   ln -s "$cli" "$link"
   echo "linked $link -> $cli"
   linked=true
 elif [[ -L "$link" && "$(readlink "$link")" == */"$name/rampant" ]]; then
   # The channel's tree at another destination.
-  ln -sfh "$cli" "$link"
+  if $sudo_link; then sudo ln -sfh "$cli" "$link"; else ln -sfh "$cli" "$link"; fi
   echo "relinked $link -> $cli"
   linked=true
 else
   echo "skipped the CLI link: $link exists and isn't a link to an installation"
 fi
-if $linked; then
-  "$root/scripts/lib/ensure-path" "$bin_dir"
+if $linked && $sudo_link; then
+  echo "rampant is linked in $bin_dir, on the default PATH; open a new terminal if rampant isn't found"
+elif $linked; then
+  ensure_on_path "$bin_dir" "$cli"
 fi
 
 uninstall_cmd=(just uninstall)
 [[ "$channel" == stable ]] || uninstall_cmd+=(--channel "$channel")
 [[ "$dest" == "$HOME/.local/lib" ]] || uninstall_cmd+=(--dest "$dest")
-[[ "$bin_dir" == "$HOME/.local/bin" ]] || uninstall_cmd+=(--bin-dir "$bin_dir")
+# Uninstall finds a link it picked from .rampant-links.
+! $bin_dir_given || [[ "$bin_dir" == "$HOME/.local/bin" ]] || uninstall_cmd+=(--bin-dir "$bin_dir")
 echo
 if $linked; then
   echo "open it:    $name"
