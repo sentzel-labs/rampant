@@ -9,7 +9,8 @@
 //! differ from its merge base with its base and no evaluation was made of
 //! that tree, an evaluator session starts in the worktree. It is its own
 //! session, named "Evaluator", with no parent and no history: its one
-//! prompt carries the task (the worker's first prompt), the evidence
+//! prompt carries the task (its ledger task, else the worker's first
+//! prompt), the evidence
 //! ([`rampant_protocol::Evidence::to_markdown`]) and the diff against the
 //! merge base, and asks for a final `VERDICT: approve|reject|escalate`
 //! line with reasons.
@@ -229,8 +230,42 @@ fn evaluated(db: &Connection, t: &Target) -> rusqlite::Result<bool> {
     )
 }
 
-/// The worker's first prompt, as the task.
-fn task(shared: &Shared, worker: Option<&str>) -> String {
+/// The task of the ledger task the worktree at `path` (or `worker`) runs:
+/// its title, body and acceptance criteria.
+pub(crate) fn ledger_task(
+    db: &Connection,
+    path: &str,
+    worker: Option<&str>,
+) -> rusqlite::Result<Option<String>> {
+    let row: Option<(String, String, String)> = db
+        .query_row(
+            "SELECT title, body, accept FROM ledger_tasks \
+             WHERE worktree = ?1 OR (?2 IS NOT NULL AND session_id = ?2) \
+             ORDER BY task_id DESC LIMIT 1",
+            params![path, worker],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?;
+    Ok(row.map(|(title, body, accept)| {
+        let mut text = format!("# {}\n", title.trim());
+        if !body.trim().is_empty() {
+            text.push_str(&format!("\n{}\n", body.trim()));
+        }
+        if !accept.trim().is_empty() {
+            text.push_str(&format!("\n## Acceptance criteria\n\n{}\n", accept.trim()));
+        }
+        text
+    }))
+}
+
+/// The ledger task of the worktree at `path`, else the worker's first
+/// prompt, as the task.
+fn task(shared: &Shared, path: &str, worker: Option<&str>) -> String {
+    match ledger_task(&shared.db(), path, worker) {
+        Ok(Some(task)) => return task,
+        Ok(None) => {}
+        Err(e) => eprintln!("rampantd: ledger task of {path}: {e}"),
+    }
     let first = worker
         .and_then(|w| shared.engine().user_messages(w).ok())
         .and_then(|items| {
@@ -340,7 +375,7 @@ fn start(
     };
     let text = prompt(
         harness,
-        &task(shared, worker),
+        &task(shared, &t.worktree.path, worker),
         &evidence.to_markdown(),
         &diff,
         &t.target,
@@ -626,6 +661,27 @@ mod tests {
         assert!(parse_verdict("Looks good to me").is_none());
         assert!(parse_verdict("VERDICT: maybe").is_none());
         assert!(parse_verdict("verdicts: approve").is_none());
+    }
+
+    #[test]
+    fn a_ledger_task_is_the_task() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::db::open(&dir.path().join(crate::db::DB_FILE)).unwrap();
+        assert_eq!(ledger_task(&db, "/w", None).unwrap(), None);
+        db.execute(
+            "INSERT INTO ledger_tasks (project_id, title, body, accept, state, worktree, \
+             session_id, created_ms, updated_ms) \
+             VALUES ('p', 'Add login', 'With email.', 'Tests pass.', 'running', '/w', 's1', 0, 0)",
+            [],
+        )
+        .unwrap();
+        let text = ledger_task(&db, "/w", None).unwrap().unwrap();
+        assert_eq!(
+            text,
+            "# Add login\n\nWith email.\n\n## Acceptance criteria\n\nTests pass.\n"
+        );
+        assert!(ledger_task(&db, "/other", Some("s1")).unwrap().is_some());
+        assert!(ledger_task(&db, "/other", Some("s2")).unwrap().is_none());
     }
 
     #[test]

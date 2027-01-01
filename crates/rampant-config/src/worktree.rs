@@ -585,7 +585,13 @@ pub fn parse_project(text: &str, defaults: &Defaults) -> Result<Project, String>
 fn settings(parent: &str) -> &'static [&'static str] {
     match parent {
         "" => &[
-            "checks", "ci", "devices", "ledger", "protected", "review", "worktree",
+            "checks",
+            "ci",
+            "devices",
+            "ledger",
+            "protected",
+            "review",
+            "worktree",
         ],
         "ledger" => &["max_running"],
         "ci" => &["notify_success"],
