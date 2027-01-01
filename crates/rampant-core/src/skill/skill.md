@@ -117,6 +117,22 @@ in. Before merging, run `rampant skill merge` and follow it: a merged worktree i
 removed when your turn ends, and you with it, unless told to keep it. To rebase with
 uncommitted changes, follow `rampant skill rebase`.
 
+### Task ledger
+
+A project's ledger holds tasks for later agents, each run in a worktree of
+its own once the tasks it comes after are merged. Add follow-up work there
+instead of doing it yourself when it is out of your task's scope.
+
+```sh
+rampant task add --title "Parse the key" --body "..." --accept "a test covers it"
+rampant task add --title "Use the key" --after 4 --priority 1
+rampant task list                           # --json, --state ready, --all
+rampant task show 5
+```
+
+Rampant starts agents on ready tasks only where `.rampant.yaml` sets
+`ledger: { max_running: N }`. A worker of a task finishes by merging.
+
 ### Continue in another worktree
 
 When the user asks you to continue this work in a worktree, or in another
