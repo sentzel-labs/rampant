@@ -100,6 +100,14 @@ Rampant covers most of the day-to-day workflow of [Orca](https://github.com/stab
 - **Every harness has its own TUI.** Switching between Claude Code and Pi in tmux means having to deal with different terminal interfaces, shortcuts, and tooling. Rampant has them behind a consistent chat UI with shared commands, shortcuts, and skills, so switching harnesses feels like switching models rather than switching apps. Pi was partially a solution to this, but who wants to run a harness within a harness.
 - **Everything beyond panes is a hack.** Tmux only gives you terminal panes, so even a [project sidebar](https://workmux.dev/guide/sidebar/) means running a separate TUI process in a split inside every single window. In Rampant, the sidebar, diff panel, search, and notifications are part of one terminal UI that a daemon keeps fed, however many windows and splits you have.
 
+## Developing
+
+`just dev` runs this checkout like a dev server. It builds the debug binaries into `target/debug`, starts their `rampantd` as a child of the script (no LaunchAgent, nothing installed or linked), and opens the terminal UI in the foreground. Everything the run stores (data, `config.yaml`, logs) lives in `target/dev-home`; sockets go in `target/dev-home/run`, or, when the checkout's path is too deep for a socket path, in a hashed directory under `/tmp/rampant-UID` that is removed when the run ends. Agents and terminals the run starts find `target/debug`'s `rampant` first on `PATH`.
+
+The sources are watched. When a change builds, `rampantd` restarts as the new build (agents and terminals keep running) and the TUI restarts into it where you were. When a build fails, the last good one keeps running, and the errors go to `target/dev-home/build.log`. Quitting the TUI or pressing ⌃C stops `rampantd` and every shim, agent and terminal of the run. `just dev --headless` runs without a TUI (`just dev-tui` opens one on it), and `just dev-clean` deletes `target/dev-home`.
+
+Only an installed `rampant` (`just install`, or `install.sh`) goes on your `PATH`.
+
 ## Credits
 
 - [Chasm](https://github.com/raine/chasm) by Raine Virta (MIT), which Rampant is forked from.
