@@ -66,7 +66,7 @@ chat and can pause or stop it. Stop it once it has served its purpose.
   words like "new"; dates like "posted this week" work) and `brief` gives the
   criteria and exclusions, e.g. `"matches": "The issue reports a crash on
   startup.", "brief": "Exclude feature requests."`. Omit `model` for a cheap
-  default, or name a `Claude`, `Codex` or `Pi` one:
+  default, or name a `Claude` or `Pi` one:
   `"model": {"harness": "Claude", "model": "haiku"}`.
 - `trigger`:
   - `New`: qualifying items first seen after the silent first scan (sort newest

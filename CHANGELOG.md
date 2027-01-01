@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Breaking: Codex, Antigravity and OpenCode support is removed; Rampant runs Claude Code and Pi. Sessions those harnesses left stay in the history, but can no longer be continued. `rampant ctl session new --ask-approvals` and `rampant act new-session --ask-approvals` are gone, as neither harness takes the setting.
 - Breaking: Rampant now runs in your terminal. The desktop app is gone: run `rampant` in a terminal to open the terminal UI (`rampant-tui`), with the same sidebar, chats, tabs and splits, shells, changes panel, History, palette, settings and status bar, driven by the same `rampantd`. Agents and terminals keep running when you quit it or close the terminal.
 - New: Install with Homebrew (`brew install sentzel-labs/rampant/rampant`), `install.sh` on macOS and Linux, or `install.ps1` on Windows. Releases are tarballs of `rampant`, `rampantd`, `rampant-shim` and `rampant-tui`; `rampant update` replaces an installed tree in place, and Homebrew installs update with `brew upgrade rampant`.
 - New: `rampant open <dir>` opens a project in the running terminal UI, or starts it there. `rampant open <link>` and pasting a `rampant://` link go to a session; links are no longer registered with the system.

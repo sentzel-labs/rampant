@@ -20,7 +20,7 @@ Take these out of the task text and pass them to every `rampant agent new`.
 They never go in a prompt.
 
 - `-a <name>` or `--agent <name>`: `--harness <name>` when it is
-  `claude`, `agy`, `pi`, `codex` or `opencode`, else `-a <name>` (a
+  `claude` or `pi`, else `-a <name>` (a
   preset).
 - `--harness`, `--model`, `--effort`, `--base <rev>`: as given.
 - `--project <name>`: start the worktree in that project, named as

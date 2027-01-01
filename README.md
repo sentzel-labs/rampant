@@ -1,6 +1,6 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg"><img src="assets/logo-light.svg" alt="Rampant" width="224"></picture>
 
-> Cross-harness agent session manager
+> Agent session manager for Claude Code and Pi
 
 A terminal coding agent workspace with a built-in terminal multiplexer.
 
@@ -10,7 +10,7 @@ It's built to replace tmux without breaking muscle memory. There are prefix-base
 
 ## What it does
 
-- Runs Claude Code, Codex, Antigravity, Pi, and OpenCode in the same chat UI, with session rewind (including files), fork, `/side` chats, and cross-harness handoff.
+- Runs Claude Code and Pi in the same chat UI, with session rewind (including files), fork, `/side` chats, and cross-harness handoff.
 - Runs shells (`alacritty_terminal` in per-process shims) alongside agent chats in tabs, splits, and popups, with each worktree keeping its own layout.
 - Keyboard-first! tmux-style prefix keys, direct shortcuts, numbered sidebar jumps, and a command palette. No mouse required.
 - Stores session transcripts in SQLite (including sessions from external CLIs) and starts each harness on demand, so chats stay visible and searchable without keeping idle agent processes running in memory.
@@ -78,7 +78,7 @@ Rampant covers most of the day-to-day workflow of [Orca](https://github.com/stab
 | --- | --- | --- | --- |
 | **Runtime** | Rust terminal UI (ratatui) + daemon | Electron + web | Electron + web |
 | **Platforms** | macOS (arm64), with Linux servers over SSH | macOS, Linux, Windows, web, iOS/Android | macOS, Linux, Windows, web, iOS/Android |
-| **Chat UI agents** | Claude Code, Codex, Antigravity, Pi, OpenCode | 20+ structured chat + any terminal CLI | 9 built-in + any ACP agent |
+| **Chat UI agents** | Claude Code, Pi | 20+ structured chat + any terminal CLI | 9 built-in + any ACP agent |
 | **Persistence** | Per-process shims (agents & terminals survive quitting the UI and daemon upgrades) | Daemon + Rust PTY host (terminals survive upgrades; chats auto-resume) | Background server (survives client close; threads auto-continue on restart) |
 | **Layout** | Free tabs & nested splits (agents + terminals) | Free tabs & nested splits (any pane type) | Main thread + tabbed right panel (+ terminal splits, pop-outs) |
 | **Keyboard / tmux** | Tmux prefix keys, direct shortcuts, command palette, overlay popups, scripted layouts | Direct shortcuts, command palette | Direct shortcuts, command palette |
@@ -95,7 +95,7 @@ Rampant covers most of the day-to-day workflow of [Orca](https://github.com/stab
 ## Bro, why leave tmux??? (my tmux pain points)
 
 - **Sessions get lost, and keeping them open eats RAM.** In tmux, an agent session is just a process sitting in a pane somewhere. You have to choose between leaving idle agents eating memory so you don't lose them, or closing panes and having to dig them back up later with each CLI's resume command or [claude-history](https://github.com/raine/claude-history). In Rampant, sessions are first-class. Transcripts live in SQLite, stay searchable and easy to reopen, and the harness CLI only runs when you actually use it.
-- **Every harness has its own TUI.** Switching between Claude Code, Codex, etc. in tmux means having to deal with different terminal interfaces, shortcuts, and tooling. Rampant has them behind a consistent chat UI with shared commands, shortcuts, and skills, so switching harnesses feels like switching models rather than switching apps. Pi was partially a solution to this, but who wants to run a harness within a harness.
+- **Every harness has its own TUI.** Switching between Claude Code and Pi in tmux means having to deal with different terminal interfaces, shortcuts, and tooling. Rampant has them behind a consistent chat UI with shared commands, shortcuts, and skills, so switching harnesses feels like switching models rather than switching apps. Pi was partially a solution to this, but who wants to run a harness within a harness.
 - **Everything beyond panes is a hack.** Tmux only gives you terminal panes, so even a [project sidebar](https://workmux.dev/guide/sidebar/) means running a separate TUI process in a split inside every single window. In Rampant, the sidebar, diff panel, search, and notifications are part of one terminal UI that a daemon keeps fed, however many windows and splits you have.
 
 ## Credits
