@@ -75,6 +75,7 @@ pub mod interaction;
 mod jobs;
 pub mod layout;
 mod live;
+mod metrics;
 mod msg;
 pub mod pane;
 pub mod queue;
@@ -99,6 +100,7 @@ pub use impact::*;
 pub use index::*;
 pub use jobs::*;
 pub use live::*;
+pub use metrics::*;
 pub use msg::*;
 pub use rampant_model::{
     self as model, ActionId, DividerId, Harness, InstanceId, PaneId, RunSeq, SessionId, TerminalId,

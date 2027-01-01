@@ -1,0 +1,62 @@
+{
+  "FetchResult": {
+    "req": 31,
+    "body": {
+      "Ok": {
+        "Metrics": {
+          "report": {
+            "days": 7,
+            "since_ms": 1767000000000,
+            "projects": [
+              {
+                "project": "p-rampant",
+                "name": "rampant",
+                "total": {
+                  "merges": 2,
+                  "lead_median_ms": 5400000,
+                  "lead_mean_ms": 6000000,
+                  "reverted": 1,
+                  "reworked": 1,
+                  "rework_files": 2,
+                  "ci_rounds": 3,
+                  "tokens": 120000,
+                  "cost_usd": 1.5
+                },
+                "by_harness": [
+                  [
+                    "claude",
+                    {
+                      "merges": 2,
+                      "reverted": 1,
+                      "reworked": 1,
+                      "rework_files": 2,
+                      "ci_rounds": 3,
+                      "tokens": 120000
+                    }
+                  ]
+                ],
+                "weeks": [
+                  {
+                    "merges": 2,
+                    "reverted": 1,
+                    "reworked": 1,
+                    "rework_files": 2,
+                    "ci_rounds": 3,
+                    "tokens": 120000,
+                    "escalations": 0
+                  }
+                ]
+              }
+            ],
+            "failed": [
+              [
+                "p-other",
+                "git log failed"
+              ]
+            ]
+          }
+        }
+      }
+    }
+  }
+}

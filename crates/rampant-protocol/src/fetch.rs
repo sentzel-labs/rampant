@@ -237,6 +237,13 @@ pub enum FetchReq {
     /// with why it could go and, for those with a reason, what holds it
     /// by a light pass that hashes nothing and scans no process.
     CleanupCandidates { project: Option<ProjectId> },
+    /// Outcome metrics of `project`, else of every shown project, over the
+    /// last `days` days.
+    Metrics {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        project: Option<ProjectId>,
+        days: u32,
+    },
     /// What `worktree`'s checkout takes on disk, and its linked folders.
     /// An answer is kept for five minutes unless `fresh`, and until the
     /// project's worktrees change.
@@ -574,6 +581,9 @@ pub enum FetchBody {
     },
     MoveOptions {
         options: MoveOptions,
+    },
+    Metrics {
+        report: Box<crate::MetricsReport>,
     },
     CleanupCandidates {
         rows: Vec<CleanupCandidate>,
