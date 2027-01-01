@@ -374,6 +374,9 @@ pub const REMOVED_COMMAND_NAMES: &[&str] = &[
     "toggle-browser-notes",
     "look-back-device",
     "inspect-device",
+    "select-theme",
+    "next-theme",
+    "previous-theme",
 ];
 
 /// The commands a key of `keys.composer` can name.
