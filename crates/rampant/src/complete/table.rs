@@ -237,6 +237,7 @@ pub fn values(path: &[&str], arg: &Arg) -> Option<Values> {
         (["ctl", "stop-run"], "run") => Free,
         // Passed on to rampant-tui as they are.
         (["tui"], "args") => Free,
+        (["task", _], "body" | "accept" | "priority" | "state" | "id" | "note") => Free,
         // Numbers, times and sizes.
         (
             _,

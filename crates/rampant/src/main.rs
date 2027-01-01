@@ -29,6 +29,7 @@ mod rampantd;
 mod search;
 mod secret;
 mod statusbar;
+mod task;
 mod terminal;
 mod tui;
 mod update;
@@ -67,6 +68,9 @@ enum Commands {
     Agent(agent::AgentCmd),
     /// Search and read past sessions of every harness
     History(history::HistoryCmd),
+    /// Add, list, drop and retry tasks of a project's factory ledger, which
+    /// rampantd starts agents on in worktrees of their own
+    Task(task::TaskCmd),
     /// Run commands in terminal tabs or splits, and list, read or close terminals
     Terminal(terminal::Terminal),
     /// Inspect and arrange the panes of a worktree
@@ -279,6 +283,7 @@ fn run() -> Result<ExitCode> {
             Ok(ExitCode::SUCCESS)
         }
         Commands::Pane(p) => pane::run(&paths, p),
+        Commands::Task(t) => task::run(&paths, t),
         Commands::Terminal(t) => terminal::run(&paths, t),
         Commands::Device(cmd) => device::run(&paths, cmd),
         Commands::Browser(cmd) => {
