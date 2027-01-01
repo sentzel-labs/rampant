@@ -1,7 +1,7 @@
 //! The MCP stdio servers an agent CLI starts in a session of their own,
 //! which the session alone can't tell from its tool calls.
 //!
-//! Claude, Codex and agy start an MCP server in their own session, so it
+//! Claude starts an MCP server in their own session, so it
 //! is their runtime by the session rule. Pi starts each one detached, a
 //! direct child leading a session of its own, like the background
 //! commands its tools and extensions start. A child is Pi's MCP server

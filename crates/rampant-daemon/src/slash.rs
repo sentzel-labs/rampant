@@ -119,9 +119,6 @@ pub(crate) enum Read {
     More,
     /// Write this to the agent.
     Write(Vec<u8>),
-    /// Give an asynchronous notification time to arrive. An earlier Write
-    /// replaces this one, and the original probe deadline still applies.
-    WriteAfter(Duration, Vec<u8>),
     Done(Listing),
     Failed(String),
 }
@@ -694,7 +691,6 @@ fn list(
         moved_to: None,
         resume: None,
         fork_at: None,
-        ask_approvals: false,
         allow_rules: &[],
     };
     let argv = match driver
@@ -811,25 +807,13 @@ pub(crate) fn run(
         (Ok(_), Ok(_)) => {
             write(&mut stdin, input);
             let deadline = Instant::now() + timeout;
-            let mut deferred: Option<(Instant, Vec<u8>)> = None;
             loop {
                 let left = deadline.saturating_duration_since(Instant::now());
                 let timed_out = Err(format!("no answer in {}s", timeout.as_secs()));
                 if left.is_zero() {
                     break timed_out;
                 }
-                let wait = if let Some((at, _)) = &deferred {
-                    let wait = at.saturating_duration_since(Instant::now());
-                    if wait.is_zero() {
-                        let (_, bytes) = deferred.take().unwrap();
-                        write(&mut stdin, &bytes);
-                        continue;
-                    }
-                    wait.min(left)
-                } else {
-                    left
-                };
-                match lines.recv_timeout(wait) {
+                match lines.recv_timeout(left) {
                     Ok(Ok(line)) => {
                         let value = serde_json::from_slice::<Value>(&line).unwrap_or_else(|_| {
                             let text = String::from_utf8_lossy(&line);
@@ -837,13 +821,7 @@ pub(crate) fn run(
                         });
                         match read(&value) {
                             Read::More => {}
-                            Read::Write(bytes) => {
-                                deferred = None;
-                                write(&mut stdin, &bytes);
-                            }
-                            Read::WriteAfter(delay, bytes) => {
-                                deferred = Some((Instant::now() + delay.min(left / 2), bytes));
-                            }
+                            Read::Write(bytes) => write(&mut stdin, &bytes),
                             Read::Done(listing) => break Ok(listing),
                             Read::Failed(e) => break Err(e),
                         }
@@ -853,7 +831,7 @@ pub(crate) fn run(
                     Err(RecvTimeoutError::Disconnected) => match read(&Value::Null) {
                         Read::Done(listing) => break Ok(listing),
                         Read::Failed(e) => break Err(e),
-                        Read::More | Read::Write(_) | Read::WriteAfter(..) => {
+                        Read::More | Read::Write(_) => {
                             break Err("it exited without answering".into());
                         }
                     },
@@ -1196,7 +1174,7 @@ mod warm_tests {
         assert_eq!(effort.as_deref(), Some("medium"));
         assert!(commands(&slash, &(Harness::Pi, other, profile.clone())).is_empty());
         // Another harness gets nothing.
-        let (listed, _) = slash.start_model(Harness::Codex, &sub, &profile, None);
+        let (listed, _) = slash.start_model(Harness::Claude, &sub, &profile, None);
         assert!(listed.is_none());
     }
 
@@ -1226,7 +1204,7 @@ mod warm_tests {
         std::fs::create_dir_all(two.join(".git")).unwrap();
         probed(
             &slash,
-            &(Harness::Codex, two, profile.clone()),
+            &(Harness::Claude, two, profile.clone()),
             listing("lint", "GPT Nova"),
         );
 
@@ -1243,7 +1221,7 @@ mod warm_tests {
         assert_eq!(
             after
                 .kept
-                .of(Harness::Codex, &profile.id, kept::fingerprint(&profile))
+                .of(Harness::Claude, &profile.id, kept::fingerprint(&profile))
                 .len(),
             1
         );

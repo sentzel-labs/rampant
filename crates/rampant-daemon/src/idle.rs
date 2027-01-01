@@ -28,7 +28,7 @@ const POLL: Duration = Duration::from_secs(15);
 /// How long the runs get to end before rampantd exits.
 const GRACE: Duration = Duration::from_secs(5);
 /// Agents of rampant's own that never count as running.
-const FAKE_AGENTS: [&str; 4] = ["fake-claude", "fake-agy", "fake-codex", "fake-pi"];
+const FAKE_AGENTS: [&str; 2] = ["fake-claude", "fake-pi"];
 
 /// Watches in the background and, once rampantd has been idle for `after`,
 /// ends its runs and sends on `shutdown`.

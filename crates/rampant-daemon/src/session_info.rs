@@ -104,29 +104,19 @@ pub(crate) fn info(shared: &Shared, session: SessionId) -> Result<SessionInfo, F
             (roots.iter()).find_map(|root| crate::claude_jsonl::find(root, sid))
         })
         .or_else(|| stored.transcript.clone()),
-        Harness::Codex => {
-            crate::harness::codex::rollout(&env, sid).or_else(|| stored.transcript.clone())
-        }
         Harness::Pi => {
             crate::harness::pi::session_file(&env, sid).or_else(|| stored.transcript.clone())
-        }
-        Harness::OpenCode => None,
-        Harness::Agy => {
-            crate::import::agy::transcript(&env, sid).or_else(|| stored.transcript.clone())
         }
     });
     let config_dir = match harness {
         Harness::Claude => latest
             .and_then(|run| crate::claude_jsonl::run_config(source.as_ref(), &id, run).ok())
             .flatten(),
-        // agy keeps its settings beside its conversations.
-        Harness::Agy => crate::import::agy::store(&env),
-        Harness::Codex | Harness::Pi | Harness::OpenCode => None,
+        Harness::Pi => None,
     };
     let harness_version = latest.and_then(|run| match harness {
         Harness::Claude => claude_version(source.as_ref(), &id, run),
-        Harness::Agy | Harness::OpenCode => acp_version(source.as_ref(), &id, run),
-        Harness::Codex | Harness::Pi => None,
+        Harness::Pi => None,
     });
     let intent = latest.and_then(|run| source.intent(&id, run).ok().flatten());
     let direnv = intent.as_ref().map(|i| i.direnv_keys.clone());
@@ -395,23 +385,6 @@ fn first_found(
     found
 }
 
-/// The version an ACP agent reported starting run `run`: the
-/// `agentInfo.version` of its `initialize` reply, which comes first.
-fn acp_version(source: &RunSource, session: &str, run: RunSeq) -> Option<String> {
-    first_found(source, session, run, initialize_version)
-}
-
-/// The version an `initialize` reply names; `None` for any other line.
-fn initialize_version(line: &[u8]) -> Option<String> {
-    static KEY: LazyLock<memmem::Finder<'static>> =
-        LazyLock::new(|| memmem::Finder::new(b"agentInfo"));
-    KEY.find(line)?;
-    let frame: serde_json::Value = serde_json::from_slice(line).ok()?;
-    frame["result"]["agentInfo"]["version"]
-        .as_str()
-        .map(str::to_owned)
-}
-
 /// The version a `system/init` frame names; `None` for any other line.
 fn init_version(line: &[u8]) -> Option<String> {
     static KEY: LazyLock<memmem::Finder<'static>> =
@@ -436,10 +409,6 @@ mod tests {
         assert_eq!(init_version(init).as_deref(), Some("2.1.325"));
         let echoed = br#"{"type":"user","message":{"content":"\"claude_code_version\":\"9\""}}"#;
         assert_eq!(init_version(echoed), None);
-        let agy = br#"{"jsonrpc":"2.0","id":"i","result":{"agentInfo":{"name":"Antigravity","version":"1.5.29"}}}"#;
-        assert_eq!(initialize_version(agy).as_deref(), Some("1.5.29"));
-        let echoed = br#"{"jsonrpc":"2.0","method":"session/update","params":{"agentInfo":{"version":"9"}}}"#;
-        assert_eq!(initialize_version(echoed), None);
     }
 
     #[test]

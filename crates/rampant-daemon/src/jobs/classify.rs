@@ -3,13 +3,12 @@
 //!
 //! Under an agent's CLI, a process in the CLI's session is the agent's
 //! `runtime`: its helpers and MCP servers stay there. Each tool call runs
-//! in a session of its own (Claude's and Codex's both call `setsid`), so a
+//! in a session of its own (Claude's calls `setsid`), so a
 //! descendant in another session leads, with everything below it, one
 //! `command`. A CLI that starts its MCP servers in sessions of their own
 //! names them ([`Root::mcp`]): a direct child running one is runtime, with
 //! everything below it, and so is git's file watcher, which Claude keeps
-//! for its own git calls ([`git_watchers`]). OpenCode's stdio server is
-//! itself runtime, and commands below it are classified separately. Under a
+//! for its own git calls ([`git_watchers`]). Under a
 //! shell, the terminal's foreground group is the `foreground` job, another
 //! group a background `command`, and the rest the `shell`. A stray is found
 //! by its working directory; a process tree working in one worktree is one
@@ -153,20 +152,7 @@ pub(crate) fn group(
             if root.harness == Some(Harness::Claude) {
                 helpers.extend(git_watchers(table, child.pid, &sid, &mut args));
             }
-            let stdio_server = if root.harness == Some(Harness::OpenCode) {
-                opencode_stdio_server(table, child.pid, &mut args)
-            } else {
-                None
-            };
-            jobs.extend(agent_jobs(
-                table,
-                child.pid,
-                &tree,
-                &sid,
-                &helpers,
-                stdio_server,
-                job,
-            ));
+            jobs.extend(agent_jobs(table, child.pid, &tree, &sid, &helpers, job));
         }
     }
     for job in &mut jobs {
@@ -231,35 +217,12 @@ fn git_watchers(
         .collect()
 }
 
-/// The ACP CLI starts one direct child to serve its stdio transport.
-fn opencode_stdio_server(
-    table: &Table,
-    cli: i32,
-    args: &mut impl FnMut(i32) -> Option<Vec<String>>,
-) -> Option<i32> {
-    table
-        .children(cli)
-        .iter()
-        .map(|&i| &table.procs[i])
-        .filter(|p| {
-            !p.zombie
-                && args(p.pid).is_some_and(|argv| {
-                    matches!(argv.as_slice(), [bin, rest @ ..]
-                        if matches!(basename(bin), "opencode" | "opencode2")
-                            && rest == ["serve", "--stdio", "--port", "0"])
-                })
-        })
-        .min_by_key(|p| (p.start_us, p.pid))
-        .map(|p| p.pid)
-}
-
 fn agent_jobs(
     table: &Table,
     cli: i32,
     tree: &[i32],
     sid: &impl Fn(i32) -> Option<i32>,
     helpers: &HashSet<i32>,
-    stdio_server: Option<i32>,
     job: impl Fn(JobRole, i32, Vec<i32>) -> Grouped,
 ) -> Vec<Grouped> {
     let in_tree: HashSet<i32> = tree.iter().copied().collect();
@@ -274,7 +237,7 @@ fn agent_jobs(
             if !in_tree.contains(&c) {
                 continue;
             }
-            if Some(c) == stdio_server || (session.is_some() && sid(c) == session) {
+            if session.is_some() && sid(c) == session {
                 runtime.push(c);
                 stack.push(c);
             } else if helpers.contains(&c) {
@@ -663,57 +626,6 @@ mod tests {
         jobs.iter()
             .map(|j| (j.role, j.anchor, j.members.clone()))
             .collect()
-    }
-
-    #[test]
-    fn opencode_stdio_server_is_runtime_but_its_commands_still_count() {
-        let run = |procs, harness| {
-            let (jobs, _) = group(
-                &Table::new(procs),
-                &[Root {
-                    harness,
-                    ..agent(11)
-                }],
-                Some,
-                |pid| {
-                    let args: &[&str] = match pid {
-                        12 | 22 => &[
-                            "/home/example/.opencode/bin/opencode",
-                            "serve",
-                            "--stdio",
-                            "--port",
-                            "0",
-                        ],
-                        20 => &["opencode", "serve", "--port", "4096"],
-                        _ => return None,
-                    };
-                    Some(args.iter().map(|arg| (*arg).into()).collect())
-                },
-            );
-            summary(&jobs)
-        };
-        let idle = vec![p(11, 10, 11), p(12, 11, 12)];
-        assert_eq!(
-            run(idle.clone(), Some(Harness::OpenCode)),
-            vec![(JobRole::Runtime {}, 11, vec![11, 12])]
-        );
-        assert_eq!(
-            run(idle.clone(), Some(Harness::Pi)),
-            vec![
-                (JobRole::Runtime {}, 11, vec![11]),
-                (JobRole::Command {}, 12, vec![12]),
-            ]
-        );
-        let mut busy = idle;
-        busy.extend([p(20, 11, 20), p(22, 12, 22)]);
-        assert_eq!(
-            run(busy, Some(Harness::OpenCode)),
-            vec![
-                (JobRole::Runtime {}, 11, vec![11, 12]),
-                (JobRole::Command {}, 20, vec![20]),
-                (JobRole::Command {}, 22, vec![22]),
-            ]
-        );
     }
 
     #[test]
@@ -1187,8 +1099,8 @@ mod tests {
             "cli.js"
         );
         assert_eq!(
-            program(&args(&["/usr/local/bin/codex", "app-server"])),
-            "codex"
+            program(&args(&["/usr/local/bin/pi", "--mode", "rpc"])),
+            "pi"
         );
         assert_eq!(command_line(&[]), "");
         let long = "x".repeat(300);

@@ -1,6 +1,5 @@
 //! Whether each harness is signed in, in each profile, as the harness's
-//! own status command says: `claude auth status --json`, `codex login
-//! status` and `agy login --status`. Pi and OpenCode sign in to many model
+//! own status command says: `claude auth status --json`. Pi signs in to many model
 //! providers, any of which may serve a session, so no single answer says
 //! they can't run; they are taken as signed in.
 //!
@@ -125,9 +124,7 @@ impl Logins {
 fn status_args(harness: Harness) -> Option<&'static [&'static str]> {
     match harness {
         Harness::Claude => Some(&["auth", "status", "--json"]),
-        Harness::Codex => Some(&["login", "status"]),
-        Harness::Agy => Some(&["login", "--status"]),
-        Harness::Pi | Harness::OpenCode => None,
+        Harness::Pi => None,
     }
 }
 
@@ -142,25 +139,21 @@ fn run(check: &Check) -> Login {
         return Login::In;
     };
     match output(check, args) {
-        Some((success, text)) if signed_out(check.harness, success, &text) => Login::Out,
+        Some((_, text)) if signed_out(check.harness, &text) => Login::Out,
         Some(_) => Login::In,
         None => Login::In,
     }
 }
 
-/// Whether `harness`'s status command, which exited with `success` and
-/// printed `text` (its output and errors), says it is signed out.
-pub(crate) fn signed_out(harness: Harness, success: bool, text: &str) -> bool {
+/// Whether `harness`'s status command, which printed `text` (its output
+/// and errors), says it is signed out.
+pub(crate) fn signed_out(harness: Harness, text: &str) -> bool {
     match harness {
         // `{"loggedIn": false, "authMethod": "none", …}`, exiting 1. It
         // counts an API key, a token in the environment and a cloud
         // provider as a login.
         Harness::Claude => claude_logged_in(text) == Some(false),
-        // `Not logged in`, exiting 1.
-        Harness::Codex => !success && text.lines().any(|l| l.trim() == "Not logged in"),
-        // `Error: not signed in; run 'agy login' to sign in`, exiting 1.
-        Harness::Agy => !success && text.contains("not signed in"),
-        Harness::Pi | Harness::OpenCode => false,
+        Harness::Pi => false,
     }
 }
 
@@ -249,54 +242,23 @@ mod tests {
   "loginExpiresAt": null
 }
 "#;
-        assert!(signed_out(Harness::Claude, false, out));
+        assert!(signed_out(Harness::Claude, out));
         let api_key = r#"{"loggedIn": true, "authMethod": "api_key",
             "apiKeySource": "ANTHROPIC_API_KEY"}"#;
-        assert!(!signed_out(Harness::Claude, true, api_key));
+        assert!(!signed_out(Harness::Claude, api_key));
         let subscription = r#"{"loggedIn": true, "authMethod": "claude.ai"}"#;
-        assert!(!signed_out(Harness::Claude, true, subscription));
+        assert!(!signed_out(Harness::Claude, subscription));
         // An older Claude without the command, or anything else.
         assert!(!signed_out(
             Harness::Claude,
-            false,
             "error: unknown command 'auth'"
         ));
-        assert!(!signed_out(Harness::Claude, false, ""));
+        assert!(!signed_out(Harness::Claude, ""));
     }
 
     #[test]
-    fn codex_and_agy_are_signed_out_by_their_own_words() {
-        // Recorded from codex-cli 0.178.0 and agy with an empty home.
-        assert!(signed_out(Harness::Codex, false, "Not logged in\n\n"));
-        assert!(!signed_out(
-            Harness::Codex,
-            true,
-            "Logged in using ChatGPT\n"
-        ));
-        assert!(!signed_out(
-            Harness::Codex,
-            true,
-            "Logged in using an API key - sk-…\n"
-        ));
-        assert!(!signed_out(
-            Harness::Codex,
-            false,
-            "error: unrecognized subcommand"
-        ));
-        let agy = "\nError: not signed in; run 'agy login' to sign in\n";
-        assert!(signed_out(Harness::Agy, false, agy));
-        assert!(!signed_out(
-            Harness::Agy,
-            true,
-            "Signed in as sam@example.com (Google OAuth).\n"
-        ));
-        assert!(!signed_out(
-            Harness::Agy,
-            false,
-            "flag provided but not defined: -status"
-        ));
-        assert!(!signed_out(Harness::Pi, false, "Not logged in"));
-        assert!(!signed_out(Harness::OpenCode, false, "Not logged in"));
+    fn pi_is_never_signed_out() {
+        assert!(!signed_out(Harness::Pi, "Not logged in"));
     }
 
     fn script(dir: &std::path::Path, body: &str) -> String {
@@ -310,20 +272,20 @@ mod tests {
     #[test]
     fn a_check_runs_the_harness_with_the_profiles_environment() {
         let dir = tempfile::tempdir().unwrap();
-        // Signed out only in the profile whose CODEX_HOME is `empty`, and
-        // only when asked as a check.
+        // Signed out only in the profile whose CLAUDE_CONFIG_DIR is `empty`,
+        // and only when asked as a check.
         let program = script(
             dir.path(),
-            r#"[ "$1 $2 $RAMPANT_SIGN_IN_CHECK" = "login status 1" ] || exit 3
-if [ "$CODEX_HOME" = empty ]; then echo 'Not logged in'; exit 1; fi
-echo 'Logged in using ChatGPT'"#,
+            r#"[ "$1 $2 $RAMPANT_SIGN_IN_CHECK" = "auth status 1" ] || exit 3
+if [ "$CLAUDE_CONFIG_DIR" = empty ]; then echo '{"loggedIn": false}'; exit 1; fi
+echo '{"loggedIn": true}'"#,
         );
         let check = |home: &str| Check {
             profile: home.to_owned(),
-            harness: Harness::Codex,
+            harness: Harness::Claude,
             program: program.clone(),
             env: BTreeMap::from([
-                ("CODEX_HOME".to_owned(), home.to_owned()),
+                ("CLAUDE_CONFIG_DIR".to_owned(), home.to_owned()),
                 ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
             ]),
         };
@@ -333,15 +295,15 @@ echo 'Logged in using ChatGPT'"#,
         let logins = Logins::default();
         logins.recheck(vec![check("empty"), check("full")]);
         let known = logins.known.lock().unwrap().clone();
-        assert_eq!(known[&("empty".to_owned(), Harness::Codex)], Login::Out);
-        assert_eq!(known[&("full".to_owned(), Harness::Codex)], Login::In);
-        logins.forget("empty", Harness::Codex);
+        assert_eq!(known[&("empty".to_owned(), Harness::Claude)], Login::Out);
+        assert_eq!(known[&("full".to_owned(), Harness::Claude)], Login::In);
+        logins.forget("empty", Harness::Claude);
         assert!(
             !logins
                 .known
                 .lock()
                 .unwrap()
-                .contains_key(&("empty".to_owned(), Harness::Codex))
+                .contains_key(&("empty".to_owned(), Harness::Claude))
         );
     }
 

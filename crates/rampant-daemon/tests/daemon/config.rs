@@ -46,7 +46,6 @@ fn saves_are_published_and_a_broken_one_keeps_the_last_good_config() {
     assert!(first.diagnostics.is_empty(), "{first:?}");
     assert_eq!(first.path, live.env.config_path().display().to_string());
     assert!(first.cursor_blink);
-    assert!(!first.hide_older_codex_models);
     assert!(!first.hide_older_claude_models);
     assert_eq!(
         first.outside_processes,
@@ -66,13 +65,12 @@ fn saves_are_published_and_a_broken_one_keeps_the_last_good_config() {
 
     // A save by rename with a bad value: the rest applies.
     live.env.write_config(
-        "editor: code\nretention: { keep: soon }\nagents: { hide_older_models: { codex: true, claude: true } }\n",
+        "editor: code\nretention: { keep: soon }\nagents: { hide_older_models: { claude: true } }\n",
     );
     let bad = wait_for(&mut app, handle, "the bad value", |c| {
         c.editor.command.as_deref() == Some("code")
     });
     assert_eq!(bad.diagnostics.len(), 1, "{bad:?}");
-    assert!(bad.hide_older_codex_models);
     assert!(bad.hide_older_claude_models);
     assert_eq!(bad.notification_sounds, Default::default());
     assert_eq!(bad.diagnostics[0].key.as_deref(), Some("retention.keep"));
@@ -92,7 +90,6 @@ fn saves_are_published_and_a_broken_one_keeps_the_last_good_config() {
         c.editor.command.is_none()
     });
     assert_eq!(fixed.diagnostics.len(), 1, "{fixed:?}");
-    assert!(!fixed.hide_older_codex_models);
     assert!(!fixed.hide_older_claude_models);
     assert!(!fixed.hide_project_chevrons);
     assert!(fixed.project_icons);

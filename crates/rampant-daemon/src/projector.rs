@@ -626,11 +626,10 @@ mod tests {
 
     #[test]
     fn a_quiet_run_does_not_count_as_activity() {
-        let mut projector = Projector::new(crate::harness::driver(rampant_model::Harness::Agy));
+        let mut projector = Projector::new(&Claude);
         projector.begin_run(RunSeq(1));
-        let init =
-            br#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1}}"#;
-        projector.input(1, init, 100, 1, &mut |_, _| {});
+        let init = b"{\"type\":\"system\",\"subtype\":\"init\",\"model\":\"m\"}\n";
+        projector.line(0, init, 100, None, &mut |_, _| {});
         projector.end(RunOutcome::IdleStopped {}, 200);
         assert_eq!(projector.last_activity_ms(), 0);
     }
@@ -682,29 +681,6 @@ mod tests {
             projector.line(projector.cursor().offset, bytes.as_bytes(), at_ms, None, &mut |_, _| {});
             assert_eq!(projector.last_activity_ms(), activity, "{line}");
         }
-    }
-
-    #[test]
-    fn codex_usage_counts_activity_only_for_the_current_turn() {
-        let mut projector = Projector::new(crate::harness::driver(rampant_model::Harness::Codex));
-        projector.begin_run(RunSeq(1));
-        for (i, (line, activity)) in [
-            (r#"{"method":"turn/started","params":{"turn":{"id":"current"}}}"#, 100),
-            (r#"{"method":"thread/tokenUsage/updated","params":{"turnId":"old","tokenUsage":{"last":{"totalTokens":100}}}}"#, 100),
-            (r#"{"method":"thread/tokenUsage/updated","params":{"turnId":"current","tokenUsage":{"total":{"outputTokens":10},"last":{"totalTokens":120}}}}"#, 300),
-        ].into_iter().enumerate() {
-            let bytes = format!("{line}\n");
-            projector.line(projector.cursor().offset, bytes.as_bytes(), (i as i64 + 1) * 100, None, &mut |_, _| {});
-            assert_eq!(projector.last_activity_ms(), activity, "{line}");
-        }
-        assert_eq!(
-            projector
-                .live()
-                .context
-                .as_ref()
-                .and_then(|context| context.tokens),
-            Some(120)
-        );
     }
 
     /// The stdout lines of a fake-claude scenario script.

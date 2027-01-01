@@ -148,29 +148,7 @@ pub(super) fn decide(
                 set_draft(tx, &session, next, "", &[])?;
                 draft_rev = Some(next);
             }
-            let command = matches!(harness, Harness::Codex | Harness::Agy)
-                .then(|| harness.context_command(text))
-                .flatten();
-            if command.is_some() && !attachments.is_empty() {
-                return Ok(rejected(Rejection::BadAttachment {
-                    reason: format!("{} can't take attachments", text.trim()),
-                }));
-            }
-            let compacting =
-                from.is_none() && command == Some(rampant_model::ContextCommand::Compact);
-            // The open thread compacts now. Without one, the compaction
-            // queues as a prompt would, starting or resuming the run, and
-            // goes once its thread is open ([`crate::scheduler`]).
-            if compacting && compacts_now(tx, &session, live)? {
-                return compact(env, fx, &session, draft_rev);
-            }
-            // Codex starts its new thread, agy its new session, and Codex
-            // compacts, between turns, never in one.
-            let mode = match command {
-                Some(rampant_model::ContextCommand::Clear) => SendMode::Queue,
-                _ if compacting => SendMode::Queue,
-                _ => *mode,
-            };
+            let mode = *mode;
             // A prompt to a session with no live run starts one.
             if !matches!(live.run, RunState::Running { .. })
                 && let Err(reason) = startable_now(tx, config, &session)?
@@ -209,8 +187,8 @@ pub(super) fn decide(
                 },
             )?;
             // The user's own message carries the findings there are as it
-            // is sent; a context command carries none.
-            if from.is_none() && harness.context_command(text).is_none() {
+            // is sent.
+            if from.is_none() {
                 let cutoff = crate::watches::carry::cutoff(tx, &session)?;
                 set_finding_cutoff(tx, action_id, cutoff)?;
             }
@@ -353,16 +331,6 @@ pub(super) fn decide(
                     reason: "a queued prompt can't be empty".into(),
                 }));
             }
-            let harness = crate::harness::session_harness(tx, &session)?;
-            let command = harness.context_command(text);
-            if matches!(harness, Harness::Codex | Harness::Agy)
-                && command.is_some()
-                && !attachments.is_empty()
-            {
-                return Ok(rejected(Rejection::BadAttachment {
-                    reason: format!("{} can't take attachments", text.trim()),
-                }));
-            }
             let content = match kind.send() {
                 Ok(content) => content,
                 Err(reason) => return Ok(rejected(reason)),
@@ -371,23 +339,17 @@ pub(super) fn decide(
                 return Ok(rejected(reason));
             }
             tx.execute(
-                "UPDATE prompts SET text = ?3, attachments = ?4, \
-                 mode = CASE WHEN ?5 THEN 'queue' ELSE mode END \
+                "UPDATE prompts SET text = ?3, attachments = ?4 \
                  WHERE session_id = ?1 AND action_id = ?2 AND status = 'queued'",
                 params![
                     session,
                     open.prompt.to_string(),
                     text,
                     attach::to_json(attachments),
-                    command.is_some(),
                 ],
             )?;
-            // As for a message sent now: it carries the findings there are,
-            // and a context command none.
-            let cutoff = match command {
-                Some(_) => None,
-                None => crate::watches::carry::cutoff(tx, &session)?,
-            };
+            // As for a message sent now: it carries the findings there are.
+            let cutoff = crate::watches::carry::cutoff(tx, &session)?;
             set_finding_cutoff(tx, open.prompt, cutoff)?;
             crate::prompts::remember(tx, &session, text)?;
             queue_edit::end(tx, &session, *edit)?;
@@ -471,58 +433,6 @@ pub(super) fn decide(
             done()
         }
         _ => unreachable!("routed to its own domain"),
-    })
-}
-
-/// Whether a manual compaction goes to the running run's open thread
-/// now, rather than queue to start or resume a run. A run being stopped
-/// for idling is resumed from, as for a prompt.
-fn compacts_now(tx: &Connection, session: &str, live: &LiveState) -> rusqlite::Result<bool> {
-    Ok(match live.run {
-        RunState::Running { run } => {
-            live.ready_session(run).is_some() && resume_mark(tx, session)?.is_none()
-        }
-        _ => false,
-    })
-}
-
-/// A manual compaction runs only on the idle thread the user is looking
-/// at. It has no prompt input, even when the user presses the steer key.
-fn compact(
-    env: Env<'_>,
-    fx: &mut Effects,
-    session: &str,
-    draft_rev: Option<DraftRev>,
-) -> rusqlite::Result<ActResult> {
-    let Env {
-        tx,
-        st,
-        live,
-        action_id,
-        ..
-    } = env;
-    let RunState::Running { run } = live.run else {
-        return Ok(rejected(Rejection::RunUnavailable {}));
-    };
-    let (Some(thread), Writable::Yes(run_id)) =
-        (live.ready_session(run), writable(tx, st, session, run)?)
-    else {
-        return Ok(rejected(Rejection::RunUnavailable {}));
-    };
-    if let Err(reason) = session::quiet(env, session)? {
-        return Ok(rejected(reason));
-    }
-    let prefix = IntentId::compact_prefix(session, &run_id, &turn_key(live.last_turn));
-    let intent = format!("{prefix}{action_id}");
-    let request = rampant_codex::wire::compact(&crate::harness::rpc_id(&intent), thread);
-    let payload = rampant_codex::wire::line(&request);
-    let result = attention::write(tx, &intent, session, &run_id, &payload, action_id, fx)?;
-    if !matches!(result, ActResult::Done { .. }) {
-        return Ok(result);
-    }
-    Ok(ActResult::Done {
-        created: None,
-        draft_rev,
     })
 }
 

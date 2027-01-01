@@ -224,7 +224,6 @@ impl Settings {
             banners: current.config.banners,
             notification_sounds: current.config.notification_sounds.clone(),
             default_modes: current.config.agents.default_mode.clone(),
-            hide_older_codex_models: current.config.agents.hide_older_codex_models,
             hide_older_claude_models: current.config.agents.hide_older_claude_models,
             agent_order: current.config.agents.order.clone(),
             diagnostics: current.diagnostics.clone(),

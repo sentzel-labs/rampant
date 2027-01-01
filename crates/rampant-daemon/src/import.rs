@@ -12,7 +12,7 @@
 //! what they say, so a later read would show it twice; and the file may be
 //! gone by then.
 //!
-//! Each harness has a reader ([`claude`], [`codex`], [`pi`], [`agy`], [`opencode`]) that
+//! Each harness has a reader ([`claude`], [`pi`]) that
 //! rewrites the entries of its transcript's last branch as the lines a live
 //! run of the harness exchanges with rampant, and [`replay`] runs them through
 //! the harness's mapper and the reducer as a run of their own. Tool cards,
@@ -42,10 +42,6 @@ use serde_json::{Value, json};
 
 use crate::projector::Projector;
 
-mod acp;
-pub(crate) mod agy;
-mod codex;
-mod opencode;
 mod pi;
 
 /// The most of a transcript's end that is read.
@@ -71,12 +67,7 @@ pub(crate) fn of(
     let found = match harness {
         Harness::Claude => crate::fork::claude_transcript(shared, native, profile)
             .and_then(|path| read(path, claude)),
-        Harness::Codex => read(crate::harness::codex::rollout(&env, native), codex::read),
         Harness::Pi => read(crate::harness::pi::session_file(&env, native), pi::read),
-        Harness::OpenCode => read(rampant_history::opencode::database(), |path| {
-            opencode::read(path, native)
-        }),
-        Harness::Agy => read(agy::transcript(&env, native), agy::read),
     };
     found.unwrap_or_else(|e| {
         eprintln!("rampantd: cannot show the earlier conversation of {native}: {e}");

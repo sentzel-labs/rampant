@@ -26,19 +26,11 @@ pub struct Live {
     pub vars: Vec<(&'static str, &'static str)>,
     /// Variables whose values aren't UTF-8.
     pub os_vars: Vec<(&'static str, std::ffi::OsString)>,
-    /// The wrapper rampantd starts as agy, running fake-agy on the scripts in
-    /// `fake/agy`, if [`Live::agy`] made one.
-    pub agy: Option<PathBuf>,
     /// The wrapper rampantd starts as pi, running fake-pi on the scripts in
     /// `fake/pi`, if [`Live::pi`] made one.
     pub pi: Option<PathBuf>,
-    /// The wrapper rampantd starts as codex, running fake-codex on the
-    /// scripts in `fake/codex`, if [`Live::codex`] made one.
-    pub codex: Option<PathBuf>,
 }
 
-pub use rampant_fake::agy::fake_agy;
-pub use rampant_fake::codex::fake_codex;
 pub use rampant_fake::pi::fake_pi;
 
 /// Set in rampantd's environment, so a test can tell the child didn't get it.
@@ -90,45 +82,8 @@ impl Live {
             rampantd: None,
             vars: vars.to_vec(),
             os_vars: Vec::new(),
-            agy: None,
             pi: None,
-            codex: None,
         }
-    }
-
-    /// Replay recorded OpenCode traffic through the scripted ACP peer.
-    pub fn opencode(scripts: &[String]) -> Self {
-        let mut live = Self::unstarted(&[], &[]);
-        let bin = live.fake_harness(
-            "opencode",
-            &live.agy_dir(),
-            "FAKE_AGY_DIR",
-            fake_agy(),
-            scripts,
-        );
-        live.os_vars
-            .push(("RAMPANT_OPENCODE_BIN", bin.into_os_string()));
-        live.os_vars.push((
-            "OPENCODE_DB",
-            live.env.home.path().join("opencode.db").into_os_string(),
-        ));
-        live.start();
-        live
-    }
-
-    /// A rampantd whose agy runs are fake-agy playing `scripts`, one per
-    /// process started, in order (see `rampant_fake::agy`).
-    pub fn agy(scripts: &[String]) -> Self {
-        Self::agy_with_vars(scripts, &[])
-    }
-
-    /// [`Live::agy`] with extra environment variables for rampantd.
-    pub fn agy_with_vars(scripts: &[String], vars: &[(&'static str, &'static str)]) -> Self {
-        let mut live = Self::unstarted(&[], vars);
-        let dir = live.agy_dir();
-        live.agy = Some(live.fake_harness("agy", &dir, "FAKE_AGY_DIR", fake_agy(), scripts));
-        live.start();
-        live
     }
 
     /// A rampantd whose Pi runs are fake-pi playing `scripts`, one per
@@ -166,42 +121,6 @@ impl Live {
         live
     }
 
-    /// A rampantd whose Codex runs are fake-codex playing `scripts`, one per
-    /// process started, in order (see `rampant_fake::codex`).
-    pub fn codex(scripts: &[String]) -> Self {
-        Self::pi_and_codex(&[], scripts)
-    }
-
-    /// A rampantd whose Pi runs play `pi` (as [`Self::pi`]) and whose Codex
-    /// runs play `codex` (as [`Self::codex`]).
-    pub fn pi_and_codex(pi: &[String], codex: &[String]) -> Self {
-        let mut live = Self::unstarted_codex(codex);
-        if !pi.is_empty() {
-            let dir = live.pi_dir();
-            live.pi = Some(live.fake_harness("pi", &dir, "FAKE_PI_DIR", fake_pi(), pi));
-            let agent = live.pi_agent_dir().display().to_string();
-            live.vars
-                .push(("PI_CODING_AGENT_DIR", Box::leak(agent.into_boxed_str())));
-            live.vars.push(("PI_CODING_AGENT_SESSION_DIR", ""));
-        }
-        live.start();
-        live
-    }
-
-    /// Like [`Self::codex`], with the environment still open to changes.
-    pub fn unstarted_codex(scripts: &[String]) -> Self {
-        let mut live = Self::unstarted(&[], &[]);
-        let dir = live.codex_dir();
-        live.codex =
-            Some(live.fake_harness("codex", &dir, "FAKE_CODEX_DIR", fake_codex(), scripts));
-        // rampantd reads Codex's rollouts and thread names where the test's
-        // own Codex would keep them.
-        let home = live.codex_home().display().to_string();
-        live.vars
-            .push(("CODEX_HOME", Box::leak(home.into_boxed_str())));
-        live
-    }
-
     /// Writes `scripts` to `dir` and a wrapper named `name` that runs
     /// `fake` on them: child_env passes no `dir_var`, so the wrapper sets
     /// it.
@@ -230,17 +149,6 @@ impl Live {
         fs::set_permissions(&self.claude, fs::Permissions::from_mode(0o755)).unwrap();
     }
 
-    /// Where fake-agy finds its scripts and leaves its records.
-    pub fn agy_dir(&self) -> PathBuf {
-        self.fake.path().join("agy")
-    }
-
-    /// What the `n`th agy process started with: its `args`, `env`, `pid`.
-    pub fn agy_record(&self, n: usize) -> serde_json::Value {
-        let record = fs::read(self.agy_dir().join(format!("record-{n}"))).unwrap();
-        serde_json::from_slice(&record).unwrap()
-    }
-
     /// Where fake-pi finds its scripts and leaves its records.
     pub fn pi_dir(&self) -> PathBuf {
         self.fake.path().join("pi")
@@ -257,22 +165,6 @@ impl Live {
         serde_json::from_slice(&record).unwrap()
     }
 
-    /// Where fake-codex finds its scripts and leaves its records.
-    pub fn codex_dir(&self) -> PathBuf {
-        self.fake.path().join("codex")
-    }
-
-    /// Codex's home, as rampantd reads it.
-    pub fn codex_home(&self) -> PathBuf {
-        self.env.home.path().join(".codex")
-    }
-
-    /// What the `n`th codex process started with: its `args`, `env`, `pid`.
-    pub fn codex_record(&self, n: usize) -> serde_json::Value {
-        let record = fs::read(self.codex_dir().join(format!("record-{n}"))).unwrap();
-        serde_json::from_slice(&record).unwrap()
-    }
-
     pub fn start(&mut self) {
         let mut vars = vec![
             ("RAMPANT_SHIM_BIN", shim_bin().as_os_str()),
@@ -284,14 +176,8 @@ impl Live {
         ];
         vars.extend(self.vars.iter().map(|(k, v)| (*k, OsStr::new(v))));
         vars.extend(self.os_vars.iter().map(|(k, v)| (*k, v.as_os_str())));
-        if let Some(agy) = &self.agy {
-            vars.push((rampant_agy::launch::BIN_ENV, agy.as_os_str()));
-        }
         if let Some(pi) = &self.pi {
             vars.push((rampant_pi::launch::BIN_ENV, pi.as_os_str()));
-        }
-        if let Some(codex) = &self.codex {
-            vars.push((rampant_codex::launch::BIN_ENV, codex.as_os_str()));
         }
         let rampantd = self.env.rampantd_with(&vars);
         let pid = rampantd.id();

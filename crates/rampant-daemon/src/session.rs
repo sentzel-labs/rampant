@@ -51,8 +51,8 @@
 //! row, whose `action_id` is the action. The shim logs `Accepted` before
 //! writing to the child, so the record of anything Claude echoes is on
 //! disk before the echo. The turn a prompt starts is left unattributed.
-//! An event a mapper decodes from rampant's own write, as an ACP agent's
-//! mapper does, is joined to that write's `req_id` directly.
+//! An event a mapper decodes from rampant's own write is joined to that
+//! write's `req_id` directly.
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -2445,14 +2445,12 @@ impl Actor {
             .map_err(|e| e.to_string())?;
         let detail =
             seal::detail(self.db()?, &session, &run.to_string()).map_err(|e| e.to_string())?;
-        let harness =
-            crate::harness::session_harness(self.db()?, &session).map_err(|e| e.to_string())?;
         let missing = seal::spool_broken_at(self.db()?, &session, &run.to_string())
             .map_err(|e| e.to_string())?
             .is_some();
         self.end_as(
             run,
-            outcome(end, by_rampant, detail, harness),
+            outcome(end, by_rampant, detail),
             missing,
             last_ms.max(ended_ms),
         )
@@ -2967,18 +2965,9 @@ pub(crate) fn outcome(
     end: End,
     by_rampant: Option<seal::RampantStop>,
     detail: Option<String>,
-    harness: Harness,
 ) -> RunOutcome {
     let term = rampant_core::os::Signal::Terminate.raw();
     match end {
-        End::Exited { status, signal }
-            if by_rampant == Some(seal::RampantStop::Requested)
-                && harness == Harness::OpenCode
-                // OpenCode can report SIGTERM as the shell-style exit code.
-                && (signal == Some(term) || signal.is_none() && status == Some(128 + term)) =>
-        {
-            RunOutcome::Stopped {}
-        }
         End::Exited { signal, .. }
             if signal.is_none_or(|s| s == term || s == rampant_core::os::Signal::Kill.raw())
                 && by_rampant == Some(seal::RampantStop::Restart) =>
@@ -4136,44 +4125,6 @@ mod tests {
         assert!(actor.projector.is_some());
     }
 
-    #[test]
-    fn close_evidence_sees_an_acp_reply_without_more_stdout() {
-        let home = tempfile::tempdir().unwrap();
-        let engine = engine(home.path());
-        let mut actor = actor(&engine);
-        let mut projector = Projector::new(crate::harness::driver(Harness::Agy));
-        projector.begin_run(RunSeq(1));
-        let session = "3f6c2a8e-5b1d-4e7a-9c30-8d2f61b4a915";
-        let new = rampant_acp::wire::new_session(1.into(), "/work").to_line();
-        projector.input(1, &new, 1, 1, &mut |_, _| {});
-        let opened = format!(
-            "{{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{{\"sessionId\":\"{session}\"}}}}\n"
-        );
-        projector.line(0, opened.as_bytes(), 2, Some(2), &mut |_, _| {});
-        let prompt = rampant_acp::wire::prompt(2.into(), session, "go", None).to_line();
-        projector.input(2, &prompt, 3, 3, &mut |_, _| {});
-        let request = br#"{"jsonrpc":"2.0","id":"permit","method":"session/request_permission","params":{"toolCall":{"toolCallId":"c","title":"list files"},"options":[{"optionId":"yes","kind":"allow_once","name":"Yes"}]}}"#;
-        let changes = projector.line(opened.len() as u64, request, 4, Some(4), &mut |_, _| {});
-        actor.projector = Some(projector);
-        actor.collect(&changes);
-        assert!(matches!(
-            engine.close_evidence()[SESSION].activity,
-            Some(ProjectCloseActivity::Waiting { .. })
-        ));
-
-        let response = rampant_acp::wire::permission_selected("permit".into(), "yes").to_line();
-        let changes = actor
-            .projector
-            .as_mut()
-            .unwrap()
-            .input(3, &response, 5, 5, &mut |_, _| {});
-        actor.collect(&changes);
-        assert!(matches!(
-            engine.close_evidence()[SESSION].activity,
-            Some(ProjectCloseActivity::Working { .. })
-        ));
-    }
-
     /// A discarded session's cache rows go, and a commit its stopping actor
     /// sends after is dropped.
     #[test]
@@ -4219,12 +4170,12 @@ mod tests {
             exited(Some(0), None),
         ] {
             assert_eq!(
-                outcome(end, Some(seal::RampantStop::Restart), None, Harness::Claude),
+                outcome(end, Some(seal::RampantStop::Restart), None),
                 RunOutcome::Restarted {},
                 "{end:?}"
             );
             assert_eq!(
-                outcome(end, Some(seal::RampantStop::Idle), None, Harness::Claude),
+                outcome(end, Some(seal::RampantStop::Idle), None),
                 RunOutcome::IdleStopped {},
                 "{end:?}"
             );
@@ -4234,7 +4185,6 @@ mod tests {
                 exited(None, Some(libc::SIGSEGV)),
                 Some(seal::RampantStop::Idle),
                 None,
-                Harness::Claude,
             ),
             RunOutcome::Exited {
                 status: None,
@@ -4246,29 +4196,11 @@ mod tests {
                 exited(None, Some(rampant_core::os::Signal::Terminate.raw())),
                 None,
                 None,
-                Harness::Claude,
             ),
             RunOutcome::Exited {
                 status: None,
                 signal: Some(rampant_core::os::Signal::Terminate.raw())
             }
-        );
-    }
-
-    #[test]
-    fn requested_opencode_stop_preserves_other_failures() {
-        let requested = Some(seal::RampantStop::Requested);
-        for (status, signal) in [(Some(2), None), (None, Some(libc::SIGSEGV))] {
-            let end = End::Exited { status, signal };
-            assert_eq!(
-                outcome(end, requested, None, Harness::OpenCode),
-                RunOutcome::Exited { status, signal }
-            );
-        }
-        let reason = recovery::InterruptReason::ShimCrash;
-        assert_eq!(
-            outcome(End::Interrupted(reason), requested, None, Harness::OpenCode),
-            RunOutcome::Interrupted { reason }
         );
     }
 }

@@ -572,8 +572,6 @@ struct Actor {
     attention: Attention,
     /// Reads Claude's plan usage from Anthropic.
     usage_poll: Sender<crate::claude_usage::Poll>,
-    /// Reads Antigravity's plan usage from `agy`.
-    agy_usage_poll: Sender<crate::agy_usage::Poll>,
     /// The newest usage the poller read, by profile and harness.
     polled: BTreeMap<(String, Harness), rampant_model::PlanUsage>,
     /// Who each profile is signed in to each harness as, where known.
@@ -615,8 +613,7 @@ pub fn run(setup: Setup, rx: Receiver<GlobalMsg>) {
         generations: HashMap::new(),
         listed: HashMap::new(),
         attention: Attention::default(),
-        usage_poll: crate::claude_usage::spawn(global.clone()),
-        agy_usage_poll: crate::agy_usage::spawn(global),
+        usage_poll: crate::claude_usage::spawn(global),
         polled: BTreeMap::new(),
         accounts: BTreeMap::new(),
     };
@@ -692,59 +689,14 @@ impl Actor {
                 claude_dir,
                 config_file: crate::account::claude_config_file(&profile.harness_env()),
             });
-            self.read_codex_account(&profile);
-            let agy_env = profile
-                .unavailable(Harness::Agy)
-                .is_none()
-                .then(|| {
-                    crate::launch::child_env(
-                        &profile,
-                        None,
-                        std::env::vars_os(),
-                        crate::harness::agy::inherits,
-                    )
-                    .ok()
-                })
-                .flatten();
-            let kept = if agy_env.is_some() {
-                super::usage::read(&self.setup.db, &id, Harness::Agy)
-            } else {
-                self.drop_polled(id.clone(), Harness::Agy);
-                None
-            };
-            let _ = (self.agy_usage_poll).send(crate::agy_usage::Poll::Profile {
-                id,
-                env: agy_env,
-                kept,
-            });
         }
     }
 
-    /// Forgets the usage a poller read for `harness` in `profile`, the
-    /// stored reading too.
+    /// Forgets the usage a poller read for `harness` in `profile`.
     fn drop_polled(&mut self, profile: String, harness: Harness) {
-        if let Err(e) = super::usage::delete(&self.setup.db, &profile, harness) {
-            eprintln!("rampantd: cannot delete the stored plan usage: {e}");
-        }
         if self.polled.remove(&(profile, harness)).is_some() {
             self.update_usage();
         }
-    }
-
-    /// Reads who the active profile is signed in to Codex as; Codex has
-    /// no poller of its own, and its login file is small.
-    fn refresh_codex_account(&mut self) {
-        let config = self.setup.settings.config();
-        if let Ok(profile) = crate::profile::Profile::resolve(&config, &self.published.profile) {
-            self.read_codex_account(&profile);
-        }
-    }
-
-    fn read_codex_account(&mut self, profile: &crate::profile::Profile) {
-        let account = (profile.unavailable(Harness::Codex).is_none())
-            .then(|| crate::account::codex(&profile.harness_env()))
-            .flatten();
-        self.set_account(self.published.profile.clone(), Harness::Codex, account);
     }
 
     fn set_account(
@@ -873,7 +825,7 @@ impl Actor {
                     r.get::<_, String>(1)?,
                     r.get::<_, Option<String>>(2)?,
                     r.get::<_, i64>(3)?,
-                    crate::harness::column(r, 4)?,
+                    crate::harness::column_opt(r, 4)?,
                 ),
                 (
                     approvals(r, 5)?,
@@ -885,15 +837,18 @@ impl Actor {
                 ),
             ))
         })?;
-        let config = self.setup.settings.config();
-        let mut agent_titles =
-            AgentTitles::new(self.setup.cache_path.with_file_name(INDEX_FILE), &config);
+        let mut agent_titles = AgentTitles::new(self.setup.cache_path.with_file_name(INDEX_FILE));
         for row in rows {
             let (
                 (id, cwd, run, created_ms, harness),
                 (approvals, chosen, run_approvals, profile, parent, side_chat_of),
             ) = row?;
             let Ok(session) = id.parse::<SessionId>() else {
+                continue;
+            };
+            // A session of an agent rampant no longer runs stays stored, and
+            // is left out.
+            let Some(harness) = harness else {
                 continue;
             };
             // Facts of a run that is over, read to its end, are whole.
@@ -913,7 +868,7 @@ impl Actor {
                 None => (LiveState::default(), 0),
             };
             if let Some(provider) = &live.provider_session {
-                live.title = agent_titles.get(harness, &profile, provider);
+                live.title = agent_titles.get(harness, provider);
             }
             let facts = SessionFacts::from_live(&session, &live, created_ms.max(last_activity_ms));
             let control = match controls.as_mut().and_then(|c| c.remove(&id)) {
@@ -1098,9 +1053,6 @@ impl Actor {
                         {
                             shared.usage.limits(&entry.profile, entry.harness, plan);
                         }
-                        let agy_turn_ended = entry.harness == Harness::Agy
-                            && entry.facts.turn_since_ms.is_some()
-                            && facts.turn_since_ms.is_none();
                         let signed_out = (signed_out_cause(&facts))
                             .is_some_and(|id| signed_out_cause(&entry.facts) != Some(id))
                             .then(|| (entry.profile.clone(), entry.harness));
@@ -1109,15 +1061,7 @@ impl Actor {
                             // A turn reported: Claude's own figure has
                             // likely moved too.
                             let _ = self.usage_poll.send(crate::claude_usage::Poll::Now);
-                            if entry.harness == Harness::Codex {
-                                // Codex has no poller to notice a new login.
-                                self.refresh_codex_account();
-                            }
                             self.update_usage();
-                        }
-                        if agy_turn_ended {
-                            // An agy turn ended: its quota has likely moved.
-                            let _ = self.agy_usage_poll.send(crate::agy_usage::Poll::Now);
                         }
                         if let Some((profile, harness)) = signed_out {
                             // A turn ended for want of a login: what was
@@ -1226,25 +1170,9 @@ impl Actor {
                     self.drop_polled(profile, harness);
                     return;
                 };
-                let config = self.setup.settings.config();
-                if harness == Harness::Agy
-                    && crate::profile::Profile::resolve(&config, &profile)
-                        .is_ok_and(|p| p.unavailable(Harness::Agy).is_some())
-                {
-                    return;
-                }
                 let key = (profile, harness);
                 if self.polled.get(&key) == Some(&usage) {
                     return;
-                }
-                // Claude's sessions report usage of their own, which stands
-                // in after a restart; agy's report none.
-                if harness == Harness::Agy
-                    && let Some(account) = self.accounts.get(&key)
-                    && let Err(e) =
-                        super::usage::write(&self.setup.db, &key.0, harness, account, &usage)
-                {
-                    eprintln!("rampantd: cannot store the plan usage: {e}");
                 }
                 if let Some(shared) = self.setup.shared.upgrade() {
                     shared.usage.limits(&key.0, harness, &usage);
@@ -1939,7 +1867,7 @@ impl Actor {
             .retain(|(conn, sub)| conn.push_snapshot(*sub, snapshot.clone()));
         // The attention edges its rows queued.
         self.push(Vec::new());
-        // Profile settings (claude_dir, agy, env) may have changed.
+        // Profile settings (claude_dir, env) may have changed.
         self.point_usage_poll();
     }
 
@@ -2072,7 +2000,7 @@ fn cold_live(
     }
     let by_rampant = seal::stopped_by_rampant(db, session, run).ok().flatten();
     let detail = seal::detail(db, session, run).ok().flatten();
-    let outcome = crate::session::outcome(end, by_rampant, detail, harness);
+    let outcome = crate::session::outcome(end, by_rampant, detail);
     projector.end(outcome, ended_ms);
     let mut live = projector.live().clone();
     // What was open at the checkpoint may have finished in the tail not

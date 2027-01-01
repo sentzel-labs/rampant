@@ -259,7 +259,7 @@ fn a_forks_owner_is_its_harnesss_latest_session_even_archived() {
         None
     );
     assert_eq!(fork_owner(&db, Harness::Pi, "n").unwrap(), Some(pi));
-    assert_eq!(fork_owner(&db, Harness::Agy, "n").unwrap(), None);
+    assert_eq!(fork_owner(&db, Harness::Claude, "n").unwrap(), None);
 }
 
 /// The conversation a rewind went back from isn't the session's any
@@ -490,7 +490,7 @@ fn a_fresh_session_starts_in_its_harness_s_default_mode() {
         (mode, asks)
     };
     let s = |m: &str| Some(m.to_owned());
-    use AgentMode::{Bypass, Default, Plan};
+    use AgentMode::Bypass;
     assert_eq!(start(Harness::Claude, false, None), (None, false));
     assert_eq!(
         start(Harness::Claude, false, Some(AgentMode::Auto)),
@@ -504,20 +504,4 @@ fn a_fresh_session_starts_in_its_harness_s_default_mode() {
         start(Harness::Claude, false, Some(Bypass)),
         (s("bypassPermissions"), false)
     );
-    assert_eq!(start(Harness::Codex, false, None), (None, false));
-    assert_eq!(
-        start(Harness::Codex, false, Some(Default)),
-        (s("default"), true)
-    );
-    assert_eq!(
-        start(Harness::Codex, false, Some(AgentMode::AcceptEdits)),
-        (s("acceptEdits"), true)
-    );
-    assert_eq!(start(Harness::Codex, true, Some(Bypass)), (None, true));
-    assert_eq!(start(Harness::Agy, false, Some(Plan)), (s("plan"), true));
-    assert_eq!(
-        start(Harness::Agy, false, Some(Bypass)),
-        (s("bypassPermissions"), false)
-    );
-    assert_eq!(start(Harness::Agy, true, None), (None, true));
 }

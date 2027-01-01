@@ -19,15 +19,10 @@
 //!   them, as the next one does if the session is resumed. A call that an
 //!   interrupt cut off is in no total. A subagent's messages say too little
 //!   output, which only a total puts right.
-//! - **Codex**: after each model call, the call's tokens (`last`) and the
-//!   thread's total, which a fork takes over and a resumed thread repeats.
-//!   Subagents are threads of their own. Its input includes what was cached.
 //! - **Pi**: each model call's tokens and cost, with its message. So do
 //!   results of tools that called a model, compactions, and the entries of
 //!   type `usage` that extensions add. The cost is 0 for a model whose price
 //!   Pi doesn't know.
-//! - **ACP agents**: each prompt's tokens, with its answer. Antigravity also
-//!   gives the prompt's running total after each model call.
 
 use std::collections::BTreeMap;
 use std::io;
@@ -138,12 +133,6 @@ struct State {
     /// What Claude's calls used that no total covers yet, by model.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     open: BTreeMap<String, Open>,
-    /// The running total of the ACP prompt being answered.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    prompt: Option<Tokens>,
-    /// Codex's threads, by ID.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    threads: BTreeMap<String, Thread>,
 }
 
 #[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -163,25 +152,14 @@ struct Open {
     at_ms: Option<i64>,
 }
 
-#[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
-struct Thread {
-    /// Its total, as last reported.
-    total: Option<Tokens>,
-    model: Option<String>,
-    /// The turn it started last.
-    turn: Option<String>,
-}
-
 /// Whether `line` may be a report of usage, of any agent, that is worth
 /// counting right away.
 pub(crate) fn may_report(line: &[u8]) -> bool {
     [
         &b"\"total_cost_usd\""[..],
-        b"thread/tokenUsage/updated",
         b"\"message_end\"",
         b"\"compaction_end\"",
         b"\"entry_appended\"",
-        b"\"stopReason\"",
     ]
     .iter()
     .any(|needle| memmem::find(line, needle).is_some())
@@ -195,12 +173,6 @@ fn tells_more(harness: Harness, line: &[u8]) -> bool {
             b"\"message_start\"",
             b"\"message_delta\"",
         ],
-        Harness::Codex => &[
-            b"\"turn/started\"",
-            b"\"thread/settings/updated\"",
-            b"\"thread\":",
-        ],
-        Harness::Agy | Harness::OpenCode => &[b"\"turnUsage\""],
         Harness::Pi => &[],
     };
     (needles.iter()).any(|needle| memmem::find(line, needle).is_some())
@@ -223,7 +195,6 @@ impl State {
     fn run_started(&mut self) {
         self.calls.clear();
         self.main = Tokens::default();
-        self.prompt = None;
     }
 
     /// What `line` of the agent's stdout, at `place`, reports, each part
@@ -254,9 +225,7 @@ impl State {
                 self.claude_call(&msg, place);
                 Vec::new()
             }
-            Harness::Codex => self.codex(&msg),
             Harness::Pi => pi(&msg),
-            Harness::Agy | Harness::OpenCode => self.acp(&msg),
         };
         (cut.into_iter().chain([(place, used)]))
             .filter_map(|(place, mut used)| {
@@ -425,84 +394,6 @@ impl State {
     fn main_model(&self) -> String {
         (self.calls.get("")).map_or_else(String::new, |call| call.model.clone())
     }
-
-    fn acp(&mut self, msg: &Value) -> Used {
-        let running = &msg["params"]["update"]["_meta"]["antigravity"]["turnUsage"];
-        let result = &msg["result"];
-        let answered = result["stopReason"].is_string();
-        let usage = if answered { &result["usage"] } else { running };
-        let before = match answered {
-            true => self.prompt.take(),
-            false => self.prompt,
-        };
-        if !usage.is_object() {
-            return Vec::new();
-        }
-        let now = acp_tokens(usage);
-        if !answered {
-            self.prompt = Some(now);
-        }
-        let more = now.minus(before.unwrap_or_default()).unwrap_or(now);
-        vec![(String::new(), more)]
-    }
-
-    fn codex(&mut self, msg: &Value) -> Used {
-        let params = &msg["params"];
-        let named = |of: &Value| of.as_str().map(str::to_owned);
-        let id = |of: &Value| of.as_str().unwrap_or_default().to_owned();
-        match msg["method"].as_str() {
-            // The answer that opens a thread names its model.
-            None => {
-                let result = &msg["result"];
-                if let (Some(thread), Some(model)) =
-                    (named(&result["thread"]["id"]), named(&result["model"]))
-                {
-                    self.threads.entry(thread).or_default().model = Some(model);
-                }
-            }
-            Some("turn/started") => {
-                let thread = self.threads.entry(id(&params["threadId"])).or_default();
-                thread.turn = named(&params["turn"]["id"]);
-            }
-            Some("thread/settings/updated") => {
-                if let Some(model) = named(&params["threadSettings"]["model"]) {
-                    let thread = self.threads.entry(id(&params["threadId"])).or_default();
-                    thread.model = Some(model);
-                }
-            }
-            Some("thread/tokenUsage/updated") => {
-                let read = |of: &Value| {
-                    let n = |key: &str| of[key].as_u64().unwrap_or(0);
-                    let (cache_read, cache_write) =
-                        (n("cachedInputTokens"), n("cacheWriteInputTokens"));
-                    Tokens {
-                        input: n("inputTokens").saturating_sub(cache_read + cache_write),
-                        cache_read,
-                        cache_write,
-                        output: n("outputTokens"),
-                        cost: None,
-                    }
-                };
-                let (total, last) = (
-                    read(&params["tokenUsage"]["total"]),
-                    read(&params["tokenUsage"]["last"]),
-                );
-                let thread = self.threads.entry(id(&params["threadId"])).or_default();
-                let used = match thread.total.replace(total) {
-                    // Also what a run that was cut off had no time to report.
-                    Some(before) => total.minus(before).unwrap_or(last),
-                    // A resumed thread first repeats where it stood.
-                    None if thread.turn.is_some() && thread.turn == named(&params["turnId"]) => {
-                        last
-                    }
-                    None => return Vec::new(),
-                };
-                return vec![(thread.model.clone().unwrap_or_default(), used)];
-            }
-            _ => {}
-        }
-        Vec::new()
-    }
 }
 
 fn pi(msg: &Value) -> Used {
@@ -531,23 +422,6 @@ fn pi(msg: &Value) -> Used {
         cost: usage["cost"]["total"].as_f64().filter(|c| *c > 0.),
     };
     vec![(model, tokens)]
-}
-
-fn acp_tokens(usage: &Value) -> Tokens {
-    let n = |key: &str| usage[key].as_u64().unwrap_or(0);
-    let mut tokens = Tokens {
-        input: n("inputTokens"),
-        cache_read: n("cachedReadTokens"),
-        cache_write: n("cachedWriteTokens"),
-        output: n("outputTokens"),
-        cost: None,
-    };
-    // Some agents count thinking in the output, some beside it.
-    let thought = n("thoughtTokens");
-    if n("totalTokens") == tokens.count() + thought {
-        tokens.output += thought;
-    }
-    tokens
 }
 
 /// Where a run's report is, and what it adds.

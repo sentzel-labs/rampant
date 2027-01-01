@@ -168,13 +168,7 @@ impl Prices {
         let id = id.split('[').next()?;
         let (provider, id) = match harness {
             Harness::Claude => (&self.0.anthropic, id),
-            Harness::Codex => (&self.0.openai, id),
-            Harness::Agy => {
-                let id = rampant_agy::models::without_level(id);
-                // It serves Claude's models too.
-                return (self.0.google.models.get(id)).or_else(|| self.0.anthropic.models.get(id));
-            }
-            Harness::Pi | Harness::OpenCode => match id.split_once('/') {
+            Harness::Pi => match id.split_once('/') {
                 Some(("openai", id)) => (&self.0.openai, id),
                 Some(("google", id)) => (&self.0.google, id),
                 Some(_) => return None,
@@ -395,7 +389,7 @@ mod tests {
             ..tokens
         };
         assert_eq!(prices().cost(Harness::Claude, "a", &fast), None);
-        assert_eq!(prices().cost(Harness::Codex, "o", &tokens), None);
+        assert_eq!(prices().cost(Harness::Pi, "o", &tokens), None);
     }
 
     #[test]
@@ -420,18 +414,12 @@ mod tests {
         };
         let known = |harness, model| prices().cost(harness, model, &one).is_some();
         // Over the tier's size, but the others have none.
-        assert!(known(Harness::Codex, "o"));
-        assert!(known(Harness::Agy, "g-3-high"));
-        assert!(known(Harness::Agy, "g-3"));
-        assert!(known(Harness::OpenCode, "openai/o"));
-        assert!(known(Harness::Agy, "claude-c-high"));
-        assert!(known(Harness::Agy, "claude-c"));
+        assert!(known(Harness::Pi, "openai/o"));
+        assert!(known(Harness::Pi, "google/g-3"));
         for (harness, model) in [
-            (Harness::Agy, "g-3-tiered-high"),
-            (Harness::Agy, "claude-c-2-high"),
-            (Harness::Agy, "o"),
-            (Harness::Codex, "o-high"),
-            (Harness::Codex, "a"),
+            (Harness::Pi, "openai/o-high"),
+            (Harness::Pi, "openai/a"),
+            (Harness::Pi, "o"),
             (Harness::Claude, "odd"),
             (Harness::Claude, "none"),
             (Harness::Claude, ""),

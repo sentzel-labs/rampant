@@ -281,7 +281,6 @@ pub(super) fn ask_name(
         .collect();
     let bin = |harness| {
         let own = match harness {
-            Harness::Codex => rampant_codex::launch::BIN_ENV,
             Harness::Pi => rampant_pi::launch::BIN_ENV,
             _ => crate::harness::claude::CLAUDE_BIN_ENV,
         };
@@ -293,9 +292,6 @@ pub(super) fn ask_name(
     let instructions = rampant_worktree::naming::INSTRUCTIONS;
     let task = rampant_worktree::naming::task(prompt);
     let args = match asker.harness {
-        Harness::Codex => {
-            rampant_codex::launch::exec_args(model, &format!("{instructions}\n\n{task}"))
-        }
         Harness::Pi => rampant_pi::launch::print_args(model, instructions, &task),
         _ => rampant_worktree::naming::claude_args(
             model.unwrap_or(rampant_config::Titles::CLAUDE_MODEL),

@@ -837,7 +837,7 @@ fn execute_with(
                 ))
             },
         );
-        if let Ok((harness @ (Harness::Claude | Harness::Codex), cwd, has_speed)) = row
+        if let Ok((harness @ Harness::Claude, cwd, has_speed)) = row
             && (has_speed || matches!(action, Action::SetSpeed { .. }))
         {
             let cwd = std::path::Path::new(&cwd);

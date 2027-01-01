@@ -134,7 +134,7 @@ fn default_model(
     let own = harness.filter(|h| runner::can_judge(*h));
     let tried: &[Harness] = match &own {
         Some(own) => std::slice::from_ref(own),
-        None => &[Harness::Claude, Harness::Codex, Harness::Pi],
+        None => &[Harness::Claude, Harness::Pi],
     };
     let mut why = Vec::new();
     for &harness in tried {
@@ -911,14 +911,12 @@ mod tests {
     #[test]
     fn a_watch_that_cannot_run_is_refused_with_all_that_is_wrong() {
         let f = fixture();
-        let mut p = proposal("no-such-lookup");
-        p.model.as_mut().unwrap().harness = Harness::Agy;
+        let p = proposal("no-such-lookup");
         let reason = f.refused(p);
         assert!(
             reason.contains("no no-such-lookup on the profile's PATH"),
             "{reason}"
         );
-        assert!(reason.contains("can't check watches"), "{reason}");
         let later = f.bin.join("later").display().to_string();
         assert!(f.refused(proposal(&later)).contains("not an executable"));
         program(&f.bin, "later", "#!/bin/sh\necho '{}'\n");
@@ -928,7 +926,7 @@ mod tests {
     #[test]
     fn a_named_model_is_one_its_agent_lists() {
         let f = fixture();
-        for (harness, model) in [(Harness::Codex, "gpt-6.3-astra"), (Harness::Pi, "a/b")] {
+        for (harness, model) in [(Harness::Claude, "sonnet"), (Harness::Pi, "a/b")] {
             let mut p = proposal(&f.feed());
             p.model = Some(WatchModel {
                 harness,
@@ -958,16 +956,6 @@ mod tests {
         let claude = [listed("opus", true), listed("haiku", false)];
         assert_eq!(f.picked(&claude), model(Harness::Claude, "haiku"));
 
-        f.run_as(Harness::Codex);
-        let codex = [listed("gpt-6.3-astra", true), listed("gpt-6.3-mini", false)];
-        assert_eq!(f.picked(&codex), model(Harness::Codex, "gpt-6.3-mini"));
-        // Nothing named as cheap: what its sessions start on.
-        assert_eq!(
-            f.picked(&codex[..1]),
-            model(Harness::Codex, "gpt-6.3-astra")
-        );
-        assert!(f.picked(&[]).unwrap_err().contains("name one"));
-
         // `gemini` isn't `mini`, and the default's provider, which the
         // user has a login for, goes first.
         f.run_as(Harness::Pi);
@@ -982,10 +970,6 @@ mod tests {
             of("openai/gpt-6.3-mini", "openai", false),
         ];
         assert_eq!(f.picked(&pi), model(Harness::Pi, "openai/gpt-6.3-mini"));
-
-        // An agent that can't check has another do it.
-        f.run_as(Harness::Agy);
-        assert_eq!(f.picked(&[]), model(Harness::Claude, "haiku"));
     }
 
     #[test]

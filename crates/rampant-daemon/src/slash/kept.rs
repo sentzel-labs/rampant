@@ -67,9 +67,9 @@ impl Record {
 }
 
 #[derive(Serialize, Deserialize)]
-struct Stored {
+struct Stored<R = Record> {
     version: u32,
-    records: Vec<Record>,
+    records: Vec<R>,
 }
 
 /// The records, and where they are written.
@@ -216,6 +216,14 @@ fn prune(records: &mut HashMap<RecordKey, Record>) {
     records.retain(|key, _| kept.contains(key));
 }
 
+/// The records of `raw` that are of a harness rampant still runs: those of
+/// one it no longer does (Codex, say) are left out, as are unreadable ones.
+fn records(raw: Vec<serde_json::Value>) -> Vec<Record> {
+    raw.into_iter()
+        .filter_map(|r| serde_json::from_value(r).ok())
+        .collect()
+}
+
 fn read(path: &Path) -> Vec<Record> {
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,
@@ -225,15 +233,16 @@ fn read(path: &Path) -> Vec<Record> {
             return Vec::new();
         }
     };
-    match serde_json::from_slice::<Stored>(&bytes) {
-        Ok(stored) if stored.version == VERSION => stored.records,
-        Ok(mut stored) if stored.version == 1 => {
-            for record in &mut stored.records {
+    match serde_json::from_slice::<Stored<serde_json::Value>>(&bytes) {
+        Ok(stored) if stored.version == VERSION => records(stored.records),
+        Ok(stored) if stored.version == 1 => {
+            let mut records = records(stored.records);
+            for record in &mut records {
                 if record.harness == Harness::Claude {
                     record.models.clear();
                 }
             }
-            stored.records
+            records
         }
         Ok(_) => Vec::new(),
         Err(e) => {
@@ -272,11 +281,8 @@ pub(crate) fn now_ms() -> u64 {
 mod tests {
     use super::*;
 
-    #[test]
-    fn format_1_claude_records_lose_their_models() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join(FILE);
-        let record = |harness| Record {
+    fn record(harness: Harness) -> Record {
+        Record {
             harness,
             cwd: "/p".into(),
             profile: "default".into(),
@@ -290,15 +296,41 @@ mod tests {
                 ..Default::default()
             }],
             started: Vec::new(),
-        };
+        }
+    }
+
+    #[test]
+    fn format_1_claude_records_lose_their_models() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE);
         let stored = Stored {
             version: 1,
-            records: vec![record(Harness::Claude), record(Harness::Codex)],
+            records: vec![record(Harness::Claude), record(Harness::Pi)],
         };
         std::fs::write(&path, serde_json::to_vec(&stored).unwrap()).unwrap();
         let read = read(&path);
         let models = |h| read.iter().find(|r| r.harness == h).unwrap().models.len();
         assert_eq!(models(Harness::Claude), 0);
-        assert_eq!(models(Harness::Codex), 1);
+        assert_eq!(models(Harness::Pi), 1);
+    }
+
+    #[test]
+    fn records_of_a_removed_harness_are_skipped() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE);
+        let mut kept = serde_json::to_value(Stored {
+            version: VERSION,
+            records: vec![record(Harness::Pi)],
+        })
+        .unwrap();
+        let mut old = kept["records"][0].clone();
+        for name in ["codex", "agy", "opencode"] {
+            old["harness"] = name.into();
+            kept["records"].as_array_mut().unwrap().push(old.clone());
+        }
+        std::fs::write(&path, serde_json::to_vec(&kept).unwrap()).unwrap();
+        let read = read(&path);
+        assert_eq!(read.len(), 1);
+        assert_eq!(read[0].harness, Harness::Pi);
     }
 }

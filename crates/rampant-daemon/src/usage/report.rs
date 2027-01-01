@@ -3,9 +3,7 @@
 //! A rampant session's use is its rows of `chat_usage`, those its popover adds
 //! up, which stay when it is deleted. Every other call of a log is a
 //! session's outside rampant: a call that a rampant session's runs made is
-//! counted already ([`super::whose`]). Antigravity's runs don't report what
-//! subagents used, so the calls of those count from their logs, for the chat
-//! that started them.
+//! counted already ([`super::whose`]).
 //!
 //! A cost is the agent's own where it says one, and otherwise worked out from
 //! the list of prices ([`super::prices`]). What a rampant session's runs
@@ -296,7 +294,7 @@ impl Builder<'_> {
                     Some(id) => Who::Rampant(id.to_owned()),
                     None => Who::Outside(place.harness, place.native_id.clone()),
                 };
-                let reported = run.is_some() && !place.unreported;
+                let reported = run.is_some();
                 let each = range.resets.is_some();
                 self.call(&whose, &row, &who, reported, each, &mut told);
             }
@@ -444,11 +442,11 @@ impl Builder<'_> {
             }
             let harness = self.chats[chat as usize].harness;
             // Their logs never tell of either.
-            if matches!(harness, Harness::Pi | Harness::OpenCode | Harness::Agy) {
+            if harness == Harness::Pi {
                 (row.cache_write_1h, row.fast) = (Some(0), Some(false));
             }
             // These report after each call.
-            if matches!(harness, Harness::Codex | Harness::Agy | Harness::Pi) {
+            if harness == Harness::Pi {
                 row.context = Some(row.whole_input());
             }
             let cost = self.cost(chat, &self.models[model as usize], &row);

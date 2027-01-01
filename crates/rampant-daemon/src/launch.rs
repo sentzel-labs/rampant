@@ -154,11 +154,7 @@ const MAX_RETRY: Duration = Duration::from_millis(500);
 /// environment besides [`INHERITED`]: an agent's login settings, so one
 /// started by hand in it signs in as rampantd's own do.
 pub(crate) fn shell_inherits(key: &str) -> bool {
-    crate::harness::claude::inherits(key)
-        || crate::harness::agy::inherits(key)
-        || crate::harness::opencode::inherits(key)
-        || crate::harness::pi::inherits(key)
-        || crate::harness::codex::inherits(key)
+    crate::harness::claude::inherits(key) || crate::harness::pi::inherits(key)
 }
 
 /// The environment of a child of `profile`, built from `parent`, rampantd's
@@ -376,12 +372,6 @@ pub(crate) fn shim_bin() -> Result<PathBuf, String> {
 /// authorization.
 pub(crate) fn is_secret(key: &str) -> bool {
     let key = key.to_ascii_uppercase();
-    if matches!(
-        key.as_str(),
-        "OPENCODE_CONFIG_CONTENT" | "OPENCODE_AUTH_CONTENT"
-    ) {
-        return true;
-    }
     [
         "KEY",
         "TOKEN",
@@ -419,9 +409,6 @@ pub(crate) fn new_session(
     harness: Harness,
     ask_approvals: bool,
 ) -> Result<(String, String, RunState), String> {
-    if harness == Harness::OpenCode && ask_approvals {
-        return Err("Use OpenCode’s own permission rules instead of --ask-approvals".into());
-    }
     if !cwd.is_absolute() {
         return Err(format!("{} is not an absolute path", cwd.display()));
     }
@@ -600,7 +587,6 @@ pub(crate) fn launch_run(
             moved_to: moved.then_some(&cwd),
             resume,
             fork_at,
-            ask_approvals,
             allow_rules: &allow_rules,
         };
         driver.configure(&mut env, shared.engine().plugins())?;
@@ -929,7 +915,6 @@ mod tests {
             ("AWS_SECRET_ACCESS_KEY", "ambient"),
             ("GITHUB_TOKEN", "ambient"),
             ("CLAUDE_CONFIG_DIR", "/ambient/.claude"),
-            ("CODEX_HOME", "/ambient/.codex"),
         ]
         .map(|(k, v)| (OsString::from(k), OsString::from(v)));
         let dir = |p: &std::path::Path| p.to_string_lossy().into_owned();
@@ -945,7 +930,6 @@ mod tests {
         let e = env(&work);
         assert_eq!(e["CLAUDE_CONFIG_DIR"], dir(&work.claude_dir));
         assert_eq!(e["PI_CODING_AGENT_DIR"], dir(&work.pi_dir));
-        assert_eq!(e["CODEX_HOME"], dir(&work.codex_dir));
         assert_eq!(e["GH_CONFIG_DIR"], dir(&home.path().join("gh-work")));
         assert_eq!(e["RAMPANT_PROFILE"], "work");
         // The profile's env wins over what every child shares.
@@ -1084,10 +1068,7 @@ mod tests {
             .iter()
             .map(|k| (OsString::from(k), OsString::from("v")))
             .collect();
-        for provider in [
-            crate::harness::codex::inherits,
-            crate::harness::pi::inherits,
-        ] {
+        for provider in [crate::harness::pi::inherits] {
             let env = child_env(&Profile::implicit(), None, parent.clone(), provider).unwrap();
             for key in keys {
                 assert_eq!(env[key], "v", "{key}");

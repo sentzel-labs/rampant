@@ -11,7 +11,7 @@
 //! or why there is none, as [`super::store::finish`] commits it; a check
 //! that doesn't complete changes no item.
 //!
-//! The checking model is a one-shot `claude -p`, `codex exec` or `pi -p`
+//! The checking model is a one-shot `claude -p` or `pi -p`
 //! with the chosen model, run as generated titles are
 //! ([`crate::titles::ask`]) in a directory of its own, keeping no session,
 //! so a check never shows in History or the sidebar. In a debug build,
@@ -210,7 +210,7 @@ pub(crate) fn judge(
     let harness = model.harness;
     if !can_judge(harness) {
         return Err(NoJudge::Unusable(format!(
-            "{} can't check watches; choose a Claude Code, Codex or Pi model",
+            "{} can't check watches; choose a Claude Code or Pi model",
             harness.display_name()
         )));
     }
@@ -233,7 +233,7 @@ pub(crate) fn judge(
 
 /// Whether a model of `harness` can check watches.
 pub(crate) fn can_judge(harness: Harness) -> bool {
-    matches!(harness, Harness::Claude | Harness::Codex | Harness::Pi)
+    matches!(harness, Harness::Claude | Harness::Pi)
 }
 
 /// The arguments of the checking model's one-shot call with `message`:
@@ -241,17 +241,6 @@ pub(crate) fn can_judge(harness: Harness) -> bool {
 fn judge_args(judge: &Judge, message: &str) -> Vec<String> {
     let (model, system) = (judge.model.as_str(), observations::INSTRUCTIONS);
     match judge.harness {
-        // Its final message is written to stdout.
-        Harness::Codex => [
-            "exec",
-            "--ephemeral",
-            "--skip-git-repo-check",
-            "--model",
-            model,
-            &format!("{system}\n\n{message}"),
-        ]
-        .map(str::to_owned)
-        .into(),
         // After `--`, the message is never taken for a flag.
         Harness::Pi => [
             "-p",
@@ -1543,28 +1532,16 @@ mod tests {
         assert!(has(&claude, &["-p", "--model", "m"]), "{claude:?}");
         assert!(has(&claude, &["--no-session-persistence"]), "{claude:?}");
         assert_eq!(claude.last().map(String::as_str), Some("msg"));
-        let codex = judged(Harness::Codex);
-        assert!(has(&codex, &["exec", "--ephemeral"]), "{codex:?}");
-        assert!(has(&codex, &["--model", "m"]), "{codex:?}");
-        let prompt = codex.last().unwrap();
-        assert!(
-            prompt.starts_with(observations::INSTRUCTIONS) && prompt.ends_with("\n\nmsg"),
-            "{prompt}"
-        );
         let pi = judged(Harness::Pi);
         assert!(has(&pi, &["-p", "--no-session"]), "{pi:?}");
         assert!(has(&pi, &["--model", "m"]), "{pi:?}");
         assert!(has(&pi, &["--", "msg"]), "{pi:?}");
         // Nothing disables the model's tools.
-        for args in [&claude, &codex, &pi] {
+        for args in [&claude, &pi] {
             for flag in ["--tools", "--no-tools", "--strict-mcp-config", "--sandbox"] {
                 assert!(!args.iter().any(|a| a == flag), "{flag}: {args:?}");
             }
         }
-        let err = judge(&profile, &model(Harness::Agy), Some("/bin/echo".into()))
-            .unwrap_err()
-            .reason();
-        assert!(err.contains("Claude Code, Codex or Pi"), "{err}");
     }
 
     #[test]
@@ -1575,11 +1552,6 @@ mod tests {
         let mut spec = f.check(vec![(source("issues"), exe)], f.judge("")).spec;
         let paused = |spec: &Arc<WatchSpec>| pause(prepare(&config, spec, f.dir.path()).err());
         Arc::make_mut(&mut spec).profile = rampant_config::IMPLICIT_PROFILE.into();
-        assert!(matches!(paused(&spec), WatchPause::ModelUnavailable { .. }));
-        Arc::make_mut(&mut spec).proposal.model = Some(WatchModel {
-            harness: Harness::Agy,
-            model: "m".into(),
-        });
         assert!(matches!(paused(&spec), WatchPause::ModelUnavailable { .. }));
         Arc::make_mut(&mut spec).profile = "gone".into();
         assert!(matches!(paused(&spec), WatchPause::Other { .. }));

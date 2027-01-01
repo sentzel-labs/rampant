@@ -28,7 +28,6 @@
 mod stderr;
 
 pub mod account;
-pub mod agy_usage;
 mod asks;
 pub mod attach;
 pub mod auto_continue;
@@ -656,7 +655,7 @@ impl Daemon {
             let config = shared.settings.config();
             let db = shared.db();
             let claude = claude_jsonl::history_roots(&db, &config);
-            Some(history_owners::Owners::of(&db, &config, claude))
+            Some(history_owners::Owners::of(&config, claude))
         };
         self.shared.history.index(hidden, owners);
         self.shared.usage.start(&self.shared);

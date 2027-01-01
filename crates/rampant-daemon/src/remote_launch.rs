@@ -1003,11 +1003,6 @@ fn validate_new_launch(shared: &Shared, launch: &RemoteLaunch) -> Result<(), Str
         return Err("speed tier overrides are not yet supported for remote launch".into());
     }
     let harness = launch.agent.harness;
-    if harness == rampant_model::Harness::OpenCode
-        && matches!(launch.agent.approvals, Some(ApprovalMode::Ask))
-    {
-        return Err("OpenCode does not support per-action approval prompts".into());
-    }
     let driver = crate::harness::startable(harness, &profile).map_err(|r| format!("{r:?}"))?;
     if let Some(model) = &launch.agent.model {
         harness.check_model(model)?;

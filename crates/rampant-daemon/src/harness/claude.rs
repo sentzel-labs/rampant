@@ -485,7 +485,7 @@ impl HarnessDriver for Claude {
         shared: &Shared,
         session: &str,
         native: &str,
-        prompt: &super::Prompt<'_>,
+        prompt: &super::Prompt,
     ) -> Result<Option<String>, String> {
         let mut entries = Entries::open(own_transcript(shared, session, native)?)?;
         let prompt = entries
@@ -507,7 +507,7 @@ impl HarnessDriver for Claude {
         shared: &Shared,
         session: &str,
         native: &str,
-        prompt: &super::Prompt<'_>,
+        prompt: &super::Prompt,
     ) -> Result<Option<super::OwnTurn>, String> {
         let mut entries = Entries::open(own_transcript(shared, session, native)?)?;
         let uuid = prompt.action.user_uuid();
@@ -854,7 +854,7 @@ fn follows_finished_turn(
 fn turn_before_ends(
     shared: &Shared,
     session: &str,
-    prompt: &super::Prompt<'_>,
+    prompt: &super::Prompt,
     uuid: &str,
 ) -> std::io::Result<Option<u64>> {
     let source = shared.engine().source();

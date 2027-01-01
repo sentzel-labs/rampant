@@ -12,7 +12,6 @@
 //! kept, so the call leaves no transcript for History or search to find:
 //! `claude -p` loads Claude's user settings, as they hold the login of an
 //! account signed in through an `apiKeyHelper` or a gateway's `env`;
-//! `codex exec` reads only its login ([`rampant_codex::launch::exec_args`]);
 //! `pi -p` reads its settings and logins but loads no extensions
 //! ([`rampant_pi::launch::print_args`]).
 //! The answer, cleaned
@@ -41,7 +40,7 @@ use rusqlite::{OptionalExtension, params};
 use crate::Shared;
 use crate::harness::HarnessDriver;
 
-/// The program run instead of `claude`, `codex` or `pi` on `PATH`; empty, none
+/// The program run instead of `claude` or `pi` on `PATH`; empty, none
 /// is run.
 pub const TITLE_BIN_ENV: &str = "RAMPANT_TITLE_BIN";
 
@@ -152,9 +151,6 @@ fn generate(shared: &Arc<Shared>, session: &str) -> Result<Option<String>, Strin
     let message = format!("<message>\n{}\n</message>", excerpt(&prompt));
     let model = titles.model(asker.harness);
     let args = match asker.harness {
-        Harness::Codex => {
-            rampant_codex::launch::exec_args(model, &format!("{INSTRUCTIONS}\n\n{message}"))
-        }
         Harness::Pi => rampant_pi::launch::print_args(model, INSTRUCTIONS, &message),
         _ => {
             let mut args = argv(model.unwrap_or(rampant_config::Titles::CLAUDE_MODEL));
@@ -687,19 +683,15 @@ mod tests {
         for harness in Harness::ALL {
             assert!(!wanted(&live, driver(harness)));
         }
-        // Codex, Pi and agy show the action of rampant's write.
+        // Pi shows the action of rampant's write.
         let action = Some(rampant_model::ActionId(ulid::Ulid(1)));
         live.turn = running(TurnCause::Prompt {
             action,
             message: None,
         });
-        for harness in [Harness::Codex, Harness::Pi, Harness::Agy] {
-            assert!(wanted(&live, driver(harness)));
-        }
+        assert!(wanted(&live, driver(Harness::Pi)));
         live.turn = running(TurnCause::Steer { action });
-        for harness in [Harness::Codex, Harness::Pi, Harness::Agy] {
-            assert!(wanted(&live, driver(harness)));
-        }
+        assert!(wanted(&live, driver(Harness::Pi)));
         // Claude names the user message rampant wrote.
         live.turn = running(TurnCause::Prompt {
             action: None,

@@ -348,7 +348,7 @@ impl HarnessDriver for Pi {
         _shared: &Shared,
         _session: &str,
         _native: &str,
-        _prompt: &super::Prompt<'_>,
+        _prompt: &super::Prompt,
     ) -> Result<Option<String>, String> {
         Ok(None)
     }
@@ -714,16 +714,9 @@ mod tests {
 
     #[test]
     fn the_handshake_asks_once_per_run_and_readies_on_the_state() {
-        let plugins = crate::plugin::Plugins::new("/d".into());
         let ctx = RunCtx {
             session: "S",
             run: RunSeq(2),
-            cwd: "/w",
-            plugins: &plugins,
-            ask_approvals: false,
-            resume: None,
-            fork_at: None,
-            harness_env: &BTreeMap::new(),
         };
         let mut live = LiveState::default();
         let Next::Write { intent, payload } = Pi.handshake(&ctx, &live) else {
@@ -836,7 +829,6 @@ mod tests {
                     moved_to: None,
                     resume,
                     fork_at: None,
-                    ask_approvals: false,
                     allow_rules: &[],
                 },
             )
@@ -888,7 +880,6 @@ mod tests {
                 moved_to: None,
                 resume: Some("abc"),
                 fork_at: Some(ForkAt::Reply("x")),
-                ask_approvals: false,
                 allow_rules: &[],
             },
         );

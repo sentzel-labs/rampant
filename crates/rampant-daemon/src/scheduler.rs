@@ -21,8 +21,7 @@
 //! the run still ran carry no mark: they wait for a run to be resumed.
 //! One blocked on a request rampant doesn't understand sends nothing.
 //!
-//! Before a run takes prompts it may have a handshake to write, such as
-//! agy's `initialize` and `session/new`: the scheduler writes each step
+//! Before a run takes prompts it may have a handshake to write: the scheduler writes each step
 //! once the run's evidence shows the one before it answered, each as an
 //! outbox intent of the run, and stops a run whose handshake failed. It
 //! also refuses, for a harness that wants it, the agent's requests rampant
@@ -31,10 +30,7 @@
 //! way, a few in a row at most
 //! ([`MAX_SENT_BACK`](rampant_model::reducer::MAX_SENT_BACK)).
 //!
-//! Codex takes approvals on each turn/start. The launch snapshot is for
-//! its handshake only. A steer leaves the running turn's policy alone.
-//!
-//! A harness that takes the approvals mode only at launch (agy) gets a
+//! A harness that takes the approvals mode only at launch gets a
 //! switch of it by a restart: once the current run launched with the old
 //! mode is idle, the scheduler stops it, durably marked as a restart
 //! (`stop_intents.restart`), and resumes the session in a new run with the
@@ -349,14 +345,16 @@ fn swept_sessions(db: &Connection) -> rusqlite::Result<Vec<String>> {
     };
     let choices = CHOICES.map(ungiven).concat();
     let mut stmt = db.prepare(&format!(
-        "SELECT session_id FROM prompts WHERE status = 'queued' \
+        "SELECT session_id FROM (SELECT session_id FROM prompts WHERE status = 'queued' \
          UNION SELECT s.session_id FROM sessions s WHERE s.current_run IS NOT NULL \
          AND NOT EXISTS (SELECT 1 FROM runs r \
          WHERE r.session_id = s.session_id AND r.run_id = s.current_run) \
          UNION SELECT session_id FROM worktree_ops WHERE state = 'waiting' \
          {choices}\
          UNION SELECT s.session_id FROM sessions s JOIN stop_intents st \
-         ON st.session_id = s.session_id AND st.run_id = s.current_run WHERE st.restart = 1"
+         ON st.session_id = s.session_id AND st.run_id = s.current_run WHERE st.restart = 1) \
+         WHERE session_id IN (SELECT session_id FROM sessions WHERE harness IN ({})) ",
+        crate::harness::runnable_sql()
     ))?;
     stmt.query_map([], |r| r.get(0))?.collect()
 }
@@ -366,8 +364,6 @@ struct Queued {
     /// does what comes after it.
     held: bool,
     goal: bool,
-    /// The user's own, not rampant's or another agent's.
-    user: bool,
     seq: i64,
     action: ActionId,
     text: String,
@@ -408,7 +404,6 @@ fn queued(db: &Connection, session: &str) -> rusqlite::Result<Vec<Queued>> {
             out.push(Queued {
                 held: held == Some(action),
                 goal,
-                user,
                 seq,
                 action,
                 text,
@@ -720,7 +715,6 @@ fn dispatch(shared: &Shared, session: &str, run: &str, turn: &Turn) -> Result<Co
 /// How the next prompt goes into a run, decided from its live state.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Turn {
-    has_goal: bool,
     /// The Claude mode write confirmed before preparing this prompt.
     mode_request: Option<String>,
     /// A turn runs: only a steer prompt goes, into it.
@@ -764,25 +758,8 @@ fn next_turn(shared: &Shared, session: &str, run: &str) -> Result<Option<Turn>, 
         return Ok(None);
     }
     let (steer_only, wait_turn) = match live.turn {
-        // Codex refuses a steer into a manual compaction: prompts wait
-        // for it to end.
-        TurnState::Running {
-            cause: rampant_model::TurnCause::Compact {},
-            ..
-        } => return Ok(None),
         TurnState::Running { .. } => (true, None),
         TurnState::Idle {} => {
-            // OpenCode can refuse a setting while keeping its previous
-            // model or Build agent. In particular a rejected Plan choice
-            // must never let a queued prompt run in Build.
-            if live.ready_session(current).is_some() && shared.db().query_row(
-                "SELECT EXISTS(SELECT 1 FROM sessions WHERE session_id=?1 AND harness='opencode' \
-                 AND ((model IS NOT NULL AND model IS NOT ?2) OR (mode IS NOT NULL AND mode IS NOT ?3)))",
-                params![session, live.model, live.mode],
-                |row| row.get::<_, bool>(0),
-            ).map_err(|e| e.to_string())? {
-                return Ok(None);
-            }
             if in_flight(&shared.db(), session, run, live.last_turn).map_err(|e| e.to_string())? {
                 return Ok(None);
             }
@@ -799,7 +776,6 @@ fn next_turn(shared: &Shared, session: &str, run: &str) -> Result<Option<Turn>, 
         return Ok(None);
     }
     Ok(Some(Turn {
-        has_goal: live.goal.is_some(),
         mode_request,
         steer_only,
         wait_turn,
@@ -1330,7 +1306,7 @@ fn give_choices(shared: &Arc<Shared>, session: &str) -> Result<(), String> {
 
 /// The session's choices `run` wasn't given yet, as `(setting, value,
 /// intent)`, in [`CHOICES`] order. A harness that takes its mode with
-/// each turn (Codex) has no mode to be given.
+/// each turn has no mode to be given.
 fn pending_choices(
     db: &Connection,
     session: &str,
@@ -1430,8 +1406,8 @@ fn enqueue_choices(
             continue;
         };
         if setting == "speed" && value != rampant_model::STANDARD {
-            // A saved choice can outlive the model or the offer. Codex
-            // lists models in its handshake. Ask Claude before replay.
+            // A saved choice can outlive the model or the offer. Ask
+            // Claude before replay.
             if harness == rampant_model::Harness::Claude
                 && outbox::get(tx, &format!("{intent}:check"))
                     .map_err(|e| e.to_string())?
@@ -1533,26 +1509,20 @@ fn prepare_run(shared: &Arc<Shared>, session: &str) -> Result<(), String> {
     if !shared.state().session_blockers(session).is_empty() {
         return Ok(());
     }
-    let (driver, cwd, run, ask_approvals) = {
+    let (driver, run) = {
         let db = shared.db();
-        let row: Option<(String, Option<String>, bool)> = db
+        let row: Option<Option<String>> = db
             .query_row(
-                "SELECT cwd, current_run, COALESCE(run_ask_approvals, ask_approvals) \
-                 FROM sessions WHERE session_id = ?1",
+                "SELECT current_run FROM sessions WHERE session_id = ?1",
                 [session],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                |r| r.get(0),
             )
             .optional()
             .map_err(|e| e.to_string())?;
-        let Some((cwd, Some(run), ask_approvals)) = row else {
+        let Some(Some(run)) = row else {
             return Ok(());
         };
-        (
-            crate::harness::session_driver(&db, session)?,
-            cwd,
-            run,
-            ask_approvals,
-        )
+        (crate::harness::session_driver(&db, session)?, run)
     };
     let seq = crate::source::parse_run(&run).ok_or_else(|| format!("bad run {run}"))?;
     let crate::session::Snapshot {
@@ -1620,25 +1590,7 @@ fn prepare_run(shared: &Arc<Shared>, session: &str) -> Result<(), String> {
             writes.push((intent, payload));
         }
     }
-    let resume = resume_target(&shared.db(), session, &run).map_err(|e| e.to_string())?;
-    let fork_at = fork_at(&shared.db(), session, &live)?;
-    let harness_env = crate::profile::run_harness_env(
-        &shared.db(),
-        shared.engine().source().as_ref(),
-        &shared.settings.config(),
-        session,
-        seq,
-    )?;
-    let ctx = crate::harness::RunCtx {
-        session,
-        run: seq,
-        cwd: &cwd,
-        resume: resume.as_deref(),
-        fork_at: fork_at.as_deref().map(crate::harness::ForkAt::stored),
-        plugins: shared.engine().plugins(),
-        ask_approvals,
-        harness_env: &harness_env,
-    };
+    let ctx = crate::harness::RunCtx { session, run: seq };
     match driver.handshake(&ctx, &live) {
         crate::harness::Next::Ready => {}
         crate::harness::Next::Write { intent, payload } => {
@@ -1691,45 +1643,6 @@ fn prepare_run(shared: &Arc<Shared>, session: &str) -> Result<(), String> {
     shared.engine().control_changed(session);
     crate::live::kick(shared, &(session.to_owned(), run));
     Ok(())
-}
-
-/// The harness's session run `run` of `session` continues: the one its
-/// resume named, or the one the session was made to continue.
-fn resume_target(db: &Connection, session: &str, run: &str) -> rusqlite::Result<Option<String>> {
-    let resumed: Option<Option<String>> = db
-        .query_row(
-            "SELECT provider_session_id FROM resume_attempts \
-             WHERE session_id = ?1 AND new_run = ?2 ORDER BY attempt_id DESC LIMIT 1",
-            [session, run],
-            |r| r.get(0),
-        )
-        .optional()?;
-    match resumed {
-        Some(target) => Ok(target),
-        None => db
-            .query_row(
-                "SELECT resume_from FROM sessions WHERE session_id = ?1",
-                [session],
-                |r| r.get(0),
-            )
-            .optional()
-            .map(Option::flatten),
-    }
-}
-
-/// Where a run of `session` forks the agent's session it resumes, as
-/// `session_forks.resume_at` holds it: a rewind's point until a run names
-/// a session of its own, else a fork's until its agent named one.
-fn fork_at(db: &Connection, session: &str, live: &LiveState) -> Result<Option<String>, String> {
-    use crate::rewind::Continue;
-    Ok(match crate::rewind::pending(db, session)? {
-        Some(Continue::Fork { at, .. }) => Some(at),
-        Some(Continue::Afresh) => None,
-        None if live.provider_session.is_none() => {
-            crate::fork::pending(db, session)?.map(|f| f.resume_at)
-        }
-        None => None,
-    })
 }
 
 /// Stops run `run` of `session`, whose handshake failed, unless it ended
@@ -1903,9 +1816,6 @@ struct Prepared {
     findings: Vec<i64>,
     /// Whether it carries them, shown or counted.
     carries_findings: bool,
-    /// A manual compaction: no prompt, so it carries nothing and its turn
-    /// takes no checkpoint.
-    compact: bool,
 }
 
 /// Whether [`commit`] moved the prompt.
@@ -1954,37 +1864,6 @@ fn prepare(
         (prompt, harness, mode)
     };
     let driver = crate::harness::driver(harness);
-    // `/clear` has Codex start a new thread, and agy open a new session,
-    // once the run's is open, and between turns only.
-    let clear = matches!(
-        harness,
-        rampant_model::Harness::Codex | rampant_model::Harness::Agy
-    ) && harness.context_command(&prompt.text)
-        == Some(rampant_model::ContextCommand::Clear);
-    if clear && (turn.steer_only || turn.ready.is_none()) {
-        return Ok(None);
-    }
-    // The user's `/compact` has Codex compact the open thread, between
-    // turns; it has no input of its own.
-    if compacts(harness, &prompt) {
-        let Some(thread) = turn.ready.as_deref().filter(|_| !turn.steer_only) else {
-            return Ok(None);
-        };
-        let intent = IntentId::dispatch(session, run, &prompt.action.to_string());
-        let request = rampant_codex::wire::compact(&crate::harness::rpc_id(&intent), thread);
-        return Ok(Some(Prepared {
-            prompt,
-            intent,
-            payload: rampant_codex::wire::line(&request),
-            mode,
-            catch_up: None,
-            owed: None,
-            notes: vec![],
-            findings: vec![],
-            carries_findings: false,
-            compact: true,
-        }));
-    }
     // The files as the turn finds them, for a rewind to before it. A side
     // chat shares its parent's worktree, so its baseline would hold the
     // parent's edits; it can't rewind, and takes none.
@@ -2003,43 +1882,7 @@ fn prepare(
             crate::checkpoints::before_turn(shared, session, &action, Path::new(&cwd));
         }
     }
-    let mut intent = IntentId::dispatch(session, run, &prompt.action.to_string());
-    if turn.steer_only && harness == rampant_model::Harness::OpenCode {
-        intent.push_str(":steer");
-    }
-    // Codex starts the turn itself. Leave conversation and command notes
-    // for the next text prompt.
-    if prompt.goal {
-        let Some(thread) = turn.ready.as_deref() else {
-            return Ok(None);
-        };
-        let objective = prompt
-            .text
-            .strip_prefix("/goal ")
-            .ok_or("invalid queued goal")?;
-        if harness != rampant_model::Harness::Codex {
-            return Err("queued goal requires Codex".into());
-        }
-        let payload = rampant_codex::wire::initial_goal(
-            prompt.action,
-            thread,
-            objective,
-            turn.has_goal,
-            mode,
-        );
-        return Ok(Some(Prepared {
-            prompt,
-            intent,
-            payload,
-            mode,
-            catch_up: None,
-            owed: None,
-            notes: vec![],
-            findings: vec![],
-            carries_findings: false,
-            compact: false,
-        }));
-    }
+    let intent = IntentId::dispatch(session, run, &prompt.action.to_string());
     let attachments = crate::attach::from_json(&prompt.attachments);
     let mut content = crate::attach::content(&shared.paths, &prompt.text, &attachments);
     let mut budget = carry_budget(attachment_bytes(&prompt.text, &attachments), &prompt.text);
@@ -2089,34 +1932,6 @@ fn prepare(
         content.insert(0, PromptContent::Text(text));
         catch_up = Some(owed.action);
     }
-    if clear {
-        // The notes go with it, as the conversation they are for does; an
-        // owed conversation goes to the new one with the next prompt.
-        let source = shared.engine().source();
-        let payload = match harness {
-            rampant_model::Harness::Agy => {
-                crate::harness::agy::clear(source, session, seq, &intent, prompt.action)
-            }
-            _ => crate::harness::codex::clear(source, session, seq, prompt.action),
-        };
-        let Some(payload) = payload else {
-            return Err(format!(
-                "{session}: run {run} has no thread request to clear from"
-            ));
-        };
-        return Ok(Some(Prepared {
-            prompt,
-            intent,
-            payload,
-            mode,
-            catch_up: None,
-            owed: owed.map(|o| o.action),
-            notes,
-            findings,
-            carries_findings,
-            compact: false,
-        }));
-    }
     let ready = turn.ready.as_deref();
     let env = crate::profile::run_harness_env(
         &shared.db(),
@@ -2149,17 +1964,7 @@ fn prepare(
         notes,
         findings,
         carries_findings,
-        compact: false,
     }))
-}
-
-/// Whether the queued `prompt` is the user's `/compact` to Codex, which
-/// goes as a manual compaction rather than a prompt.
-fn compacts(harness: rampant_model::Harness, prompt: &Queued) -> bool {
-    harness == rampant_model::Harness::Codex
-        && prompt.user
-        && !prompt.goal
-        && harness.context_command(&prompt.text) == Some(rampant_model::ContextCommand::Compact)
 }
 
 /// The bytes `attachments` add to a prompt of `text`: those of the ones
@@ -2216,7 +2021,6 @@ fn commit(
         notes,
         findings,
         carries_findings,
-        compact,
     } = prepared;
     let mut db = shared.db();
     let tx = db
@@ -2337,7 +2141,7 @@ fn commit(
     }
     // Owed as it was, or the rewind was undone or another prompt carried
     // it.
-    if !turn.steer_only && !prompt.goal && !compact {
+    if !turn.steer_only && !prompt.goal {
         let now = crate::carry::owed(&tx, session).map_err(|e| e.to_string())?;
         if now.map(|o| o.action) != owed {
             return Ok(Committed::Again);
@@ -2352,7 +2156,7 @@ fn commit(
     }
     // The notes owed as they were, so none is told twice nor missed.
     let owed_notes = crate::stop_job::owed(&tx, session).map_err(|e| e.to_string())?;
-    if !prompt.goal && !compact && owed_notes.iter().map(|n| n.id).ne(notes.iter().copied()) {
+    if !prompt.goal && owed_notes.iter().map(|n| n.id).ne(notes.iter().copied()) {
         return Ok(Committed::Again);
     }
     if !notes.is_empty() {
@@ -2374,7 +2178,7 @@ fn commit(
             .map_err(|e| e.to_string())?;
     }
     // It starts a turn: the turn before it ends here.
-    if !turn.steer_only && !compact {
+    if !turn.steer_only {
         crate::checkpoints::started(&tx, session, &next.action.to_string())
             .map_err(|e| e.to_string())?;
     }
@@ -2565,22 +2369,22 @@ mod tests {
         for (name, harness) in [
             ("claude-running", Harness::Claude),
             ("claude-ended", Harness::Claude),
-            ("agy-running", Harness::Agy),
-            ("agy-ended", Harness::Agy),
-            ("agy-unstarted", Harness::Agy),
+            ("pi-running", Harness::Pi),
+            ("pi-ended", Harness::Pi),
+            ("pi-unstarted", Harness::Pi),
         ] {
             let id = SessionId(ulid::Ulid::generate());
             crate::command::insert_session(&db, id, "default", "/", harness, false, 0).unwrap();
             sessions.insert(name, id.to_string());
         }
-        for name in ["claude-running", "claude-ended", "agy-running", "agy-ended"] {
+        for name in ["claude-running", "claude-ended", "pi-running", "pi-ended"] {
             db.execute(
                 "UPDATE sessions SET current_run = '1' WHERE session_id = ?1",
                 [&sessions[name]],
             )
             .unwrap();
         }
-        for name in ["claude-ended", "agy-ended"] {
+        for name in ["claude-ended", "pi-ended"] {
             db.execute(
                 "INSERT INTO runs (session_id, run_id, end_reason, ended_at) \
                  VALUES (?1, '1', 'exited', 0)",
@@ -2597,27 +2401,24 @@ mod tests {
             swept.sort();
             swept
         };
-        assert_eq!(swept(&db), ["agy-running", "claude-running"]);
+        assert_eq!(swept(&db), ["claude-running", "pi-running"]);
         db.execute(
             "INSERT INTO prompts (action_id, session_id, text, mode, status, queued_at) \
              VALUES ('a', ?1, 'hi', 'queue', 'queued', 0)",
             [&sessions["claude-ended"]],
         )
         .unwrap();
-        assert_eq!(
-            swept(&db),
-            ["agy-running", "claude-ended", "claude-running"]
-        );
+        assert_eq!(swept(&db), ["claude-ended", "claude-running", "pi-running"]);
         // Owed a restart, an ended run is looked at too.
         db.execute(
             "INSERT INTO stop_intents (session_id, run_id, requested_ms, completed_ms, restart) \
              VALUES (?1, '1', 0, 0, 1)",
-            [&sessions["agy-ended"]],
+            [&sessions["pi-ended"]],
         )
         .unwrap();
         assert_eq!(
             swept(&db),
-            ["agy-ended", "agy-running", "claude-ended", "claude-running"]
+            ["claude-ended", "claude-running", "pi-ended", "pi-running"]
         );
     }
 

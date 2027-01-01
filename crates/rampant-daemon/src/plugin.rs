@@ -7,13 +7,8 @@
 //!
 //! - Claude loads [`CLAUDE`], a plugin, with `--plugin-dir`, as the
 //!   `rampant:rampant` and `rampant:rampant-coordinator` skills.
-//! - agy loads [`AGY`] with `--add-dir`, which makes it a workspace root
-//!   whose `.agents/skills` agy reads.
 //! - Pi loads [`PI`] with `--skill`, which loads each skill in the
 //!   directory besides the user's own.
-//! - Codex loads [`CODEX`]'s `skills` directory as an extra skills root,
-//!   which rampant sets over its app-server connection
-//!   (`skills/extraRoots/set`), besides the user's own skills.
 //!
 //! Claude and Pi also take [`crate::skill::HINT`] from a file,
 //! [`Plugins::hint`].
@@ -58,53 +53,10 @@ pub const CLAUDE: Bundle = Bundle {
     ],
 };
 
-/// agy's workspace root holding the skill.
-pub const AGY: Bundle = Bundle {
-    dir: "agy-guide",
-    what: "agy's rampant skill",
-    skills: ".agents/skills",
-    files: &[
-        (".agents/skills/rampant/SKILL.md", crate::skill::SKILL_MD),
-        (
-            ".agents/skills/rampant-coordinator/SKILL.md",
-            crate::skill::COORDINATOR_SKILL_MD,
-        ),
-    ],
-};
-
-/// OpenCode loads ambient instructions and discovers skills by path.
-pub const OPENCODE: Bundle = Bundle {
-    dir: "opencode-guide",
-    what: "OpenCode's rampant skills",
-    skills: "skills",
-    files: &[
-        ("hint.md", crate::skill::HINT),
-        ("skills/rampant/SKILL.md", crate::skill::SKILL_MD),
-        (
-            "skills/rampant-coordinator/SKILL.md",
-            crate::skill::COORDINATOR_SKILL_MD,
-        ),
-    ],
-};
-
 /// Pi's directory of skills.
 pub const PI: Bundle = Bundle {
     dir: "pi-guide",
     what: "Pi's rampant skill",
-    skills: "skills",
-    files: &[
-        ("skills/rampant/SKILL.md", crate::skill::SKILL_MD),
-        (
-            "skills/rampant-coordinator/SKILL.md",
-            crate::skill::COORDINATOR_SKILL_MD,
-        ),
-    ],
-};
-
-/// Codex's directory of skills.
-pub const CODEX: Bundle = Bundle {
-    dir: "codex-guide",
-    what: "Codex's rampant skill",
     skills: "skills",
     files: &[
         ("skills/rampant/SKILL.md", crate::skill::SKILL_MD),
@@ -336,20 +288,20 @@ mod tests {
     #[test]
     fn each_bundles_problem_stands_until_that_bundle_is_written() {
         let tmp = tempfile::tempdir().unwrap();
-        fs::write(tmp.path().join(AGY.dir), "").unwrap();
+        fs::write(tmp.path().join(PI.dir), "").unwrap();
         let plugins = Plugins::new(tmp.path().to_owned());
         let other = Plugins::new(tmp.path().to_owned());
-        assert_eq!(plugins.arg(&AGY), None);
+        assert_eq!(plugins.arg(&PI), None);
         assert!(plugins.arg(&CLAUDE).is_some());
         assert!(
             plugins
                 .problem()
-                .is_some_and(|p| p.starts_with("cannot write agy's rampant skill"))
+                .is_some_and(|p| p.starts_with("cannot write Pi's rampant skill"))
         );
         // Another daemon's problems are its own.
         assert_eq!(other.problem(), None);
-        fs::remove_file(tmp.path().join(AGY.dir)).unwrap();
-        assert!(plugins.arg(&AGY).is_some());
+        fs::remove_file(tmp.path().join(PI.dir)).unwrap();
+        assert!(plugins.arg(&PI).is_some());
         assert_eq!(plugins.problem(), None);
     }
 
@@ -382,24 +334,6 @@ mod tests {
         fs::remove_dir(&path).unwrap();
         assert!(plugins.hint().is_some());
         assert_eq!(plugins.problem(), None);
-    }
-
-    #[test]
-    fn agys_bundle_is_a_workspace_with_the_skill() {
-        let tmp = tempfile::tempdir().unwrap();
-        let root = ensure(&AGY, tmp.path(), false).unwrap();
-        assert_eq!(root, tmp.path().join(AGY.dir));
-        assert_eq!(
-            fs::read_to_string(root.join(".agents/skills/rampant/SKILL.md")).unwrap(),
-            crate::skill::SKILL_MD
-        );
-        let stale = root.join(".agents/skills/old");
-        fs::create_dir(&stale).unwrap();
-        ensure(&AGY, tmp.path(), false).unwrap();
-        assert!(!stale.exists());
-        // The bundles don't share a directory.
-        assert_ne!(ensure(&CLAUDE, tmp.path(), false).unwrap(), root);
-        assert_ne!(ensure(&PI, tmp.path(), false).unwrap(), root);
     }
 
     #[test]

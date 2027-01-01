@@ -522,7 +522,7 @@ mod tests {
         let s = |p: &Path| p.to_string_lossy().into_owned();
         let registered = vec![(id("h"), "Home".into(), s(&home), ProjectKind::Home)];
         let sessions = vec![
-            (s(&home.join("Downloads")), Harness::Codex, 30),
+            (s(&home.join("Downloads")), Harness::Pi, 30),
             (s(&home), Harness::Claude, 20),
         ];
         let repos = join(registered, Vec::new(), sessions);
@@ -561,7 +561,7 @@ mod tests {
         let (found, _) = scan(std::slice::from_ref(&code));
         let sessions = vec![
             (s(&code.join("rampant/crates")), Harness::Claude, 10),
-            (s(&code.join("rampant__worktrees/feat")), Harness::Codex, 30),
+            (s(&code.join("rampant__worktrees/feat")), Harness::Pi, 30),
             (s(&code.join("rampant")), Harness::Claude, 20),
             (s(&code.join("aven")), Harness::Claude, 5),
             // A sibling sharing a prefix isn't in aven.
@@ -588,7 +588,7 @@ mod tests {
                 ("far", Some("p3"), false, Some((Harness::Claude, 99))),
                 ("aven", None, true, Some((Harness::Claude, 5))),
                 ("checkle", None, true, None),
-                ("rampant", Some("p1"), true, Some((Harness::Codex, 30))),
+                ("rampant", Some("p1"), true, Some((Harness::Pi, 30))),
             ]
         );
     }

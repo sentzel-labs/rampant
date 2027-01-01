@@ -8,12 +8,8 @@
 //! [`startable`] refuses a harness rampantd can't start agents of, so no
 //! session of one is created, and none of one gets a new run.
 
-mod acp;
-pub(crate) mod agy;
 pub(crate) mod claude;
-pub(crate) mod codex;
 pub(crate) mod defaults;
-pub(crate) mod opencode;
 pub(crate) mod pi;
 
 use std::collections::BTreeMap;
@@ -142,8 +138,7 @@ pub(crate) trait HarnessDriver: Sync {
     /// The write of a prompt of `content` (see [`crate::attach::content`])
     /// as outbox intent `intent`, carrying `action`; `session` is the
     /// agent's session the run opened, if its handshake names one. `None`
-    /// if the run can't take one yet. Codex takes the session's `mode`
-    /// here, [`AgentMode::Bypass`] when it skips approvals.
+    /// if the run can't take one yet. `mode` is the session's.
     fn prompt(
         &self,
         intent: &str,
@@ -347,7 +342,7 @@ pub(crate) trait HarnessDriver: Sync {
         _shared: &Shared,
         _session: &str,
         _native: &str,
-        _prompt: &Prompt<'_>,
+        _prompt: &Prompt,
     ) -> Result<Option<String>, String> {
         Err("the agent can't go back to an earlier prompt".to_owned())
     }
@@ -361,7 +356,7 @@ pub(crate) trait HarnessDriver: Sync {
         _shared: &Shared,
         _session: &str,
         _native: &str,
-        _prompt: &Prompt<'_>,
+        _prompt: &Prompt,
     ) -> Result<Option<OwnTurn>, String> {
         Ok(None)
     }
@@ -473,14 +468,12 @@ impl<'a> ForkAt<'a> {
 
 /// A prompt rampant sent, as a rewind goes back to it.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Prompt<'a> {
+pub(crate) struct Prompt {
     pub action: ActionId,
     /// The run it was written to.
     pub run: RunSeq,
     /// The `obs_seq` of the write.
     pub seq: u64,
-    /// The bytes the shim accepted for the prompt.
-    pub payload: &'a [u8],
 }
 
 /// The turn a prompt sent while another ran started
@@ -502,9 +495,6 @@ pub(crate) struct Launch<'a> {
     /// Where in `resume` it continues from, as a new session forked
     /// there: a [`HarnessDriver::fork_check`]ed position.
     pub fork_at: Option<ForkAt<'a>>,
-    /// The session asks the user before the agent runs a tool, for a
-    /// harness that can run tools without asking.
-    pub ask_approvals: bool,
     /// The rules the user allowed calls by in the session's earlier runs,
     /// which the run starts with.
     pub allow_rules: &'a [rampant_model::PermissionRule],
@@ -514,20 +504,6 @@ pub(crate) struct Launch<'a> {
 pub(crate) struct RunCtx<'a> {
     pub session: &'a str,
     pub run: RunSeq,
-    pub cwd: &'a str,
-    /// The harness's session the run continues, if any.
-    pub resume: Option<&'a str>,
-    /// Where the run forks `resume`, for a harness that forks in its
-    /// handshake: the session is a fork, or was rewound, and its agent
-    /// hasn't named a session of its own since.
-    pub fork_at: Option<ForkAt<'a>>,
-    /// The channel's guide bundles.
-    pub plugins: &'a crate::plugin::Plugins,
-    /// The approvals mode the run was launched with.
-    pub ask_approvals: bool,
-    /// Where the session's profile keeps the agent's files
-    /// ([`crate::profile::Profile::harness_env`]).
-    pub harness_env: &'a BTreeMap<String, String>,
 }
 
 /// What a run's handshake needs next.
@@ -607,10 +583,7 @@ impl From<Unavailable> for Rejection {
 pub(crate) fn driver(harness: Harness) -> &'static dyn HarnessDriver {
     match harness {
         Harness::Claude => &claude::Claude,
-        Harness::OpenCode => &opencode::OpenCode,
-        Harness::Agy => &agy::Agy,
         Harness::Pi => &pi::Pi,
-        Harness::Codex => &codex::Codex,
     }
 }
 
@@ -782,10 +755,7 @@ pub(crate) fn recheck_logins(shared: &Shared) {
 fn bin_env(harness: Harness) -> &'static str {
     match harness {
         Harness::Claude => claude::CLAUDE_BIN_ENV,
-        Harness::Codex => rampant_codex::launch::BIN_ENV,
         Harness::Pi => rampant_pi::launch::BIN_ENV,
-        Harness::OpenCode => opencode::BIN_ENV,
-        Harness::Agy => rampant_agy::launch::BIN_ENV,
     }
 }
 
@@ -841,6 +811,23 @@ pub(crate) fn column(row: &rusqlite::Row<'_>, idx: usize) -> rusqlite::Result<Ha
     })
 }
 
+/// Column `idx` of `row`, a `sessions.harness`, or `None` if it names an
+/// agent rampant no longer runs (Codex, agy or OpenCode, say), whose sessions
+/// stay in the database but are left out of every listing.
+pub(crate) fn column_opt(row: &rusqlite::Row<'_>, idx: usize) -> rusqlite::Result<Option<Harness>> {
+    Ok(Harness::parse(&row.get::<_, String>(idx)?))
+}
+
+/// The names of the harnesses rampant runs, as an SQL list, to keep the
+/// sessions of the ones it no longer does out of a query.
+pub(crate) fn runnable_sql() -> String {
+    Harness::ALL
+        .iter()
+        .map(|h| format!("'{}'", h.as_str()))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
 /// The driver of the harness `session` runs.
 pub(crate) fn session_driver(
     db: &Connection,
@@ -861,6 +848,9 @@ pub(crate) fn provider_sessions(db: &Connection, session: &str) -> rusqlite::Res
     stmt.query_map([session], |r| r.get(0))?.collect()
 }
 
+/// The longest agent session ID rampant takes.
+const MAX_SESSION_ID: usize = 64;
+
 /// Whether `driver`'s write of a prompt of `content` takes at most `max`
 /// bytes, in an agent session with the longest ID rampant takes.
 pub(crate) fn prompt_fits(
@@ -870,8 +860,8 @@ pub(crate) fn prompt_fits(
     max: usize,
     harness_env: &BTreeMap<String, String>,
 ) -> bool {
-    // Size for Codex's longest turn settings (Auto's).
-    let longest = "0".repeat(agy::MAX_SESSION_ID);
+    // Size for the longest session ID rampant takes.
+    let longest = "0".repeat(MAX_SESSION_ID);
     driver
         .prompt(
             "",
@@ -886,36 +876,6 @@ pub(crate) fn prompt_fits(
 
 /// The JSON-RPC ID of a request rampant writes as outbox intent `intent`: the
 /// intent's `req_id`, so writing the intent again is the same request.
-/// The outbox intent of the request opening run `run`'s conversation.
-pub(crate) fn open_intent(session: &str, run: RunSeq) -> String {
-    format!("open:{session}:{run}")
-}
-
-/// The messages of the write that opened run `run`'s conversation
-/// ([`open_intent`]), as its log keeps them. `None` if it has none.
-pub(crate) fn opened(source: &RunSource, session: &str, run: RunSeq) -> Option<Vec<Value>> {
-    let opening = crate::outbox::req_id(&open_intent(session, run));
-    let mut opened = None;
-    let mut log = crate::spool::Follower::default();
-    source
-        .visit_in(session, run, &mut log, 0, &mut |record| {
-            if let rampant_run::session_dir::InRecord::Accepted {
-                req_id, payload, ..
-            } = record
-                && req_id == opening
-            {
-                opened = Some(payload);
-            }
-        })
-        .ok()?;
-    Some(
-        opened?
-            .split(|b| *b == b'\n')
-            .filter_map(|line| serde_json::from_slice(line).ok())
-            .collect(),
-    )
-}
-
 pub(crate) fn rpc_id(intent: &str) -> String {
     format!("rampant-{:032x}", crate::outbox::req_id(intent))
 }

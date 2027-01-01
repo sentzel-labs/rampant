@@ -147,8 +147,8 @@ impl Fixture {
             scripts,
             &[
                 (NAMING_BIN_ENV, leak(namer.to_string_lossy().into_owned())),
-                // Codex can't start, whatever the machine has installed.
-                (rampant_codex::launch::BIN_ENV, "/nonexistent/codex"),
+                // Pi can't start, whatever the machine has installed.
+                (rampant_pi::launch::BIN_ENV, "/nonexistent/pi"),
                 (rampant_daemon::publish::pr::GH_BIN_ENV, "/nonexistent/gh"),
                 ("RAMPANT_TEST_PR_UNIT_MS", "10"),
                 // Refs are read again every 200 ms.

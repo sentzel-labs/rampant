@@ -371,14 +371,9 @@ fn sent(shared: &Shared, session: &str, prompt: ActionId) -> Result<Option<Sent>
         })
 }
 
-/// The `obs_seq` and bytes of the write of intent `intent` to `run` that
+/// The `obs_seq` of the write of intent `intent` to `run` that
 /// the shim accepted.
-fn written(
-    shared: &Shared,
-    session: &str,
-    run: RunSeq,
-    intent: &str,
-) -> Result<(u64, Vec<u8>), Rejection> {
+fn written(shared: &Shared, session: &str, run: RunSeq, intent: &str) -> Result<u64, Rejection> {
     let internal = |message: String| Rejection::Internal { message };
     // The outbox retains the request ID even after clearing its payload.
     // A pruned intent can still have a prompt with attachments.
@@ -399,7 +394,6 @@ struct Starter {
     action: ActionId,
     run: RunSeq,
     seq: u64,
-    payload: Vec<u8>,
 }
 
 /// The prompt that started the turn the prompt after `before` joined: the
@@ -439,18 +433,13 @@ fn starter(
         let run = parse_run(&run).ok_or_else(|| Rejection::Internal {
             message: format!("bad run {run}"),
         })?;
-        let (seq, payload) = match written(shared, session, run, &intent) {
+        let seq = match written(shared, session, run, &intent) {
             Ok(found) => found,
             Err(_) if !started_turn => continue,
             Err(e) => return Err(e),
         };
         if !started_turn {
-            let prompt = crate::harness::Prompt {
-                action,
-                run,
-                seq,
-                payload: &payload,
-            };
+            let prompt = crate::harness::Prompt { action, run, seq };
             let own = driver
                 .own_turn(shared, session, provider, &prompt)
                 .map_err(|reason| Rejection::CannotRewind { reason })?;
@@ -463,7 +452,6 @@ fn starter(
             action,
             run,
             seq,
-            payload,
         });
     }
     Err(cannot())
@@ -552,7 +540,7 @@ pub(crate) fn target(
         return Err(cannot("that prompt didn't start a turn"));
     }
     let cut_run = parse_run(&run).ok_or_else(|| internal(format!("bad run {run}")))?;
-    let (mut cut_seq, payload) = written(shared, &id, cut_run, &intent)?;
+    let mut cut_seq = written(shared, &id, cut_run, &intent)?;
     let provider = live
         .provider_session
         .clone()
@@ -561,7 +549,6 @@ pub(crate) fn target(
         action: *prompt,
         run: cut_run,
         seq: cut_seq,
-        payload: &payload,
     };
     // One sent as a turn ended started the next: the rest of the turn
     // before, which came after its write, stays.
@@ -589,7 +576,6 @@ pub(crate) fn target(
             action: starter.action,
             run: starter.run,
             seq: starter.seq,
-            payload: &starter.payload,
         },
         None => own,
     };
@@ -640,13 +626,13 @@ pub(crate) fn kept(
         .all(|r| (cut_run, cut_seq) < (r.cut_run, r.cut_seq) || cut_run > r.after_run))
 }
 
-/// The sequence and bytes the shim accepted for this write.
+/// The sequence the shim accepted for this write.
 fn accepted(
     shared: &Shared,
     session: &str,
     run: RunSeq,
     req_id: u128,
-) -> Result<Option<(u64, Vec<u8>)>, String> {
+) -> Result<Option<u64>, String> {
     use rampant_run::session_dir::InRecord;
     let mut found = None;
     let mut log = Default::default();
@@ -655,15 +641,12 @@ fn accepted(
         .source()
         .visit_in(session, run, &mut log, 0, &mut |record| {
             if let InRecord::Accepted {
-                req_id: r,
-                obs_seq,
-                payload,
-                ..
+                req_id: r, obs_seq, ..
             } = record
                 && r == req_id
                 && found.is_none()
             {
-                found = Some((obs_seq, payload));
+                found = Some(obs_seq);
             }
         })
         .map_err(|e| format!("cannot read in.log of run {run}: {e}"))?;

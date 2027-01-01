@@ -225,9 +225,6 @@ impl Reader {
             self.limits(&chats, source)?;
             store::set_fact(&self.db, READ_LIMITS, 1)?;
         }
-        for path in adapters.iter().filter_map(|a| a.database()) {
-            self.database(path)?;
-        }
         let mut stepped = Instant::now();
         for (log_source, stat) in &logs {
             self.attend()?;
@@ -242,7 +239,6 @@ impl Reader {
             done += 1;
             self.progress(done, total);
         }
-        store::parents(&self.db, Harness::Agy, &agy_parents())?;
         describe(&mut self.db, history, None)?;
         self.total(&rampant, i64::MIN)?;
         store::set_fact(&self.db, READ_ALL, 1)?;
@@ -252,41 +248,6 @@ impl Reader {
     fn total(&mut self, rampant: &Connection, after_ms: i64) -> store::Result<()> {
         let prices = self.prices.lock().unwrap().clone();
         totals::update(&mut self.db, rampant, &prices, after_ms, crate::now_ms())
-    }
-
-    /// Reads the calls OpenCode's database at `path` got since the last pass.
-    pub(super) fn database(&mut self, path: &Path) -> Result<(), Halt> {
-        const READ_TO: &str = "opencode_ms";
-        /// A message is written before its tokens are known.
-        const AGAIN_MS: i64 = 86_400_000;
-        if !path.exists() {
-            return Ok(());
-        }
-        let from = store::fact(&self.db, READ_TO)?.map_or(0, |to| to - AGAIN_MS);
-        // Read first: a deletion may be waiting to write.
-        let mut found = Vec::new();
-        let read = usage::opencode(path, from, &mut |session, call| {
-            found.push((session.clone(), call));
-        });
-        let mut latest = from;
-        let tx = self.db.transaction()?;
-        for (session, call) in &found {
-            latest = latest.max(call.at_ms);
-            let of = store::Of {
-                harness: Harness::OpenCode,
-                native_id: &session.native_id,
-                parent: session.parent.as_deref(),
-                cwd: Some(&session.cwd),
-                born_ms: session.created_ms,
-            };
-            store::add(&tx, store::session(&tx, &of)?, call)?;
-        }
-        // A database that is busy or of another version is left for later.
-        if read.is_ok() {
-            store::set_fact(&tx, READ_TO, latest)?;
-        }
-        tx.commit()?;
-        Ok(())
     }
 
     /// Reads how full Claude's weekly limit was when its runs of late
@@ -390,11 +351,6 @@ pub(super) fn log(
     Ok(Ok(()))
 }
 
-/// The conversation that started each of Antigravity's subagents.
-fn agy_parents() -> HashMap<String, String> {
-    rampant_history::agy::root().map_or_else(HashMap::new, |root| usage::agy_parents(&root))
-}
-
 /// Notes when `session`'s `runs` started.
 fn runs(
     db: &mut Connection,
@@ -492,14 +448,6 @@ pub(super) fn keep(shared: &Shared, natives: &[String], sessions: &[String]) -> 
         runs(&mut db, &source, session, &ran).map_err(text)?;
         natives.extend(crate::history_delete::natives(&rampant, session).map_err(text)?);
     }
-    // Their directories, which go with them, alone say which subagents they
-    // started.
-    let parents = agy_parents();
-    while let Some((child, _)) = (parents.iter())
-        .find(|(child, parent)| natives.contains(*parent) && !natives.contains(*child))
-    {
-        natives.insert(child.clone());
-    }
     let stores = shared.history.stores();
     let read = store::files(&db).map_err(text)?;
     let logs = usage::logs(&rampant_history::adapters_with(stores.clone()), &stores);
@@ -510,7 +458,6 @@ pub(super) fn keep(shared: &Shared, natives: &[String], sessions: &[String]) -> 
             let _ = log(&mut db, source, &stat, &read).map_err(text)?;
         }
     }
-    store::parents(&db, Harness::Agy, &parents).map_err(text)?;
     let history = dir.join(rampant_history::index::INDEX_FILE);
     for native in &natives {
         describe(&mut db, &history, Some(native)).map_err(text)?;

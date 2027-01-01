@@ -1,7 +1,7 @@
 //! Side chats: sessions beside their parent that continue its
 //! conversation, started, closed, reopened, deleted and archived with it,
-//! against a real rampantd whose agents are fake-claude, fake-codex, fake-pi
-//! and fake-agy processes.
+//! against a real rampantd whose agents are fake-claude and fake-pi
+//! processes.
 
 use crate::support;
 

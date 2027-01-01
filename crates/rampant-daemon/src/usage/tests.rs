@@ -384,67 +384,6 @@ fn a_pi_chat_s_unknown_costs_are_those_of_the_list() {
     assert_eq!(of(600), "google/gemma-4-31b-it");
 }
 
-/// What an Antigravity run reports is its own conversation's alone, so its
-/// subagents' calls are added to it, and don't say which model it used.
-#[test]
-fn antigravity_s_subagents_count_for_the_chat_that_started_them() {
-    let mut w = World::new();
-    w.chat(CHAT, "lead", T, T + HOUR, None);
-    w.rampant
-        .execute("UPDATE sessions SET harness = 'agy'", [])
-        .unwrap();
-    w.rampant
-        .execute(
-            "INSERT INTO chat_usage VALUES (?1, 1, ?2, '', 0, ?2, 100, 0, 0, 0, NULL)",
-            params![CHAT, T + 10],
-        )
-        .unwrap();
-    let tx = w.usage.transaction().unwrap();
-    for (key, native, model, input) in [
-        (1, "lead", "gemini-4-neon-high", 100),
-        (2, "child", "gemini-4-carbon-high", 7000),
-        (3, "outside", "gemini-4-neon-high", 20),
-        (4, "outside-child", "gemini-4-neon-high", 3),
-    ] {
-        let session = store::session(&tx, &log_of(Harness::Agy, native, 0)).unwrap();
-        let call = Call {
-            key,
-            at_ms: T + 10,
-            model: model.into(),
-            tokens: Tokens {
-                input,
-                ..Tokens::default()
-            },
-            fast: Some(false),
-            cost_usd: None,
-        };
-        store::add(&tx, session, &call).unwrap();
-    }
-    tx.commit().unwrap();
-    let parents = [("child", "lead"), ("outside-child", "outside")]
-        .map(|(child, parent)| (child.to_owned(), parent.to_owned()));
-    store::parents(&w.usage, Harness::Agy, &parents.into()).unwrap();
-    let query = UsageQuery {
-        profile: None,
-        harness: None,
-        range: WEEK,
-        midnights: Vec::new(),
-        bars: Vec::new(),
-    };
-    let dbs = report::Dbs {
-        usage: &w.usage,
-        rampant: &w.rampant,
-    };
-    let prices = prices::Prices::shipped();
-    let report = report::report(&dbs, &query, T + HOUR, &HashMap::new(), &prices).unwrap();
-    assert_eq!(
-        used(&report),
-        [(CHAT.into(), 7100, 0.), ("outside".into(), 23, 0.)]
-    );
-    let own = report.uses.iter().find(|u| u.input == 100).unwrap();
-    assert_eq!(report.models[own.model as usize], "gemini-4-neon-high");
-}
-
 #[test]
 fn the_limit_is_split_by_cost_and_by_tokens_where_that_is_not_known() {
     let mut w = World::new();
@@ -1090,42 +1029,4 @@ fn the_last_limit_week_is_offered_when_there_is_one() {
     assert_eq!(offered(&[T, T + 14 * DAY], T + 8 * DAY), None);
     assert_eq!(offered(&[T - 7 * DAY, T], T + 7 * DAY), None);
     assert_eq!(offered(&[T - 107 * DAY, T - 100 * DAY], T), None);
-}
-
-/// A fork still has what it copied once its source is deleted in OpenCode,
-/// whose calls these stay.
-#[test]
-fn an_opencode_fork_doesn_t_take_over_its_deleted_source_s_calls() {
-    let w = World::new();
-    let path = w.dir.path().join("opencode.db");
-    let opencode = Connection::open(&path).unwrap();
-    let message = r#"{"tokens": {"input": 7}, "model": {"id": "m", "providerID": "openai"}}"#;
-    opencode
-        .execute_batch(&format!(
-            "CREATE TABLE session_v2 (id TEXT, parent_id TEXT, directory TEXT, \
-               fork_session_id TEXT, time_created INTEGER);
-             CREATE TABLE session_message (id TEXT, session_id TEXT, type TEXT, seq INTEGER, \
-               time_created INTEGER, data TEXT);
-             INSERT INTO session_v2 VALUES ('z', NULL, '/w', NULL, {T});
-             INSERT INTO session_message VALUES ('z1', 'z', 'assistant', 1, {T} + 10, '{message}');"
-        ))
-        .unwrap();
-    let mut reader = reader::Reader {
-        shared: Weak::new(),
-        flags: Arc::default(),
-        inbox: channel().1,
-        db: store::open(&w.dir.path().join(store::FILE)).unwrap(),
-        prices: Arc::new(Mutex::new(Arc::new(prices::Prices::shipped()))),
-    };
-    assert!(reader.database(&path).is_ok());
-    opencode
-        .execute_batch(&format!(
-            "DELETE FROM session_v2; DELETE FROM session_message;
-             INSERT INTO session_v2 VALUES ('a', NULL, '/w', 'z', {T} + 100);
-             INSERT INTO session_message VALUES ('a1', 'a', 'assistant', 1, {T} + 10, '{message}');"
-        ))
-        .unwrap();
-    assert!(reader.database(&path).is_ok());
-    let all = w.all(T + DAY, Vec::new(), &prices::Prices::shipped());
-    assert_eq!(used(&all), [("z".into(), 7, 0.)]);
 }

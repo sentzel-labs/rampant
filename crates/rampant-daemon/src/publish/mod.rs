@@ -33,7 +33,6 @@ mod prompts;
 pub mod session;
 mod trees;
 pub mod upstream;
-mod usage;
 mod watches;
 pub(crate) use watches::{publish_changed, publish_committed};
 
@@ -650,9 +649,8 @@ fn open_questions(live: &LiveState, control: &Control) -> Vec<rampant_model::Pen
     let mut open = live.pending_questions.clone();
     let queued = control.queued.iter().map(|p| p.text.as_str());
     let unwritten = control.unwritten.iter().map(String::as_str);
-    // Only Codex asks inline questions.
     for text in unwritten.chain(queued) {
-        if rampant_model::Harness::Codex
+        if rampant_model::Harness::Claude
             .context_command(text)
             .is_none()
         {
@@ -2379,7 +2377,7 @@ mod tests {
             };
             SessionFacts::from_live(&session(), &live, 0).display_title()
         };
-        // agy's title, say, over the prompt rampant saw first.
+        // The agent's title over the prompt rampant saw first.
         assert_eq!(
             title(Some("Fix invoices"), Some("fix it")).as_deref(),
             Some("Fix invoices")

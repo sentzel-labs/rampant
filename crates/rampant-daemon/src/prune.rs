@@ -870,7 +870,7 @@ mod tests {
         let handed = "c".repeat(64);
         db.execute(
             "INSERT INTO session_handovers (session_id, action_id, source_session, \
-             source_harness, items) VALUES ('h', 'a', 'gone', 'codex', ?1)",
+             source_harness, items) VALUES ('h', 'a', 'gone', 'pi', ?1)",
             [items.replace(&blob, &handed)],
         )
         .unwrap();
@@ -1073,7 +1073,7 @@ mod tests {
             "context:s:1:2",
             "approve:s:1:req",
             "model:s:1:act",
-            "agy:s:1:init",
+            "plain:s:1:init",
         ] {
             crate::outbox::enqueue(&db, intent, "s", "1", "control", b"x", 10).unwrap();
         }
@@ -1083,10 +1083,10 @@ mod tests {
         assert_eq!(
             ids(&db, "SELECT intent_id FROM outbox ORDER BY intent_id"),
             [
-                "agy:s:1:init",
                 "approve:s:1:req",
                 "context:s:1:2",
-                "model:s:1:act"
+                "model:s:1:act",
+                "plain:s:1:init"
             ]
         );
     }

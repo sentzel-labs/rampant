@@ -3,10 +3,9 @@
 //! running.
 //!
 //! The side chat's agent continues the parent's conversation up to the
-//! parent's newest finished reply ([`point`]): Claude and Codex fork the
-//! parent's agent session at that reply, and agy forks the whole of an
-//! idle parent's. Pi, a running agy parent, or a parent whose reply can't
-//! be forked at starts afresh with the conversation carried in its first
+//! parent's newest finished reply ([`point`]): Claude forks the
+//! parent's agent session at that reply. Pi, or a parent whose reply can't
+//! be forked at, starts afresh with the conversation carried in its first
 //! prompt, as a handover's is.
 //! With no finished reply there is nothing to continue. A side chat whose
 //! fork fails before its agent starts a turn is resumed once, afresh
@@ -61,9 +60,6 @@ pub(crate) enum Point {
     /// It forks the parent's agent session at the reply `items[reply]`,
     /// which ends at `at` there.
     Reply { reply: usize, at: String },
-    /// It forks all of the parent's agent session, whose newest finished
-    /// reply is `items[reply]` and whose turn isn't running.
-    Whole { reply: usize },
     /// It starts afresh, and its first prompt carries the conversation
     /// through the reply `items[reply]`.
     Afresh { reply: usize },
@@ -76,8 +72,6 @@ impl Point {
     fn after<'a>(&self, items: &'a [Item]) -> &'a [Item] {
         match self {
             Point::Reply { reply, .. } | Point::Afresh { reply } => &items[reply + 1..],
-            // The agent has it all.
-            Point::Whole { .. } => &[],
             Point::None => items,
         }
     }
@@ -86,7 +80,7 @@ impl Point {
     /// it starts afresh, carried the conversation instead.
     fn afresh(self) -> Point {
         match self {
-            Point::Reply { reply, .. } | Point::Whole { reply } => Point::Afresh { reply },
+            Point::Reply { reply, .. } => Point::Afresh { reply },
             point => point,
         }
     }
@@ -94,12 +88,9 @@ impl Point {
 
 /// Where a side chat of a `harness` parent with `items` starts: at its
 /// newest complete main-scope reply outside its `running` turn. Claude
-/// and Codex fork at the newest such reply that says where it ends in
-/// their session, the rest left to the digest. agy, which forks only a
-/// whole session, forks one whose turn isn't `running`: a running one's
-/// fork would hold the turn so far. Pi, which can't fork at a reply, a
-/// running agy parent and a parent with no `provider` session start
-/// afresh.
+/// forks at the newest such reply that says where it ends in its
+/// session, the rest left to the digest. Pi, which can't fork at a reply,
+/// and a parent with no `provider` session start afresh.
 pub(crate) fn point(
     harness: Harness,
     items: &[Item],
@@ -131,13 +122,8 @@ pub(crate) fn point(
         Some(Point::Reply { reply, at })
     };
     match harness {
-        Harness::Claude | Harness::Codex if provider => {
-            anchored().unwrap_or(Point::Afresh { reply })
-        }
-        Harness::Agy | Harness::OpenCode if provider && running.is_none() => Point::Whole { reply },
-        Harness::Claude | Harness::Codex | Harness::Pi | Harness::Agy | Harness::OpenCode => {
-            Point::Afresh { reply }
-        }
+        Harness::Claude if provider => anchored().unwrap_or(Point::Afresh { reply }),
+        Harness::Claude | Harness::Pi => Point::Afresh { reply },
     }
 }
 
@@ -481,7 +467,6 @@ fn continued(
     // As `session_forks.resume_at` holds it.
     let fork_at = |point: &Point| match point {
         Point::Reply { at, .. } => Some(at.clone()),
-        Point::Whole { .. } => Some(ForkAt::Whole.to_stored().to_owned()),
         Point::Afresh { .. } | Point::None => None,
     };
     // One the agent can't fork there carries the conversation instead.
@@ -1201,15 +1186,15 @@ mod tests {
         ]
     }
 
-    /// Claude and Codex fork at the newest finished reply; one in the
+    /// Claude forks at the newest finished reply; one in the
     /// turn that runs isn't finished, however complete, and one that
     /// doesn't say where it ends leaves the fork at an older one.
     #[test]
-    fn claude_and_codex_fork_at_the_newest_reply_outside_the_running_turn() {
+    fn claude_forks_at_the_newest_reply_outside_the_running_turn() {
         let mut midway = running_parent();
         midway.truncate(5);
         midway[3] = reply(4, 2, ItemStatus::Complete, "looking now", None);
-        let at = point(Harness::Codex, &midway, None, true);
+        let at = point(Harness::Claude, &midway, None, true);
         let want = Point::Reply {
             reply: 1,
             at: "a1".into(),
@@ -1217,20 +1202,19 @@ mod tests {
         assert_eq!(at, want);
         assert!(ctx(&midway, &at).contains("- Assistant: looking now"));
         let items = running_parent();
-        for harness in [Harness::Claude, Harness::Codex] {
-            let at = point(harness, &items, Some(turn(2)), true);
-            let want = Point::Reply {
-                reply: 1,
-                at: "a1".into(),
-            };
-            assert_eq!(at, want, "{harness:?}");
-            let idle = point(harness, &items[..4], None, true);
-            let want = Point::Reply {
-                reply: 3,
-                at: "a2".into(),
-            };
-            assert_eq!(idle, want, "{harness:?}");
-        }
+        let harness = Harness::Claude;
+        let at = point(harness, &items, Some(turn(2)), true);
+        let want = Point::Reply {
+            reply: 1,
+            at: "a1".into(),
+        };
+        assert_eq!(at, want, "{harness:?}");
+        let idle = point(harness, &items[..4], None, true);
+        let want = Point::Reply {
+            reply: 3,
+            at: "a2".into(),
+        };
+        assert_eq!(idle, want, "{harness:?}");
     }
 
     /// Pi can't fork at a reply: it starts afresh, carried the
@@ -1245,26 +1229,6 @@ mod tests {
         assert_eq!(
             point(Harness::Pi, &items, Some(turn(2)), true),
             Point::Afresh { reply: 1 }
-        );
-    }
-
-    /// agy forks the whole of an idle parent's session, which the digest
-    /// then has nothing to add to; a running one's would hold the turn so
-    /// far, so it starts afresh.
-    #[test]
-    fn agy_forks_an_idle_parent_whole_and_a_running_one_afresh() {
-        let items = running_parent();
-        let idle = point(Harness::Agy, &items[..4], None, true);
-        assert_eq!(idle, Point::Whole { reply: 3 });
-        assert_eq!(ctx(&items[..4], &idle), FRAMING);
-        assert_eq!(idle.afresh(), Point::Afresh { reply: 3 });
-        assert_eq!(
-            point(Harness::Agy, &items, Some(turn(2)), true),
-            Point::Afresh { reply: 1 }
-        );
-        assert_eq!(
-            point(Harness::Agy, &items[..4], None, false),
-            Point::Afresh { reply: 3 }
         );
     }
 
@@ -1290,7 +1254,7 @@ mod tests {
             reply(2, 1, ItemStatus::Complete, "a", None),
         ];
         assert_eq!(
-            point(Harness::Codex, &anchorless, None, true),
+            point(Harness::Claude, &anchorless, None, true),
             Point::Afresh { reply: 1 }
         );
         // An agent that can't fork there starts afresh from the same reply.

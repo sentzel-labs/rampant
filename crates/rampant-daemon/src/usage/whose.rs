@@ -60,9 +60,6 @@ pub(super) struct Place {
     pub harness: Harness,
     pub native_id: String,
     pub ran: Ran,
-    /// A run's reports leave out what it used: Antigravity's say nothing of
-    /// subagents.
-    pub unreported: bool,
     /// The profile of what no run made.
     pub profile: Option<String>,
 }
@@ -212,7 +209,6 @@ impl Whose {
         let known = || (self.log(log.harness, native_id)).and_then(|l| l.profile.clone());
         Place {
             harness: log.harness,
-            unreported: log.harness == Harness::Agy && *native_id != log.native_id,
             native_id: native_id.clone(),
             ran,
             profile: (owner.map(|s| s.profile.clone()))

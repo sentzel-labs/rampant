@@ -245,23 +245,6 @@ pub(crate) fn untotal(db: &Connection, from_ms: i64, to_ms: i64) -> Result<()> {
     Ok(())
 }
 
-/// Notes the session that started each of `harness`'s subagents, by the
-/// subagent's ID.
-pub(crate) fn parents(
-    db: &Connection,
-    harness: Harness,
-    parents: &HashMap<String, String>,
-) -> Result<()> {
-    let mut stmt = db.prepare(
-        "UPDATE sessions SET parent = ?3 \
-         WHERE harness = ?1 AND native_id = ?2 AND parent IS NOT ?3",
-    )?;
-    for (child, parent) in parents {
-        stmt.execute([harness.as_str(), child, parent])?;
-    }
-    Ok(())
-}
-
 /// Keeps `call` of `session`. A log may tell of one several times, each with
 /// its tokens so far.
 pub(crate) fn add(tx: &Transaction, session: i64, call: &Call) -> Result<()> {

@@ -33,7 +33,6 @@ fn trigger(harness: Harness, msg: &Value) -> Option<&'static str> {
     let reason = match harness {
         Harness::Claude => &msg["compact_metadata"]["trigger"],
         Harness::Pi => &msg["reason"],
-        _ => return None,
     };
     match reason.as_str()? {
         "auto" | "threshold" | "overflow" => Some("auto"),
@@ -97,19 +96,10 @@ impl Replay<'_> {
                 }
                 Event::ContextReset { .. } => json!(["reset", ms]),
                 Event::Compacting {} => {
-                    // Codex's explicit thread/compact/start is input evidence.
-                    let cause = if self.harness == Harness::Codex {
-                        Some(if matches!(evidence, RunEvidence::In { .. }) {
-                            "manual"
-                        } else {
-                            "auto"
-                        })
-                    } else {
-                        trigger(
-                            self.harness,
-                            &serde_json::from_slice(line).unwrap_or_default(),
-                        )
-                    };
+                    let cause = trigger(
+                        self.harness,
+                        &serde_json::from_slice(line).unwrap_or_default(),
+                    );
                     json!(["compacting", ms, cause])
                 }
                 Event::Compacted {
@@ -235,10 +225,10 @@ fn main() -> Result<()> {
         .collect::<rusqlite::Result<Vec<_>>>()?;
     for (id, name) in rows {
         id.parse::<SessionId>()?;
-        let harness = name.parse::<Harness>()?;
-        if matches!(harness, Harness::Agy | Harness::OpenCode) {
+        // Sessions of agents rampant no longer runs are left out.
+        let Ok(harness) = name.parse::<Harness>() else {
             continue;
-        }
+        };
         let mut times = HashMap::new();
         let mut entries = prompts.query([&id])?;
         while let Some(p) = entries.next()? {
@@ -265,9 +255,7 @@ fn main() -> Result<()> {
         for run in runs {
             let mapper: Box<dyn RunMapper> = match harness {
                 Harness::Claude => Box::new(rampant_claude::Mapper::new(run)),
-                Harness::Codex => Box::new(rampant_codex::mapper(run)),
                 Harness::Pi => Box::new(rampant_pi::mapper(run)),
-                Harness::Agy | Harness::OpenCode => unreachable!(),
             };
             let replay = Replay {
                 harness,

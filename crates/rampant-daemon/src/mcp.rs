@@ -296,7 +296,6 @@ pub(crate) fn fetch(
     }
     let thread =
         match crate::harness::session_harness(&shared.db(), &session).map_err(|_| failed())? {
-            Harness::Codex => Some(live.ready_session(run).ok_or_else(failed)?),
             Harness::Claude => None,
             _ => return Err(FetchError::NotFound {}),
         };

@@ -166,12 +166,7 @@ pub(crate) fn plan(
         .chain([hit.last_ms])
         .max()
         .unwrap_or(0);
-    let refused = if harness == Harness::OpenCode {
-        Some(
-            "OpenCode keeps all sessions in a shared database. Delete this session in OpenCode."
-                .into(),
-        )
-    } else if owners.iter().any(|o| !o.archived) {
+    let refused = if owners.iter().any(|o| !o.archived) {
         Some("it's open in rampant; archive it first".to_owned())
     } else if owners.iter().any(|o| !o.stopped) {
         Some("its rampant session is still stopping".to_owned())
@@ -387,9 +382,6 @@ fn side_chat_doomed(
     let internal = |message: String| Rejection::Internal { message };
     let sql = |e: rusqlite::Error| internal(e.to_string());
     let harness = crate::harness::session_harness(tx, session).map_err(sql)?;
-    if harness == Harness::OpenCode {
-        return Ok(Vec::new());
-    }
     let natives = natives(tx, session).map_err(sql)?;
     let mut doomed = Vec::new();
     for native in natives {
@@ -716,7 +708,7 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(owned(&db), [(A.to_owned(), true, true, true)]);
-        assert!(owners(&db, Harness::Codex, "native").unwrap().is_empty());
+        assert!(owners(&db, Harness::Pi, "native").unwrap().is_empty());
 
         db.execute(
             "UPDATE sessions SET resume_from = 'native' WHERE session_id = ?1",

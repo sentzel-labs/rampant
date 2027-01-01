@@ -2959,12 +2959,8 @@ fn only_a_recorded_new_session_keeps_a_directory() {
 fn a_harness_that_cannot_start_gets_no_session() {
     use rampant_model::Harness;
     for (harness, var, bin) in [
-        (
-            Harness::Codex,
-            rampant_codex::launch::BIN_ENV,
-            "/nonexistent/codex",
-        ),
         (Harness::Claude, "RAMPANT_CLAUDE_BIN", "/nonexistent/claude"),
+        (Harness::Pi, rampant_pi::launch::BIN_ENV, "/nonexistent/pi"),
     ] {
         let not_installed = format!("{harness} is not installed ({bin} is not an executable)");
         let live = Live::with_vars(&[], &[(var, bin)]);

@@ -145,7 +145,7 @@ pub(crate) struct History {
     commands: Sender<Msg>,
     /// The indexer's end of `commands`, until it starts.
     inbox: Mutex<Option<Receiver<Msg>>>,
-    /// The directories Claude, Pi and Codex sessions are listed from.
+    /// The directories Claude and Pi sessions are listed from.
     stores: Stores,
 }
 
@@ -1274,11 +1274,7 @@ impl SearchWorker {
             missing: hit.missing,
             session,
             archived,
-            path: if hit.harness == Harness::OpenCode {
-                String::new()
-            } else {
-                hit.path.to_string_lossy().into_owned()
-            },
+            path: hit.path.to_string_lossy().into_owned(),
             profile: hit.profile,
             counts: Some(rampant_protocol::HistoryCounts {
                 prompts: hit.counts.prompts,
@@ -1364,7 +1360,7 @@ mod tests {
         .unwrap();
         let owners = SearchOwners::read(&db).unwrap();
         assert_eq!(owners.get(Harness::Claude, "a"), Some((id, true)));
-        assert_eq!(owners.get(Harness::Codex, "a"), None);
+        assert_eq!(owners.get(Harness::Pi, "a"), None);
         db.execute(
             "INSERT INTO dispositions (session_id,generation,kind,since_ms,action_id)
             VALUES (?1,1,'archived',1,'action')",

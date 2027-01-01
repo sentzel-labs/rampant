@@ -201,7 +201,8 @@ pub(crate) fn record(
 }
 
 /// The action that handed `session` over and the harness it came from,
-/// if it was handed over.
+/// if it was handed over. One handed over from an agent rampant no longer
+/// runs (Codex, say) reads as not handed over.
 pub(crate) fn origin(
     db: &Connection,
     session: &str,
@@ -214,6 +215,7 @@ pub(crate) fn origin(
         )
         .optional()?;
     let bad = |what: &str| rusqlite::Error::InvalidColumnName(what.to_owned());
+    let row = row.filter(|(_, harness)| !Harness::is_removed(harness));
     row.map(|(action, harness)| {
         Ok((
             action.parse().map_err(|_| bad("action_id"))?,
@@ -221,4 +223,40 @@ pub(crate) fn origin(
         ))
     })
     .transpose()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A session handed over from an agent rampant no longer runs reads as
+    /// not handed over, and one from another does not fail the read.
+    #[test]
+    fn a_handover_from_a_removed_harness_reads_as_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::db::open(&dir.path().join(crate::db::DB_FILE)).unwrap();
+        let action = ActionId(ulid::Ulid::generate());
+        for (session, harness) in [
+            ("a", "claude"),
+            ("b", "codex"),
+            ("c", "agy"),
+            ("d", "opencode"),
+        ] {
+            let id = if session == "a" {
+                action.to_string()
+            } else {
+                format!("old-{session}")
+            };
+            db.execute(
+                "INSERT INTO session_handovers (session_id, action_id, source_session, \
+                 source_harness, items) VALUES (?1, ?2, 'src', ?3, '[]')",
+                params![session, id, harness],
+            )
+            .unwrap();
+        }
+        assert_eq!(origin(&db, "a").unwrap(), Some((action, Harness::Claude)));
+        for session in ["b", "c", "d"] {
+            assert_eq!(origin(&db, session).unwrap(), None, "{session}");
+        }
+    }
 }

@@ -2413,17 +2413,14 @@ fn a_pane_opens_for_the_preferred_harness_when_none_are_ready() {
         "",
         &[
             ("RAMPANT_CLAUDE_BIN", "/missing/claude"),
-            ("RAMPANT_CODEX_BIN", "/missing/codex"),
             ("RAMPANT_PI_BIN", "/missing/pi"),
-            ("RAMPANT_AGY_BIN", "/missing/agy"),
-            ("RAMPANT_OPENCODE_BIN", "/missing/opencode"),
         ],
     );
     fx.live
         .env
         .db()
         .execute(
-            "UPDATE projects SET last_harness='codex' WHERE project_id=?1",
+            "UPDATE projects SET last_harness='pi' WHERE project_id=?1",
             [&fx.project.0],
         )
         .unwrap();
@@ -2466,7 +2463,7 @@ fn a_pane_opens_for_the_preferred_harness_when_none_are_ready() {
             |r| r.get(0),
         )
         .unwrap();
-    assert_eq!(harness, "codex");
+    assert_eq!(harness, "pi");
     let sent = fx.app().act(Action::Send {
         session,
         text: "hi".into(),
@@ -2482,8 +2479,8 @@ fn a_pane_opens_for_the_preferred_harness_when_none_are_ready() {
     else {
         panic!("{sent:?}")
     };
-    assert_eq!(harness, rampant_model::Harness::Codex);
-    assert!(reason.starts_with("codex is not installed"), "{reason}");
+    assert_eq!(harness, rampant_model::Harness::Pi);
+    assert!(reason.starts_with("pi is not installed"), "{reason}");
 }
 
 /// A harness asked for that can't run is refused while another can: the
@@ -2491,7 +2488,7 @@ fn a_pane_opens_for_the_preferred_harness_when_none_are_ready() {
 #[test]
 fn a_pane_for_a_missing_harness_is_refused_while_another_can_run() {
     use rampant_protocol::layout::{LayoutAction, LayoutTarget, PlaceResource, Placement};
-    let fx = Fixture::with_rampantd_vars("", &[("RAMPANT_CODEX_BIN", "/missing/codex")]);
+    let fx = Fixture::with_rampantd_vars("", &[("RAMPANT_PI_BIN", "/missing/pi")]);
     let result = fx.app().act(Action::Layout(LayoutAction::Place {
         target: LayoutTarget {
             worktree: fx.worktree_ref(),
@@ -2499,7 +2496,7 @@ fn a_pane_for_a_missing_harness_is_refused_while_another_can_run() {
         },
         resource: PlaceResource::Agent {
             cwd: None,
-            harness: rampant_model::Harness::Codex,
+            harness: rampant_model::Harness::Pi,
             ask_approvals: false,
             last_picked: false,
         },
@@ -2513,7 +2510,7 @@ fn a_pane_for_a_missing_harness_is_refused_while_another_can_run() {
             result,
             ActResult::Rejected {
                 reason: Rejection::HarnessUnavailable {
-                    harness: rampant_model::Harness::Codex,
+                    harness: rampant_model::Harness::Pi,
                     ..
                 }
             }

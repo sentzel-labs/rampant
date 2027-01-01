@@ -38,9 +38,9 @@ pub const TIMEOUT: Duration = Duration::from_secs(5);
 /// startup files print.
 const MARK: &str = "__RAMPANT_SHELL_ENV_5f1c9e__";
 /// Directories under the home directory user tools are often installed
-/// to, with OpenCode's installer's own, added when the shell can't be read and after the shell's own
+/// to, added when the shell can't be read and after the shell's own
 /// `PATH`.
-const USER_BIN_DIRS: [&str; 3] = [".local/bin", ".cargo/bin", ".opencode/bin"];
+const USER_BIN_DIRS: [&str; 2] = [".local/bin", ".cargo/bin"];
 /// Homebrew's directories, added after [`USER_BIN_DIRS`] on macOS.
 const SYSTEM_BIN_DIRS: &[&str] = if cfg!(target_os = "macos") {
     &["/opt/homebrew/bin", "/usr/local/bin"]
@@ -258,17 +258,13 @@ mod tests {
         );
         assert_eq!(
             path.to_str().unwrap(),
-            format!(
-                "/home/u/.local/bin:/usr/bin:/opt/app:/home/u/.cargo/bin:/home/u/.opencode/bin{system}"
-            )
+            format!("/home/u/.local/bin:/usr/bin:/opt/app:/home/u/.cargo/bin{system}")
         );
         let path = merged_path(None, None, Some(home));
         let system = system.replace(":/usr/local/bin", "");
         assert_eq!(
             path.to_str().unwrap(),
-            format!(
-                "/usr/local/bin:/usr/bin:/bin:/home/u/.local/bin:/home/u/.cargo/bin:/home/u/.opencode/bin{system}"
-            )
+            format!("/usr/local/bin:/usr/bin:/bin:/home/u/.local/bin:/home/u/.cargo/bin{system}")
         );
     }
 

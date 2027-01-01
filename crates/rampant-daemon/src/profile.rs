@@ -104,7 +104,6 @@ impl Profile {
             dir(Harness::CLAUDE_CONFIG_ENV, &p.claude_dir);
         }
         dir(Harness::PI_CONFIG_ENV, &p.pi_dir);
-        dir(Harness::CODEX_CONFIG_ENV, &p.codex_dir);
         if let Some(gh) = &p.gh_config_dir {
             dir("GH_CONFIG_DIR", gh);
         }
@@ -155,26 +154,15 @@ impl Profile {
             .is_some_and(|p| p.env.contains_key(key))
     }
 
-    /// Why this profile can't start `harness`: Codex or agy turned off, or the
+    /// Why this profile can't start `harness`: the
     /// directory it would run the harness with missing, which rampant never
     /// creates so that a typo doesn't look like a lost login. The
     /// implicit profile has no such reason.
     pub fn unavailable(&self, harness: Harness) -> Option<String> {
         let p = self.configured.as_ref()?;
         let dir: &PathBuf = match harness {
-            Harness::Agy if !p.agy => {
-                return Some(format!("agy is off in the {} profile", p.label));
-            }
-            Harness::OpenCode if !p.opencode => {
-                return Some(format!("OpenCode is off in the {} profile", p.label));
-            }
-            Harness::Agy | Harness::OpenCode => return None,
-            Harness::Codex if !p.codex => {
-                return Some(format!("Codex is off in the {} profile", p.label));
-            }
             Harness::Claude => &p.claude_dir,
             Harness::Pi => &p.pi_dir,
-            Harness::Codex => &p.codex_dir,
         };
         (!dir.is_dir()).then(|| {
             format!(
@@ -564,15 +552,6 @@ pub(crate) fn by_roots<'a>(
     best.map(|(_, id, tie)| (!tie).then_some(id))
 }
 
-/// [`by_roots`] among `roots`, canonical, each with its profile.
-pub(crate) fn closest<'a>(roots: &'a [(PathBuf, String)], dir: &Path) -> Option<Option<&'a str>> {
-    let mut best = None;
-    for (root, id) in roots {
-        best = closer(best, root, id, dir);
-    }
-    best.map(|(_, id, tie)| (!tie).then_some(id))
-}
-
 /// The closest of `best` and `root`, profile `id`'s, to hold `dir`: its
 /// depth, profile and whether another profile's root is as close.
 fn closer<'a>(
@@ -655,7 +634,6 @@ const HARNESS_VARS: &[&str] = &[
     Harness::CLAUDE_CONFIG_ENV,
     Harness::PI_CONFIG_ENV,
     "PI_CODING_AGENT_SESSION_DIR",
-    Harness::CODEX_CONFIG_ENV,
 ];
 
 /// Names, in the environment of every child of a configured profile, the
@@ -693,9 +671,8 @@ pub(crate) mod tests {
         let mut p = rampant_config::Profile::new(id, home);
         p.claude_dir = home.join(format!(".claude-{id}"));
         p.pi_dir = home.join(format!(".pi-{id}/agent"));
-        p.codex_dir = home.join(format!(".codex-{id}"));
         if make {
-            for dir in [&p.claude_dir, &p.pi_dir, &p.codex_dir] {
+            for dir in [&p.claude_dir, &p.pi_dir] {
                 std::fs::create_dir_all(dir).unwrap();
             }
         }
@@ -713,7 +690,7 @@ pub(crate) mod tests {
         p.claude_dir = home.path().join(".claude");
         let overlay = Profile::configured(p.clone()).overlay();
         assert!(!overlay.contains_key("CLAUDE_CONFIG_DIR"));
-        assert!(overlay.contains_key("CODEX_HOME"));
+        assert!(overlay.contains_key("PI_CODING_AGENT_DIR"));
         p.claude_dir = home.path().join(".claude/");
         assert!(
             !Profile::configured(p.clone())
@@ -789,11 +766,9 @@ pub(crate) mod tests {
         let dir = |p: &Path| p.to_string_lossy().into_owned();
         assert_eq!(env["CLAUDE_CONFIG_DIR"], dir(&work.claude_dir));
         assert_eq!(env["PI_CODING_AGENT_DIR"], dir(&work.pi_dir));
-        assert_eq!(env["CODEX_HOME"], dir(&work.codex_dir));
         assert_eq!(env["PI_CODING_AGENT_SESSION_DIR"], "/work/pi");
         assert_eq!(p.claude_dir(), work.claude_dir);
         assert_eq!(crate::slash::disk::pi_agent_dir(&env), work.pi_dir);
-        assert_eq!(crate::slash::disk::codex_home(&env), work.codex_dir);
     }
 
     #[test]
@@ -806,40 +781,20 @@ pub(crate) mod tests {
         let pi = crate::slash::disk::pi_agent_dir(&w).join("sessions/--w--");
         std::fs::create_dir_all(&pi).unwrap();
         std::fs::write(pi.join(format!("2026-12-08T00-00-00_{ID}.jsonl")), "").unwrap();
-        let codex = crate::slash::disk::codex_home(&w).join("sessions/2026/12/08");
-        std::fs::create_dir_all(&codex).unwrap();
-        std::fs::write(
-            codex.join(format!("rollout-2026-12-08T00-00-00-{ID}.jsonl")),
-            "",
-        )
-        .unwrap();
         assert!(crate::harness::pi::session_file(&w, ID).is_some());
         assert!(crate::harness::pi::session_file(&p, ID).is_none());
-        assert!(crate::harness::codex::rollout(&w, ID).is_some());
-        assert!(crate::harness::codex::rollout(&p, ID).is_none());
     }
 
     #[test]
-    fn a_missing_dir_or_a_harness_turned_off_makes_it_unavailable() {
+    fn a_missing_dir_makes_it_unavailable() {
         let home = tempfile::tempdir().unwrap();
-        let mut off = profile("work", home.path(), true);
-        off.codex = false;
-        let off = Profile::configured(off);
-        assert!(
-            off.unavailable(Harness::Codex)
-                .unwrap()
-                .contains("Codex is off")
-        );
-        let mut p = profile("work", home.path(), true);
-        p.agy = false;
+        let p = profile("work", home.path(), true);
         std::fs::remove_dir(&p.pi_dir).unwrap();
         let pi_dir = p.pi_dir.clone();
         let p = Profile::configured(p);
         assert_eq!(p.unavailable(Harness::Claude), None);
-        assert_eq!(p.unavailable(Harness::Codex), None);
         let pi = p.unavailable(Harness::Pi).unwrap();
         assert!(pi.contains(".pi-work/agent doesn't exist"), "{pi}");
-        assert!(p.unavailable(Harness::Agy).unwrap().contains("agy is off"));
         assert!(!pi_dir.exists());
         for harness in Harness::ALL {
             assert_eq!(Profile::implicit().unavailable(harness), None);

@@ -67,50 +67,6 @@ fn names(live: &LiveSnapshot) -> Vec<(CommandKind, String)> {
 }
 
 #[test]
-fn speed_consent_is_per_session_and_tier_and_survives_a_restart() {
-    let mut live = Live::codex(&[]);
-    let mut app = App::new(&live);
-    let cwd = project(&live);
-    let session = new_session(&live, &mut app, Harness::Codex, &cwd);
-    let choose = |session, tier: &str, confirmed| Action::SetSpeed {
-        session,
-        tier: tier.into(),
-        confirmed,
-    };
-    let rejected = ActResult::Rejected {
-        reason: rampant_protocol::Rejection::Unsupported {},
-    };
-    let done = |r| assert!(matches!(r, ActResult::Done { .. }), "{r:?}");
-    let first = listed(&mut app, session);
-    assert_eq!(first.speed, Default::default());
-    assert_eq!(app.act(choose(session, "priority", false)), rejected);
-    assert_eq!(app.act(choose(session, "unknown", true)), rejected);
-    done(app.act(choose(session, "priority", true)));
-    assert_eq!(app.act(choose(session, "ultrafast", false)), rejected);
-    drop(app);
-    live.kill9();
-    live.start();
-    let mut app = App::new(&live);
-    let after = listed(&mut app, session);
-    assert_eq!(after.speed.tier.as_deref(), Some("priority"));
-    assert_eq!(after.speed.confirmed, ["priority"]);
-    done(app.act(choose(session, "default", false)));
-    done(app.act(choose(session, "priority", false)));
-    let other = new_session(&live, &mut app, Harness::Codex, &cwd);
-    assert_eq!(listed(&mut app, other).speed, Default::default());
-    assert_eq!(app.act(choose(other, "priority", false)), rejected);
-    done(app.act(Action::SetModel {
-        session,
-        model: "gpt-6-astra".into(),
-        picked: false,
-    }));
-    assert_eq!(app.act(choose(session, "priority", true)), rejected);
-    let after = listed(&mut app, session);
-    assert_eq!(after.speed.tier.as_deref(), Some("default"));
-    assert_eq!(after.speed.confirmed, ["priority"]);
-}
-
-#[test]
 fn a_new_claude_session_lists_commands_before_its_agent_runs() {
     let live = Live::new(&[]);
     let mut app = App::new(&live);
@@ -279,37 +235,6 @@ fn a_failed_probe_lists_the_commands_and_skills_on_disk() {
     let deploy = &snapshot.commands()[0];
     assert_eq!(deploy.argument_hint.as_deref(), Some("<env>"));
     assert_eq!(deploy.source, Some(CommandSource::Project));
-}
-
-#[test]
-fn a_codex_session_lists_skills_and_custom_prompts() {
-    let live = Live::codex(&[]);
-    let prompts = live.codex_home().join("prompts");
-    fs::create_dir_all(&prompts).unwrap();
-    fs::write(
-        prompts.join("review.md"),
-        "---\ndescription: Review the diff\n---\nReview $ARGUMENTS\n",
-    )
-    .unwrap();
-    let mut app = App::new(&live);
-    let cwd = project(&live);
-    let session = new_session(&live, &mut app, Harness::Codex, &cwd);
-    let snapshot = listed(&mut app, session);
-    assert_eq!(
-        names(&snapshot),
-        [
-            (CommandKind::Skill, "lint".into()),
-            (CommandKind::Skill, "notes".into()),
-            (CommandKind::Command, "prompts:review".into()),
-        ]
-    );
-    let lint = &snapshot.commands()[0];
-    assert_eq!(lint.invocation(Harness::Codex), "$lint");
-    assert_eq!(lint.source, Some(CommandSource::Project));
-    let probes = probes(&live.codex_dir());
-    assert_eq!(probes.len(), 1);
-    assert_eq!(probes[0]["cwd"], cwd.to_str().unwrap());
-    assert!(!live.codex_dir().join("claimed-0").exists());
 }
 
 #[test]

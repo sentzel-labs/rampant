@@ -395,9 +395,7 @@ fn picked_model(
         was.effort.as_ref() == Some(effort)
             && (was.effort_of.as_deref().zip(on)).is_some_and(|(of, on)| known.same(of, on))
     };
-    // OpenCode's efforts are each model's own: a switch drops the choice.
-    let kept = known.harness != Harness::OpenCode || on.is_some_and(|on| known.same(on, model));
-    let effort = effort.filter(|e| kept && own(e) && known.takes(model, e));
+    let effort = effort.filter(|e| own(e) && known.takes(model, e));
     Pick {
         model: (!known.default.is_some_and(|d| known.same(d, model))).then(|| model.to_owned()),
         effort_of: effort.is_some().then(|| model.to_owned()),
@@ -547,7 +545,7 @@ mod tests {
         write(&db, "home", Harness::Claude, &b).unwrap();
         assert_eq!(read(&db, "work", Harness::Claude).unwrap(), Some(a));
         assert_eq!(read(&db, "home", Harness::Claude).unwrap(), Some(b));
-        assert_eq!(read(&db, "work", Harness::Codex).unwrap(), None);
+        assert_eq!(read(&db, "work", Harness::Pi).unwrap(), None);
         write(&db, "work", Harness::Claude, &Pick::default()).unwrap();
         assert_eq!(read(&db, "work", Harness::Claude).unwrap(), None);
     }

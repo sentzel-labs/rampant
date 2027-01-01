@@ -137,10 +137,7 @@ pub(crate) fn set_claude_config(env: &mut HashMap<String, String>, home: &Path, 
 pub(crate) fn resolve(harness: Harness, src: &Sources<'_>, model: Option<&str>) -> StartDefaults {
     match harness {
         Harness::Claude => claude(src, model),
-        Harness::Codex => codex(src),
         Harness::Pi => pi(src),
-        Harness::Agy => agy(src),
-        Harness::OpenCode => StartDefaults::default(),
     }
 }
 
@@ -300,31 +297,6 @@ fn claude_version(id: &str) -> Option<Vec<u32>> {
     )
 }
 
-/// Codex: `model` and `model_reasoning_effort` of `config.toml` in
-/// `CODEX_HOME`, else `~/.codex`. Without them its default is whatever
-/// its model catalog ranks first, unknown before it runs.
-fn codex(src: &Sources<'_>) -> StartDefaults {
-    let path = src.harness_dir(Harness::Codex).join("config.toml");
-    let config: Option<toml::Table> = read_settings(&path).and_then(|t| t.parse().ok());
-    let key = |k: &str| {
-        config
-            .as_ref()?
-            .get(k)?
-            .as_str()
-            .filter(|v| !v.is_empty())
-            .and_then(set)
-    };
-    StartDefaults {
-        auto_disabled: false,
-        model: key("model"),
-        listed_model: None,
-        mode: None,
-        effort: key("model_reasoning_effort"),
-        others: Vec::new(),
-        picked: None,
-    }
-}
-
 /// Pi: `defaultProvider`, `defaultModel` and `defaultThinkingLevel` of `settings.json` in
 /// its agent directory (`PI_CODING_AGENT_DIR`, else `~/.pi/agent`), with
 /// the project's `.pi/settings.json` over it. Its thinking level falls
@@ -359,31 +331,6 @@ fn pi(src: &Sources<'_>) -> StartDefaults {
                     value: "medium".to_owned(),
                 }),
         ),
-        others: Vec::new(),
-        picked: None,
-    }
-}
-
-/// agy: its picker's last choice, the `model` of
-/// `~/.gemini/antigravity-cli/settings.json`, a model and thinking level
-/// in one name such as "Gemini 4 Neon (Medium)": the model by its name,
-/// which its listed models find, and the level as the effort.
-fn agy(src: &Sources<'_>) -> StartDefaults {
-    let path = src.harness_dir(Harness::Agy).join("settings.json");
-    let layers: Vec<Value> = read_json(&path).into_iter().collect();
-    let (model, effort) = match last_str(&layers, &["model"]) {
-        Some(name) => {
-            let (model, effort) = rampant_agy::models::split_name(name);
-            (Some(model), effort)
-        }
-        None => (None, None),
-    };
-    StartDefaults {
-        auto_disabled: false,
-        model: model.and_then(set),
-        listed_model: None,
-        mode: None,
-        effort: effort.as_deref().and_then(set),
         others: Vec::new(),
         picked: None,
     }
@@ -624,29 +571,6 @@ mod tests {
         f.write(true, ".claude/settings.json", r#"{"model": "opus"}"#);
         f.write(false, ".claude/settings.json", "{not json");
         assert_eq!(f.resolve(Harness::Claude, None).model, set("opus"));
-        f.write(true, ".codex/config.toml", "model = [");
-        assert_eq!(f.resolve(Harness::Codex, None), StartDefaults::default());
-    }
-
-    #[test]
-    fn codex_reads_config_toml_in_codex_home() {
-        let f = Fixture::new();
-        assert_eq!(f.resolve(Harness::Codex, None), StartDefaults::default());
-        f.write(
-            true,
-            ".codex/config.toml",
-            "model = \"gpt-6-astra\"\nmodel_reasoning_effort = \"xhigh\"\n\n[projects.\"/x\"]\ntrust_level = \"trusted\"\n",
-        );
-        let d = f.resolve(Harness::Codex, None);
-        assert_eq!(d.model, set("gpt-6-astra"));
-        assert_eq!(d.effort, set("xhigh"));
-        assert_eq!(d.mode, None);
-        f.write(true, "ch/config.toml", "model = \"gpt-6.2-sol\"\n");
-        let dir = f.home.path().join("ch");
-        let f = f.env("CODEX_HOME", dir.to_str().unwrap());
-        let d = f.resolve(Harness::Codex, None);
-        assert_eq!(d.model, set("gpt-6.2-sol"));
-        assert_eq!(d.effort, None);
     }
 
     #[test]
@@ -688,27 +612,5 @@ mod tests {
         let dir = f.home.path().join("pa");
         let f = f.env("PI_CODING_AGENT_DIR", dir.to_str().unwrap());
         assert_eq!(f.resolve(Harness::Pi, None).effort, set("low"));
-    }
-
-    #[test]
-    fn agy_reads_its_pickers_last_choice() {
-        let f = Fixture::new();
-        assert_eq!(f.resolve(Harness::Agy, None), StartDefaults::default());
-        f.write(
-            true,
-            ".gemini/antigravity-cli/settings.json",
-            r#"{"model": "Gemini 4 Neon (Medium)"}"#,
-        );
-        let d = f.resolve(Harness::Agy, None);
-        assert_eq!(d.model, set("Gemini 4 Neon"));
-        assert_eq!(d.effort, set("medium"));
-        f.write(
-            true,
-            ".gemini/antigravity-cli/settings.json",
-            r#"{"model": "Orchestrator (Neon)"}"#,
-        );
-        let d = f.resolve(Harness::Agy, None);
-        assert_eq!(d.model, set("Orchestrator (Neon)"));
-        assert_eq!(d.effort, None);
     }
 }

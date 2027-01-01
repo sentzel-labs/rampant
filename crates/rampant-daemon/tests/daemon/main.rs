@@ -4,11 +4,9 @@
 
 mod support;
 
-mod agy;
 mod archive;
 mod attention;
 mod ci_targets;
-mod codex;
 mod commands;
 mod config;
 mod device_use;
@@ -22,13 +20,13 @@ mod jobs;
 mod last_pick;
 mod live;
 mod moves;
-mod opencode;
 mod pi;
 mod profiles;
 mod projects;
 mod pull_requests;
 mod queued_edits;
 mod recovery;
+mod removed_harnesses;
 mod reported_finish;
 mod request_outcome;
 mod retention;

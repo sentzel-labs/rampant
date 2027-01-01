@@ -93,7 +93,7 @@ pub struct Items<'a> {
 }
 
 /// Scopes whose items the agent's own files give, read beside the
-/// projection and never in it, as an agy subagent's transcript
+/// projection and never in it, as a subagent's transcript
 /// ([`crate::harness::Observer::scope`]). Such a scope holds no projected
 /// item. Its items are whole, in order, each at its index as its
 /// [`TimelinePos`], and published by [`SessionPub::observed`].

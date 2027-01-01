@@ -821,10 +821,7 @@ mod tests {
             ("/rebase", crate::skill::REBASE),
             ("/rebase origin/main", crate::skill::REBASE),
             ("/pr --draft", crate::skill::PR),
-            (
-                "/worktree -a codex fix the login bug",
-                crate::skill::WORKTREE,
-            ),
+            ("/worktree -a pi fix the login bug", crate::skill::WORKTREE),
             ("/coordinator", crate::skill::COORDINATOR_ROLE),
         ] {
             let parts = content(&paths, text, &[]);

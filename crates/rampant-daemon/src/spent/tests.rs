@@ -150,30 +150,6 @@ fn a_fork_leaves_out_what_its_source_used() {
 }
 
 #[test]
-fn codex_counts_each_call_once_over_a_resume() {
-    let chat = Chat::new(Harness::Codex, None);
-    chat.run(1, &wrapped("rampant-codex/fixtures/session.ndjson"));
-    assert_used(chat.counted(), [91_038, 36_608, 142], None);
-    chat.run(2, &wrapped("rampant-codex/fixtures/resume.ndjson"));
-    assert_used(chat.counted(), [143_571, 81_280, 147], None);
-    let unnamed: i64 = (chat.db)
-        .query_row(
-            "SELECT count(*) FROM chat_usage WHERE model = ''",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(unnamed, 0);
-}
-
-#[test]
-fn a_codex_fork_leaves_out_its_source_s_total() {
-    let chat = Chat::new(Harness::Codex, Some("source"));
-    chat.run(1, &wrapped("rampant-codex/fixtures/resume.ndjson"));
-    assert_used(chat.counted(), [52_533, 44_672, 5], None);
-}
-
-#[test]
 fn pi_adds_up_its_calls_and_their_cost() {
     let chat = Chat::new(Harness::Pi, None);
     chat.run(1, &wrapped("rampant-pi/fixtures/tool-run.ndjson"));
@@ -232,7 +208,7 @@ fn pi_counts_compactions_tools_and_usage_entries_and_no_unknown_price() {
 /// The migration that has Pi's chats counted again leaves the others.
 #[test]
 fn an_upgrade_counts_pi_s_chats_again() {
-    for (harness, left) in [(Harness::Pi, 0), (Harness::Codex, 1)] {
+    for (harness, left) in [(Harness::Pi, 0), (Harness::Claude, 1)] {
         let chat = Chat::new(harness, None);
         chat.db
             .execute_batch(&format!(
@@ -252,25 +228,6 @@ fn an_upgrade_counts_pi_s_chats_again() {
             .unwrap();
         assert_eq!(rows, 2 * left);
     }
-}
-
-#[test]
-fn acp_agents_add_up_their_prompts() {
-    let chat = Chat::new(Harness::OpenCode, None);
-    let answer = |usage: &str| {
-        format!(r#"{{"id":1,"result":{{"stopReason":"end_turn","usage":{usage}}}}}"#) + "\n"
-    };
-    let beside = r#"{"inputTokens":10,"outputTokens":3,"cachedReadTokens":5,"thoughtTokens":2,"totalTokens":20}"#;
-    let within = r#"{"inputTokens":10,"outputTokens":3,"thoughtTokens":2,"totalTokens":13}"#;
-    chat.run(1, &(answer(beside) + &answer(within)));
-    assert_used(chat.counted(), [25, 5, 8], None);
-}
-
-#[test]
-fn an_agent_that_reports_nothing_used_nothing_known() {
-    let chat = Chat::new(Harness::Agy, None);
-    chat.run(1, "{\"id\":1,\"result\":{\"stopReason\":\"end_turn\"}}\n");
-    assert_eq!(chat.counted(), None);
 }
 
 #[test]
@@ -433,26 +390,6 @@ fn counting_after_every_line_gives_the_same() {
         }
         assert_eq!(grown.counted(), whole.counted(), "{name}");
     }
-}
-
-#[test]
-fn antigravity_counts_a_prompt_that_was_never_answered() {
-    let chat = Chat::new(Harness::Agy, None);
-    let so_far = |input: u64, output: u64| {
-        format!(
-            r#"{{"method":"session/update","params":{{"update":{{"sessionUpdate":"usage_update","_meta":{{"antigravity":{{"turnUsage":{{"inputTokens":{input},"outputTokens":{output},"thoughtTokens":1,"totalTokens":{}}}}}}}}}}}}}"#,
-            input + output + 1
-        ) + "\n"
-    };
-    let answer = r#"{"id":1,"result":{"stopReason":"end_turn","usage":{"inputTokens":30,"outputTokens":3,"thoughtTokens":1,"totalTokens":34}}}"#;
-    chat.run(
-        1,
-        &(so_far(10, 1) + &so_far(30, 3) + answer + "\n" + &so_far(5, 1)),
-    );
-    assert_used(chat.counted(), [35, 0, 6], None);
-    // The next run's prompt starts from nothing.
-    chat.run(2, &so_far(7, 1));
-    assert_used(chat.counted(), [42, 0, 8], None);
 }
 
 fn archive(chat: &Chat) {
