@@ -247,6 +247,10 @@ fn show(paths: &ChannelPaths, file: &File, project: bool) -> Result<bool> {
             only.push(("checks.ladder", format!("[{}]", names.join(", "))));
         }
         only.push((
+            "ledger.max_running",
+            selection.project.ledger_max_running.to_string(),
+        ));
+        only.push((
             "protected",
             format!("[{}]", selection.project.protected.join(", ")),
         ));

@@ -160,6 +160,10 @@ pub struct Project {
     /// paths agents must not change, such as tests and CI config. A change
     /// under one flags the worktree, and its merge then needs a human.
     pub protected: Vec<String>,
+    /// `ledger.max_running`: how many of the project's ledger tasks run
+    /// at once, each its own agent in its own worktree; 0, the default,
+    /// leaves the dispatcher off.
+    pub ledger_max_running: u32,
     pub keys: BTreeSet<String>,
 }
 
@@ -499,7 +503,8 @@ pub fn parse_project(text: &str, defaults: &Defaults) -> Result<Project, String>
 /// is empty.
 fn settings(parent: &str) -> &'static [&'static str] {
     match parent {
-        "" => &["checks", "ci", "devices", "protected", "worktree"],
+        "" => &["checks", "ci", "devices", "ledger", "protected", "worktree"],
+        "ledger" => &["max_running"],
         "ci" => &["notify_success"],
         "devices" => &["slim", "keep", "probe", "exact_lines"],
         "worktree" => &[
@@ -560,7 +565,7 @@ impl Project {
                 continue;
             }
             match key.as_str() {
-                "worktree" | "ci" | "devices" | "worktree.files" | "worktree.hooks" => {
+                "worktree" | "ci" | "devices" | "ledger" | "worktree.files" | "worktree.hooks" => {
                     self.mapping(&key, &f.value)?
                 }
                 _ => {
@@ -571,6 +576,14 @@ impl Project {
                         "devices.keep" => features(&f.value).map(|v| self.devices.keep = v),
                         "devices.probe" => flag(&f.value).map(|v| self.devices.probe = v),
                         "protected" => patterns(&f.value).map(|v| self.protected = v),
+                        "ledger.max_running" => integer(&f.value)
+                            .and_then(|n| {
+                                u32::try_from(n)
+                                    .ok()
+                                    .filter(|n| *n <= 100)
+                                    .ok_or_else(|| "use a number from 0 to 100".to_owned())
+                            })
+                            .map(|v| self.ledger_max_running = v),
                         "devices.exact_lines" => {
                             flag(&f.value).map(|v| self.devices.exact_lines = v)
                         }
@@ -608,6 +621,18 @@ mod check_tests {
             Some(std::time::Duration::from_secs(300))
         );
         assert_eq!(c.ladder[1].junit.as_deref(), Some("target/junit.xml"));
+    }
+
+    #[test]
+    fn ledger_takes_max_running() {
+        let p = |t: &str| parse_project(t, &Defaults::default());
+        assert_eq!(p("").unwrap().ledger_max_running, 0);
+        assert_eq!(
+            p("ledger:\n  max_running: 2\n").unwrap().ledger_max_running,
+            2
+        );
+        assert!(p("ledger:\n  max_running: -1\n").is_err());
+        assert!(p("ledger:\n  running: 1\n").is_err());
     }
 
     #[test]
