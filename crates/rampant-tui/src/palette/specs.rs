@@ -763,6 +763,12 @@ pub const SPECS: &[Spec] = &[
         "metrics outcomes lead time merges reverts rework statistics dora",
     ),
     spec(
+        "show-tasks",
+        "Show tasks",
+        Group::App,
+        "tasks ledger queue factory backlog dispatcher todo",
+    ),
+    spec(
         "show-usage",
         "Show usage",
         Group::App,

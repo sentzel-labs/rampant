@@ -5,6 +5,7 @@
 use rampant_keymap::Cmd;
 
 use crate::app::App;
+use crate::sidebar::Item;
 use crate::views::{Out, Ui};
 
 /// Runs `cmd` if it is one of these. Returns whether it was.
@@ -21,6 +22,18 @@ pub fn run(app: &mut App, cmd: Cmd, out: &mut Out) -> bool {
         }
         Cmd::ShowMetrics => {
             out.ui(Ui::Open(Box::new(crate::metrics::MetricsView::new())));
+            out.ui(Ui::FocusMain);
+        }
+        Cmd::ShowTasks => {
+            let project = match app.sidebar.selected() {
+                Some(Item::Project(p)) => Some(p),
+                Some(Item::Worktree(w)) => Some(w.project),
+                Some(item) => {
+                    (item.selection()).and_then(|s| app.sidebar.model.project_of(s).cloned())
+                }
+                None => None,
+            };
+            out.ui(Ui::Open(Box::new(crate::tasks::TasksView::new(project))));
             out.ui(Ui::FocusMain);
         }
         Cmd::ShowUsage => {

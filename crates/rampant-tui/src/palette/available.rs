@@ -132,6 +132,7 @@ fn acts(cmd: Cmd) -> bool {
             | Cmd::ShowHistory
             | Cmd::ShowUsage
             | Cmd::ShowMetrics
+            | Cmd::ShowTasks
     )
 }
 

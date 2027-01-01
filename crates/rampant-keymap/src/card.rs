@@ -314,6 +314,7 @@ const DIRECT_GROUPS: &[(&str, &[Row])] = &[
             row(&["show-history"], &[], "history"),
             row(&["show-usage"], &[], "usage"),
             row(&["show-metrics"], &[], "metrics"),
+            row(&["show-tasks"], &[], "tasks"),
             row(&["search"], &["⌘K"], "search past sessions"),
             row(&["find"], &["⌘F"], "find"),
             row(

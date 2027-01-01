@@ -70,6 +70,7 @@ pub mod shell;
 pub mod sidebar;
 pub mod status;
 pub mod sync;
+pub mod tasks;
 pub mod term;
 pub mod terminal;
 pub mod theme;
