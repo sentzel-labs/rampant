@@ -1451,6 +1451,36 @@ fn profiles_are_read_with_defaults_and_home_expanded() {
 }
 
 #[test]
+fn profile_capabilities_and_rule_of_two_are_read() {
+    use crate::{Capabilities, RuleOfTwo, Secrets};
+    let parsed = parse(
+        "agents:\n  rule_of_two: refuse\nprofiles:\n  a:\n    capabilities: { untrusted_input: false, secrets: [GH_TOKEN], external_actions: true }\n  b:\n    capabilities: { secrets: false }\n  c: {}\n",
+    );
+    assert!(!parsed.has_errors(), "{:?}", rendered(&parsed));
+    let c = parsed.config.clone().unwrap();
+    assert_eq!(c.agents.rule_of_two, RuleOfTwo::Refuse);
+    let [a, b, cc] = profiles(&c) else { panic!() };
+    assert_eq!(
+        a.capabilities,
+        Capabilities {
+            untrusted_input: Some(false),
+            secrets: Some(Secrets::Named(vec!["GH_TOKEN".into()])),
+            external_actions: Some(true),
+        }
+    );
+    assert_eq!(b.capabilities.secrets, Some(Secrets::Flag(false)));
+    assert_eq!(cc.capabilities, Capabilities::default());
+    assert_eq!(config("").agents.rule_of_two, RuleOfTwo::Warn);
+    for bad in [
+        "agents:\n  rule_of_two: maybe\n",
+        "profiles:\n  a:\n    capabilities: { secret: true }\n",
+        "profiles:\n  a:\n    capabilities: { secrets: some }\n",
+    ] {
+        assert!(parse(bad).has_errors(), "{bad}");
+    }
+}
+
+#[test]
 fn a_lone_profile_is_the_default_and_several_need_one() {
     let c = config("profiles:\n  solo:\n");
     assert!(profiles(&c)[0].default);

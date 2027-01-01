@@ -88,6 +88,9 @@ pub(crate) fn info(shared: &Shared, session: SessionId) -> Result<SessionInfo, F
     let harness = stored.harness;
     let profile = crate::profile::of_session_now(shared, &id).map_err(internal)?;
     let env = profile.harness_env();
+    let capabilities = crate::launch::agent_env(&profile, crate::harness::driver(harness), None)
+        .ok()
+        .map(|agent| crate::capabilities::Held::derive(&profile.declared(), &agent).summary());
     let transcript = sid.and_then(|sid| match harness {
         Harness::Claude => {
             crate::claude_jsonl::locate(source.as_ref(), Some(&id), sid, &profile.claude_dir())
@@ -138,6 +141,7 @@ pub(crate) fn info(shared: &Shared, session: SessionId) -> Result<SessionInfo, F
     Ok(SessionInfo {
         session,
         direnv,
+        capabilities,
         // The agent's own title, as the session's row shows it, over a
         // generated one.
         title: crate::command::title_over(

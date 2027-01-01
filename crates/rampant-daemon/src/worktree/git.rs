@@ -1331,6 +1331,9 @@ fn push(
     to: &SeenRemote,
     replace: bool,
 ) -> Done {
+    let profile = crate::profile::of_project(shared, &worktree.project).map_err(failed)?;
+    crate::capabilities::allow_external(&profile.declared(), &profile.id, "push")
+        .map_err(failed)?;
     let (catalog, found, tools) = located(shared, worktree).map_err(reason)?;
     let dir = &found.path;
     let scan = changeset::scan(&tools, dir).map_err(|e| failed(e.message))?;

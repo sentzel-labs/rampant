@@ -53,6 +53,56 @@ pub struct Profile {
     /// `default: true`: the profile a directory outside every profile's
     /// roots is offered in first, and the one shown at first.
     pub default: bool,
+    /// `capabilities`: what this profile's sessions hold, for the Rule of
+    /// Two check (`agents.rule_of_two`). Unset keys are derived.
+    pub capabilities: Capabilities,
+}
+
+/// A profile's `capabilities`: `untrusted_input`, `secrets` and
+/// `external_actions`, each `None` where rampantd derives it. Hygiene that
+/// lowers risk, not a security boundary: an agent can still run commands
+/// with the machine's own credentials.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Capabilities {
+    /// `untrusted_input`: the session reads text others wrote, such as web
+    /// pages through Rampant's browser or GitHub issues and pull requests.
+    pub untrusted_input: Option<bool>,
+    /// `secrets`: `true`/`false`, or the names of the variables that are
+    /// secrets (a non-empty list means it holds secrets).
+    pub secrets: Option<Secrets>,
+    /// `external_actions`: it may push, write with `gh` or deploy. `false`
+    /// also makes rampantd refuse the pushes it would run for it.
+    pub external_actions: Option<bool>,
+}
+
+/// `capabilities.secrets` as written.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Secrets {
+    Flag(bool),
+    Named(Vec<String>),
+}
+
+/// `agents.rule_of_two`: what starting a session that holds all three
+/// capabilities does.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RuleOfTwo {
+    /// Start it and show a notice in its timeline.
+    #[default]
+    Warn,
+    /// Don't start it.
+    Refuse,
+    /// No check.
+    Off,
+}
+
+impl RuleOfTwo {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Warn => "warn",
+            Self::Refuse => "refuse",
+            Self::Off => "off",
+        }
+    }
 }
 
 /// Names `env`'s variables but not their values, which may be keys.
@@ -68,6 +118,7 @@ impl fmt::Debug for Profile {
             .field("gh_config_dir", &self.gh_config_dir)
             .field("env", &self.env.keys().collect::<Vec<_>>())
             .field("default", &self.default)
+            .field("capabilities", &self.capabilities)
             .finish()
     }
 }
@@ -89,6 +140,7 @@ impl Profile {
             gh_config_dir: None,
             env: BTreeMap::new(),
             default: false,
+            capabilities: Capabilities::default(),
         }
     }
 
@@ -299,6 +351,7 @@ impl Merge<'_> {
                 // Keys of the agents rampant no longer runs are ignored.
                 "codex_dir" | "codex" | "agy" | "opencode" => Ok(()),
                 "default" => boolean(value).map(|on| profile.default = on),
+                "capabilities" => capabilities(value).map(|c| profile.capabilities = c),
                 // A misspelt directory would quietly be the default one,
                 // another account's.
                 _ => Err("unknown key".to_owned()),
@@ -363,6 +416,43 @@ impl Merge<'_> {
         self.diagnostics
             .push(Diagnostic::error(Some(line), Some(key.to_owned()), message));
     }
+}
+
+/// A `capabilities` mapping.
+fn capabilities(node: &Node) -> Result<Capabilities, String> {
+    let Kind::Map(entries) = &node.kind else {
+        return Err(format!("expected a mapping, not {}", node.kind_name()));
+    };
+    let mut caps = Capabilities::default();
+    for entry in entries {
+        let value = &entry.value;
+        if value.is_null() {
+            continue;
+        }
+        let key = entry.key.as_str();
+        let bad = |e: String| format!("{key}: {e}");
+        match key {
+            "untrusted_input" => caps.untrusted_input = Some(boolean(value).map_err(bad)?),
+            "external_actions" => caps.external_actions = Some(boolean(value).map_err(bad)?),
+            "secrets" => {
+                caps.secrets = Some(match &value.kind {
+                    Kind::Seq(items) => Secrets::Named(
+                        items
+                            .iter()
+                            .map(|n| scalar(n, "a variable name").map(|s| s.trim().to_owned()))
+                            .collect::<Result<_, _>>()
+                            .map_err(bad)?,
+                    ),
+                    _ => Secrets::Flag(
+                        boolean(value)
+                            .map_err(|_| bad("expected true, false or a list of names".into()))?,
+                    ),
+                })
+            }
+            _ => return Err(format!("{key}: unknown key")),
+        }
+    }
+    Ok(caps)
 }
 
 /// An absolute directory, `~` standing for the home directory.

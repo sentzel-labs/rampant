@@ -70,7 +70,10 @@ pub use crate::keys::{
 pub use crate::popups::{
     DEFAULT_PRESET, Dim, Dims, Dir, POPUP_SHELL_PRESET, PRESETS, Paste, Popup, SizeSpec,
 };
-pub use crate::profiles::{IMPLICIT as IMPLICIT_PROFILE, Profile, default_profile, profile_ids};
+pub use crate::profiles::{
+    Capabilities, IMPLICIT as IMPLICIT_PROFILE, Profile, RuleOfTwo, Secrets, default_profile,
+    profile_ids,
+};
 pub use crate::themes::Themes;
 pub mod worktree;
 use crate::yaml::{Entry, Kind, Node};
@@ -400,6 +403,12 @@ pub struct Agents {
     /// prompt to continue once the limit resets, unless the user sent it
     /// anything since or archived or snoozed it. Default `true`.
     pub auto_continue: bool,
+    /// `agents.rule_of_two`: `warn`, `refuse` or `off`. A session whose
+    /// profile holds untrusted input, secrets and external actions at once
+    /// (`profiles.<id>.capabilities`) starts with a notice in its timeline
+    /// (`warn`) or doesn't start (`refuse`). Hygiene that lowers risk, not a
+    /// security boundary. Default `warn`.
+    pub rule_of_two: RuleOfTwo,
     /// `agents.direnv`: start an agent in a folder with the environment
     /// direnv gives it, as a shell started there would, so a parent
     /// folder's `.envrc` setting `GH_HOST` reaches the agent. rampantd runs
@@ -486,6 +495,7 @@ impl Default for Agents {
             hide_older_claude_models: false,
             idle_stop: Some(Duration::from_secs(3600)),
             auto_continue: true,
+            rule_of_two: RuleOfTwo::Warn,
             direnv: true,
             default_harness: None,
             order: None,
@@ -1359,6 +1369,20 @@ const KEYS: &[Key] = &[
             Ok(())
         },
         get: |c| Some(c.agents.auto_continue.to_string()),
+        default: "",
+    },
+    Key {
+        path: "agents.rule_of_two",
+        set: |c, n, _| {
+            c.agents.rule_of_two = match scalar(n, "warn, refuse or off")?.trim() {
+                "warn" => RuleOfTwo::Warn,
+                "refuse" => RuleOfTwo::Refuse,
+                "off" => RuleOfTwo::Off,
+                other => return Err(format!("expected warn, refuse or off, not {other:?}")),
+            };
+            Ok(())
+        },
+        get: |c| Some(c.agents.rule_of_two.as_str().to_owned()),
         default: "",
     },
     Key {

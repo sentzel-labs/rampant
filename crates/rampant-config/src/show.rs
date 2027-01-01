@@ -159,6 +159,7 @@ pub(crate) fn sections(config: &Config, parsed: &Parsed, rows: &mut Vec<Shown>) 
             ("gh_config_dir", gh),
             ("env", format!("[{}]", env.join(", "))),
             ("default", p.default.to_string()),
+            ("capabilities", format!("{:?}", p.capabilities)),
         ] {
             row(key(field), value, source);
         }

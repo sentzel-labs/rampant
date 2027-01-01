@@ -77,6 +77,14 @@ impl Profile {
         }
     }
 
+    /// What its `capabilities` declare; nothing for the implicit profile.
+    pub fn declared(&self) -> rampant_config::Capabilities {
+        self.configured
+            .as_ref()
+            .map(|p| p.capabilities.clone())
+            .unwrap_or_default()
+    }
+
     /// Whether this is a profile of a `profiles` section.
     pub fn is_configured(&self) -> bool {
         self.configured.is_some()

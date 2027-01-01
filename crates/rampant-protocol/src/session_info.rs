@@ -37,6 +37,10 @@ pub struct SessionInfo {
     /// tokens, in a few words; `None` without a directory.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instructions: Option<String>,
+    /// What the session holds for the Rule of Two, e.g. `untrusted input,
+    /// secrets (GH_TOKEN), external actions`: names, never values.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capabilities: Option<String>,
     pub channel: String,
     /// rampantd's build.
     pub build: String,
@@ -113,6 +117,7 @@ impl SessionInfo {
         });
         line("direnv variables", direnv.as_deref());
         line("agent instructions", self.instructions.as_deref());
+        line("capabilities", self.capabilities.as_deref());
         line("channel", Some(&self.channel));
         line("rampant build", Some(&self.build));
         line("rampantd socket", Some(&self.socket.display().to_string()));
@@ -171,6 +176,7 @@ mod tests {
             config_dir: Some("/home/u/.claude".into()),
             direnv: Some(vec!["GH_HOST".into(), "PATH".into()]),
             instructions: Some("12 lines in 1 project file, 12 in all, about 90 tokens".into()),
+            capabilities: Some("untrusted input, secrets (GH_TOKEN), external actions".into()),
             channel: "dev".into(),
             build: "abc1234".into(),
             socket: "/tmp/rampant-501/dev/rampantd.sock".into(),
@@ -199,6 +205,7 @@ mod tests {
              config dir: /home/u/.claude\n\
              direnv variables: GH_HOST, PATH\n\
              agent instructions: 12 lines in 1 project file, 12 in all, about 90 tokens\n\
+             capabilities: untrusted input, secrets (GH_TOKEN), external actions\n\
              channel: dev\n\
              rampant build: abc1234\n\
              rampantd socket: /tmp/rampant-501/dev/rampantd.sock\n\

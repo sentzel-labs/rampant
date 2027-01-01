@@ -576,6 +576,13 @@ pub(crate) fn launch_run(
         let shim = shim_bin()?;
         let run_token = session_dir::new_run_token().map_err(|e| e.to_string())?;
         let mut env = agent_env(profile, driver, Some(&run_token))?;
+        let held = crate::capabilities::Held::derive(&profile.declared(), &env);
+        let rule = shared.settings.config().agents.rule_of_two;
+        let warning = match crate::capabilities::check(rule, &profile.id, &held) {
+            crate::capabilities::Verdict::Start => None,
+            crate::capabilities::Verdict::Warn(text) => Some(text),
+            crate::capabilities::Verdict::Refuse(why) => return Err(why),
+        };
         let driver_env = driver.env();
         let direnv_keys = direnv_env(shared, profile, &mut env, &cwd, "an agent", |key| {
             driver_env.iter().any(|(k, _)| *k == key)
@@ -629,9 +636,9 @@ pub(crate) fn launch_run(
         create_dir_synced(&dir)
             .and_then(|()| session_dir::write_json_atomic(&dir, INTENT, &intent))
             .map_err(|e| format!("cannot write {INTENT}: {e}"))?;
-        Ok((shim, env, dir))
+        Ok((shim, env, dir, warning))
     })();
-    let (shim, env, dir) = match prepared {
+    let (shim, env, dir, warning) = match prepared {
         Ok(prepared) => prepared,
         Err(detail) => return Err(NotStarted::Unlaunchable(detail)),
     };
@@ -657,6 +664,13 @@ pub(crate) fn launch_run(
         // next rampantd abandons it.
         let _ = fs::remove_dir_all(&dir);
         return Err(e);
+    }
+    if let Some(text) = warning {
+        match crate::capabilities::notice(&shared.db(), session, &text) {
+            Ok(true) => shared.engine().control_changed(session),
+            Ok(false) => {}
+            Err(e) => eprintln!("rampantd: cannot note the Rule of Two warning: {e}"),
+        }
     }
     if let Ok(id) = session.parse::<SessionId>() {
         shared.publish(crate::publish::global::GlobalMsg::Session(id));

@@ -373,3 +373,50 @@ fn each_profile_has_its_own_home() {
         }
     );
 }
+
+/// A profile holding untrusted input, secrets and external actions gets a
+/// Rule of Two notice in its session's timeline, or, with
+/// `agents.rule_of_two: refuse`, no session.
+#[test]
+fn the_rule_of_two_warns_or_refuses() {
+    let tmp = tempfile::tempdir().unwrap();
+    let base = fs::canonicalize(tmp.path()).unwrap();
+    fs::create_dir_all(base.join(".claude-work")).unwrap();
+    let config = |rule: &str| {
+        format!(
+            "agents:\n  rule_of_two: {rule}\nprofiles:\n  work:\n    claude_dir: '{}/.claude-work'\n    \
+             env: {{ DEPLOY_TOKEN: t }}\n",
+            base.display()
+        )
+    };
+    let live = Live::with_config(&[&script()], &[], &config("warn"));
+    let home = fs::canonicalize(live.env.home.path()).unwrap();
+    let session = new_session(&live, home.clone());
+    let notice: String = live
+        .env
+        .db()
+        .query_row(
+            "SELECT text FROM ci_notices WHERE session = ?1",
+            [&session],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(
+        notice.starts_with("Rule of Two: profile work") && notice.contains("DEPLOY_TOKEN"),
+        "{notice}"
+    );
+    drop(live);
+
+    let live = Live::with_config(&[&script()], &[], &config("refuse"));
+    let home = fs::canonicalize(live.env.home.path()).unwrap();
+    let refused = live.ctl(Ctl::SessionNew {
+        cwd: home,
+        harness: rampant_model::Harness::Claude,
+        ask_approvals: false,
+    });
+    assert!(
+        !matches!(refused, Response::SessionStarted { .. })
+            && format!("{refused:?}").contains("rule_of_two is refuse"),
+        "{refused:?}"
+    );
+}

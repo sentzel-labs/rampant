@@ -21,6 +21,7 @@ It's built to replace tmux without breaking muscle memory. There are prefix-base
 - Gives each worktree an iOS Simulator of its own on a Mac, which agents drive and you see in Simulator.app.
 - Runs agents and terminals on Linux servers over SSH, where they keep working while your computer sleeps.
 - Isolates work and personal accounts into separate profiles, each with its own harness config directories, credentials, project roots, sidebar, and live usage meters.
+- Checks each session against the Rule of Two: a profile that gives an agent untrusted input (web pages, GitHub issues), secrets and external actions (push, `gh` writes, deploys) all at once gets a notice, or no session with `agents.rule_of_two: refuse`. Declare what a profile holds with `profiles.<id>.capabilities: { untrusted_input, secrets, external_actions }`; `external_actions: false` also makes Rampant refuse the pushes it runs for that profile. This is hygiene that lowers risk, not a security boundary: an agent can still run shell commands with your machine's credentials.
 - Scriptable like tmux via the `rampant` CLI: automate worktrees, tabs, splits, terminals, and browser previews, and let agents start workers, message each other, and watch CI.
 
 ## Install

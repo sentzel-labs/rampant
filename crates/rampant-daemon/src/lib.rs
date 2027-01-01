@@ -32,6 +32,7 @@ mod asks;
 pub mod attach;
 pub mod auto_continue;
 pub mod cache;
+pub(crate) mod capabilities;
 pub(crate) mod carry;
 mod changes;
 pub(crate) mod checkpoints;
