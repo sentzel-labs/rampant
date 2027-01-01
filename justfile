@@ -61,11 +61,20 @@ third-party-licenses *args:
 install *args:
     scripts/install "$@"
 
-# Keep a dev install (`rampant-dev`) up to date as you edit: rebuilds and
-# reinstalls on every change, and its TUI restarts into each new build
-# (see scripts/dev --help)
+# Run this checkout's debug build like a dev server: builds into target/,
+# starts its rampantd and opens the TUI, rebuilding and restarting on every
+# change; quitting stops everything, and its files stay in target/dev-home
+# (`--headless` runs it without a TUI; see scripts/dev --help)
 dev *args:
     scripts/dev "$@"
+
+# Open another TUI on the running `just dev`
+dev-tui:
+    scripts/dev tui
+
+# Delete what `just dev` stored in target/dev-home
+dev-clean:
+    scripts/dev clean
 
 # Remove the installation and its links, keeping channel data
 uninstall *args:

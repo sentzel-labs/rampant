@@ -12,8 +12,8 @@
 //!
 //! A TUI rampantd still serves is never restarted without being asked: see
 //! [Restart to update](super::Updates::restart). The exception is a dev
-//! install (`scripts/dev`), whose tree holds [`DEV_RELOAD`]: there the TUI
-//! watches its own binary and starts each new build as soon as it lands
+//! run (`scripts/dev`), which sets [`DEV_RELOAD_ENV`]: there the TUI starts
+//! each new build once the script says rampantd runs it
 //! ([`watch_for_dev_builds`]).
 
 use std::path::Path;
@@ -35,11 +35,11 @@ const INSTALL_WAIT: Duration = Duration::from_secs(15);
 /// How often the binary on disk is asked.
 const POLL: Duration = Duration::from_millis(500);
 
-/// The file `scripts/install --dev` puts beside the binaries: a TUI run
-/// from that tree starts every new build installed over it.
-pub const DEV_RELOAD: &str = ".rampant-dev-reload";
+/// Set by `scripts/dev` to a file it rewrites each time rampantd runs a new
+/// build: a TUI with it starts that build when the file changes.
+pub const DEV_RELOAD_ENV: &str = "RAMPANT_DEV_RELOAD";
 
-/// How often a dev install's TUI asks its binary on disk what it is.
+/// How often a dev run's TUI looks at [`DEV_RELOAD_ENV`]'s file.
 const DEV_POLL: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -153,26 +153,26 @@ pub fn poll(app: &mut App, out: &mut Out) {
     });
 }
 
-/// In a dev install (its tree holds [`DEV_RELOAD`]), watches the TUI's own
-/// binary on a thread and has [`poll`] start each new build that lands
-/// there. Does nothing elsewhere.
+/// In a dev run (with [`DEV_RELOAD_ENV`]), watches its file on a thread and
+/// has [`poll`] start the new build on disk once the file changes. Does
+/// nothing elsewhere.
 pub fn watch_for_dev_builds(updates: &super::Updates) {
     let Ok(exe) = rampant_core::executable() else {
         return;
     };
-    if !exe
-        .parent()
-        .is_some_and(|tree| tree.join(DEV_RELOAD).exists())
-    {
+    let Some(stamp) = std::env::var_os(DEV_RELOAD_ENV).filter(|p| !p.is_empty()) else {
         return;
-    }
+    };
+    let stamp = std::path::PathBuf::from(stamp);
+    let read = move || std::fs::read(&stamp).ok();
+    let started = read();
     let updates = updates.clone();
     std::thread::Builder::new()
         .name("rampant-tui-dev-reload".into())
         .spawn(move || {
             loop {
                 std::thread::sleep(DEV_POLL);
-                if another_build(build_of(&exe).as_deref()) {
+                if read() != started && another_build(build_of(&exe).as_deref()) {
                     let mut inner = updates.lock();
                     inner.relaunch.ready = true;
                     inner.waker.wake();

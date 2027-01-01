@@ -1,36 +1,92 @@
 #!/usr/bin/env python3
-"""Keeps a dev install of this checkout up to date as you edit it.
+"""Runs this checkout's debug build like a dev server, rebuilding as you edit.
 
-usage: scripts/dev [--channel CHANNEL]
+usage: scripts/dev [--headless]     build, start rampantd, open the TUI, watch
+       scripts/dev tui              open another TUI on the running dev run
+       scripts/dev clean            delete what dev runs stored
 
-Installs the debug build on CHANNEL (default dev) with `scripts/install
---dev`, then watches the sources and installs again after every change:
-`rampant-CHANNEL` in any terminal opens its TUI, which starts each new
-build by itself once it lands (where you were, drafts and the reading
-place come back), and rampantd is replaced by the new build with agents
-and terminals running on. A build that fails leaves the last good one
-running and says why here (and in a notification on macOS).
+Builds the debug binaries into target/debug, starts their rampantd on
+channel `dev` and opens the terminal UI here. Everything the run stores
+(data, config.yaml, sockets, logs) lives in target/dev-home, not in your
+home directory: nothing is installed, linked or registered with launchd.
+Processes rampantd starts find target/debug's `rampant` first on PATH.
 
-Run it in a terminal of its own and leave it there; ⌃C stops watching.
+The sources are watched: after a change that builds, rampantd is restarted
+as the new build (agents and terminals run on) and the TUI starts the new
+build where you were. A build that fails leaves the last good one running;
+the output is in target/dev-home/dev.log (and a notification on macOS).
+
+Quitting the TUI ends the run: rampantd and every shim, agent and terminal
+the run started are stopped. --headless runs rampantd and the watcher
+without a TUI, printing what happens, until ⌃C; open TUIs on it with
+`scripts/dev tui` (`just dev-tui`) in another terminal.
+
+Sockets go in target/dev-home/run, or, when the checkout's path is too deep
+for a socket path, in a directory named by its hash under /tmp/rampant-UID,
+removed when the run ends.
 """
 
 import argparse
+import fcntl
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+TARGET = ROOT / "target"
+BIN = TARGET / "debug"
+HOME = TARGET / "dev-home"
+LOG = HOME / "dev.log"
+LOCK = HOME / "dev.lock"
+# Rewritten once rampantd runs a new build; the TUI starts that build then
+# (`RAMPANT_DEV_RELOAD`, rampant-tui's updates::relaunch).
+STAMP = HOME / "build-stamp"
+CHANNEL = "dev"
+PACKAGES = ["rampant", "rampant-daemon", "rampant-shim", "rampant-tui",
+            "rampant-device-shim"]
+# Scripts rampant runs by name from PATH, linked beside the binaries.
+HELPERS = ["rampant-file-picker"]
 # What a build depends on; the rest of the checkout doesn't change one.
-WATCHED = ["crates", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml",
-           "scripts/bundle-files", "scripts/rampant-file-picker"]
+WATCHED = ["crates", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml"]
 SKIPPED = {"target", ".git", "node_modules", "__pycache__"}
 # How long the sources must stay still before a build starts, so a save
 # of several files makes one build.
 SETTLE = 0.4
 POLL = 0.5
+# Variables of an enclosing rampant that would point the run elsewhere.
+FOREIGN = ["RAMPANT_SESSION", "RAMPANT_RUN_ID", "RAMPANTD_BIN", "RAMPANT_SHIM_BIN",
+           "RAMPANT_CLI_BIN", "RAMPANT_CONFIG", "RAMPANT_CHANNEL_DATA_DIR",
+           "RAMPANT_CHANNEL_RUNTIME_DIR", "RAMPANT_WORKTREE", "RAMPANT_BUILD_SEQ",
+           "RAMPANT_BUILD_ID"]
+
+
+def dev_env():
+    env = {k: v for k, v in os.environ.items() if k not in FOREIGN}
+    env["RAMPANT_CHANNEL"] = CHANNEL
+    env["RAMPANT_CHANNEL_HOME"] = str(HOME)
+    env["RAMPANT_DEV_RELOAD"] = str(STAMP)
+    env["PATH"] = os.pathsep.join([str(BIN), env.get("PATH", "")])
+    return env
+
+
+ENV = dev_env()
+
+
+class Out:
+    """Where the run reports: the terminal, or dev.log while a TUI has it."""
+    quiet = False
+
+    @classmethod
+    def say(cls, text):
+        line = f"{time.strftime('%H:%M:%S')}  {text}"
+        with open(LOG, "a") as log:
+            print(line, file=log)
+        if not cls.quiet:
+            print(line, flush=True)
 
 
 def stamp():
@@ -65,59 +121,281 @@ def quote(text):
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def install(channel, log):
-    """Builds and installs; returns whether it worked."""
+def build():
+    """Builds the debug binaries; returns whether it worked."""
     started = time.monotonic()
-    print(f"{time.strftime('%H:%M:%S')}  building…", flush=True)
-    with open(log, "w") as out:
-        done = subprocess.run([ROOT / "scripts/install", "--channel", channel, "--dev"],
-                              cwd=ROOT, stdout=out, stderr=subprocess.STDOUT, check=False)
+    Out.say("building…")
+    build_log = HOME / "build.log"
+    command = ["cargo", "build", "--manifest-path", str(ROOT / "Cargo.toml"), "--locked"]
+    for package in PACKAGES:
+        command += ["-p", package]
+    # Without RAMPANT_BUILD_SEQ each build stamps its own time, so a build of
+    # edits not committed yet is another build than the one before it.
+    env = {k: v for k, v in ENV.items() if k not in ("RAMPANT_BUILD_SEQ", "RAMPANT_BUILD_ID")}
+    env["CARGO_TARGET_DIR"] = str(TARGET)
+    with open(build_log, "w") as out:
+        done = subprocess.run(command, cwd=ROOT, env=env, stdout=out,
+                              stderr=subprocess.STDOUT, check=False)
     took = time.monotonic() - started
     if done.returncode == 0:
-        print(f"{time.strftime('%H:%M:%S')}  ✓ installed in {took:.0f}s", flush=True)
+        for helper in HELPERS:
+            link = BIN / helper
+            if not link.is_symlink():
+                link.unlink(missing_ok=True)
+                link.symlink_to(ROOT / "scripts" / helper)
+        Out.say(f"✓ built in {took:.0f}s")
         return True
-    lines = log.read_text(errors="replace").splitlines()
+    lines = build_log.read_text(errors="replace").splitlines()
     errors = [line for line in lines if line.startswith("error")]
-    print(f"{time.strftime('%H:%M:%S')}  ✗ failed after {took:.0f}s; the last good build "
-          f"keeps running. Full output: {log}", flush=True)
+    Out.say(f"✗ build failed after {took:.0f}s; the last good build keeps running. "
+            f"Full output: {build_log}")
     for line in (errors or lines)[-12:]:
-        print(f"    {line}")
-    notify("Rampant dev build failed", errors[0] if errors else "see the scripts/dev terminal")
+        Out.say(f"    {line}")
+    notify("Rampant dev build failed", errors[0] if errors else f"see {build_log}")
     return False
+
+
+def ctl(*args, check=True):
+    return subprocess.run([BIN / "rampant", "ctl", *args], env=ENV, check=check,
+                          capture_output=True, text=True)
+
+
+def channel_dirs():
+    out = ctl("channel").stdout
+    return dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
+
+
+class Daemon:
+    """rampantd from target/debug, a child of this script."""
+
+    def __init__(self):
+        self.child = None
+
+    def start(self):
+        data = Path(channel_dirs()["data_dir"])
+        data.mkdir(parents=True, exist_ok=True)
+        log = open(data / "rampantd.log", "a")
+        # A session of its own, so ⌃C reaches this script only, which then
+        # stops everything in order.
+        self.child = subprocess.Popen([BIN / "rampantd"], cwd=data, env=ENV,
+                                      stdin=subprocess.DEVNULL, stdout=log,
+                                      stderr=log, start_new_session=True)
+        log.close()
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            status = ctl("status", check=False)
+            if status.returncode == 0:
+                build_id = next((line.split("=", 1)[1] for line in status.stdout.splitlines()
+                                 if line.startswith("build_id=")), "?")
+                Out.say(f"rampantd running, pid {self.child.pid}, build {build_id}")
+                STAMP.write_text(f"{build_id}\n")
+                return
+            if self.child is not None and self.child.poll() is not None:
+                # Exit 3: another rampantd of the run holds the channel, such
+                # as one a TUI started while this one was stopped, and serves
+                # the run; keep asking it.
+                Out.say(f"rampantd exited with {self.child.returncode}; see {data}/rampantd.log")
+                self.child = None
+            time.sleep(0.2)
+        Out.say("rampantd didn't answer within 30s")
+
+    def stop(self):
+        ctl("stop", check=False)
+        if self.child is not None:
+            try:
+                self.child.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                self.child.kill()
+                self.child.wait()
+            self.child = None
+
+    def restart(self):
+        self.stop()
+        self.start()
+
+
+def run_processes():
+    """Pids of the processes that carry this run's RAMPANT_CHANNEL_HOME, and
+    their descendants: macOS hides the environment of its own binaries, such
+    as a terminal's /bin/zsh, but they are children of the run's shims."""
+    marker = f"RAMPANT_CHANNEL_HOME={HOME}"
+    flags = "-axwwE" if sys.platform == "darwin" else "-axwwe"
+    out = subprocess.run(["ps", flags, "-o", "pid=,ppid=,command="], capture_output=True,
+                         text=True, check=False).stdout
+    mine = {os.getpid(), os.getppid()}
+    children = {}
+    found = set()
+    for line in out.splitlines():
+        pid, ppid, rest = (line.strip().split(None, 2) + ["", ""])[:3]
+        if not (pid.isdigit() and ppid.isdigit()):
+            continue
+        children.setdefault(int(ppid), []).append(int(pid))
+        # The whole word, so a deeper checkout's home doesn't match.
+        if f"{marker} " in rest or rest.endswith(marker):
+            found.add(int(pid))
+    todo = list(found)
+    while todo:
+        for child in children.get(todo.pop(), []):
+            if child not in found:
+                found.add(child)
+                todo.append(child)
+    return found - mine
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        pass
+    return True
+
+
+def end_run(daemon, runtime_dir):
+    """Stops rampantd, then everything else the run started."""
+    daemon.stop()
+    own_group = os.getpgrp()
+    seen = set()
+    for sig, wait in ((signal.SIGTERM, 5.0), (signal.SIGKILL, 2.0)):
+        # Those seen before too, as a shim's children outlive it orphaned.
+        seen |= run_processes()
+        pids = [pid for pid in seen if alive(pid)]
+        if not pids:
+            break
+        for pid in pids:
+            try:
+                group = os.getpgid(pid)
+                if group != own_group:
+                    os.killpg(group, sig)
+            except (ProcessLookupError, PermissionError):
+                pass
+            try:
+                os.kill(pid, sig)
+            except (ProcessLookupError, PermissionError):
+                pass
+        deadline = time.monotonic() + wait
+        while time.monotonic() < deadline and any(alive(pid) for pid in seen | run_processes()):
+            time.sleep(0.1)
+    left = sorted(pid for pid in seen | run_processes() if alive(pid))
+    if left:
+        Out.say(f"still running: {' '.join(map(str, left))}")
+    if runtime_dir and not Path(runtime_dir).is_relative_to(HOME):
+        shutil.rmtree(runtime_dir, ignore_errors=True)
+
+
+def hold_lock():
+    """The run's lock, or None if another `scripts/dev` holds it."""
+    fd = os.open(LOCK, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(fd)
+        return None
+    return fd
+
+
+def running():
+    """Whether a `scripts/dev` run holds the lock."""
+    if not LOCK.exists():
+        return False
+    fd = hold_lock()
+    if fd is None:
+        return True
+    os.close(fd)
+    return False
+
+
+def tui():
+    if not running():
+        sys.exit("scripts/dev: no dev run; start one with `just dev --headless`")
+    os.execve(BIN / "rampant", [str(BIN / "rampant")], ENV)
+
+
+def clean():
+    if running():
+        sys.exit("scripts/dev: a dev run is going; stop it first")
+    if HOME.exists():
+        shutil.rmtree(HOME)
+        print(f"removed {HOME}")
+
+
+def watch(daemon, until):
+    """Rebuilds and restarts on every change until `until()`."""
+    seen = stamp()
+    Out.say(f"watching {seen[1]} files for changes")
+    while not until():
+        time.sleep(POLL)
+        now = stamp()
+        if now == seen:
+            continue
+        # Wait for the edits to settle.
+        while True:
+            time.sleep(SETTLE)
+            later = stamp()
+            if later == now:
+                break
+            now = later
+        seen = now
+        if build():
+            daemon.restart()
+        # Edits made during the build start another one.
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--channel", default="dev")
+    parser.add_argument("command", nargs="?", choices=["tui", "clean"])
+    parser.add_argument("--headless", action="store_true",
+                        help="run rampantd and the watcher without a TUI")
     args = parser.parse_args()
-    if sys.platform != "darwin":
-        sys.exit("scripts/dev: macOS only for now (scripts/install --dev is)")
-    log = ROOT / "target" / f"dev-{args.channel}.log"
-    log.parent.mkdir(exist_ok=True)
-    name = f"rampant-{args.channel}" if args.channel != "stable" else "rampant"
-    print(f"scripts/dev: installing channel {args.channel}; open it with `{name}`.")
-    seen = stamp()
-    install(args.channel, log)
-    print(f"watching {seen[1]} files for changes (⌃C stops)", flush=True)
+    if args.command == "clean":
+        return clean()
+    HOME.mkdir(parents=True, exist_ok=True)
+    # rampant checks that the runtime directory's parent is private.
+    HOME.chmod(0o700)
+    if args.command == "tui":
+        return tui()
+    lock = hold_lock()
+    if lock is None:
+        sys.exit("scripts/dev: a dev run is going already; `just dev-tui` opens a TUI on it")
+    LOG.write_text("")
+    print(f"scripts/dev: channel {CHANNEL}, files in {HOME.relative_to(ROOT)}; "
+          f"log in {LOG.relative_to(ROOT)}", flush=True)
+    if not build():
+        if not (BIN / "rampantd").exists():
+            sys.exit(f"scripts/dev: no build to run; see {HOME / 'build.log'}")
+    daemon = Daemon()
+    runtime_dir = None
+
+    def hangup(*_):
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, hangup)
+    signal.signal(signal.SIGHUP, hangup)
     try:
-        while True:
-            time.sleep(POLL)
-            now = stamp()
-            if now == seen:
-                continue
-            # Wait for the edits to settle.
-            while True:
-                time.sleep(SETTLE)
-                later = stamp()
-                if later == now:
-                    break
-                now = later
-            seen = now
-            install(args.channel, log)
-            # Edits made during the build start another one.
+        runtime_dir = channel_dirs().get("runtime_dir")
+        daemon.start()
+        if args.headless:
+            Out.say("headless; `just dev-tui` opens a TUI, ⌃C stops")
+            watch(daemon, lambda: False)
+        else:
+            Out.quiet = True
+            ui = subprocess.Popen([BIN / "rampant"], env=ENV)
+            try:
+                watch(daemon, lambda: ui.poll() is not None)
+            finally:
+                if ui.poll() is None:
+                    ui.terminate()
+                    ui.wait()
+            Out.quiet = False
     except KeyboardInterrupt:
-        print("\nscripts/dev: stopped watching; the dev install stays "
-              f"(remove it with scripts/install --uninstall --channel {args.channel}).")
+        Out.quiet = False
+        print()
+    finally:
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        Out.say("stopping the dev run…")
+        end_run(daemon, runtime_dir)
+        Out.say(f"stopped; its files stay in {HOME} (`just dev-clean` removes them)")
 
 
 if __name__ == "__main__":
