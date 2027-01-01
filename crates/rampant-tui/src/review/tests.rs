@@ -2,7 +2,7 @@ use crossterm::event::{KeyCode, KeyModifiers};
 use rampant_keymap::Cmd;
 use rampant_protocol::{
     Action, DiffStat, DiffStats, Evidence, EvidenceCheck, EvidenceUsage, FetchBody, FetchReq,
-    FileStat, ProjectId, Row, RuleSuggestion, SessionStatus, SignalKind, WorktreeSignal,
+    FileStat, ProjectId, Row, RuleSuggestion, SessionStatus, SignalKind, TaskCall, WorktreeSignal,
 };
 
 use crate::app::Focus;
@@ -201,26 +201,38 @@ fn rejecting_sends_the_note_and_can_make_it_a_rule() {
     assert_eq!(text, "use the csv crate instead of hand-rolled quoting");
     assert!(h.screen().contains("Make this a rule"), "{}", h.screen());
     h.enter();
-    let (_, action) = h.sent(|a| matches!(a, Action::CreateWorktree { .. }));
-    let Action::CreateWorktree {
+    let (_, action) = h.sent(|a| matches!(a, Action::Task(_)));
+    let Action::Task(TaskCall::Add {
         project,
-        prompt,
-        agent,
+        title,
+        body,
+        accept,
         ..
-    } = action
+    }) = action
     else {
         unreachable!()
     };
     assert_eq!(project, ProjectId("p1".into()));
-    assert!(agent);
-    let prompt = prompt.unwrap();
     assert!(
-        prompt.contains("> use the csv crate instead of hand-rolled quoting"),
-        "{prompt}"
+        title.starts_with("Make a rule: use the csv crate"),
+        "{title}"
     );
     assert!(
-        prompt.contains("rejecting the changes on `feature`"),
-        "{prompt}"
+        body.contains("> use the csv crate instead of hand-rolled quoting"),
+        "{body}"
+    );
+    assert!(
+        body.contains("rejecting the changes on `feature`"),
+        "{body}"
+    );
+    assert!(
+        accept.contains("fails on the corrected pattern"),
+        "{accept}"
+    );
+    assert!(
+        !(h.acts.iter()).any(|(_, a)| matches!(a, Action::CreateWorktree { .. })),
+        "{:?}",
+        h.acts
     );
 }
 
@@ -253,6 +265,12 @@ fn suggested_rules_list_afresh_from_the_palette() {
     );
     assert!(screen.contains("said in 4 sessions"), "{screen}");
     h.enter();
+    // The ledger refuses the task: a worktree's agent gets it instead.
+    let (id, _) = h.sent(|a| matches!(a, Action::Task(_)));
+    h.ack(
+        id,
+        crate::worktree::tests::rejected(rampant_protocol::Rejection::NotReady {}),
+    );
     let (_, action) = h.sent(|a| matches!(a, Action::CreateWorktree { .. }));
     let Action::CreateWorktree { prompt, .. } = action else {
         unreachable!()

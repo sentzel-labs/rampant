@@ -102,10 +102,16 @@ impl Queue {
 
 /// The line offering to make `correction` a rule in `project`.
 fn rule_entry(ctx: &Ctx, project: &ProjectId, correction: &str, context: Option<&str>) -> Act {
-    Act::Send {
-        action: rule::dispatch(ctx.sidebar, project, correction, context),
-        what: "Started an agent to write the rule".to_owned(),
-    }
+    let _ = ctx;
+    let (project, correction) = (project.clone(), correction.to_owned());
+    let context = context.map(str::to_owned);
+    Act::Sheet(Rc::new(move || {
+        Box::new(rule::Dispatch::new(
+            project.clone(),
+            correction.clone(),
+            context.clone(),
+        ))
+    }))
 }
 
 fn quoted(text: &str) -> String {
