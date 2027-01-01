@@ -1,4 +1,4 @@
-# <img src="assets/rampant-icon.png" alt="" width="48" align="top"> Rampant
+# <img src="assets/rampant-icon.svg" alt="" width="48" align="top"> Rampant
 
 > Agent session manager for Claude Code and Pi
 
