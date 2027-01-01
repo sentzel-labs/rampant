@@ -385,6 +385,8 @@ pub enum RampantSource {
     /// A check of the project's check ladder failed after the agent's
     /// turn ended: the prompt carries its output.
     Checks {},
+    /// The factory ledger sent the agent's task back to it to try again.
+    Task {},
 }
 
 impl PromptSource {

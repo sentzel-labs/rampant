@@ -447,6 +447,8 @@ fn fixtures_cover_every_variant() {
         ("Review", variants::<Review>()),
         ("PromptSource", variants::<model::PromptSource>()),
         ("RampantSource", variants::<model::RampantSource>()),
+        ("TaskCall", variants::<rampant_protocol::TaskCall>()),
+        ("TaskState", variants::<rampant_protocol::TaskState>()),
         ("HeartbeatCadence", variants::<HeartbeatCadence>()),
         ("HeartbeatEnd", variants::<HeartbeatEnd>()),
         ("WatchTrigger", variants::<rampant_protocol::WatchTrigger>()),

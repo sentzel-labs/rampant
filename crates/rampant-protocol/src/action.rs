@@ -359,6 +359,9 @@ pub enum Action {
     /// Asks something of a worktree's device or of a base. Done with
     /// [`Created::Device`]; rejected as [`Rejection::Device`].
     Device(crate::DeviceCall),
+    /// Adds to, drops from or retries a task of the factory ledger
+    /// ([`crate::TaskCall`]).
+    Task(crate::TaskCall),
     /// Stops flagging the job named by the process `pid` that started at
     /// `start_us` as running away, until that process ends. Kept until
     /// rampantd exits; succeeds even if there is no such job.
@@ -1497,6 +1500,10 @@ pub enum Created {
         op: ActionId,
     },
     Device(crate::DeviceDone),
+    /// The task a [`crate::TaskCall::Add`] added.
+    Task {
+        id: u64,
+    },
     /// The project an `OpenProject` registered or found, and its main
     /// worktree.
     Project {
@@ -1604,6 +1611,10 @@ pub enum Rejection {
     },
     /// A watch can't be added, paused or resumed, for `reason`.
     BadWatch {
+        reason: String,
+    },
+    /// The ledger can't add, drop or retry that task, for `reason`.
+    BadTask {
         reason: String,
     },
     /// The status bar item can't do that, for `reason`.

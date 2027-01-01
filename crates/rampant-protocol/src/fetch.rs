@@ -254,6 +254,12 @@ pub enum FetchReq {
         project: Option<ProjectId>,
         days: u32,
     },
+    /// The factory ledger's tasks of `project`, else of every project,
+    /// newest first.
+    Tasks {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        project: Option<ProjectId>,
+    },
     /// What `worktree`'s checkout takes on disk, and its linked folders.
     /// An answer is kept for five minutes unless `fresh`, and until the
     /// project's worktrees change.
@@ -603,6 +609,9 @@ pub enum FetchBody {
     },
     Metrics {
         report: Box<crate::MetricsReport>,
+    },
+    Tasks {
+        tasks: Vec<crate::Task>,
     },
     CleanupCandidates {
         rows: Vec<CleanupCandidate>,

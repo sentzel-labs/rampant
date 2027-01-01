@@ -1,0 +1,18 @@
+{
+  "Act": {
+    "action_id": "01JEB6Q9X1Y2Z3A4B5C6D7E8G2",
+    "action": {
+      "Task": {
+        "Add": {
+          "project": "p-rampant",
+          "title": "Parse the ledger key",
+          "body": "Read ledger.max_running from .rampant.yaml.",
+          "accept": "A unit test covers it.",
+          "priority": 1,
+          "after": [3],
+          "from": "01JEB6Q8Z3M4N5P6Q7R8S9T0VW"
+        }
+      }
+    }
+  }
+}

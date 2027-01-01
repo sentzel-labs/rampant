@@ -1,0 +1,76 @@
+{
+  "FetchResult": {
+    "req": 32,
+    "body": {
+      "Ok": {
+        "Tasks": {
+          "tasks": [
+            {
+              "id": 7,
+              "project": "p-rampant",
+              "title": "Parse the ledger key",
+              "body": "Read ledger.max_running from .rampant.yaml.",
+              "accept": "A unit test covers it.",
+              "priority": 1,
+              "after": [
+                3
+              ],
+              "state": "needs_human",
+              "note": "checks failed 3 rounds in a row, last test",
+              "worktree": "/repo__worktrees/task-7-parse-the-ledger-key",
+              "session": "01JEB6Q8Z3M4N5P6Q7R8S9T0VW",
+              "created_ms": 1767000000000,
+              "updated_ms": 1767000060000,
+              "started_ms": 1767000010000
+            },
+            {
+              "id": 8,
+              "project": "p-rampant",
+              "title": "Task 8",
+              "priority": 0,
+              "state": "ready",
+              "created_ms": 1767000000000,
+              "updated_ms": 1767000000000
+            },
+            {
+              "id": 9,
+              "project": "p-rampant",
+              "title": "Task 9",
+              "priority": 0,
+              "state": "running",
+              "created_ms": 1767000000000,
+              "updated_ms": 1767000000000
+            },
+            {
+              "id": 10,
+              "project": "p-rampant",
+              "title": "Task 10",
+              "priority": 0,
+              "state": "blocked",
+              "created_ms": 1767000000000,
+              "updated_ms": 1767000000000
+            },
+            {
+              "id": 11,
+              "project": "p-rampant",
+              "title": "Task 11",
+              "priority": 0,
+              "state": "done",
+              "created_ms": 1767000000000,
+              "updated_ms": 1767000000000
+            },
+            {
+              "id": 12,
+              "project": "p-rampant",
+              "title": "Task 12",
+              "priority": 0,
+              "state": "dropped",
+              "created_ms": 1767000000000,
+              "updated_ms": 1767000000000
+            }
+          ]
+        }
+      }
+    }
+  }
+}

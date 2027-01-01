@@ -43,6 +43,7 @@ pub fn rejection(reason: &Rejection) -> String {
         | Rejection::BadProjectIcon { reason }
         | Rejection::BadHeartbeat { reason }
         | Rejection::BadWatch { reason }
+        | Rejection::BadTask { reason }
         | Rejection::BadStatusItem { reason }
         | Rejection::CannotFork { reason }
         | Rejection::CannotRewind { reason }
