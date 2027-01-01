@@ -33,6 +33,22 @@ pub enum Worktree {
         #[arg(long)]
         check: bool,
     },
+    /// Print a worktree's evidence bundle, which rampantd keeps out of its
+    /// agents' reach: each check run with its exit code, tests and full
+    /// log, reward-hacking signals, CI results, the diff's size, tokens
+    /// spent and screenshots taken; once merged and removed, as the merge
+    /// froze it (pass --project-id then)
+    Evidence {
+        #[command(flatten)]
+        worktree: WorktreeArgs,
+        /// Print it as JSON instead of Markdown
+        #[arg(long)]
+        json: bool,
+        /// Also post the Markdown as a comment on the branch's pull
+        /// request, with `gh pr comment`
+        #[arg(long)]
+        post: bool,
+    },
     /// Claude's PreToolUse hook: read the tool call on stdin and refuse an
     /// edit of a path the project's `.rampant.yaml` `protected:` names
     #[command(hide = true)]
@@ -1045,6 +1061,27 @@ pub fn run(paths: &ChannelPaths, command: Worktree) -> Result<bool> {
                 None => return Ok(false),
             }
         }
+        Worktree::Evidence {
+            worktree,
+            json,
+            post,
+        } => {
+            let worktree = act::worktree(paths, worktree)?;
+            let mut rampantd = Rampantd::connect(paths)?;
+            let evidence = match fetch(&mut rampantd, FetchReq::Evidence { worktree })? {
+                Some(FetchBody::Evidence { evidence }) => evidence,
+                Some(other) => bail!(crate::unexpected("fetch result", other)),
+                None => return Ok(false),
+            };
+            let markdown = evidence.to_markdown();
+            match json {
+                true => println!("{}", serde_json::to_string_pretty(&evidence)?),
+                false => print!("{markdown}"),
+            }
+            if post {
+                post_evidence(&evidence, &markdown)?;
+            }
+        }
         Worktree::ProtectedHook => {
             let mut input = String::new();
             std::io::Read::read_to_string(&mut std::io::stdin(), &mut input)?;
@@ -1127,6 +1164,33 @@ pub fn run(paths: &ChannelPaths, command: Worktree) -> Result<bool> {
 
 /// The fetch's answer; `None`, reported, if there is no such worktree or
 /// project.
+/// Comments `markdown` on the pull request of `evidence`'s branch.
+fn post_evidence(evidence: &rampant_protocol::Evidence, markdown: &str) -> Result<()> {
+    use std::io::Write;
+    let Some(branch) = &evidence.branch else {
+        bail!("the worktree has no branch, so no pull request to post to");
+    };
+    let dir = Path::new(&evidence.worktree);
+    let mut cmd = std::process::Command::new("gh");
+    cmd.args(["pr", "comment", branch, "--body-file", "-"])
+        .stdin(std::process::Stdio::piped());
+    if dir.is_dir() {
+        cmd.current_dir(dir);
+    }
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| anyhow::anyhow!("cannot run gh: {e}"))?;
+    child
+        .stdin
+        .take()
+        .expect("piped")
+        .write_all(markdown.as_bytes())?;
+    if !child.wait()?.success() {
+        bail!("gh pr comment failed");
+    }
+    Ok(())
+}
+
 fn fetch(rampantd: &mut Rampantd<'_>, what: FetchReq) -> Result<Option<FetchBody>> {
     match rampantd.fetch(what)? {
         Ok(body) => Ok(Some(body)),
