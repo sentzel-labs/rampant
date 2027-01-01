@@ -12,7 +12,7 @@ and the CLI: `rampant-view` (the sidebar's model and folds, the workspace's
 tabs and layout actions, drafts, the changes panel's rows, history's
 filters, usage figures, notification rules, the status bar and the
 settings rows), `rampant-client` (the socket, topic views and leases),
-`rampant-keymap`, `rampant-theme`, `rampant-terminal-model` and
+`rampant-keymap`, `rampant-terminal-model` and
 `rampant-text`. Put logic there when a test can check it without a
 terminal.
 
@@ -74,11 +74,14 @@ TUI: rampantd answers them on a headless browser (`crates/rampant-browser`).
 - When you change how something looks or behaves, find every other place
   that shows it (sidebar line, worker row, tab, menu, palette, status
   details) and change those too, or say in the report why not.
-- Take colours from `Theme` (`theme.rs`), never literal `Color`s: it maps
-  the configured `rampant_theme` scheme to the terminal's colour depth
-  (true colour, 256 or 16, from `COLORTERM` and `TERM`), mixing translucent
-  colours over the scheme's background. `ui.theme: system` follows the
-  terminal's background, which the TUI asks for with OSC 11.
+- Take styles from `Styles` (`style.rs`), by role (`muted()`, `accent()`,
+  `selected()`, `colors.fail`…), never literal `Color`s. Roles are the
+  terminal's default colours, the 16 ANSI colours and modifiers, never RGB
+  or 256-colour values, so the user's terminal palette styles Rampant:
+  anything that must read on a light and a dark background (a selection,
+  a keycap) uses a modifier such as `REVERSED` or `BOLD`, not a background
+  colour. Terminal panes draw their program's own colours
+  (`terminal/colors.rs`).
 - Widths are cells, not characters: measure with `unicode-width`, and keep
   escape sequences out of ratatui cells (they break its width accounting).
 - Keep the footer's message short; anything that needs the user stays a
@@ -181,7 +184,7 @@ the screen as it was.
 | `links` | A pasted `rampant://` link opens its agent; the sidebar's `o` asks for one; another installation's link says so; `toggle-browser` says when there is no page. |
 | `navigation` | Back and forward retrace the agents shown. |
 | `prefix_card` | The prefix arms, `?` opens the card of every key, Escape closes it. |
-| `settings` | The settings page writes a setting through rampantd; the theme picker previews and keeps the configured theme on Escape. |
+| `settings` | The settings page writes a setting through rampantd; Tab moves between its sections. |
 | `status_details` | The footer is the status bar; `s` opens its details, where banners turn on; `p` peeks at an agent and `w` lists processes. |
 
 A scenario is `scripts/tui_scenarios/NAME.py` with `run(tui)`, using the

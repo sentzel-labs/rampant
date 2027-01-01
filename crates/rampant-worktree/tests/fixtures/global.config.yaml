@@ -178,7 +178,6 @@ sandbox:
       - "api.anthropic.com"
       - "platform.claude.com"
   # dangerously_allow_unsandboxed_host_exec: false
-# theme: default
 
 notifications:
   desktop: [waiting, done]

@@ -172,13 +172,10 @@ again after editing the file.
 To show something in the user's status bar when they ask for it (a server's
 state, disk space, a job's progress), run `rampant skill statusbar` first.
 
-### Colour theme
+### Colours
 
-To make or convert a colour theme when the user asks for one, write
-`themes/<name>.yaml` beside the file `rampant config path` prints. Run
-`rampant config check` and fix what it reports. Rampant picks up the file and
-later edits at once. Tell the user its name in **Select theme…**; set
-`ui.theme` in the config only if they asked you to switch to it.
+Rampant draws in the terminal's own colours and has no themes: to change
+them, change the terminal's colour scheme.
 
 ## Watch CI checks
 

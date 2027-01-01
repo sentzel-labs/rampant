@@ -101,9 +101,9 @@ An `icon` or `svg` can't be drawn in a terminal and shows as `◆`: give it a
 `label`, and prefer text, dots and graphs for what matters.
 
 **Colours:** `green`, `orange`, `red`, `accent`, `purple`, `claude`, `text`,
-`text2`, `muted`, `faint`, `wash`, `background`. They follow the user's theme.
+`text2`, `muted`, `faint`, `wash`, `background`. They are the terminal's own colours.
 `"accent/40"` is 40% strong, `["green", "red"]` runs from top to bottom, and
-`"#ff8800"` stays the same in every theme.
+`"#ff8800"` is drawn as the nearest of the terminal's 16 colours.
 
 **Icons:** `agent`, `alarm`, `archive`, `battery`, `bell`, `bolt`,
 `book`, `box`, `brain`, `branch`, `calendar`, `check`, `checks-failing`,
