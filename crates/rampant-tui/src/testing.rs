@@ -158,6 +158,7 @@ pub fn app_config() -> AppConfig {
         default_modes: Default::default(),
         hide_older_claude_models: false,
         agent_order: None,
+        instruction_lines: None,
         diagnostics: Vec::new(),
         settings: Vec::new(),
     }

@@ -16,6 +16,7 @@ pub mod banner;
 pub mod commands;
 pub mod confirm;
 pub mod crash;
+pub mod instructions;
 pub mod last_place;
 pub mod layout;
 pub mod menu;
@@ -71,6 +72,8 @@ pub struct Shell {
     pub crash: Option<crash::Notice>,
     /// The config problems whose banner was dismissed.
     pub config_dismissed: Option<Vec<Diagnostic>>,
+    /// The warning about long agent instruction files.
+    pub instructions: instructions::Instructions,
     /// The profile active before this one, for `last-profile`.
     pub last_profile: Option<String>,
     profile_seen: Option<Option<String>>,
@@ -316,6 +319,7 @@ impl App {
     /// is told.
     pub(crate) fn settle(&mut self, out: &mut Out) {
         self.read_workspace();
+        self.check_instructions();
         self.send_layout(out);
         self.land_awaited(out);
         self.sync_panes(out);
@@ -367,6 +371,17 @@ impl App {
         }
         self.shell.keeping = missing.clone();
         out.act(Action::KeepSidebarProjects { projects: missing });
+    }
+
+    /// Measures the shown worktree's agent instruction files, once each.
+    fn check_instructions(&mut self) {
+        let Some(worktree) = self.selected_worktree() else {
+            return;
+        };
+        let limit = (self.sync.workspace())
+            .and_then(|w| w.config.as_ref())
+            .and_then(|c| c.instruction_lines);
+        (self.shell.instructions).check(&worktree.project.0, &worktree.path, limit);
     }
 
     /// Reads what of the workspace the shell keeps: the sidebar hidden,

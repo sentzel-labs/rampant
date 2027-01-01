@@ -363,6 +363,12 @@ const PROBES: &[(Section, &str, &str, Probe)] = &[
     ),
     (Harnesses, "index", "Harness availability", daemon::index),
     (
+        Harnesses,
+        "instructions",
+        "Agent instructions",
+        local::instructions,
+    ),
+    (
         Notifications,
         "banners",
         "Desktop banners",

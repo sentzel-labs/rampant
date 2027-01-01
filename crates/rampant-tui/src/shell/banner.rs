@@ -84,6 +84,7 @@ pub fn banners(app: &App) -> Vec<Banner> {
         };
         out.push(banner(tone, text, Some(("D", "dismiss"))));
     }
+    out.extend(app.shell.instructions.banner());
     out
 }
 

@@ -459,3 +459,64 @@ pub fn launch(paths: &ChannelPaths) -> Vec<Finding> {
         .evidence(e),
     }]
 }
+
+/// The size of the agent instruction files (`CLAUDE.md`, `AGENTS.md` and
+/// their imports) an agent started in the current directory reads, against
+/// the caller config's `agents.instruction_lines`.
+pub fn instructions(paths: &ChannelPaths) -> Vec<Finding> {
+    let home = home_dir();
+    let limit = (rampant_config::path_from_process())
+        .zip(home.as_deref())
+        .and_then(|(path, home)| rampant_config::load(&path, paths.channel.as_str(), home).config)
+        .map_or(rampant_config::instructions::DEFAULT_LINES, |c| {
+            c.agents.instruction_lines
+        });
+    let Ok(dir) = env::current_dir() else {
+        return vec![
+            row(
+                Harnesses,
+                "instructions",
+                "Agent instructions",
+                Skipped,
+                "No current directory",
+            )
+            .reason(Reason::Unavailable),
+        ];
+    };
+    vec![instructions_row(&dir, home.as_deref(), limit)]
+}
+
+pub(super) fn instructions_row(dir: &Path, home: Option<&Path>, limit: u32) -> Finding {
+    use rampant_config::instructions::{default_user_dir, measure};
+    use rampant_protocol::Harness;
+    let measure = [Harness::Claude, Harness::Pi]
+        .into_iter()
+        .map(|h| {
+            let user = home.map(|d| default_user_dir(h, d));
+            measure(h, dir, user.as_deref(), home)
+        })
+        .max_by_key(|m| m.project_lines())
+        .unwrap_or_default();
+    let label = "Agent instructions";
+    let mut finding = match measure.over(limit) {
+        true => row(Harnesses, "instructions", label, Warning, "Long")
+            .help(
+                "Every session pays for long instruction files in tokens.",
+                "Shorten CLAUDE.md or AGENTS.md: move checkable rules into checks and deeper guidance into skills, or raise agents.instruction_lines.",
+                Action::Recheck,
+            ),
+        false => row(Harnesses, "instructions", label, Pass, "Within limit"),
+    };
+    finding = finding.detail(format!(
+        "{} (limit {})",
+        measure.summary(),
+        match limit {
+            0 => "off".to_owned(),
+            n => n.to_string(),
+        }
+    ));
+    for f in &measure.files {
+        finding = finding.evidence(format!("{}: {} lines", f.path.display(), f.lines));
+    }
+    finding
+}

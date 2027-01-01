@@ -501,3 +501,27 @@ fn without_a_daemon_path_tools_are_searched_on_the_process_path() {
     assert!(row.safe.value.ends_with("this process PATH"), "{row:?}");
     assert!(row.evidence[0].contains("this process PATH was checked"));
 }
+
+#[test]
+fn instructions_warn_past_the_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::create_dir_all(dir.path().join(".git")).unwrap();
+    fs::write(dir.path().join("CLAUDE.md"), "x\n@more.md\n").unwrap();
+    fs::write(dir.path().join("more.md"), "y\n".repeat(99)).unwrap();
+    let f = local::instructions_row(dir.path(), None, 100);
+    assert_eq!(f.severity, Severity::Warning);
+    assert!(
+        f.value.starts_with("101 lines in 2 project files"),
+        "{}",
+        f.value
+    );
+    assert_eq!(f.evidence.len(), 2);
+    assert_eq!(
+        local::instructions_row(dir.path(), None, 101).severity,
+        Severity::Pass
+    );
+    assert_eq!(
+        local::instructions_row(dir.path(), None, 0).severity,
+        Severity::Pass
+    );
+}

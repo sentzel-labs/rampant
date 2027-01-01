@@ -625,7 +625,9 @@ pub fn sidebar_key(app: &mut App, pressed: &Pressed, now: Instant, out: &mut Out
             .map(|c| c.diagnostics.clone());
         match diagnostics.filter(|d| app.shell.config_banner(d)) {
             Some(d) => app.shell.config_dismissed = Some(d),
-            // The crash banner's, once the config's is gone.
+            // The instructions' banner's, then the crash banner's, once
+            // the config's is gone.
+            None if app.shell.instructions.dismiss() => {}
             None => match app.shell.crash.take() {
                 Some(notice) => notice.seen(),
                 None => return false,
