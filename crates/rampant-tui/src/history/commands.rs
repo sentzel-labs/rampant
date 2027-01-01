@@ -19,6 +19,10 @@ pub fn run(app: &mut App, cmd: Cmd, out: &mut Out) -> bool {
             let picker = super::restore::Restore::new(&app.sidebar.model, profile);
             out.ui(Ui::Overlay(Box::new(picker)));
         }
+        Cmd::ShowMetrics => {
+            out.ui(Ui::Open(Box::new(crate::metrics::MetricsView::new())));
+            out.ui(Ui::FocusMain);
+        }
         Cmd::ShowUsage => {
             out.ui(Ui::Open(Box::new(crate::usage::UsageView::new(profile))));
             out.ui(Ui::FocusMain);

@@ -59,6 +59,7 @@ pub mod history;
 pub mod kept;
 pub mod keys;
 pub mod launch;
+pub mod metrics;
 pub mod notify;
 pub mod palette;
 pub mod pickers;

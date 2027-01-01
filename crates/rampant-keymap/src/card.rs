@@ -313,6 +313,7 @@ const DIRECT_GROUPS: &[(&str, &[Row])] = &[
             row(&["command-palette"], &["⇧⌘P"], "commands"),
             row(&["show-history"], &[], "history"),
             row(&["show-usage"], &[], "usage"),
+            row(&["show-metrics"], &[], "metrics"),
             row(&["search"], &["⌘K"], "search past sessions"),
             row(&["find"], &["⌘F"], "find"),
             row(

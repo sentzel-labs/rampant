@@ -174,6 +174,8 @@ pub enum Cmd {
     ShowDiagnostics,
     /// Shows what used up the plans, by project, model and chat.
     ShowUsage,
+    /// Shows outcome metrics of agent work per project.
+    ShowMetrics,
     /// Shows the daemon log in the file manager.
     RevealLogs,
     /// Opens the daemon log in the system's app for it.
@@ -417,6 +419,7 @@ impl Cmd {
             "show-settings" => ShowSettings,
             "show-diagnostics" => ShowDiagnostics,
             "show-usage" => ShowUsage,
+            "show-metrics" => ShowMetrics,
             "reveal-logs" => RevealLogs,
             "open-daemon-log" => OpenDaemonLog,
             "reveal-data-folder" => RevealDataFolder,

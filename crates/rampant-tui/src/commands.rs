@@ -287,6 +287,7 @@ mod tests {
         "show-settings",
         "show-diagnostics",
         "show-usage",
+        "show-metrics",
         "reveal-logs",
         "open-daemon-log",
         "reveal-data-folder",

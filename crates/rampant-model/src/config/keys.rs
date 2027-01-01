@@ -312,6 +312,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "show-settings",
     "show-diagnostics",
     "show-usage",
+    "show-metrics",
     "reveal-logs",
     "open-daemon-log",
     "reveal-data-folder",

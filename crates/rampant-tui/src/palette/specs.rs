@@ -757,6 +757,12 @@ pub const SPECS: &[Spec] = &[
         "account previous recent toggle back",
     ),
     spec(
+        "show-metrics",
+        "Show metrics",
+        Group::App,
+        "metrics outcomes lead time merges reverts rework statistics dora",
+    ),
+    spec(
         "show-usage",
         "Show usage",
         Group::App,

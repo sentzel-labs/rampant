@@ -131,6 +131,7 @@ fn acts(cmd: Cmd) -> bool {
             | Cmd::LastProfile
             | Cmd::ShowHistory
             | Cmd::ShowUsage
+            | Cmd::ShowMetrics
     )
 }
 
